@@ -373,6 +373,39 @@ await ev(() => { try { localStorage.clear(); } catch {} });
   const kept = await p2.evaluate(() => ({ mode: window.__game.feel.mode, saved: JSON.parse(localStorage.getItem('oarfish.feel') || '{}').mode }));
   check('a first visit starts on the adventure camera, and a player who chose the plate camera finds it again on the next visit', fresh.mode === 'look' && fresh.pressed === 'true' && kept.mode === 'point' && kept.saved === 'point', JSON.stringify({ fresh, kept }));
   await p2.evaluate(() => { try { localStorage.clear(); } catch {} }); await p2.context().close(); }
+// ---- the keyboard's swim ramps up from slow (George: "swim ramping up from slow as you hold"; KEY_RAMP in main.js). A tap is a slow swim; held, the
+// fish reaches its full swim in about a second; turning while keys stay down keeps it; letting go starts it again; the sprint is as it was
+{ await ev(() => { const g = window.__game; if (g.paused) g.setPaused(false); if (g.feel.mode !== 'point') g.setMode('point'); g.startRun(4242); g.run.safe = 1e9; g.cam.ease = null; window.T.start(3); g.sim(1.5); });
+  const S = () => ev(() => ({ speed: +window.__game.rig.speed.toFixed(2), amount: +window.__keyRamp.amount.toFixed(3), t: +window.__keyRamp.t.toFixed(2) }));
+  const step = (t) => ev((t) => window.__game.sim(t), t);
+  const out = { full: await ev(() => window.__keyRamp.full) };
+  // a tap: a fifth of a second
+  await page.keyboard.down('KeyW'); await step(0.2); out.tap = await S(); await page.keyboard.up('KeyW'); await step(0.6); out.tapAfter = await S();
+  await step(2);
+  // a hold from rest: how fast it is asked to go, and goes, at 0.1, 0.3, 0.6, 1.0 and 1.5 s
+  await page.keyboard.down('KeyW'); out.hold = []; let was = 0; for (const at of [0.1, 0.3, 0.6, 1.0, 1.5]) { await step(at - was); was = at; out.hold.push({ at, ...(await S()) }); }
+  // turned, keys still down: D pressed, then W let go, and it does not drop back
+  await page.keyboard.down('KeyD'); await step(0.1); await page.keyboard.up('KeyW'); await step(0.5); out.turned = await S(); await page.keyboard.up('KeyD'); await step(0.05); out.let = await S();
+  await step(2);
+  // the sprint from rest, as it was: held with W, quick from the first moment
+  await page.keyboard.down('ShiftLeft'); await page.keyboard.down('KeyW'); await step(1.2); out.sprint = await S(); await page.keyboard.up('KeyW'); await page.keyboard.up('ShiftLeft'); await step(2);
+  const h = out.hold, at = (t) => h.find((x) => x.at === t);
+  check('a direction key tapped swims the fish slowly; held, it builds smoothly to the full swim in the stated time (1 s); turning while keys stay down keeps the pace, letting go starts again from slow; a sprint is quick from the first moment, as it was',
+    out.full === 1 && out.tap.amount < 0.12 && out.tap.speed < 1.6 && out.tapAfter.speed < 1.4 && at(0.1).amount < 0.05 && at(0.3).amount > 0.15 && at(0.3).amount < 0.3 && at(0.6).amount > 0.55 && at(0.6).amount < 0.75 && at(1).amount === 1 && at(1.5).speed > 2.9
+    && h.every((x, i) => !i || x.amount >= h[i - 1].amount) && out.turned.amount === 1 && out.turned.speed > 2.8 && out.let.amount === 1 && out.let.t === 0 && out.sprint.speed > 5.5, JSON.stringify(out));
+  console.log('      the ramp on paper (seconds held: asked-for amount, speed from rest):', h.map((x) => `${x.at}s ${x.amount} ${x.speed} m/s`).join('; '));
+  // the eel meadow on keys: short holds of W, steered by the view, cross it and earn a grade (a held W does not)
+  const cross = async (hold, gap) => { await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.safe = 1e9; g.run.hush = 0; g.sim(0.2); const q = g.world.quiet.sandflat, M = q.meadow, a = Math.atan2(-q.fx, -q.fz) + 0.3, R = M.r + 4;
+      const px = M.x + Math.sin(a) * R, pz = M.z + Math.cos(a) * R; T.put(px, g.world.height(px, pz) + 1.6, pz, a + Math.PI); window.__cross = { M, a, R, h: a + Math.PI }; g.cam.ease = null; g.cam.yaw = a + Math.PI + Math.PI; g.sim(0.5); g.run.safe = 0; });
+    for (let t = 0; t < 60; t += hold + gap) {
+      await page.keyboard.down('KeyW'); await ev((d) => { const g = window.__game, c = window.__cross; for (let u = 0; u < d - 1e-6; u += 0.05) { g.cam.ease = null; g.cam.yaw = c.h + Math.PI; g.sim(0.05); } }, hold); await page.keyboard.up('KeyW');
+      if (gap) await ev((d) => { const g = window.__game, c = window.__cross; for (let u = 0; u < d - 1e-6; u += 0.05) { g.cam.ease = null; g.cam.yaw = c.h + Math.PI; g.sim(0.05); } }, gap);
+      const past = await ev(() => { const g = window.__game, c = window.__cross, h = g.rig.snout; return (h.x - c.M.x) * Math.sin(c.a) + (h.z - c.M.z) * Math.cos(c.a) < -c.R; }); if (past) break; }
+    return ev(() => ({ ...window.__sand.state.eels.last, speed: +window.__game.rig.speed.toFixed(2) })); };
+  out.taps = await cross(0.3, 0.3); out.held = await cross(30, 0);
+  check('on keys, short holds of W cross the garden eels\' meadow and earn a grade; W held down the whole way sends many down and earns none',
+    out.taps.across && out.taps.passed >= 12 && out.taps.grade >= 1 && out.held.across && out.held.down >= 10 && out.held.grade === 0, JSON.stringify({ taps: out.taps, held: out.held })); }
+
 await browser.close(); server.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nall control checks passed');
 process.exit(failures ? 1 : 0);

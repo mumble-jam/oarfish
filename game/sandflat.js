@@ -46,16 +46,15 @@ export const SANDFLAT = {
   // never went all the way down: at least each of `grades` is a step (1, 2, 3); 3 is every one of them up. Fewer than `least` passed near: no grade.
   // Height: a body passing over them is what sends real garden eels down, so how high it swims buys nothing: the gap over an eel counts for no
   // more than `over` metres (a fish at its lowest, 1.5 m off the bed, is 1.2 m over an eel's eye), and only a body more than `sky` metres over it is
-  // out of its sight. (Before, a fish that held "rise" and swam 1.6 m higher sent none down at a plain swim and earned full marks.)
+  // out of its sight (and does not count as having passed near it). (Before, a fish that held "rise" and swam 1.6 m higher sent none down at a plain swim and earned full marks.)
   eels: { keep: 2.2, flow: 0.25, pick: 1, lift: 0.3, calm: 0.9, per: 0.7, quiet: 1.6, jerk: 0.12, dash: 13, span: 1.2, passed: 2.5, across: 1.1, least: 12, grades: [0.6, 0.85, 1], over: 1.2, sky: 9,
     // THE MEADOW AS LIVING COLONIES (the reviewer saw dark rods planted in even rows, like a crop). colonies: as many as there were (thirteen of
     // twenty), laid as a sunflower over the meadow and pulled `clump` of the way toward the nearest of four clumps; each colony spread from `spread`
-    // of the model's own to `spread` + `spreadMore`; `thin`: the share of holes left empty. A bare lane of sand winds across the meadow along the way
-    // the flat is come into (`lane`: no hole within `half` metres of its middle line, which runs `off` metres to one side of the meadow's middle and
-    // bends `bend` metres): the real meadows have bare ground between colonies, and it is the way over the meadow at a plain swim. Each eel its own
+    // of the model's own to `spread` + `spreadMore`; `thin`: the share of holes left empty, so that there is bare sand between and inside the
+    // colonies, as in the real meadows. Each eel its own
     // height (`tall`: from the first to the second times the model), lean (`lean`: radians, forward and sideways), tone (`tone`) and its own time in
     // its sway; every one still faces into the water. All of it from each colony's and each eel's own index: no run of numbers is drawn
-    colonies: 13, clump: 0.42, spread: 0.72, spreadMore: 0.5, thin: 0.16, lane: { half: 2.1, off: 1.1, bend: 0.9 }, tall: [0.78, 1.2], lean: [0.22, 0.16], tone: [0.84, 1.16], lit: 0.16,
+    colonies: 13, clump: 0.42, spread: 0.72, spreadMore: 0.5, thin: 0.16, tall: [0.78, 1.2], lean: [0.22, 0.16], tone: [0.84, 1.16], lit: 0.16,
     // in a current (the dive's water: bloom.js, MIX): they stand lower and bend harder down it (the rig's own `flow`, `run`), and pick less
     // (`pickRun`); how fast they come round to it: `ease`. Resting (the dive rests the sand flat): all down, and of every `heads` one a head shows
     run: 0.85, pickRun: 0.3, ease: 0.5, heads: 0.12 },
@@ -85,7 +84,7 @@ export const SANDFLAT = {
   mouth: { ahead: 0.24, below: 0.05, size: 22, halo: 2.1 },
   drift: 0.45, // in a current, how fast (m/s) the puffs of sand go down it
   words: {
-    eels: 'Garden eels sink when something big comes near them fast, from the side or from above. Go over them slowly, or keep to the bare sand between their colonies.',
+    eels: 'Garden eels sink when something big comes near them fast, even passing high over them. Cross their meadow slowly and smoothly, and they stay up.',
     market: 'Hermit crabs move house in a line. Lie across their table, still, to set a shell down: the smallest crab’s shell is then yours.',
     burrow: 'The goby keeps watch for its shrimp. Hold still near by and the shrimp goes back to digging.',
     circle: 'A puffer builds this circle over many dives. Shell fragments set on it hurry it on.',
@@ -134,21 +133,18 @@ export function createSandflat(scene, world, hooks) {
   // ================================================================ the eels
   const E = SANDFLAT.eels, M = S.meadow, flowYaw = Math.atan2(S.fx, S.fz) + 0.6;
   const hsh = (i, k = 0) => { const v = Math.sin(i * 127.1 + k * 311.7 + 0.5) * 43758.5453; return v - Math.floor(v); }; // a number of each colony's or eel's own (draws from no run)
-  const L = E.lane, lu = { x: S.fx, z: S.fz }, lv = { x: S.fz, z: -S.fx }; // the bare lane runs along the way the flat is come into, and bends
-  const laneOff = (x, z) => { const a = (x - M.x) * lu.x + (z - M.z) * lu.z, w = (x - M.x) * lv.x + (z - M.z) * lv.z; return w - (L.off + L.bend * Math.sin((a / M.r) * Math.PI * 0.9)); };
   const RM = M.r - E.keep, clumps = [0, 1, 2, 3].map((c) => { const a = c * 1.9 + 0.4, r = RM * (0.35 + 0.45 * hsh(c, 9)); return { x: M.x + Math.sin(a) * r, z: M.z + Math.cos(a) * r }; });
   const patches = [], taken = [];
   for (let i = 0; i < E.colonies; i++) {
     const a0 = i * 2.39996 + 0.7, r0 = RM * Math.sqrt((i + 0.5) / E.colonies); let x = M.x + Math.sin(a0) * r0, z = M.z + Math.cos(a0) * r0;
     const c = clumps.reduce((o, q) => (Math.hypot(q.x - x, q.z - z) < Math.hypot(o.x - x, o.z - z) ? q : o)); x += (c.x - x) * E.clump; z += (c.z - z) * E.clump;
-    const w = laneOff(x, z), need = L.half + 0.8; if (Math.abs(w) < need) { const push = (need - Math.abs(w)) * (w < 0 ? -1 : 1); x += lv.x * push; z += lv.z * push; } // off the lane
     const dm = Math.hypot(x - M.x, z - M.z), most = RM + 0.5; if (dm > most) { x = M.x + ((x - M.x) * most) / dm; z = M.z + ((z - M.z) * most) / dm; }
     const a = mk('gardeneel'); pale(a); noShadow(a.object); a.body.visible = false; const turn = i * 2.39996; a.object.position.set(x, world.drawn(x, z) + 0.008, z); a.object.rotation.y = turn; a.object.updateMatrix();
     a.rig.mesh.material.emissiveIntensity = E.lit; // their own pale colour carries a little more (they read as dark rods against the light)
     const k = a.object.scale.x, cs = Math.cos(turn), sn = Math.sin(turn), spread = E.spread + E.spreadMore * hsh(i, 1);
     const eels = a.rig.eels.map((e, j) => { const n = i * 100 + j; e.x *= spread; e.z *= spread;
       const ex = x + (e.x * cs + e.z * sn) * k, ez = z + (-e.x * sn + e.z * cs) * k;
-      const here = hsh(n, 2) >= E.thin && Math.abs(laneOff(ex, ez)) >= L.half && Math.hypot(ex - M.x, ez - M.z) <= M.r - 0.35 && !taken.some((q) => Math.hypot(q[0] - ex, q[1] - ez) < 0.24);
+      const here = hsh(n, 2) >= E.thin && Math.hypot(ex - M.x, ez - M.z) <= M.r - 0.35 && !taken.some((q) => Math.hypot(q[0] - ex, q[1] - ez) < 0.24);
       if (here) taken.push([ex, ez]);
       e.k = here ? lerp(E.tall[0], E.tall[1], hsh(n, 3)) : 1e-4; e.ph = hsh(n, 4) * TAU * 4; e.jit = (hsh(n, 5) - 0.5) * 0.5;
       return { x: ex, z: ez, down: false, passed: false, here, n, lx: (hsh(n, 6) - 0.5) * 2 * E.lean[0], lz: (hsh(n, 7) - 0.5) * 2 * E.lean[1], tone: lerp(E.tone[0], E.tone[1], hsh(n, 8)), head: hsh(n, 10) < E.heads }; });
@@ -179,7 +175,7 @@ export function createSandflat(scene, world, hooks) {
     for (const e of allEels) {
       let want = 1;
       if (state.rest) want = e.head ? 0.1 : 0; // resting: all down, a head here and there
-      else if (by) { const y0 = world.drawn(e.x, e.z) + ER.lift; let d = Infinity, flat = Infinity; for (const j of J) { const dx = j.x - e.x, dz = j.z - e.z, h = Math.hypot(dx, dz); flat = Math.min(flat, h); const up = Math.abs(j.y - y0); if (up > ER.sky) continue; d = Math.min(d, Math.hypot(h, Math.min(up, ER.over))); } // a body over them is seen however high it swims
+      else if (by) { const y0 = world.drawn(e.x, e.z) + ER.lift; let d = Infinity, flat = Infinity; for (const j of J) { const dx = j.x - e.x, dz = j.z - e.z, h = Math.hypot(dx, dz); const up = Math.abs(j.y - y0); if (up > ER.sky) continue; flat = Math.min(flat, h); d = Math.min(d, Math.hypot(h, Math.min(up, ER.over))); } // a body over them is seen however high it swims
         want = clamp((d - near) / ER.span, 0, 1);
         if (C) { if (flat < ER.passed) e.passed = true; if (want <= 0 && hooks.playing()) e.down = true; } }
       e.want = want;
@@ -420,7 +416,7 @@ export function createSandflat(scene, world, hooks) {
     if (mark) world.react?.nest?.group.remove(mark);
   }
   // for the checks and the pictures
-  const debug = { patches, allEels, crabs, foot, table, kinds, burrows: state.burrows, circle: circ, old, fish, sites, placed, noise, C0, RC, get mark() { return mark; },
+  const debug = { off, patches, allEels, crabs, foot, table, kinds, burrows: state.burrows, circle: circ, old, fish, sites, placed, noise, C0, RC, get mark() { return mark; },
     fragment: () => { const f = fragment(); state.carry = f; return f; }, stageOf };
   return { update, dispose, world, state, debug, plan: S };
 }

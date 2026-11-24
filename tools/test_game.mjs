@@ -2,6 +2,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 import { audit } from './audit_fn.mjs';
+import { mixChecks } from './mix_checks.mjs';
 import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -1292,8 +1293,8 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {}, kept = JSO
   T.put(M.x, g.world.height(M.x, M.z) + 1.6, M.z, a); g.sim(0.05, { ...T.none(), dir: { x: 1, y: 0, z: 0 }, dashNow: true }); out.dash = +sd.state.eels.near.toFixed(1);
   SF.fresh(); g.sim(0.2, T.none()); out.next = window.__sand.debug.mark?.userData.sandflat;
   Object.assign(g.nest, JSON.parse(kept)); localStorage.setItem('oarfish.nest', kept); SF.fresh(); return out; });
-check('the garden eels fill the cistern rim (thirteen colonies of twenty); a crossing at a plain swim sends the eels by the body down (graded low), one at the slowest swim leaves every eel it passed up (graded three) though the nearest sink part way; the best is kept in the nest and shown there as three eels standing, in the dive after too; a worse crossing does not take it away; a dash makes them go down from far off',
-  s.made.flat && s.made.eels === 260 && s.made.patches === 13 && s.made.inRim && s.careless.across && s.careless.passed >= 12 && s.careless.down >= 10 && s.careless.grade <= 1 && s.careless.near > 1.8
+check('the garden eels fill the cistern rim (thirteen colonies, some holes empty); a crossing at a plain swim sends the eels by the body down (graded low), one at the slowest swim leaves every eel it passed up (graded three) though the nearest sink part way; the best is kept in the nest and shown there as three eels standing, in the dive after too; a worse crossing does not take it away; a dash makes them go down from far off',
+  s.made.flat && s.made.eels > 150 && s.made.eels < 240 && s.made.patches === 13 && s.made.inRim && s.careless.across && s.careless.passed >= 12 && s.careless.down >= 10 && s.careless.grade <= 1 && s.careless.near > 1.8
   && s.careful.across && s.careful.passed >= 12 && s.careful.down === 0 && s.careful.grade === 3 && s.careful.least < 0.6 && s.careful.near < 1.0 && s.careful.saved?.grade === 3 && s.careful.mark?.grade === 3
   && s.after.grade < 3 && s.after.best.grade === 3 && s.dash > 6 && s.next?.grade === 3, JSON.stringify(s));
 
@@ -1443,4 +1444,7 @@ if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.ev
   let before = '', now = ''; try { before = run('--ref', '5428c39'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
   check('the quiet side moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 5428c39)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
 await browser.close(); server.close();
+// a different mix each dive, and the reviewer's items at the sand flat and the reef (tools/mix_checks.mjs)
+await mixChecks(ev, check, ROOT);
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');

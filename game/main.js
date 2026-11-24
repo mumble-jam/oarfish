@@ -330,12 +330,13 @@ export async function start(saved = {}) {
   // ---- the mix (MIX and diveMix in bloom.js): which place of the quiet side rests this dive, and whether a current runs, drawn from the dive's own
   // seed the first time a place asks (hooks.mix). Where the player has been is kept in the nest (nest.places, written by the places through
   // hooks.been). The testing tools can force either. A page a test is driving draws nothing (every place awake, the water still) unless the test sets
-  // mix.allow, as with adrift. world.water.current is the value the plants are to read (0 still, 1 running; kelpwood.js eases it)
-  const mix = { allow: navigator.webdriver !== true, dive: -1, seed: null, drawn: null, rest: 'drawn', current: 'drawn', water: { current: { value: 0 }, target: 0 } };
+  // mix.allow, as with adrift. world.water.current is the value the plants are to read (0 still, 1 running; kelpwood.js eases it), and
+  // world.water.way the way each place's water goes (set by reef.js and kelpwood.js)
+  const mix = { allow: navigator.webdriver !== true, dive: -1, seed: null, drawn: null, rest: 'drawn', current: 'drawn' };
   function mixNow() {
     if (mix.dive !== session.dives || mix.seed !== run.seed) { mix.dive = session.dives; mix.seed = run.seed; mix.drawn = mix.allow ? diveMix(run.seed, nest.places) : { rest: null, current: false }; }
     const d = mix.drawn, rest = mix.rest === 'drawn' ? d.rest : mix.rest === 'none' ? null : mix.rest, current = mix.current === 'drawn' ? d.current : mix.current === 'running';
-    mix.water.target = current ? 1 : 0; if (world && world.water !== mix.water) world.water = mix.water;
+    if (world && !world.water) world.water = { current: { value: 0 }, way: {} }; // (a world that makes its own keeps it: its plants' materials hold it)
     return { rest: run.floor === 0 ? rest : null, current };
   }
   const been = (name) => { if (nest.places?.[name] || !MIX.places.includes(name)) return; nest.places = { ...(nest.places || {}), [name]: true }; store.set('oarfish.nest', nest); };
@@ -1666,11 +1667,22 @@ export async function start(saved = {}) {
     if (t) return rig.forward.x * (rig.snout.z - t.z) - rig.forward.z * (rig.snout.x - t.x) >= 0 ? 1 : -1;
     return Math.abs(rig.yawRate) > 0.25 ? Math.sign(rig.yawRate) : side;
   }
-  function readInput() {
+  // ---- the keyboard's swim ramps up from slow (George: "swim ramping up from slow as you hold"). A direction key first pressed swims the fish at the
+  // slowest a controller's stick gives (`amount` 0: SPEED.swim * 0.45, about 1.5 m/s, the target rig.js eases the body toward), so a tap or a short
+  // hold is a slow, careful swim; held, it builds smoothly (an S-curve) to today's full swim over `full` seconds. Turning, or changing keys, while any
+  // direction key stays down keeps what has been built; letting go of all of them starts it again. A held sprint swims at the sprint as before (the ramp
+  // goes on building under it), and the stick, the mouse and a finger are as they were: only the keys ramp.
+  const KEY_RAMP = { from: 0, full: 1.0 }; // from: the amount at the first press (0 the stick's slowest, 1 full); full: seconds of holding to full swim
+  const keyRamp = { t: 0, amount: 1 };
+  function rampKeys(dt, held) { keyRamp.t = held ? Math.min(KEY_RAMP.full, keyRamp.t + dt) : 0; const u = KEY_RAMP.full > 0 ? keyRamp.t / KEY_RAMP.full : 1; return (keyRamp.amount = KEY_RAMP.from + (1 - KEY_RAMP.from) * u * u * (3 - 2 * u)); }
+  Object.defineProperty(window, '__keyRamp', { get: () => ({ ...keyRamp, ...KEY_RAMP }), configurable: true }); // for the checks
+  function readInput(dt = 0) {
     let ix = (kd('right') ? 1 : 0) - (kd('left') ? 1 : 0), iy = (kd('up') ? 1 : 0) - (kd('down') ? 1 : 0), amount = 1;
+    const keyed = !!(kd('right') || kd('left') || kd('up') || kd('down')); amount = rampKeys(dt, keyed); if (!keyed) amount = 1; // (see KEY_RAMP)
     const P = pad.state, mouse = feel.mode === 'look' && (look.locked || (look.free && look.over)) ? look.buttons : 0;
     input.dir = null; input.amount = 1; input.gentle = false; input.aim = null;
     const sprintKey = kd('sprint') || !!(mouse & 2) || pd('sprint', 0.3) || held.dash;
+    if (keyed && sprintKey) amount = 1; // a sprint is a sprint from the first moment, as it was
     input.sprint = sprintKey; input.dashNow = sprintKey && !wasSprint; input.dash = false; input.winded = false; // pressing the sprint button is the dash; holding it on is the sprint
     wasSprint = sprintKey;
     // the one-button wrap (left mouse button, or whatever is bound to it) picks its own side, once, when it goes down; the left and right ones still choose
@@ -1813,7 +1825,7 @@ export async function start(saved = {}) {
   const sctx = {};
   const body = { joints: rig.joints, snout: rig.snout, total: 3.5, assist: feel.assist };
   function step(dt, forced) {
-    let inp = forced || (adrift.on ? figures(dt) : readInput());
+    let inp = forced || (adrift.on ? figures(dt) : readInput(dt));
     if (run.state === 'play' && run.haul && (inp.coil || inp.tight)) inp = { ...inp, coil: 0, tight: false }; // a body with a load in it cannot coil
     if (run.state === 'play') { effort(dt, inp); inp = assist(inp); }
     run.stateT += dt;
