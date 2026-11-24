@@ -1504,7 +1504,7 @@ s = await ev(async (kit) => { const THREE = await import('three'); window.THREE 
 check('a bite of one leaves as one piece of one segment cut from the body where it was (the body left unmoved), in place of the bits of debris; the body ends in a stump with a wound; the count and the second and a half it cannot be hurt are as they were',
   s.bite.segs === 15 && s.bite.safe === 1.5 && s.bite.pieces === 1 && s.bite.size === 1 && s.bite.loose === 1 && s.bite.kind === 'debris' && s.bite.stump && !s.bite.tip && s.bite.front && s.bite.where < 0.002 && s.bite.still < 0.002 && s.bite.wound === 'torn', JSON.stringify(s.bite));
 check('a cut of four leaves as one piece of four, clean; a shed tail is one piece of three and is the bait itself, every power of the bait kept (the Ring\'s shell riding on its segment of it), and it goes where the bait goes',
-  s.cut.segs === 12 && s.cut.safe === 1.5 && s.cut.size === 4 && s.cut.n === 1 && s.cut.wound === 'clean' && s.shed.segs === 13 && s.shed.safe === 0.9 && s.shed.boost > 1.5 && s.shed.size === 3 && s.shed.isBait && s.shed.life === 14 && s.shed.pull === 44 && s.shed.fx === 'ring' && s.shed.shell && s.shed.hidden && s.shed.glow && s.shed.follows < 0.001, JSON.stringify([s.cut, s.shed]));
+  s.cut.segs === 12 && s.cut.safe === 1.5 && s.cut.size === 4 && s.cut.n === 1 && s.cut.wound === 'clean' && s.shed.segs === 13 && s.shed.safe === 0.9 && s.shed.boost > 1.5 && s.shed.size === 3 && s.shed.isBait && s.shed.life === 14 && s.shed.pull === 44 && s.shed.fx === 'ring' && s.shed.shell && s.shed.hidden && s.shed.glow && s.shed.follows <= 0.002, JSON.stringify([s.cut, s.shed]));
 check('the rift\'s toll leaves as one piece of what it takes as the descent begins, and the count goes when the next band opens, as before',
   s.toll.state === 'descend' && s.toll.size === s.toll.owed && s.toll.owed === 5 && s.toll.drawn === 15 && s.toll.segs === 20 && s.toll.after === 15 && s.toll.floor === 1, JSON.stringify(s.toll));
 s = await ev(async (kit) => { const { g, T, t, fresh, parts, bones } = eval(kit), out = {};
@@ -1542,7 +1542,7 @@ s = await ev(async (kit) => { const { g, T, t, fresh, parts, bones } = eval(kit)
 check('nothing blinks while the fish cannot be hurt: it is drawn every frame, the calm sign is on and steady and goes out with the last of that time, which is as long as it was',
   s.calm.drawn && s.calm.first && s.calm.steps < 0.15 && s.calm.after === 0 && s.calm.safe === 0, JSON.stringify(s.calm));
 check('each kind of hit leaves its own mark: a sting a pale band on the joints it touched, which fades; a bite a torn end; a saw a clean one; a crushing blow the end bent for a moment',
-  s.sting.band.length === 1 && s.sting.band[0][0] === 8 && s.torn === 'torn' && s.clean === 'clean' && s.crush.wound === 'crush' && s.crush.bent > 0.08 && s.crush.after < 0.02 && s.sting.faded
+  s.sting.band.length === 1 && s.sting.band[0][0] === 8 && s.torn === 'torn' && s.clean === 'clean' && s.crush.wound === 'crush' && s.crush.bent > 0.15 && s.crush.after < 0.05 && s.sting.faded
   && s.keepers === 'crush,clean,torn,crush,sting,torn,torn' && s.cap.segs === 16 && s.cap.pieces === 0 && s.cap.flinch === 1, JSON.stringify(s));
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');

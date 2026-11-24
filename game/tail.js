@@ -147,6 +147,7 @@ export function createTail(api) {
     if (entry?.mesh) entry.mesh.material = HIDE; // its small stand-in model goes; a bait's glow and ring stay
     const p = { made, holder, bones, M, N, entry, foes, q0: bones.map((b) => b.quaternion.clone()), off: mid.clone().sub(entry ? entry.pos : mid), age: 0, curl: (Math.random() < 0.5 ? -1 : 1) * TAIL.piece.curl, ph: Math.random() * 6.28, how, spin: 0 };
     if (entry) entry.model = p;
+    holder.updateMatrixWorld(true); // drawn where the tail was from this very frame
     S.pieces.push(p);
     // the body: a stump, shaped by what made it, and no bud past it
     S.need = Math.max(S.stumped ? S.need : 0, N, api.longest()); // the length the tip waits for (run.longest, and the body as it was, whichever is more)
