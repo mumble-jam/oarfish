@@ -142,7 +142,7 @@ export async function mixChecks(ev, check, ROOT) {
     for (; t < 40 && f.do !== 'hang'; t += 0.1) { g.sim(0.1, T.none()); jump = Math.max(jump, f.pos.distanceTo(last)); last.copy(f.pos); }
     out.home = { jump: +jump.toFixed(2), t: +t.toFixed(1), at: f.do };
     return out; });
-  check('trumpetfish: a fish swimming the natural line from the arch to the station at a plain swim has one join it in most worlds; one hanging turns toward a fish that comes near (it was turned away) and a glint runs down it, at its own size; one 60 m from home swims all the way back, never more than a swim's length in a tenth of a second (no jump)',
+  check('trumpetfish: a fish swimming the natural line from the arch to the station at a plain swim has one join it in most worlds; one hanging turns toward a fish that comes near (it was turned away) and a glint runs down it, at its own size; one 60 m from home swims all the way back, never more than a swim\u2019s length in a tenth of a second (no jump)',
     s.joins.filter(Boolean).length >= 5 && s.joins[0] && s.look.off < s.look.homeOff - 0.3 && s.look.glints >= 4 && s.home.at === 'hang' && s.home.jump < 0.6, JSON.stringify(s));
 
   // ---- the layout of every band is as it was (nothing here draws from a band's run of numbers)
