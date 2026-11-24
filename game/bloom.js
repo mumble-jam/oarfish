@@ -98,7 +98,7 @@ export const BLOOM = {
   // seen changes: pack: how far the bells crowd toward the down-current side (of how far they are from a line `edge` of R out on that side);
   // lean: how much further each lies over into it (radians); stream: the nettles' trains drawn out by this much more water. The trains' sting
   // follows what is drawn (sag: radians less sag, so that the drawn threads and the line that stings stay one), and nothing else here changes.
-  flow: { ease: 0.6, pack: 0.42, edge: 0.78, lean: 0.4, stream: 1.3, sag: 0.25 },
+  flow: { ease: 0.6, pack: 0.6, edge: 0.78, lean: 0.4, stream: 1.3, sag: 0.25 },
 };
 
 // ---------------------------------------------------------------- the mix: what each dive draws (the report "Oarfish first level expansion", section 4)

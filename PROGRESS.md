@@ -6,16 +6,19 @@ Brief: phase 3 of the first-band plan (each dive rests one quiet-side place and 
 - [x] bloom.js: MIX + diveMix (own stream seed*977+60607), current visuals (bells pack, lean, nettle trains stream, sting line follows)
 - [x] main.js mix block (hooks.mix, hooks.been, nest.places, testing switches, window.__mix); index.html row
 - [x] sandflat.js: meadow as colonies + bare lane, height cap, rest, current, carried fragment shown
-- [ ] reef.js: rest (trumpetfish away, cleaners in), no teleport home, join 6 m, hanging tells
-- [ ] kelpwood.js: box jelly resting on the sand, wakes on a dash or a body near; world.water eased
-- [ ] keyboard ramp (George, mid-task): slow on first press, full in about a second, own block in main.js input
-- [ ] checks, pictures, CLAUDE.md, suites, merge, pub-copy
+- [x] reef.js: rest (trumpetfish away, cleaners in), no teleport home, join 6 m, hanging tells
+- [x] kelpwood.js: box jelly resting on the sand, wakes on a dash or a body near; world.water eased
+- [x] keyboard ramp (George, mid-task): slow on first press, full in 1 s, own block in main.js input; control checks
+- [x] checks (tools/mix_checks.mjs, run by the game suite: all passed once alone), pictures (tools/shot_mix.mjs), CLAUDE.md
+- [ ] the five suites, the sheet, merge, pub-copy
 
 ## Decisions (and why)
 - Nothing rests until the player has been to two of the three (else the one place a new player knows rests every dive).
 - Each place keeps its own water's way (bloom: its `cur`; sand flat: the eels' facing; kelp: its axis): a current is the same water going harder. Changing the bloom's way would move the nettles' sting line and the squid's home.
 - Pages driven by a test draw nothing (all awake, still) unless `__mix.allow` is set, as with adrift.
 - The mix lives in bloom.js (the brief kept the work to the four places' files plus one block of main.js).
+- The deliberate bare lane through the meadow (a keyboard route) was taken out once George chose the keyboard ramp.
+- Bells crowd with pack 0.6 (0.42 read too faintly in the pictures).
 - Trumpetfish join widened 3 -> 6 m (nearest hang spot is a median 5.2 m from the arch-to-station line over 40 worlds).
 
 ---
