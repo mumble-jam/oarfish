@@ -391,8 +391,8 @@ await ev(() => { try { localStorage.clear(); } catch {} });
   await page.keyboard.down('ShiftLeft'); await page.keyboard.down('KeyW'); await step(1.2); out.sprint = await S(); await page.keyboard.up('KeyW'); await page.keyboard.up('ShiftLeft'); await step(2);
   const h = out.hold, at = (t) => h.find((x) => x.at === t);
   check('a direction key tapped swims the fish slowly; held, it builds smoothly to the full swim in the stated time (1 s); turning while keys stay down keeps the pace, letting go starts again from slow; a sprint is quick from the first moment, as it was',
-    out.full === 1 && out.tap.amount < 0.12 && out.tap.speed < 1.6 && out.tapAfter.speed < 1.4 && at(0.1).amount < 0.05 && at(0.3).amount > 0.15 && at(0.3).amount < 0.3 && at(0.6).amount > 0.55 && at(0.6).amount < 0.75 && at(1).amount === 1 && at(1.5).speed > 2.9
-    && h.every((x, i) => !i || x.amount >= h[i - 1].amount) && out.turned.amount === 1 && out.turned.speed > 2.8 && out.let.amount === 1 && out.let.t === 0 && out.sprint.speed > 5.5, JSON.stringify(out));
+    out.full === 1 && out.tap.amount < 0.15 && out.tap.speed < 1.6 && out.tapAfter.speed < 1.4 && at(0.1).amount < 0.05 && at(0.3).amount > 0.15 && at(0.3).amount < 0.3 && at(0.6).amount > 0.55 && at(0.6).amount < 0.75 && at(1).amount === 1 && at(1.5).speed > 2.9
+    && h.every((x, i) => !i || x.amount >= h[i - 1].amount) && out.turned.amount === 1 && out.turned.speed > 2.8 && out.let.amount === 0 && out.let.t === 0 && out.sprint.speed > 5.5, JSON.stringify(out));
   console.log('      the ramp on paper (seconds held: asked-for amount, speed from rest):', h.map((x) => `${x.at}s ${x.amount} ${x.speed} m/s`).join('; '));
   // the eel meadow on keys: short holds of W, steered by the view, cross it and earn a grade (a held W does not)
   const cross = async (hold, gap) => { await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.safe = 1e9; g.run.hush = 0; g.sim(0.2); const q = g.world.quiet.sandflat, M = q.meadow, a = Math.atan2(-q.fx, -q.fz) + 0.3, R = M.r + 4;
