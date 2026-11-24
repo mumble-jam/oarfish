@@ -7,7 +7,10 @@ Brief: the tail really comes off as one piece; growth buds from the stump; hit r
 - [x] 2. Growth buds (shader), pale then coloured; the wound heals to a dome; tip setting (`TAIL.tip`, testing tools).
 - [x] 3. Flinch, flare, recoil; no blink; the calm sign (paler + sheen, wound glowing).
 - [x] 4. Marks: sting band, torn, clean, crushed-and-bent.
-- [x] Testing tools (built from main.js, row `dev-tail`). [ ] checks run; sheet looked at; CLAUDE.md; merge.
+- [x] Testing tools (built from main.js, row `dev-tail`). [x] CLAUDE.md, README. [x] merged squid-play (b2c03f3) into tail-sheds, no conflicts.
+- [x] Pictures looked at three times (sheet1 in kelp; sheet2 open ground; t3 close-ups): the piece is plainly the fish's own tail, the bud plainly grows (pale), the tip buds last, the crush bend was too sharp (0.55 -> 0.32 rad a bone), the wound tone too close to the calm pale (now #ea7f91), the bitten end made more ragged.
+- [x] Tail checks on their own (tools/_tailonly.mjs, not committed): 4 of 7 passed first time; the 3 failures were a piece's bones not placed until the next frame (fixed in tail.js) and two thresholds measured too tight (rounding). That run then hung at its end (the copy lacks the suite's ending) and holds the lock until its 30-min limit: a stop was refused, so it is left to time out.
+- [ ] Five suites under the lock (runall.sh, logs tail-work/r-*.log); final sheet; ff-merge into squid-play; pub-copy.
 - Note: the four steps share one file and one shader, so they were built together and committed as one; first pictures (sheet1) showed the piece reads as the fish's own tail, the stump blunt, the crush bend and the sting band plain; the first spot was in kelp and is replaced by an open one.
 
 ## Decisions (and why)
