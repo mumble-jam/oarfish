@@ -1443,4 +1443,75 @@ if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.ev
   let before = '', now = ''; try { before = run('--ref', '5428c39'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
   check('the quiet side moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 5428c39)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
 await browser.close(); server.close();
+// ---- the tail that comes off and grows back (tail.js): none of it a rule. What is lost leaves as one piece of the body, the body ends in a stump, growth
+// buds from it, the tip comes back only at the dive's longest (or never, with the stump kept), a hit flinches and marks, and nothing blinks
+const tailKit = `(() => { const g = window.__game, T = window.T, t = window.__tail;
+  const fresh = (segs = 16) => { g.startRun(4242); for (const h of g.foes.hooks) h.pos.y += 500; for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } for (const a of g.foes.anglers) { a.alive = false; a.group.visible = false; }
+    g.run.segs = segs; g.run.longest = segs; g.buildFish(segs); T.from(-14, 10, 2.4, 1.9); g.run.safe = 0; T.idle(2); g.run.safe = 0; };
+  const parts = () => { const a = g.rig.root.parent.children.find((o) => o.isSkinnedMesh).geometry.attributes.part.array, n = {}; for (const v of a) n[v] = (n[v] || 0) + 1; return n; };
+  const bones = () => { g.rig.root.parent.updateMatrixWorld(true); return g.rig.spine.map((b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld)); };
+  return { g, T, t, fresh, parts, bones }; })()`;
+s = await ev(async (kit) => { const THREE = await import('three'); window.THREE = THREE; const { g, T, t, fresh, parts, bones } = eval(kit), out = {};
+  // a bite of one: one piece of one segment, cut from the body where it was, the body a stump; the count and the time it cannot be hurt as they were
+  fresh(16); const before = bones(), dp0 = g.foes.pieces.length;
+  g.bite(1, 16, null, 'biter'); const p1 = t.state.pieces.at(-1), at1 = p1.bones.slice(p1.M, p1.N).map((b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld));
+  out.bite = { segs: g.run.segs, safe: g.run.safe, pieces: t.state.pieces.length, size: p1.N - p1.M, loose: g.foes.pieces.length - dp0, kind: p1.entry.kind, stump: !!parts()[2], tip: !!parts()[3], front: p1.made.mesh.geometry.attributes.part.array.includes(5),
+    where: +Math.max(...at1.map((v, i) => v.distanceTo(before[p1.M + i]))).toFixed(4), // the piece's bones start exactly on the tail's
+    still: +Math.max(...bones().map((v, i) => v.distanceTo(before[i]))).toFixed(4), wound: t.state.wound }; // and the body left has not moved
+  // a cut of four (a saw): one piece of four, clean
+  fresh(16); g.bite(4, 12, null, 'cut'); const p2 = t.state.pieces.at(-1); out.cut = { segs: g.run.segs, safe: g.run.safe, size: p2.N - p2.M, n: t.state.pieces.length, wound: t.state.wound };
+  // a shed: the piece is the bait, with all the bait's powers; its shell rides on it
+  fresh(16); g.run.shells = []; g.giveShell('ring'); const ring = g.run.shells[0].seg; g.run.safe = 0; g.shed(); const p3 = t.state.pieces.at(-1), bait = g.foes.pieces.find((p) => p.kind === 'decoy');
+  let shell = false; p3.bones[ring - 1].traverse((o) => { if (o !== p3.bones[ring - 1] && o.isMesh) shell = true; });
+  out.shed = { segs: g.run.segs, safe: g.run.safe, boost: g.rig.boost, size: p3.N - p3.M, isBait: bait && bait.model === p3 && p3.entry === bait, life: bait.life, pull: bait.pull, fx: bait.fx, ringSeg: ring, shell, hidden: bait.mesh.material.visible === false, glow: !!bait.glow };
+  T.idle(1.5); { const q = bait.pos.clone().add(p3.off); out.shed.follows = +Math.hypot(p3.holder.position.x - q.x, p3.holder.position.z - q.z).toFixed(3); } // (it may be lifted off the bed, never moved along it)
+  // the rift's toll: one piece of what it takes, left as the descent begins; the count goes when the band does, as before
+  fresh(20); g.guard.debug.fall(); T.idle(0.3); g.run.safe = 1e9; const owed = g.tollOf(20), r = g.world.rift, w = g.world.goal;
+  T.put(w.x + r.tx * 14 + r.nx * r.mid(14), r.y - r.step - 5.2, w.z + r.tz * 14 + r.nz * r.mid(14), 0); T.idle(0.1);
+  const p4 = t.state.pieces.at(-1); out.toll = { owed, state: g.run.state, size: p4 ? p4.N - p4.M : 0, drawn: g.rig.spine.length, segs: g.run.segs }; T.idle(2.6); out.toll.after = g.run.segs; out.toll.floor = g.run.floor;
+  return out; }, tailKit);
+check('a bite of one leaves as one piece of one segment cut from the body where it was (the body left unmoved), in place of the bits of debris; the body ends in a stump with a wound; the count and the second and a half it cannot be hurt are as they were',
+  s.bite.segs === 15 && s.bite.safe === 1.5 && s.bite.pieces === 1 && s.bite.size === 1 && s.bite.loose === 1 && s.bite.kind === 'debris' && s.bite.stump && !s.bite.tip && s.bite.front && s.bite.where < 0.002 && s.bite.still < 0.002 && s.bite.wound === 'torn', JSON.stringify(s.bite));
+check('a cut of four leaves as one piece of four, clean; a shed tail is one piece of three and is the bait itself, every power of the bait kept (the Ring\'s shell riding on its segment of it), and it goes where the bait goes',
+  s.cut.segs === 12 && s.cut.safe === 1.5 && s.cut.size === 4 && s.cut.n === 1 && s.cut.wound === 'clean' && s.shed.segs === 13 && s.shed.safe === 0.9 && s.shed.boost > 1.5 && s.shed.size === 3 && s.shed.isBait && s.shed.life === 14 && s.shed.pull === 44 && s.shed.fx === 'ring' && s.shed.shell && s.shed.hidden && s.shed.glow && s.shed.follows < 0.001, JSON.stringify([s.cut, s.shed]));
+check('the rift\'s toll leaves as one piece of what it takes as the descent begins, and the count goes when the next band opens, as before',
+  s.toll.state === 'descend' && s.toll.size === s.toll.owed && s.toll.owed === 5 && s.toll.drawn === 15 && s.toll.segs === 20 && s.toll.after === 15 && s.toll.floor === 1, JSON.stringify(s.toll));
+s = await ev(async (kit) => { const { g, T, t, fresh, parts, bones } = eval(kit), out = {};
+  const grow = (k) => { g.run.segs += k; g.buildFish(g.run.segs); g.run.longest = Math.max(g.run.longest, g.run.segs); };
+  // growth of one and of three from a stump: counted at once, buds drawn, whole within 1.4 s, pale for a while after; no joint jumps as a bud starts
+  fresh(16); g.bite(2, 16, null, 'biter'); T.idle(8); g.run.safe = 0; const b0 = bones(); grow(1);
+  out.one = { segs: g.run.segs, joints: g.rig.joints.length - 1, buds: t.state.buds.length, still: +Math.max(...bones().slice(0, 14).map((v, i) => v.distanceTo(b0[i]))).toFixed(4) };
+  T.idle(0.5); out.one.half = +t.U.uTailG.value[0].toFixed(2); T.idle(0.55); out.one.done = t.state.buds.length; out.one.pale = +t.U.uFresh.value.reduce((m, v) => Math.max(m, v.y), 0).toFixed(2); T.idle(4); out.one.coloured = +t.U.uFresh.value.reduce((m, v) => Math.max(m, v.y), 0).toFixed(2);
+  fresh(16); g.bite(4, 12, null, 'cut'); T.idle(8); grow(3); out.three = { segs: g.run.segs, buds: t.state.buds.length }; T.idle(0.3); out.three.under = t.state.buds.length; out.three.g = t.U.uTailG.value.slice(0, 3).map((x) => +x.toFixed(2)); T.idle(1.15); out.three.done = t.state.buds.length;
+  // the tip: back only at the dive's longest, budding last; with the stump kept, never
+  fresh(16); g.bite(2, 16, null, 'biter'); T.idle(3); grow(1); out.tip = { at15: !!parts()[3], stumped15: t.state.stumped }; grow(1); out.tip.at16 = !!parts()[3]; out.tip.stumped16 = t.state.stumped; out.tip.lastBud = t.state.buds.at(-1)?.i;
+  const M = await import('/game/tail.js'); M.TAIL.tip = 'stump';
+  fresh(16); g.bite(2, 16, null, 'biter'); T.idle(3); let ever = false; for (let i = 0; i < 6; i++) { grow(1); T.idle(0.3); ever ||= !!parts()[3]; } out.kept = { segs: g.run.segs, ever, stumped: t.state.stumped, end: !!parts()[2] };
+  M.TAIL.tip = 'regrow';
+  return out; }, tailKit);
+check('growth of one is counted at once and buds from the stump, whole within a second and a half and pale for a few seconds after; no joint moves as it starts; three bud one after another and are all whole within 1.4 s',
+  s.one.segs === 15 && s.one.joints === 15 && s.one.buds === 1 && s.one.still < 0.002 && s.one.half > 0.2 && s.one.half < 0.9 && s.one.done === 0 && s.one.pale > 0.5 && s.one.coloured === 0
+  && s.three.segs === 15 && s.three.buds === 3 && s.three.under === 3 && s.three.g[0] > s.three.g[1] && s.three.g[1] > s.three.g[2] && s.three.done === 0, JSON.stringify(s));
+check('the tip grows back, budding last, only when the fish is as long again as it has been at its longest this dive; with the stump kept, it never does',
+  !s.tip.at15 && s.tip.stumped15 && s.tip.at16 && !s.tip.stumped16 && s.tip.lastBud === 16 && s.kept.segs === 20 && !s.kept.ever && s.kept.stumped && s.kept.end, JSON.stringify(s));
+s = await ev(async (kit) => { const { g, T, t, fresh, parts, bones } = eval(kit), out = {};
+  // nothing blinks: every frame of the time it cannot be hurt, the fish and its materials are drawn, and the calm sign is on, steady, then goes
+  fresh(16); g.bite(1, 16, null, 'biter'); const mesh = g.rig.root.parent.children.find((o) => o.isSkinnedMesh), mats = [...new Set(mesh.material)];
+  const seen = [], sign = []; for (let i = 0; i < 100; i++) { g.sim(1 / 60, T.none()); seen.push(mesh.visible && mats.every((m) => m.visible && m.opacity === 1)); sign.push(+t.U.uTailF.value.x.toFixed(3)); }
+  out.calm = { drawn: seen.every(Boolean), first: sign.slice(10, 60).every((x) => x === 1), steps: Math.max(...sign.slice(1).map((x, i) => Math.abs(x - sign[i]))), after: sign.at(-1), safe: +g.run.safe.toFixed(2) };
+  // the marks: a sting a pale band where it touched; a bite torn; a saw clean; a crushing blow the end bent for a moment
+  fresh(16); g.bite(1, 8, null, 'sting'); T.idle(0.2); out.sting = { band: t.U.uBand.value.map((b) => [b.x, +b.z.toFixed(2)]).filter((b) => b[1] > 0), wound: t.state.wound }; T.idle(4.5); out.sting.faded = t.U.uBand.value.every((b) => b.z === 0);
+  fresh(16); g.bite(2, 14, null, 'biter'); out.torn = t.state.wound;
+  fresh(16); g.bite(2, 14, null, 'cut'); out.clean = t.state.wound;
+  fresh(16); g.bite(2, 14, null, 'crush'); T.idle(0.25); const bent = () => { const B = bones(), J = g.rig.joints; return +B.at(-1).distanceTo(J[J.length - 2]).toFixed(3); }; out.crush = { wound: t.state.wound, bent: bent() }; T.idle(1.5); out.crush.after = bent();
+  out.keepers = ['keeper', 'shearer', 'lamplighter', 'warden', 'mine', 'hook', 'sum'].map((k) => t.markOf(k)).join();
+  // the Cap still takes a bite whole: nothing lost, no piece, a flinch
+  fresh(16); g.giveShell('cap'); const n0 = t.state.pieces.length; g.bite(2, 16, null, 'biter'); out.cap = { segs: g.run.segs, pieces: t.state.pieces.length - n0, flinch: t.state.flinch.length };
+  return out; }, tailKit);
+check('nothing blinks while the fish cannot be hurt: it is drawn every frame, the calm sign is on and steady and goes out with the last of that time, which is as long as it was',
+  s.calm.drawn && s.calm.first && s.calm.steps < 0.15 && s.calm.after === 0 && s.calm.safe === 0, JSON.stringify(s.calm));
+check('each kind of hit leaves its own mark: a sting a pale band on the joints it touched, which fades; a bite a torn end; a saw a clean one; a crushing blow the end bent for a moment',
+  s.sting.band.length === 1 && s.sting.band[0][0] === 8 && s.torn === 'torn' && s.clean === 'clean' && s.crush.wound === 'crush' && s.crush.bent > 0.08 && s.crush.after < 0.02 && s.sting.faded
+  && s.keepers === 'crush,clean,torn,crush,sting,torn,torn' && s.cap.segs === 16 && s.cap.pieces === 0 && s.cap.flinch === 1, JSON.stringify(s));
+
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');

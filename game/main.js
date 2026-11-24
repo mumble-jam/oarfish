@@ -21,6 +21,7 @@ import { createKelpwood, KELPWOOD } from './kelpwood.js';
 import { createShapeView } from './shapes.js';
 import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
+import { createTail, TAIL } from './tail.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
 const START_SEGS = 10, MIN_SEGS = 4, MAX_SEGS = 26, SHED_COST = 3;
@@ -142,6 +143,7 @@ export async function start(saved = {}) {
       sh.uniforms.uPulse = fishPulse;
       sh.vertexShader = `uniform vec3 uPulse;\nvarying float vPulse;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPulse = uPulse.y * exp(-pow((-position.z / uPulse.z - uPulse.x) / 0.085, 2.0));\n  transformed.xy *= 1.0 + 0.22 * vPulse;')}`;
       sh.fragmentShader = `varying float vPulse;\n${sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.86, 0.6) * vPulse * 0.55;')}`;
+      tail.shade(sh); // the tail's buds, wound, marks and the calm sign (tail.js)
     };
   }
   // the oarfish is a component too: its colours as they stand now, laid on the materials every length of body shares
@@ -154,11 +156,16 @@ export async function start(saved = {}) {
   });
   const wireMat = new THREE.MeshBasicMaterial({ color: '#06222e', wireframe: true, transparent: true, opacity: 0.6 });
   const rig = new OarfishRig();
+  // ---- the tail that comes off and grows back (tail.js): the picture of the length changing, none of it a rule. buildFish asks it how to build
+  // the end of the body; a loss hands it the joint and the kind of hit; it poses its marks on the bones after the rig each frame (`tail.step`)
+  const tail = createTail({ scene, rig, mats: fishMats, kit: () => kit, foes: () => foes, world: () => world, longest: () => run.longest, safe: () => (run.state === 'play' ? run.safe : 0) });
+  Object.defineProperty(window, '__tail', { get: () => tail, configurable: true }); // for the checks: window.__tail
   const show = { wire: !!saved.wire, bones: !!saved.bones };
   let fish = null;
   function buildFish(segments) {
     if (fish) { scene.remove(fish.group, fish.helper); fish.mesh.geometry.dispose(); fish.mesh.skeleton.dispose(); fish.helper.dispose?.(); }
-    const built = buildOarfish({ bones: segments, materials: fishMats, merge: false, clip: false });
+    const end = tail.build(segments); rig.taper = end.whole / segments; // a stump keeps the taper it had: the hit shapes read it too (shapes.js)
+    const built = buildOarfish({ bones: segments, materials: fishMats, merge: false, clip: false, ...end });
     fishPulse.value.z = 0.78 * 0.4 * segments; glowFish(segments); // the model's own length, for the swell; and the glow its length has earned
     const mesh = built.mesh;
     const twin = (material, order) => { const m = new THREE.SkinnedMesh(mesh.geometry, material); m.bind(mesh.skeleton, mesh.bindMatrix); m.frustumCulled = false; m.renderOrder = order; built.group.add(m); return m; };
@@ -297,7 +304,8 @@ export async function start(saved = {}) {
       if (cap >= 0) { // the Cap takes it
         run.shells.splice(cap, 1); shellsChanged(); buildFish(run.segs);
         run.safe = 1; pulse('hurt'); moment('burst'); tell('It took that bite for you.', 4, { kind: 'warn', title: 'The Cap broke' });
-      } else lose(n, kind);
+        tail.hit(joint, null); // it flinches all the same
+      } else lose(n, kind, joint);
       if (mods.thorns && kind === 'biter') { const h = foes.kill(foes.biters.find((b) => b.pos === from)); if (h) for (let i = 0; i < 2; i++) foes.spawnPiece(h.pos, 'debris'); }
       return true;
     },
@@ -391,6 +399,7 @@ export async function start(saved = {}) {
     said.clear(); hintQueue.length = 0; hintT = 0;
     motes.length = 0; // a catch still on its way to the mouth belongs to the dive that made it
     $('end').classList.remove('on'); $('fade').classList.remove('on');
+    tail.dive(); // whole again
     buildFish(run.segs);
     enterFloor(0, false);
     moment('start');
@@ -548,9 +557,9 @@ export async function start(saved = {}) {
     if (grew && growCost(run.segs, 1) >= LENGTH.cost[0] + 3) say('cost', 'The longer you are, the more each new segment costs. A long body needs the bigger swarms.', 8);
     if (run.segs >= 12 && run.floor === 0) say('well', 'You are long enough now to go down. Somewhere the seabed is cracked open: dive into the rift when you find it.', 9);
   }
-  function lose(n, kind) {
-    const N = rig.spine.length;
-    for (let i = 0; i < n; i++) foes.spawnPiece(rig.joints[Math.max(N - i, 1)], 'debris');
+  function lose(n, kind, joint) {
+    { const how = tail.markOf(kind === 'guard' ? guard?.kind : kind); tail.hit(joint, how); // (tail.js) the flinch from where it was hit, and the mark of what hit it;
+      if (run.segs - n >= MIN_SEGS) tail.cut(n, how, null, run.shells.filter((s) => s.seg > run.segs - n)); } // what is lost leaves as one piece of the body, its shells on it
     pulse('hurt'); run.chain = 0; run.chainT = 0; run.harmony = Math.max(0, run.harmony - 2); run.drive = 0; letGo('bite');
     if (run.segs - n < MIN_SEGS) return die();
     run.segs -= n; run.safe = 1.5;
@@ -567,6 +576,7 @@ export async function start(saved = {}) {
     if (run.segs - SHED_COST < MIN_SEGS) { tell('Too short to shed your tail.', 3, { kind: 'warn' }); return; }
     const worn = run.shells.find((s) => s.seg > run.segs - SHED_COST); // a shell on the part being shed goes with it, and the bait takes its power
     const piece = foes.spawnPiece(rig.joints[rig.spine.length], 'decoy', worn ? worn.type : null);
+    tail.cut(SHED_COST, tail.markOf('shed'), piece, worn ? [worn] : []); // the bait is the tail itself (tail.js)
     run.segs -= SHED_COST; run.safe = 0.9; rig.boost = 1.6;
     trimShells();
     if (worn) throwShell(piece, worn.type);
@@ -609,7 +619,7 @@ export async function start(saved = {}) {
     return true;
   }
   function throwShell(piece, type) {
-    piece.mesh.add(kit.mesh(type, 0.55));
+    if (!piece.model) piece.mesh.add(kit.mesh(type, 0.55)); // (a tail shed whole carries its shell where it rode: tail.js)
     if (type === 'ring') { piece.life = piece.full = 14; piece.pull = 44; }
     else if (type === 'cap') { piece.life = piece.full = 21; piece.tough = true; }
     else if (type === 'fan') { run.stamina = 1; run.winded = false; rig.boost = 3; }
@@ -1468,6 +1478,23 @@ export async function start(saved = {}) {
   $('dev-keeper').addEventListener('click', () => { if (guard && !guard.done) { guard.debug.fall(); showDev(`The ${guard.kind} is beaten: the rift is open.`); } });
   $('dev-marker').addEventListener('click', () => { devSee.marker = !devSee.marker; $('dev-marker').setAttribute('aria-pressed', String(devSee.marker)); stir(); showDev(devSee.marker ? 'The old marker is back, for you only: it points to the rift (or to the nursery’s lesson) with how far it is.' : 'Marker off, as a player has it.'); });
   $('dev-seal').addEventListener('click', () => { devSee.seal = SEAL.looks[(SEAL.looks.indexOf(devSee.seal) + 1) % SEAL.looks.length]; $('dev-seal').textContent = `Closed rift: ${devSee.seal}`; guard?.reseal(devSee.seal); stir(); showDev(devSee.seal === 'glass' ? 'A closed rift is sealed by a sheet like a second surface.' : 'A closed rift is filled by a shoal of small silver fish.'); });
+  { // ---- testing tools for the tail (tail.js): every kind of loss and growth without a fight, and which way the tip goes
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-tail';
+    const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
+    const hurt = (n, j, kind) => { if (run.segs - n < MIN_SEGS) return 'Too short for that: grow first.'; run.safe = 0; run.hush = 0; game.bite(n, j, null, kind); };
+    const grow = (k) => { const to = Math.min(MAX_SEGS, run.segs + k); if (to === run.segs) return 'Full grown already.'; run.segs = to; buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); remember(); growPulse(1, false); pulse('grow'); };
+    mk('dev-lose', 'Lose a segment', () => hurt(1, run.segs, 'bite'));
+    mk('dev-cut', 'Cut four', () => hurt(4, run.segs - 4, 'cut'));
+    mk('dev-sting', 'Sting', () => hurt(1, Math.round(run.segs / 2), 'sting'));
+    mk('dev-crush', 'Crush two', () => hurt(2, run.segs - 2, 'crush'));
+    mk('dev-grow1', 'Grow one', () => grow(1));
+    mk('dev-grow3', 'Grow three', () => grow(3));
+    const tipText = () => `Tail tip: ${TAIL.tip === 'regrow' ? 'grows back' : 'stump stays'}`;
+    const tip = document.createElement('button'); tip.type = 'button'; tip.id = 'dev-tip'; tip.textContent = tipText(); row.append(tip);
+    tip.addEventListener('click', () => { TAIL.tip = TAIL.tip === 'regrow' ? 'stump' : 'regrow'; tip.textContent = tipText(); buildFish(run.segs); stir();
+      showDev(TAIL.tip === 'regrow' ? 'A lost tip grows back, last, once the fish is as long again as it has been at its longest this dive.' : 'A stump stays for the rest of the dive; new segments grow behind it.'); });
+    $('dev-msg').before(row);
+  }
   {
     const ls = $('f-look');
     ls.value = Number.isFinite(fp.look) ? fp.look : SHIPPED_FEEL.look;
@@ -1837,6 +1864,7 @@ export async function start(saved = {}) {
     fall(dt);
     run.safe = Math.max(0, run.safe - dt); run.hush = Math.max(0, (run.hush || 0) - dt);
     rig.update(dt, inp, arena);
+    tail.step(dt); // (tail.js) buds, the wound, the flinch and the calm sign, after the rig has posed the body
     if (run.state === 'play' && rig.dashT > 0) for (const u of world.urns) { // a dash breaks a sealed jar open
       if (u.broken || Math.hypot(wrapD(rig.snout.x - u.x), wrapD(rig.snout.z - u.z)) > u.col.r + 0.85 || rig.snout.y > u.y + u.size + 0.4) continue;
       world.breakUrn(u); moment('ram'); run.freeze = 0.06; cam.shake = Math.max(cam.shake, 0.35); rig.dashT = 0;
@@ -1864,7 +1892,7 @@ export async function start(saved = {}) {
     hauling(dt);
     if (run.state === 'play' && !tut.on && run.time > 16 && rig.speed > 2) say('oars', dev === 'pad' ? `${pb('oarL')} and ${pb('oarR')} are your oars. Pull them in turn, on the beat of the band. Each pull in time adds a voice to the chord and speed to your swim.` : `${kb('oarL')} and ${kb('oarR')} are your oars. Pull them in turn, on the beat of the band. Each pull in time adds a voice to the chord and speed to your swim.`, 10);
     if (pulse3.at < 1.25) { pulse3.at += dt * pulse3.pace; fishPulse.value.x = pulse3.at; fishPulse.value.y = pulse3.k * clamp((1.25 - pulse3.at) / 0.3, 0, 1); } else fishPulse.value.y = 0;
-    fish.mesh.visible = run.state === 'dead' ? run.stateT < 0.2 || Math.floor(run.stateT * 9) % 2 === 0 : !(run.safe > 0 && run.state === 'play' && Math.floor(run.time * 14) % 2);
+    fish.mesh.visible = run.state === 'dead' ? run.stateT < 0.2 || Math.floor(run.stateT * 9) % 2 === 0 : true; // it no longer blinks while it cannot be hurt: tail.js shows that calmly
 
     // going most of the way round something catches it
     let wrapBest = 0;
@@ -1930,7 +1958,7 @@ export async function start(saved = {}) {
       if (run.state === 'play' && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.atGoal(rig.pos)) { // the palace gate only leads into the hall
         const owed = tollOf(run.segs);
         if (!owed && couldFeed()) { run.state = 'refused'; run.stateT = 0; moment('burst'); pulse('hurt'); tell('Too short for the rift. Feed first.', 4, { kind: 'warn' }); } // it cannot spare the toll, and there is still food here
-        else { run.toll = owed; const N = rig.spine.length; for (let i = 0; i < owed; i++) foes.spawnPiece(rig.joints[Math.max(N - i, 1)], 'debris'); // what the rift takes is left behind in the cloud
+        else { run.toll = owed; if (tail.cut(owed, tail.markOf('toll'))) buildFish(run.segs - owed); // what the rift takes is left behind in the cloud, one piece; the count goes when the band does (payToll)
           run.state = 'descend'; run.stateT = 0; fade(true, `#${world.rift.murk.getHexString()}`); moment('descend'); know('down'); }
       }
     }

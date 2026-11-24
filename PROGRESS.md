@@ -1,3 +1,25 @@
+# The tail that comes off and grows back (branch tail-sheds): progress
+
+Brief: the tail really comes off as one piece; growth buds from the stump; hit reactions with no blink; each kind of hit leaves its mark. No rule changes. Worktree `/home/claude/oarfish-tailgrow`; scratch and logs `/home/claude/tail-work/`; sheet `/home/claude/tail-sheet.jpg`.
+
+## Steps
+- [x] 1. The tail comes off: `oarfish.js` builds a stump (`whole`, `end`, `wound`) and a piece (`from`, `front`); `tail.js` cuts, poses and moves the piece on the dive's loose piece (debris, or the bait); one piece per loss (lose, shed, toll); the mine's extra bit gone.
+- [x] 2. Growth buds (shader), pale then coloured; the wound heals to a dome; tip setting (`TAIL.tip`, testing tools).
+- [x] 3. Flinch, flare, recoil; no blink; the calm sign (paler + sheen, wound glowing).
+- [x] 4. Marks: sting band, torn, clean, crushed-and-bent.
+- [x] Testing tools (built from main.js, row `dev-tail`). [ ] checks run; sheet looked at; CLAUDE.md; merge.
+- Note: the four steps share one file and one shader, so they were built together and committed as one; first pictures (sheet1) showed the piece reads as the fish's own tail, the stump blunt, the crush bend and the sting band plain; the first spot was in kelp and is replaced by an open one.
+
+## Decisions (and why)
+- The bud is drawn only: the new segment is in the rig (joints, hit shapes) at once, as the rule has it, and its skin swells in the shader over 1 s (next ones start 0.2 s apart, all under way within 0.4 s, so the picture is whole within 1.4 s at most). What can be hit runs ahead of what is drawn by at most the bud's missing length for that time; shrinking the hit shapes would have changed a rule (a bite on the bud missing).
+- The stump keeps the taper the body had (`whole`): the body left is the front of the longer fish, so nothing moves when the piece leaves. The hit shapes read the same taper (`rig.taper`, shapes.js), so a thick stump is hit as thick.
+- Flinch, crest flare, head recoil and the crushed end's bend are drawn on the bones after the rig poses them; the rig's joints (what the game judges by) do not move. They all happen inside the time the fish cannot be hurt, so no hit is judged against a body drawn elsewhere.
+- Marks: biter, angler, leech, hook, the Sum and the Lamplighter tear (torn end); jellyfish and the spined drifters sting (pale band); the Shearer cuts (clean flat end); the Keeper and the Warden crush (end bent); a shed and the rift's toll leave a clean end.
+- A shed's shell rides on the piece where it was worn, at its worn size, instead of the big shell spun on the old bait.
+- The toll's piece leaves when the descent starts, and the body is drawn without it from then; the count still changes when the next band opens, as before (0.8 s, under the fade).
+
+---
+
 # The reef head's life (branch reef-life): progress
 
 Brief: a cleaning station at the reef's middle, trumpetfish that ride the oarfish, coral that grows from dive to dive. All behaviour in `game/reef.js` (`REEF` table); hooks in main.js and npc.js are one block each. Worktree `/home/claude/oarfish-reef`; logs `/home/claude/reef-logs/`; sheet `/home/claude/reef-sheet.jpg`.

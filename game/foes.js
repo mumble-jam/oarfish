@@ -202,7 +202,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     if (m.pos.distanceToSquared(ctx.snout) < 49) state.mineNear = true;
     if (game.safe()) return;
     const J = ctx.joints;
-    for (let j = 1; j < J.length; j++) if (m.pos.distanceToSquared(J[j]) < 0.55 * 0.55) { if (game.bite(1, j, m.pos, 'mine')) { fell(m); spawnPiece(m.pos, 'debris'); } break; } // the head pushes past it; the body behind does not
+    for (let j = 1; j < J.length; j++) if (m.pos.distanceToSquared(J[j]) < 0.55 * 0.55) { if (game.bite(1, j, m.pos, 'mine')) fell(m); break; } // (what it took leaves as one piece of the body: tail.js) // the head pushes past it; the body behind does not
   }
   // ------------------------------------------------------------ leeches: they fasten on the middle of the body and eat what the fish has eaten
   function updateLeech(l, dt, ctx) {

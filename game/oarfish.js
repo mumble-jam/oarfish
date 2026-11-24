@@ -58,7 +58,15 @@ function curve(pts) {
 // segments), and at each step the crest on its head stands taller. The game deepens the glow of its fins by the same measure.
 export const stature = (segs) => (segs >= 24 ? 3 : segs >= 19 ? 2 : segs >= 14 ? 1 : 0);
 export const CREST = [1, 1.25, 1.55, 1.9]; // how tall the crest stands at each standing, against the plate's
-export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, materials: sharedMaterials = null, merge = true, clip = true, palette = null, crest = null } = {}) {
+// The tail can be lost and grown back (tail.js). Four things say how the end of the body is built; left out, it is the whole fish it always was:
+//   whole  the length, in bones, its taper is laid over. A body that has lost its tail keeps the shape it had: it is the front of the longer fish.
+//   end    'tip' (the tail spines and a pointed cap) or 'stump' (a cap over the cut, and no spines).
+//   wound  how the stump was made: 'clean' (cut or shed: flat), 'torn' (bitten: ragged), 'crush' (pinched flat). Every way heals to the same dome:
+//          each corner of the cap carries `healTo`, how far it moves to get there, and tail.js moves it in the shader.
+//   from   build only what lies behind this joint, with a cap over its front: the piece that has come away. Everything on it is weighted to the
+//          bone at its front or behind, so it can be posed on its own. `front` is that cap's wound, `healed` how far the old stump at its back had healed.
+// Each corner also carries `part`: 0 the body, 1 the crest, 2 the stump's cap, 3 the tail spines, 4 a cap that has healed, 5 the front of a piece.
+export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, materials: sharedMaterials = null, merge = true, clip = true, palette = null, crest = null, whole = 0, end = 'tip', wound = 'clean', from = 0, front = 'clean', healed = 1 } = {}) {
   const tall = crest ?? CREST[stature(boneCount)];
   // repeatable noise keyed by (ring, slot), so the body keeps its shape when the fish grows or shrinks
   const h01 = (a, b) => {
@@ -74,6 +82,8 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   const NB = Math.max(3, boneCount | 0); // spine bones
   const L = SEG * NB; // neck → tail tip
   const NRING = NB * 2; // body ring segments (two per bone)
+  const NW = Math.max(NB, whole | 0), LW = SEG * NW; // the length the taper is laid over (tail.js): the body as it was before it lost its tail
+  const stump = end === 'stump';
 
   const hOf = curve([[0, 1.0], [0.06, 1.06], [0.3, 1.0], [0.55, 0.88], [0.75, 0.66], [0.9, 0.38], [1, 0.07]]);
   const wOf = curve([[0, 0.48], [0.06, 0.5], [0.3, 0.44], [0.6, 0.33], [0.85, 0.19], [1, 0.04]]);
@@ -88,8 +98,9 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   const JAW = addBone('jaw', HEAD, v(0, -0.44, 0.7));
   const SP = [];
   for (let k = 0; k < NB; k++) {
-    SP.push(addBone(`spine_${String(k + 1).padStart(2, '0')}`, k === 0 ? ROOT : SP[k - 1], v(0, ycOf((k * SEG) / L), -k * SEG)));
+    SP.push(addBone(`spine_${String(k + 1).padStart(2, '0')}`, k === 0 ? ROOT : SP[k - 1], v(0, ycOf((k * SEG) / LW), -k * SEG)));
   }
+  const keeps = new Set(); for (let k = from; k < NB; k++) keeps.add(SP[k]); // a piece keeps the bones behind its cut
 
   // weights for anything that should bend with the body, from its rest-pose z
   function wSpine(z) {
@@ -113,12 +124,18 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   const tris = [];
   let curW = (p) => wSpine(p.z);
   const withW = (w, fn) => { const prev = curW; curW = w; fn(); curW = prev; };
+  let curPart = 0, curHeal = null; // what each corner is (see the top) and, on a stump's cap, where it goes as it heals
+  const asPart = (part, fn, heal = null) => { const a = curPart, b = curHeal; curPart = part; curHeal = heal; fn(); curPart = a; curHeal = b; };
+  // a piece (from > 0): only what lies behind the cut, every weight moved off the bones in front of it onto the first bone it keeps
+  const cutZ = -from * SEG, keepW = (w) => (from > 0 ? w.map(([b, x]) => [keeps.has(b) ? b : SP[from], x]) : w);
 
   const _a = v(), _b = v(), _n = v();
   function push(a, b, c, m) {
     _n.crossVectors(_a.subVectors(b, a), _b.subVectors(c, a));
     if (_n.lengthSq() < 1e-14) return;
-    tris.push({ m, p: [a.clone(), b.clone(), c.clone()], w: [curW(a), curW(b), curW(c)] });
+    if (from > 0 && curPart !== 5 && ((a.z + b.z + c.z) / 3 > cutZ - 1e-6 || !curW(a).some(([bone]) => keeps.has(bone)))) return; // (the oars hang back from the neck: they are not the tail's)
+    const h = (p) => (curHeal ? curHeal(p) : null);
+    tris.push({ m, p: [a.clone(), b.clone(), c.clone()], w: [keepW(curW(a)), keepW(curW(b)), keepW(curW(c))], part: curPart, h: [h(a), h(b), h(c)] });
   }
   // face toward `dir`
   function triDir(a, b, c, m, dir) {
@@ -166,7 +183,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   ];
   const HEAD_SEGS = rings.length;
   for (let i = 0; i <= NRING; i++) {
-    const u = i / NRING;
+    const u = i / (2 * NW);
     let hh = hOf(u) / 2, hw = wOf(u) / 2;
     const yc = ycOf(u);
     let ju = 0, jl = 0, jt = 0, jb = 0;
@@ -177,7 +194,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
       jt = j(3, -0.02, 0.02) * hh; jb = j(4, -0.025, 0.025) * hh;
     }
     rings.push({
-      z: -u * L,
+      z: -u * LW,
       Ty: yc + hh + jt, Ux: 0.9 * hw, Uy: yc + 0.56 * hh + ju,
       Lx: hw, Ly: yc - 0.56 * hh + jl, By: yc - hh + jb,
     });
@@ -241,12 +258,43 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
     const loop = [p.T, p.UR, p.LR, p.B, p.LL, p.UL];
     for (let i = 0; i < 6; i++) triRef(c, loop[i], loop[(i + 1) % 6], i === 2 || i === 3 ? 'Mouth' : 'Face', ref);
   }
-  { // tail cap
+  if (!stump) { // tail cap
     const r = rings[rings.length - 1], p = ringPts(r);
     const c = v(0, (r.Ty + r.By) / 2, r.z - 0.06), ref = v(0, c.y, r.z + 0.2);
     const loop = [p.T, p.UR, p.LR, p.B, p.LL, p.UL];
     for (let i = 0; i < 6; i++) triRef(c, loop[i], loop[(i + 1) % 6], 'BodyTop', ref);
   }
+  // A cap over a cut, facing back (dir -1: the stump) or forward (dir 1: the front of a piece). Six corners on the body's last ring, six between them
+  // a little in, and a middle. How it was made shapes it: 'clean' flat, 'torn' the inner corners pushed out and back unevenly, 'crush' pinched flat
+  // top to bottom. A stump's cap heals to a dome (healTo); a piece's front does not heal; a piece's own old stump is baked as far as it had healed.
+  function cap(r, dir, how, part, bake = 0) {
+    const p = ringPts(r), rim = [p.T, p.UR, p.LR, p.B, p.LL, p.UL], cy = (r.Ty + r.By) / 2, hh = (r.Ty - r.By) / 2;
+    const ragged = (i) => (h01(i + 31, Math.round(r.z * 100)) - 0.5);
+    const inner = rim.map((q, i) => {
+      const t = v(q.x * 0.55, cy + (q.y - cy) * 0.55, r.z);
+      if (how === 'torn') { t.z += dir * hh * (0.12 + 0.5 * Math.max(0, ragged(i) + 0.25)); t.x *= 1 + 0.6 * ragged(i + 7); t.y += hh * 0.25 * ragged(i + 13); }
+      else if (how === 'crush') { t.y = cy + (t.y - cy) * 0.25; t.x *= 1.5; t.z += dir * hh * 0.08; }
+      return t;
+    });
+    const mid = v(0, cy, r.z + dir * (how === 'torn' ? -0.05 * hh : how === 'crush' ? 0.04 * hh : 0.01 * hh));
+    const dome = (q) => { // where a corner goes as the stump heals: onto a smooth dome behind the last ring
+      if (q === mid) return v(0, cy, r.z + dir * hh * 0.62);
+      const i = inner.indexOf(q); if (i < 0) return q.clone();
+      const o = rim[i]; return v(o.x * 0.6, cy + (o.y - cy) * 0.6, r.z + dir * hh * 0.42);
+    };
+    const heal = (q) => dome(q).sub(q);
+    if (bake) { for (const q of [mid, ...inner]) q.addScaledVector(heal(q), bake); }
+    const ref = v(0, cy, r.z - dir * 0.3), hf = part === 2 ? (q) => { for (const o of [mid, ...inner]) if (o.distanceToSquared(q) < 1e-12) return heal(o); return v(); } : null;
+    asPart(part, () => {
+      for (let i = 0; i < 6; i++) {
+        const j = (i + 1) % 6;
+        quadRef(rim[i], rim[j], inner[j], inner[i], i === 0 || i === 5 ? 'BodyTop' : i === 2 || i === 3 ? 'Belly' : 'Body', ref);
+        triRef(inner[i], inner[j], mid, 'Belly', ref);
+      }
+    }, hf);
+  }
+  if (stump) withW(() => [[SP[NB - 1], 1]], () => cap(rings[rings.length - 1], -1, wound, from > 0 ? 4 : 2, from > 0 ? healed : 0));
+  if (from > 0) withW(() => [[SP[from], 1]], () => cap(ringAt(cutZ), 1, front, 5));
 
   // ------------------------------------------------------------------ jaw
   withW(() => [[JAW, 1]], () => {
@@ -328,8 +376,8 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
       const jit = Array.from({ length: 6 }, () => [srr(-0.18, 0.18), srr(0.8, 1.2)]);
       if (placed.some((p) => Math.hypot((p.d - d) * 0.8, (p.vv - vv) * 0.9) < (p.radN + radN) * 1.9)) continue;
       placed.push({ d, vv, radN });
-      if (d > 0.93 * L) continue;
-      const u = d / L, z = -d, r = ringAt(z), y = r.Ly + (r.Uy - r.Ly) * vv;
+      if (d > (stump ? L - 0.12 : 0.93 * L)) continue;
+      const u = d / LW, z = -d, r = ringAt(z), y = r.Ly + (r.Uy - r.Ly) * vv;
       const rad = radN * Math.pow(hOf(u), 0.75), pts = [];
       for (let i = 0; i < n; i++) {
         const a = a0 + ((i + jit[i][0]) / n) * Math.PI * 2, q = rad * jit[i][1];
@@ -352,14 +400,14 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
     const step = SEG / 4, z0 = -0.42, n = Math.round((L - 0.05 - 0.42) / step);
     const st = [];
     for (let j = 0; j <= n; j++) {
-      const z = z0 - j * step, u = -z / L, r = ringAt(z);
+      const z = z0 - j * step, u = -z / LW, r = ringAt(z);
       const s = (r.Ty - r.By);
       const d = 0.05 * s, x = Math.max((r.Ux * d) / (r.Ty - r.Uy), 0.006);
-      const fh = finOf(u) * (j % 2 === 0 ? 1 : 0.84) * (j === n ? 0.7 : 1);
+      const fh = finOf(u) * (j % 2 === 0 ? 1 : 0.84) * (j === n && !stump ? 0.7 : 1);
       st.push({ u, R: v(x, r.Ty - d, z), Lp: v(-x, r.Ty - d, z), top: v(0, r.Ty + fh, z - 0.36 * fh) });
     }
     for (let j = 0; j < n; j++) {
-      const a = st[j], b = st[j + 1], m = finTone(((a.u + b.u) / 2) * L), f = j % 2 === 0;
+      const a = st[j], b = st[j + 1], m = finTone(((a.u + b.u) / 2) * LW), f = j % 2 === 0;
       quadDir(a.R, b.R, b.top, a.top, m, v(1, 0, 0), f);
       quadDir(a.Lp, b.Lp, b.top, a.top, m, v(-1, 0, 0), f);
     }
@@ -392,7 +440,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
         es.push(v(0, -Math.sin(a), Math.cos(a))); // in-plane normal of the ray, pointing forward
       }
       rays.push({ pts, es, zb });
-      withW(() => wSpine(zb), () => {
+      withW(() => wSpine(zb), () => asPart(1, () => {
         const mats = ['FinRed', 'FinMid', 'FinPink', 'FinPink', 'FinMid'];
         const sect = (k) => {
           const s = k / K, tx = lerp(0.042, 0.011, s), c = lerp(0.105, 0.02, s), q = pts[k], e = es[k];
@@ -414,14 +462,14 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
           const back = es[4].clone().negate();
           addPlate([q(0.15), q(0.55).addScaledVector(back, 0.2), q(0.95)], v(0.007, 0, 0), 'FinRed');
         }
-      });
+      }));
     }
     // low membrane tying the rays into one crown
     for (let i = 0; i < NR - 1; i++) {
       const a = rays[i], b = rays[i + 1];
-      withW(() => wSpine((a.zb + b.zb) / 2), () => {
+      withW(() => wSpine((a.zb + b.zb) / 2), () => asPart(1, () => {
         addPlate([a.pts[0], a.pts[1], b.pts[1], b.pts[0]], v(0.007, 0, 0), 'FinMid');
-      });
+      }));
     }
   }
 
@@ -445,7 +493,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   // ------------------------------------------------------------------ pelvic filaments (the "oars")
   const pelvic = {};
   for (const side of [1, -1]) {
-    const NS = 8, NBF = 4, len = Math.min(4.5, L * 0.42);
+    const NS = 8, NBF = 4, len = Math.min(4.5, LW * 0.42);
     const base = v(side * 0.05, -0.47, -0.3);
     const d0 = v(side * 0.085, -0.13, -1).normalize();
     const at = (s) => base.clone().addScaledVector(d0, len * s).add(v(0, -0.2 * Math.sin(Math.PI * Math.pow(s, 0.8)), 0));
@@ -485,14 +533,14 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   }
 
   // ------------------------------------------------------------------ tail tip spines
-  withW(() => [[SP[NB - 1], 1]], () => {
+  if (!stump) withW(() => [[SP[NB - 1], 1]], () => asPart(3, () => {
     const tail = rings[rings.length - 1], o = v(0, (tail.Ty + tail.By) / 2, tail.z + 0.03);
     const spec = [[62, 0.34, 'FinMid'], [34, 0.42, 'FinRed'], [8, 0.48, 'FinRed'], [-20, 0.4, 'FinMid'], [-46, 0.3, 'FinPink']];
     for (const [deg, len, mat] of spec) {
       const a = deg * DEG, d = v(0, Math.sin(a), -Math.cos(a)), e = v(0, Math.cos(a), Math.sin(a));
       addPlate([o.clone().addScaledVector(e, 0.03), o.clone().addScaledVector(d, len), o.clone().addScaledVector(e, -0.03)], v(0.008, 0, 0), mat);
     }
-  });
+  }));
 
   // ================================================================== assemble
   const matNames = Object.keys(PALETTE);
@@ -505,7 +553,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   tris.sort((a, b) => matNames.indexOf(a.m) - matNames.indexOf(b.m));
 
   const nv = tris.length * 3;
-  const pos = new Float32Array(nv * 3), si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4);
+  const pos = new Float32Array(nv * 3), si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4), part = new Float32Array(nv), healTo = new Float32Array(nv * 3);
   let geo = new THREE.BufferGeometry();
   let gStart = 0, gMat = -1;
   tris.forEach((t, ti) => {
@@ -518,6 +566,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
     for (let k = 0; k < 3; k++) {
       const i = ti * 3 + k;
       pos.set([t.p[k].x * scale, t.p[k].y * scale, t.p[k].z * scale], i * 3);
+      part[i] = t.part; if (t.h[k]) healTo.set([t.h[k].x * scale, t.h[k].y * scale, t.h[k].z * scale], i * 3);
       const w = t.w[k].filter((e) => e[1] > 1e-4), sum = w.reduce((s, e) => s + e[1], 0);
       w.forEach((e, q) => { si[i * 4 + q] = e[0]; sw[i * 4 + q] = e[1] / sum; });
     }
@@ -526,6 +575,8 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
   geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  geo.setAttribute('part', new THREE.BufferAttribute(part, 1));
+  geo.setAttribute('healTo', new THREE.BufferAttribute(healTo, 3));
   geo.computeVertexNormals(); // non-indexed → one normal per face (flat shading baked in)
   if (merge) {
     const groups = geo.groups.map((g) => ({ ...g }));
