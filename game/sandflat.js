@@ -44,7 +44,21 @@ export const SANDFLAT = {
   // `near` and `near + span` it is part way down. A crossing: the head in over the rim and out again at least `across` (of the rim's radius) from
   // where it came in. An eel was passed near if any part of the body came within `passed` m of it across the sand. Grade: of those, the part that
   // never went all the way down: at least each of `grades` is a step (1, 2, 3); 3 is every one of them up. Fewer than `least` passed near: no grade.
-  eels: { apart: 3.3, keep: 2.2, flow: 0.25, pick: 1, lift: 0.3, calm: 0.9, per: 0.7, quiet: 1.6, jerk: 0.12, dash: 13, span: 1.2, passed: 2.5, across: 1.1, least: 12, grades: [0.6, 0.85, 1] },
+  // Height: a body passing over them is what sends real garden eels down, so how high it swims buys nothing: the gap over an eel counts for no
+  // more than `over` metres (a fish at its lowest, 1.5 m off the bed, is 1.2 m over an eel's eye), and only a body more than `sky` metres over it is
+  // out of its sight. (Before, a fish that held "rise" and swam 1.6 m higher sent none down at a plain swim and earned full marks.)
+  eels: { keep: 2.2, flow: 0.25, pick: 1, lift: 0.3, calm: 0.9, per: 0.7, quiet: 1.6, jerk: 0.12, dash: 13, span: 1.2, passed: 2.5, across: 1.1, least: 12, grades: [0.6, 0.85, 1], over: 1.2, sky: 9,
+    // THE MEADOW AS LIVING COLONIES (the reviewer saw dark rods planted in even rows, like a crop). colonies: as many as there were (thirteen of
+    // twenty), laid as a sunflower over the meadow and pulled `clump` of the way toward the nearest of four clumps; each colony spread from `spread`
+    // of the model's own to `spread` + `spreadMore`; `thin`: the share of holes left empty. A bare lane of sand winds across the meadow along the way
+    // the flat is come into (`lane`: no hole within `half` metres of its middle line, which runs `off` metres to one side of the meadow's middle and
+    // bends `bend` metres): the real meadows have bare ground between colonies, and it is the way over the meadow at a plain swim. Each eel its own
+    // height (`tall`: from the first to the second times the model), lean (`lean`: radians, forward and sideways), tone (`tone`) and its own time in
+    // its sway; every one still faces into the water. All of it from each colony's and each eel's own index: no run of numbers is drawn
+    colonies: 13, clump: 0.42, spread: 0.72, spreadMore: 0.5, thin: 0.16, lane: { half: 2.1, off: 1.1, bend: 0.9 }, tall: [0.78, 1.2], lean: [0.22, 0.16], tone: [0.84, 1.16], lit: 0.16,
+    // in a current (the dive's water: bloom.js, MIX): they stand lower and bend harder down it (the rig's own `flow`, `run`), and pick less
+    // (`pickRun`); how fast they come round to it: `ease`. Resting (the dive rests the sand flat): all down, and of every `heads` one a head shows
+    run: 0.85, pickRun: 0.3, ease: 0.5, heads: 0.12 },
   // THE MARKET. table: which of the four tables the line waits at (counted from the place's own order). scale: the crabs, times the model's own four
   // sizes. gap: room between two in the line, of their sizes. foot: how far out from the table's edge the head of the line is. The move: a segment that
   // carries a shell over the table (within its size + `reach` across the sand), the body slower than `slow`, for `hold` seconds. trades: in a dive.
@@ -66,8 +80,12 @@ export const SANDFLAT = {
   // the nest: a pale disc ahead and to the left of the start, with three eels on it (one up for each grade of the best crossing) and a small ring of
   // fragments for each circle finished (up to three shown)
   nest: { f: 1.9, r: -2.7, rings: 3 },
+  // a fragment carried in the mouth (it was held inside the head, and could not be seen): this far ahead of the snout's tip and below it, drawn this
+  // much bigger than one lying (16), with a halo this big that beats slowly
+  mouth: { ahead: 0.24, below: 0.05, size: 22, halo: 2.1 },
+  drift: 0.45, // in a current, how fast (m/s) the puffs of sand go down it
   words: {
-    eels: 'Garden eels sink when something comes at them fast. Cross their meadow slowly and smoothly, and they stay up.',
+    eels: 'Garden eels sink when something big comes near them fast, from the side or from above. Go over them slowly, or keep to the bare sand between their colonies.',
     market: 'Hermit crabs move house in a line. Lie across their table, still, to set a shell down: the smallest crab’s shell is then yours.',
     burrow: 'The goby keeps watch for its shrimp. Hold still near by and the shrimp goes back to digging.',
     circle: 'A puffer builds this circle over many dives. Shell fragments set on it hurry it on.',
@@ -105,7 +123,7 @@ export function createSandflat(scene, world, hooks) {
   // to be seen from the dive's camera, and each is a draw more in the sun's pass; of a hermit crab only its shell and its body cast
   const noShadow = (o, keep = () => false) => o.traverse((x) => { if (x.isMesh && !keep(x)) x.castShadow = false; });
   const glow = own(glowTexture());
-  const off = { x: 0, z: 0 }, J = [], head = new THREE.Vector3();
+  const off = { x: 0, z: 0 }, J = [], head = new THREE.Vector3(), drift = new THREE.Vector3(); // drift: the water's own going, which the puffs of sand go with (a current)
   const r = rng((hooks.seed | 0) * 977 + 71503); // the crabs' shells, and nothing else
   const kept = hooks.kept() || {};
   const state = { t: 0, near: false, eels: { best: kept.eels || null, crossing: null, last: null, crossings: 0 }, market: { trades: 0, busy: null, hold: 0, last: null }, burrows: null, circle: null, carry: null, carried: 0, log: [] };
@@ -115,14 +133,35 @@ export function createSandflat(scene, world, hooks) {
 
   // ================================================================ the eels
   const E = SANDFLAT.eels, M = S.meadow, flowYaw = Math.atan2(S.fx, S.fz) + 0.6;
-  const patches = [];
-  { const spots = [[0, 0]]; for (let ring = 1; ring < 4; ring++) for (let k = 0; k < 6; k++) for (let s = 0; s < ring; s++) { const a = (k / 6) * TAU, b = ((k + 1) / 6) * TAU, u = s / ring;
-      const x = ring * E.apart * lerp(Math.sin(a), Math.sin(b), u), z = ring * E.apart * lerp(Math.cos(a), Math.cos(b), u); if (Math.hypot(x, z) <= M.r - E.keep) spots.push([x, z]); }
-    spots.forEach(([dx, dz], i) => { const a = mk('gardeneel'); pale(a); noShadow(a.object); a.body.visible = false; const turn = i * 2.39996, x = M.x + dx, z = M.z + dz; a.object.position.set(x, world.drawn(x, z) + 0.008, z); a.object.rotation.y = turn; a.object.updateMatrix();
-      const k = a.object.scale.x, c = Math.cos(turn), s = Math.sin(turn);
-      const eels = a.rig.eels.map((e) => ({ x: x + (e.x * c + e.z * s) * k, z: z + (-e.x * s + e.z * c) * k, down: false, passed: false }));
-      patches.push({ a, x, z, turn, eels, want: (j) => eels[j].want ?? 1 }); }); }
-  const allEels = patches.flatMap((p) => p.eels);
+  const hsh = (i, k = 0) => { const v = Math.sin(i * 127.1 + k * 311.7 + 0.5) * 43758.5453; return v - Math.floor(v); }; // a number of each colony's or eel's own (draws from no run)
+  const L = E.lane, lu = { x: S.fx, z: S.fz }, lv = { x: S.fz, z: -S.fx }; // the bare lane runs along the way the flat is come into, and bends
+  const laneOff = (x, z) => { const a = (x - M.x) * lu.x + (z - M.z) * lu.z, w = (x - M.x) * lv.x + (z - M.z) * lv.z; return w - (L.off + L.bend * Math.sin((a / M.r) * Math.PI * 0.9)); };
+  const RM = M.r - E.keep, clumps = [0, 1, 2, 3].map((c) => { const a = c * 1.9 + 0.4, r = RM * (0.35 + 0.45 * hsh(c, 9)); return { x: M.x + Math.sin(a) * r, z: M.z + Math.cos(a) * r }; });
+  const patches = [], taken = [];
+  for (let i = 0; i < E.colonies; i++) {
+    const a0 = i * 2.39996 + 0.7, r0 = RM * Math.sqrt((i + 0.5) / E.colonies); let x = M.x + Math.sin(a0) * r0, z = M.z + Math.cos(a0) * r0;
+    const c = clumps.reduce((o, q) => (Math.hypot(q.x - x, q.z - z) < Math.hypot(o.x - x, o.z - z) ? q : o)); x += (c.x - x) * E.clump; z += (c.z - z) * E.clump;
+    const w = laneOff(x, z), need = L.half + 0.8; if (Math.abs(w) < need) { const push = (need - Math.abs(w)) * (w < 0 ? -1 : 1); x += lv.x * push; z += lv.z * push; } // off the lane
+    const dm = Math.hypot(x - M.x, z - M.z), most = RM + 0.5; if (dm > most) { x = M.x + ((x - M.x) * most) / dm; z = M.z + ((z - M.z) * most) / dm; }
+    const a = mk('gardeneel'); pale(a); noShadow(a.object); a.body.visible = false; const turn = i * 2.39996; a.object.position.set(x, world.drawn(x, z) + 0.008, z); a.object.rotation.y = turn; a.object.updateMatrix();
+    a.rig.mesh.material.emissiveIntensity = E.lit; // their own pale colour carries a little more (they read as dark rods against the light)
+    const k = a.object.scale.x, cs = Math.cos(turn), sn = Math.sin(turn), spread = E.spread + E.spreadMore * hsh(i, 1);
+    const eels = a.rig.eels.map((e, j) => { const n = i * 100 + j; e.x *= spread; e.z *= spread;
+      const ex = x + (e.x * cs + e.z * sn) * k, ez = z + (-e.x * sn + e.z * cs) * k;
+      const here = hsh(n, 2) >= E.thin && Math.abs(laneOff(ex, ez)) >= L.half && Math.hypot(ex - M.x, ez - M.z) <= M.r - 0.35 && !taken.some((q) => Math.hypot(q[0] - ex, q[1] - ez) < 0.24);
+      if (here) taken.push([ex, ez]);
+      e.k = here ? lerp(E.tall[0], E.tall[1], hsh(n, 3)) : 1e-4; e.ph = hsh(n, 4) * TAU * 4; e.jit = (hsh(n, 5) - 0.5) * 0.5;
+      return { x: ex, z: ez, down: false, passed: false, here, n, lx: (hsh(n, 6) - 0.5) * 2 * E.lean[0], lz: (hsh(n, 7) - 0.5) * 2 * E.lean[1], tone: lerp(E.tone[0], E.tone[1], hsh(n, 8)), head: hsh(n, 10) < E.heads }; });
+    const P = { a, x, z, turn, eels, want: (j) => (eels[j].here ? eels[j].want ?? 1 : 0) };
+    // each eel stands as the rig turns it into the water, then leans its own way; and is its own tone
+    a.rig.update(0, { time: 0, flow: E.flow, pick: E.pick, yaw: flowYaw - turn, want: P.want });
+    { const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), eu = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+      a.rig.eels.forEach((e, j) => { const o = eels[j]; q.setFromAxisAngle(Y, flowYaw - turn + e.jit).multiply(q2.setFromEuler(eu.set(o.lx, 0, o.lz)));
+        a.rig.mesh.setMatrixAt(j, m4.compose(v.set(e.x, 0, e.z), q, sc.setScalar(e.k))); a.rig.mesh.setColorAt(j, col.setRGB(o.tone, o.tone * 0.99, o.tone * (0.96 + 0.06 * hsh(o.n, 11)))); });
+      a.rig.mesh.instanceMatrix.needsUpdate = true; a.rig.mesh.instanceColor.needsUpdate = true; }
+    patches.push(P);
+  }
+  const allEels = patches.flatMap((p) => p.eels.filter((e) => e.here));
   // their holes, all in one piece: each colony's own patch of sand is not drawn (thirteen discs of ground laid over the ground were a sixth of the cost of
   // the place, and showed as discs), so the holes are drawn here, a dark mouth in a low pale lip, where every eel is
   { const lip = new THREE.CylinderGeometry(0.11, 0.14, 0.03, 7), mouth = new THREE.CircleGeometry(0.06, 7); mouth.rotateX(-Math.PI / 2); mouth.translate(0, 0.016, 0);
@@ -135,18 +174,21 @@ export function createSandflat(scene, world, hooks) {
     const ER = E;
     const near = ER.calm + ER.per * Math.max(0, noise.v - ER.quiet); state.eels.near = near;
     const by = Math.hypot(head.x - M.x, head.z - M.z) < M.r + 8;
+    if (state.rest && state.eels.crossing) state.eels.crossing = null; // resting, nothing is graded
     const C = state.eels.crossing;
     for (const e of allEels) {
       let want = 1;
-      if (by) { const y0 = world.drawn(e.x, e.z) + ER.lift; let d = Infinity, flat = Infinity; for (const j of J) { const dx = j.x - e.x, dz = j.z - e.z, h = Math.hypot(dx, dz); flat = Math.min(flat, h); d = Math.min(d, Math.hypot(h, j.y - y0)); }
+      if (state.rest) want = e.head ? 0.1 : 0; // resting: all down, a head here and there
+      else if (by) { const y0 = world.drawn(e.x, e.z) + ER.lift; let d = Infinity, flat = Infinity; for (const j of J) { const dx = j.x - e.x, dz = j.z - e.z, h = Math.hypot(dx, dz); flat = Math.min(flat, h); const up = Math.abs(j.y - y0); if (up > ER.sky) continue; d = Math.min(d, Math.hypot(h, Math.min(up, ER.over))); } // a body over them is seen however high it swims
         want = clamp((d - near) / ER.span, 0, 1);
         if (C) { if (flat < ER.passed) e.passed = true; if (want <= 0 && hooks.playing()) e.down = true; } }
       e.want = want;
     }
-    for (const p of patches) { const vis = !unseen(p.x, p.z, 4); p.a.object.visible = vis; if (vis || by) p.a.rig.update(dt, { time: t, flow: ER.flow, pick: ER.pick, yaw: flowYaw - p.turn, want: p.want }); }
+    const fl = state.flow, flow = lerp(ER.flow, ER.run, fl), pick = lerp(ER.pick, ER.pickRun, fl);
+    for (const p of patches) { const vis = !unseen(p.x, p.z, 4); p.a.object.visible = vis; if (vis || by) p.a.rig.update(dt, { time: t + p.turn, flow, pick, yaw: flowYaw - p.turn, want: p.want }); }
     // a crossing: the head in over the rim, and out again somewhere else
     const dIn = Math.hypot(head.x - M.x, head.z - M.z);
-    if (!C && dIn < M.r && hooks.playing()) { state.eels.crossing = { x: head.x, z: head.z, t: 0 }; for (const e of allEels) { e.passed = false; e.down = false; } }
+    if (!C && dIn < M.r && hooks.playing() && !state.rest) { state.eels.crossing = { x: head.x, z: head.z, t: 0 }; for (const e of allEels) { e.passed = false; e.down = false; } }
     else if (C) { C.t += dt;
       if (dIn > M.r + 0.6) { state.eels.crossing = null; const across = Math.hypot(head.x - C.x, head.z - C.z) >= M.r * ER.across;
         const passed = allEels.filter((e) => e.passed), downAll = allEels.filter((e) => e.down).length, up = passed.filter((e) => !e.down).length;
@@ -185,7 +227,7 @@ export function createSandflat(scene, world, hooks) {
     const m = state.market, playing = hooks.playing();
     // the move: a segment carrying a shell, lying over the table, the body slow
     let best = null;
-    if (!m.busy && m.trades < K.trades && playing) for (const sh of hooks.shells() || []) { const j = J[Math.min(sh.seg, J.length - 1)]; if (!j) continue; const d = Math.hypot(j.x - table.x, j.z - table.z);
+    if (!m.busy && m.trades < K.trades && playing && !state.rest) for (const sh of hooks.shells() || []) { const j = J[Math.min(sh.seg, J.length - 1)]; if (!j) continue; const d = Math.hypot(j.x - table.x, j.z - table.z);
       if (d < table.size + K.reach && (!best || d < best.d)) best = { sh, j, d }; }
     if (best && rig.speed < K.slow) { m.hold += dt; holdGlow.position.set(best.j.x, best.j.y + 0.25, best.j.z); holdGlow.material.color.set(SHELLS[best.sh.type].colour); } else m.hold = Math.max(0, m.hold - dt * 2);
     holdGlow.material.opacity = best ? 0.25 + 0.6 * clamp(m.hold / K.hold, 0, 1) : 0;
@@ -200,7 +242,8 @@ export function createSandflat(scene, world, hooks) {
     crabs.forEach((c, i) => {
       const R = c.a.rig; c.t += dt; let act = null, aim = null, inn = false, peer = false, look = null;
       const near = J.length ? Math.min(...J.map((j) => Math.hypot(j.x - c.pos.x, j.z - c.pos.z))) : 99, rushing = rig.speed > K.slow || rig.dashT > 0;
-      if (c.phase === 'wait') {
+      if (c.phase === 'wait' && state.rest && !busy) { inn = true; c.away = 0; c.want = lineYaw; } // resting: every crab drawn into its shell
+      else if (c.phase === 'wait') {
         if (near < K.shy + 0.3 * c.k && rushing && !busy) c.away = 0; else c.away += dt;
         inn = c.away < 2.2; peer = inn && c.away > 0.6;
         if (!inn) { if (i === 0) act = near < 6 ? null : 'pick'; else { act = Math.sin(t * 0.3 + i * 2) > -0.3 ? 'hold' : 'pick'; aim = crabs[i - 1].a.object.position.clone().addScaledVector(new THREE.Vector3(tan.x, 0, tan.z), 0.16 * crabs[i - 1].k); } }
@@ -222,9 +265,9 @@ export function createSandflat(scene, world, hooks) {
       R.update(dt, { x: c.pos.x, z: c.pos.z, yaw: c.yaw, vx: 0, vz: 0, ground, time: t + i * 1.7, in: inn, peer, act, look, at: aim });
     });
     // the prize: what the smallest wears, lit while a trade is to be had and the fish is near
-    const last = crabs[crabs.length - 1], kind = last.a.rig.worn.kind, lit = !m.busy && m.trades < K.trades && Math.hypot(head.x - foot.x, head.z - foot.z) < 16;
+    const last = crabs[crabs.length - 1], kind = last.a.rig.worn.kind, lit = !m.busy && !state.rest && m.trades < K.trades && Math.hypot(head.x - foot.x, head.z - foot.z) < 16;
     prize.material.color.set(SHELLS[kind]?.colour || '#ffffff'); prize.position.set(last.pos.x, last.pos.y + K.lift * last.k * 0.5, last.pos.z); prize.material.opacity = damp(prize.material.opacity, lit ? K.glow * (0.8 + 0.2 * Math.sin(t * 2.2)) : 0, 3, dt);
-    if (!state.marketSaid && Math.hypot(head.x - foot.x, head.z - foot.z) < 9 && (hooks.shells() || []).length && m.trades < K.trades) { state.marketSaid = true; hooks.say('market', SANDFLAT.words.market); }
+    if (!state.marketSaid && !state.rest && Math.hypot(head.x - foot.x, head.z - foot.z) < 9 && (hooks.shells() || []).length && m.trades < K.trades) { state.marketSaid = true; hooks.say('market', SANDFLAT.words.market); }
   }
 
   // ================================================================ the burrows
@@ -250,7 +293,8 @@ export function createSandflat(scene, world, hooks) {
       const sp = rig.speed, dashing = rig.dashT > 0, playing = hooks.playing();
       const fright = playing && ((dashing && d < B.dash) || d < B.close || (d < B.scare && sp > B.fast));
       const wary = playing && d < B.wary && sp > B.still;
-      if (fright) { if (b.mood !== 'gone') { b.mood = 'gone'; b.k = 0; b.gone++; b.flashT = 0; kick(b, 5, 1.6); hooks.say('burrow', SANDFLAT.words.burrow); } b.quiet = 0; }
+      if (state.rest) { if (b.mood !== 'gone') { b.mood = 'gone'; b.k = 0.12; } b.k = Math.min(0.6, b.k + dt / 2.5); b.quiet = 0; } // resting: both down the hole; the heap and anything lying on it stay
+      else if (fright) { if (b.mood !== 'gone') { b.mood = 'gone'; b.k = 0; b.gone++; b.flashT = 0; kick(b, 5, 1.6); hooks.say('burrow', SANDFLAT.words.burrow); } b.quiet = 0; }
       else b.quiet += dt;
       if (b.mood === 'gone') { b.k = b.k < 0.6 || b.quiet > B.hide ? Math.min(1, b.k + dt / (b.k < 0.6 ? 2.5 : 4)) : 0.6; if (b.k >= 1) { b.mood = 'watch'; b.k = 0; b.down = 2; } }
       else if (wary) { if (b.mood !== 'flick') { b.flashT = 0; b.flicks++; } b.mood = 'flick'; }
@@ -265,7 +309,7 @@ export function createSandflat(scene, world, hooks) {
       // the flick: a bright yellow wink at the goby, twice; gone: one big one
       b.flashT = (b.flashT ?? 9) + dt; const wink = b.mood === 'flick' ? Math.max(0, Math.sin(b.flashT * 9)) ** 4 * (b.flashT < 1.6 ? 1 : 0.35) : b.mood === 'gone' && b.flashT < 0.4 ? 1 - b.flashT / 0.4 : 0;
       b.flick.position.copy(b.a.object.position).add(new THREE.Vector3(Math.sin(b.a.object.rotation.y) * 0.25, 0.35, Math.cos(b.a.object.rotation.y) * 0.25)); b.flick.material.opacity = 0.95 * wink; b.flick.scale.setScalar(1.4 + 1.4 * wink);
-      for (const p of b.puffs) { p.age += dt; p.m.visible = p.age < 1.6; if (!p.m.visible) continue; p.m.position.addScaledVector(p.v, dt); p.v.multiplyScalar(Math.exp(-2.2 * dt)); p.v.y -= 0.25 * dt; const s = (0.6 + p.age) * (1 - p.age / 1.6); p.m.scale.setScalar(s); }
+      for (const p of b.puffs) { p.age += dt; p.m.visible = p.age < 1.6; if (!p.m.visible) continue; p.m.position.addScaledVector(p.v, dt).addScaledVector(drift, dt); p.v.multiplyScalar(Math.exp(-2.2 * dt)); p.v.y -= 0.25 * dt; const s = (0.6 + p.age) * (1 - p.age / 1.6); p.m.scale.setScalar(s); }
       // a fragment lying on the heap: the head takes it up, if it carries none
       if (b.frag) { b.frag.rotation.y += dt * 0.8; b.frag.userData.halo.material.opacity = 0.45 + 0.2 * Math.sin(t * 3 + b.i);
         if (!state.carry && playing && Math.hypot(head.x - b.frag.position.x, head.z - b.frag.position.z) < B.take && head.y - b.frag.position.y < 3) { state.carry = b.frag; b.frag = null; state.carried++; hooks.moment('grow'); } }
@@ -291,7 +335,7 @@ export function createSandflat(scene, world, hooks) {
   const fish = mk('puffer'); fish.object.scale.multiplyScalar(CI.fish); noShadow(fish.object, (x) => x === fish.body);
   const placed = []; // the fragments the player has brought, on the ridges
   const slot = (n) => { const ridge = 1 + 2 * ((n * 5) % 14), a = (ridge / CIRCLE.ridges) * TAU, rr = 1.02 + 0.22 * ((n * 0.618) % 1); return new THREE.Vector3(Math.cos(a) * rr, 0.05, Math.sin(a) * rr).applyMatrix4(circ.object.matrix); };
-  function setFrag(n, f = fragment(11)) { const p = slot(n); f.position.copy(p); f.position.y = world.drawn(p.x, p.z) + 0.07 + 0.06 * clamp(stageOf(C0.p) / 1, 0, 1); f.userData.halo.scale.setScalar(0.9); placed.push(f); return f; }
+  function setFrag(n, f = fragment(11)) { const p = slot(n); f.position.copy(p); f.position.y = world.drawn(p.x, p.z) + 0.07 + 0.06 * clamp(stageOf(C0.p) / 1, 0, 1); f.userData.halo.scale.setScalar(0.9); f.userData.halo.material.opacity = 0.55; placed.push(f); return f; }
   for (let n = 0; n < C0.frags; n++) setFrag(n);
   const cs = state.circle = { p: C0.p, start: C0.p, flat: 0, lane: 0, q: 0, puffed: 0, fall: null, calmT: 0, rested: 0, gift: false };
   function circleStep(dt, t) {
@@ -319,6 +363,7 @@ export function createSandflat(scene, world, hooks) {
     else if (c.q < 0.65) { rr = rc * 0.5; y = 0.06; mood = 'stir'; yaw = Math.atan2(-Math.cos(a), -Math.sin(a)) + 0.6 * Math.sin(t * 0.8); }
     else { rr = lerp(rc * 0.5, R0 + 0.2, (c.q - 0.65) / 0.35); y = 0.3; mood = 'swim'; yaw = Math.atan2(Math.cos(a), Math.sin(a)); }
     const P = new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr).applyMatrix4(circ.object.matrix);
+    if (state.rest) { P.set(0.12, 0.035, -0.08).applyMatrix4(circ.object.matrix); mood = 'swim'; yaw = 0.8; c.q = 0; } // resting: it lies still on the sand of its middle
     let dn = 99; for (const j of J) dn = Math.min(dn, Math.hypot(j.x - P.x, j.z - P.z)); if (dn < CI.puff && playing) c.puffed = 3;
     if ((c.puffed -= dt) > 0) { mood = 'puffed'; P.y += 0.3; }
     if (!unseen(P.x, P.z, 2)) fish.rig.update(dt, { x: P.x, y: P.y, z: P.z, yaw: yaw + circ.object.rotation.y, mood, carry: c.fall ? false : mood === 'swim' && c.q > 0.65 && placed.length > 0 });
@@ -327,7 +372,7 @@ export function createSandflat(scene, world, hooks) {
   // silt over the circle when it is swept
   const silt = Array.from({ length: 10 }, () => { const p = new THREE.Mesh(puffGeo, puffMat); p.visible = false; root.add(p); return { m: p, age: 9, v: new THREE.Vector3() }; });
   function kickAt(x, z) { const p = silt.reduce((o, s) => (s.age > o.age ? s : o)); p.age = 0; p.m.position.set(x, world.drawn(x, z) + 0.1, z); p.v.set((Math.random() - 0.5) * 0.6, 0.6 + Math.random() * 0.4, (Math.random() - 0.5) * 0.6); }
-  function siltStep(dt) { for (const p of silt) { p.age += dt; p.m.visible = p.age < 1.5; if (!p.m.visible) continue; p.m.position.addScaledVector(p.v, dt); p.v.multiplyScalar(Math.exp(-2 * dt)); p.m.scale.setScalar((0.8 + p.age) * (1 - p.age / 1.5) * 1.6); } }
+  function siltStep(dt) { for (const p of silt) { p.age += dt; p.m.visible = p.age < 1.5; if (!p.m.visible) continue; p.m.position.addScaledVector(p.v, dt).addScaledVector(drift, dt); p.v.multiplyScalar(Math.exp(-2 * dt)); p.m.scale.setScalar((0.8 + p.age) * (1 - p.age / 1.5) * 1.6); } }
 
   // ================================================================ the nest: a pale disc ahead and to the left of the start
   let mark = null;
@@ -358,7 +403,12 @@ export function createSandflat(scene, world, hooks) {
     J.length = 0; for (const j of rig.joints) J.push(new THREE.Vector3(j.x - off.x, j.y, j.z - off.z));
     state.near = Math.hypot(head.x - S.x, head.z - S.z) < S.R + SANDFLAT.wake;
     { const sp = rig.speed, acc = dt > 0 ? Math.abs(sp - noise.was) / dt : 0; noise.was = sp; noise.jerk = damp(noise.jerk, Math.min(acc, 20), 6, dt); noise.v = rig.dashT > 0 ? E.dash : sp + E.jerk * noise.jerk; } // how much noise the body makes
-    if (state.carry) state.carry.position.copy(rig.snout).sub(new THREE.Vector3(off.x, 0.12, off.z)).addScaledVector(rig.forward, 0.12); // a fragment carried, in the mouth
+    // the mix (bloom.js, MIX): is the flat resting this dive, and is a current running (eased over a few seconds, for a switch in the testing tools)
+    { const mx = hooks.mix?.() || {}; state.rest = mx.rest === 'sandflat'; state.flow = damp(state.flow ?? (mx.current ? 1 : 0), mx.current ? 1 : 0, E.ease, dt);
+      const fy = flowYaw; drift.set(-Math.sin(fy), 0, -Math.cos(fy)).multiplyScalar(SANDFLAT.drift * state.flow); }
+    if (!state.rest && Math.hypot(head.x - S.x, head.z - S.z) < S.R) hooks.been?.('sandflat'); // the player has been here, awake (kept in the nest)
+    if (state.carry) { const f = state.carry; f.position.copy(rig.snout).sub(new THREE.Vector3(off.x, 0, off.z)).addScaledVector(rig.forward, SANDFLAT.mouth.ahead); f.position.y -= SANDFLAT.mouth.below; // a fragment carried, held out in the mouth
+      f.children[0].scale.setScalar(SANDFLAT.mouth.size); f.userData.halo.scale.setScalar(SANDFLAT.mouth.halo * (1 + 0.15 * Math.sin(state.t * 5))); f.userData.halo.material.opacity = 0.75; }
     if (!state.near) { root.visible = !!(sight && !unseen(S.x, S.z, S.R)); return; }
     root.visible = true;
     eelStep(dt, t); marketStep(dt, t); burrowStep(dt, t); circleStep(dt, t); siltStep(dt);

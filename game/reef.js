@@ -44,8 +44,18 @@ export const REEF = {
   // most: strikes before it is sated and goes home; coil: seconds of coiling round nothing that shake it off; again: seconds before any of them will
   // ride again after one has been shaken off or has left; home: its swimming speed back to its rod; lost: farther than this from the body on the way
   // home, and out of sight, it is simply home
-  trumpet: { n: 3, high: [1.6, 2.2], scale: 1.2, hang: 0.95, join: 3, moving: 1, fast: 4.2, chase: 5.5, give: 4, slot: 0.36, side: 0.6, up: 0.18, stay: 60, reach: 9, at: 0.5,
-    takes: 1, spare: 2, most: 2, coil: 1, again: 20, home: 2.2, lost: 40,
+  // (join was 3 m: a fish swimming the natural line from the arch to the station passes the nearest trumpetfish at about 5.2 m in the middle world of
+  // forty, and none joined in the reviewer's pass. 6 m takes in that line in 35 of 40 worlds.) home: its swimming speed back to its rod, and `homeFar`
+  // when it is further than `far` from it: it always swims home, and is never put back (it was, at once, past 40 m, and could be seen to vanish)
+  trumpet: { n: 3, high: [1.6, 2.2], scale: 1.2, hang: 0.95, join: 6, moving: 1, fast: 4.2, chase: 5.5, give: 4, slot: 0.36, side: 0.6, up: 0.18, stay: 60, reach: 9, at: 0.5,
+    takes: 1, spare: 2, most: 2, coil: 1, again: 20, home: 2.2, homeFar: 4, far: 12,
+    // hanging, what draws the eye to a thin stick at play distance, without making it bigger: a slow sway (`sway`, radians, `swayRate` a second); within
+    // `notice` metres of the head it turns its head and the front of its body toward the fish (`look`: how much of the way, the rest a bend of its
+    // neck); and a glint runs down its flank every `glint.every` seconds (or so: each its own time), a soft pale light `glint.size` m across
+    sway: 0.12, swayRate: 0.45, notice: 16, look: 0.7, glint: { every: 3.2, run: 0.55, size: 0.55, colour: '#fffbe0', most: 0.85 },
+    // resting (the dive rests the reef: bloom.js, MIX): they have gone off. They swim out this far from the reef's middle and are not drawn once they
+    // are past `gone` metres from the fish (in the fog); woken, they come back from there
+    away: 38, gone: 55,
     strike: { stalk: 0.3, dart: 0.25, back: 0.45 }, flash: { size: 2.4, life: 0.55, colour: '#fff0a0' }, fling: 3.5 },
   // the coral that grows. kinds: what may grow (a component's model and tints, as the band's own corals are scattered); see: how near the fish has to
   // come to the reef's middle before the new ones grow in; time: seconds each takes to grow, gap: between one starting and the next; size: of each
@@ -100,7 +110,7 @@ export function createReef(scene, world, hooks) {
   function station(dt, head, J, t) {
     const cx = st.x + off.x, cz = st.z + off.z, short = hooks.lost(), playing = hooks.playing();
     st.rest = Math.max(0, st.rest - dt);
-    st.open = st.uses > 0 && st.rest <= 0 && short > 0 && playing; // something to mend, and the cleaners free to mend it
+    st.open = st.uses > 0 && st.rest <= 0 && short > 0 && playing && !state.resting; // something to mend, and the cleaners free to mend it (resting, they keep in)
     const d = Math.hypot(head.x - cx, head.z - cz), R = st.reach = cleanReach(rig.length + 0.45); st.share = bodyIn(head, J, cx, cz, R, outside); // the whole body, as at every station
     const over = st.open && st.share >= 1 && head.y > st.top - 0.3 && head.y < st.top + 4.5, still = over && (world.react?.speed ?? rig.speed) < S.still, was = st.k;
     st.near = st.open && d < S.see;
@@ -114,7 +124,7 @@ export function createReef(scene, world, hooks) {
       arc.position.set(cx, st.top + 0.51, cz); arc.scale.setScalar(R * 0.9); arcGeo.setDrawRange(0, Math.max(2, Math.round(st.k * 48) + 1)); }
     st.mesh.position.set(cx, st.y, cz);
     // the cleaners: turning over the coral; along the body while they work; down in the coral while the station rests or is spent
-    st.away = damp(st.away, st.uses > 0 && st.rest <= 0 ? 0 : 1, 2.5, dt); let swum = 0;
+    st.away = damp(st.away, st.uses > 0 && st.rest <= 0 && !state.resting ? 0 : 1, 2.5, dt); let swum = 0;
     cfish.forEach((f, i) => { let tx, ty, tz, top;
       if (st.k > 0.03 && J) { const N = J.length - 1, along = (f.slot + 0.22 * Math.sin(t * 0.7 + f.ph)) * N, j = clamp(Math.round(along), 1, N - 1), c = J[j];
         v3.subVectors(J[j - 1], J[j + 1]); v3.y = 0; if (v3.lengthSq() < 1e-6) v3.set(0, 0, 1); v3.normalize();
@@ -136,7 +146,9 @@ export function createReef(scene, world, hooks) {
   [...plan.rods].sort((a, b) => wayD(a) - wayD(b)).slice(0, TR.n).forEach((rod, i) => { const a = make('trumpet'); a.object.scale.multiplyScalar(TR.scale); scene.add(a.object);
     a.object.traverse((o) => { if (o.isMesh && o !== a.body) o.castShadow = false; }); // only the body casts: fourteen small pieces to a fish were as many shadows to draw
     const toMid = Math.atan2(C.x - rod.x, C.z - rod.z), hx = rod.x + Math.sin(toMid) * 0.55, hz = rod.z + Math.cos(toMid) * 0.55, hy = world.drawn(hx, hz) + lerp(TR.high[0], TR.high[1], hash(rod.x, rod.z));
-    fish.push({ a, i, home: new THREE.Vector3(hx, hy, hz), homeYaw: toMid + Math.PI * 0.5, pos: new THREE.Vector3(hx, hy, hz), vel: new THREE.Vector3(), yaw: toMid + Math.PI * 0.5, pitch: TR.hang, roll: 0, curve: 0, phase: 0,
+    const out = Math.atan2(hx - plan.x, hz - plan.z), aw = new THREE.Vector3(plan.x + Math.sin(out) * TR.away, hy + 1.5, plan.z + Math.cos(out) * TR.away); // where it goes off to, resting
+    const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: TR.glint.colour, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); owned.push(g.material); add(g); g.scale.setScalar(TR.glint.size); g.visible = false;
+    fish.push({ a, i, aw, g, gt: hash(rod.z, rod.x) * TR.glint.every, home: new THREE.Vector3(hx, hy, hz), homeYaw: toMid + Math.PI * 0.5, pos: new THREE.Vector3(hx, hy, hz), vel: new THREE.Vector3(), yaw: toMid + Math.PI * 0.5, pitch: TR.hang, roll: 0, curve: 0, phase: 0,
       mood: 'hang', do: 'hang', t: 0, side: 1, took: 0, coil: 0, sc: null, struck: new Set(), ph: i * 2.1 }); });
   const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: TR.flash.colour, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); owned.push(flash.material); add(flash); flash.visible = false;
   let flashT = 9;

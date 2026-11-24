@@ -1,3 +1,25 @@
+# A different mix each dive (branch dive-mix): progress
+
+Brief: phase 3 of the first-band plan (each dive rests one quiet-side place and draws still water or a current) and the reviewer's items 4-7. Worktree `/home/claude/oarfish-mix`; scratch `/home/claude/mix-work/`; sheet `/home/claude/mix-sheet.jpg`.
+
+## Steps
+- [x] bloom.js: MIX + diveMix (own stream seed*977+60607), current visuals (bells pack, lean, nettle trains stream, sting line follows)
+- [x] main.js mix block (hooks.mix, hooks.been, nest.places, testing switches, window.__mix); index.html row
+- [x] sandflat.js: meadow as colonies + bare lane, height cap, rest, current, carried fragment shown
+- [ ] reef.js: rest (trumpetfish away, cleaners in), no teleport home, join 6 m, hanging tells
+- [ ] kelpwood.js: box jelly resting on the sand, wakes on a dash or a body near; world.water eased
+- [ ] keyboard ramp (George, mid-task): slow on first press, full in about a second, own block in main.js input
+- [ ] checks, pictures, CLAUDE.md, suites, merge, pub-copy
+
+## Decisions (and why)
+- Nothing rests until the player has been to two of the three (else the one place a new player knows rests every dive).
+- Each place keeps its own water's way (bloom: its `cur`; sand flat: the eels' facing; kelp: its axis): a current is the same water going harder. Changing the bloom's way would move the nettles' sting line and the squid's home.
+- Pages driven by a test draw nothing (all awake, still) unless `__mix.allow` is set, as with adrift.
+- The mix lives in bloom.js (the brief kept the work to the four places' files plus one block of main.js).
+- Trumpetfish join widened 3 -> 6 m (nearest hang spot is a median 5.2 m from the arch-to-station line over 40 worlds).
+
+---
+
 # The reef head's life (branch reef-life): progress
 
 Brief: a cleaning station at the reef's middle, trumpetfish that ride the oarfish, coral that grows from dive to dive. All behaviour in `game/reef.js` (`REEF` table); hooks in main.js and npc.js are one block each. Worktree `/home/claude/oarfish-reef`; logs `/home/claude/reef-logs/`; sheet `/home/claude/reef-sheet.jpg`.

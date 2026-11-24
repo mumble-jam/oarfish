@@ -15,7 +15,7 @@ import { createGuard, KEEPER_FIGHT, SHEARER_FIGHT } from './guards.js';
 import { SHELLS, SHELL_TYPES, SHELL_FEATS, shellPool, SLOT_EVERY, shellMods, createShellKit, createShellField } from './shells.js';
 import { clamp, damp, lerp, glowTexture } from './geo.js';
 import { SAND_PETS, bringSand } from './sandpets.js';
-import { createBloom, BLOOM } from './bloom.js';
+import { createBloom, BLOOM, diveMix, MIX } from './bloom.js';
 import { createSandflat, SANDFLAT } from './sandflat.js';
 import { createKelpwood, KELPWOOD } from './kelpwood.js';
 import { createShapeView } from './shapes.js';
@@ -326,6 +326,27 @@ export async function start(saved = {}) {
   // the kelp forest's box jelly, its shell and the nook's fragment (kelpwood.js): it stings as the nettle does; the shell is laid as a cache's prize is; a clean take is kept in the nest
   let kelp = null; const BH = bloomHooks, kelpHooks = { rig, safe: BH.safe, bite: BH.bite, hurt: BH.hurt, segs: BH.segs, playing: BH.playing, moment: BH.moment, say: BH.say, get best() { return nest.kelp; }, prize(x, z, lift) { const have = new Set([...run.shells.map((s) => s.type), ...field.items.filter((it) => !it.taken).map((it) => it.type)]); return field.drop(x, z, run.pool.find((t) => !have.has(t)) || SHELL_TYPES[(run.floor * 3 + 1) % SHELL_TYPES.length], lift); },
     took(r) { run.kelp = r; if (r.best) { nest.kelp = r.kept; store.set('oarfish.nest', nest); tell(r.stings ? `${r.time} seconds, stung ${r.stings} ${r.stings === 1 ? 'time' : 'times'}.` : `${r.time} seconds, and not stung once.`, 6, { kind: 'note', kick: 'A new best', title: 'The box jelly\u2019s shell' }); } } };
+
+  // ---- the mix (MIX and diveMix in bloom.js): which place of the quiet side rests this dive, and whether a current runs, drawn from the dive's own
+  // seed the first time a place asks (hooks.mix). Where the player has been is kept in the nest (nest.places, written by the places through
+  // hooks.been). The testing tools can force either. A page a test is driving draws nothing (every place awake, the water still) unless the test sets
+  // mix.allow, as with adrift. world.water.current is the value the plants are to read (0 still, 1 running; kelpwood.js eases it)
+  const mix = { allow: navigator.webdriver !== true, dive: -1, seed: null, drawn: null, rest: 'drawn', current: 'drawn', water: { current: { value: 0 }, target: 0 } };
+  function mixNow() {
+    if (mix.dive !== session.dives || mix.seed !== run.seed) { mix.dive = session.dives; mix.seed = run.seed; mix.drawn = mix.allow ? diveMix(run.seed, nest.places) : { rest: null, current: false }; }
+    const d = mix.drawn, rest = mix.rest === 'drawn' ? d.rest : mix.rest === 'none' ? null : mix.rest, current = mix.current === 'drawn' ? d.current : mix.current === 'running';
+    mix.water.target = current ? 1 : 0; if (world && world.water !== mix.water) world.water = mix.water;
+    return { rest: run.floor === 0 ? rest : null, current };
+  }
+  const been = (name) => { if (nest.places?.[name] || !MIX.places.includes(name)) return; nest.places = { ...(nest.places || {}), [name]: true }; store.set('oarfish.nest', nest); };
+  for (const h of [bloomHooks, reefHooks, sandHooks, kelpHooks]) Object.assign(h, { mix: mixNow, been });
+  const MIX_NAMES = { drawn: 'as drawn', none: 'none', sandflat: 'sand flat', reef: 'reef head', kelpwood: 'kelp forest' };
+  $('dev-rest').addEventListener('click', () => { const all = ['drawn', 'none', ...MIX.places]; mix.rest = all[(all.indexOf(mix.rest) + 1) % all.length]; $('dev-rest').textContent = `Resting: ${MIX_NAMES[mix.rest]}`; const m = mixNow(); stir();
+    showDev(mix.rest === 'drawn' ? `As this dive drew it: ${m.rest ? MIX_NAMES[m.rest] + ' rests' : 'nothing rests'} (it rests only a place you have been to, once you know two).` : m.rest ? `The ${MIX_NAMES[m.rest]} rests now, whatever the dive drew.` : 'Every place is awake now.'); });
+  $('dev-current').addEventListener('click', () => { const all = ['drawn', 'still', 'running']; mix.current = all[(all.indexOf(mix.current) + 1) % all.length]; $('dev-current').textContent = `Water: ${mix.current === 'drawn' ? 'as drawn' : mix.current === 'still' ? 'still' : 'a current'}`; const m = mixNow(); stir();
+    showDev(m.current ? 'A current runs: the eels sit low, the jellies crowd to one side, the nettles’ trains stream out.' : 'The water is still.'); });
+  $('dev-forget').addEventListener('click', () => { nest.places = null; store.set('oarfish.nest', nest); }); // Empty the nest forgets where you have been, so every place is awake again
+  Object.defineProperty(window, '__mix', { get: () => Object.assign(mix, { now: mixNow, draw: diveMix }), configurable: true }); // for the checks: window.__mix
 
   function applyLook(F) {
     scene.background.set(F.water); scene.fog.color.set(F.water);
