@@ -272,7 +272,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
     const ragged = (i) => (h01(i + 31, Math.round(r.z * 100)) - 0.5);
     const inner = rim.map((q, i) => {
       const t = v(q.x * 0.55, cy + (q.y - cy) * 0.55, r.z);
-      if (how === 'torn') { t.z += dir * hh * (0.12 + 0.5 * Math.max(0, ragged(i) + 0.25)); t.x *= 1 + 0.6 * ragged(i + 7); t.y += hh * 0.25 * ragged(i + 13); }
+      if (how === 'torn') { t.z += dir * hh * (i % 2 ? 0.08 : 0.35 + 0.6 * (ragged(i) + 0.5)); t.x *= 1.3 + 0.5 * ragged(i + 7); t.y = cy + (t.y - cy) * 1.25 + hh * 0.2 * ragged(i + 13); } // ragged flaps standing out, every other one
       else if (how === 'crush') { t.y = cy + (t.y - cy) * 0.25; t.x *= 1.5; t.z += dir * hh * 0.08; }
       return t;
     });

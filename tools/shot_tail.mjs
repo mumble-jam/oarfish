@@ -43,7 +43,7 @@ await page.evaluate(() => { window.__hold = true; const g = window.__game;
     // close up on a joint counted from the tail end (0 the tip), from the fish's right and a little above and behind
     close(fromEnd = 0, far = 2.6) { const J = g.rig.joints, N = J.length - 1, f = g.rig.forward; const sx = f.z, sz = -f.x;
       const pc = window.__tail?.state.pieces.at(-1), j = fromEnd === 'piece' && pc ? pc.holder.position : J[Math.max(0, N - (fromEnd === 'piece' ? 0 : fromEnd))];
-      g.camera.position.set(j.x + sx * far - f.x * far * 0.35, j.y + far * 0.55, j.z + sz * far - f.z * far * 0.35); g.camera.lookAt(j.x - f.x * 0.4, j.y, j.z - f.z * 0.4); },
+      g.camera.position.set(j.x + sx * far * 0.75 - f.x * far * 0.8, j.y + far * 0.45, j.z + sz * far * 0.75 - f.z * far * 0.8); g.camera.lookAt(j.x + f.x * 0.5, j.y, j.z + f.z * 0.5); }, // behind and to the side of it, so a stump's face shows
   };
 });
 const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -71,9 +71,9 @@ const healed = (n, kind) => `const g = ${g}; g.run.safe = 0; g.bite(${n}, g.run.
 await strip('bite', { setup: fresh(16), event: bite(1, 16, 'biter'), times: [-0.05, 0.05, 0.3, 0.7, 1.4, 2.4], at: (t) => (t < 0 ? 0 : 0) });
 await strip('cut', { setup: fresh(16), event: bite(4, 12, 'cut'), times: [-0.05, 0.05, 0.3, 0.7, 1.4, 2.4], at: (t) => (t < 0 ? 4 : 0) });
 await strip('shed', { setup: fresh(16), event: `() => { ${g}.run.safe = 0; ${g}.shed(); }`, times: [-0.05, 0.05, 0.4, 1.0, 2.0, 4.0], at: (t) => (t < 0 ? 3 : 'piece') });
-await strip('grow1', { setup: fresh(16, healed(2, 'biter')), event: grow(1), times: [-0.05, 0.2, 0.45, 0.75, 1.1, 3.0] });
-await strip('grow3', { setup: fresh(16, healed(4, 'cut')), event: grow(3), times: [-0.05, 0.25, 0.55, 0.9, 1.4, 3.0] });
-await strip('tip', { setup: fresh(16, healed(2, 'biter')), event: grow(2), times: [-0.05, 0.25, 0.55, 0.9, 1.3, 3.0] });
+await strip('grow1', { setup: fresh(16, healed(2, 'biter')), event: grow(1), times: [-0.05, 0.2, 0.45, 0.75, 1.1, 3.0], at: (t) => (t < 0 ? 0 : 1), far: 2 });
+await strip('grow3', { setup: fresh(16, healed(4, 'cut')), event: grow(3), times: [-0.05, 0.25, 0.55, 0.9, 1.4, 3.0], at: (t) => (t < 0 ? 0 : 2), far: 2.4 });
+await strip('tip', { setup: fresh(16, healed(2, 'biter')), event: grow(2), times: [-0.05, 0.25, 0.55, 0.9, 1.3, 3.0], at: (t) => (t < 0 ? 0 : 1), far: 2 });
 await strip('heal', { setup: fresh(16), event: bite(3, 13, 'biter'), times: [0.1, 1.5, 3, 4.5, 6, 8], far: 1.4 });
 await strip('stump', { setup: `async () => { const m = await import('/game/tail.js'); m.TAIL.tip = 'stump'; window.S.fresh(16); }`, event: `() => { const g = ${g}; g.run.safe = 0; g.bite(2, g.run.segs, null, 'biter'); window.S.sim(8); g.run.safe = 0; g.run.segs += 4; g.buildFish(g.run.segs); g.run.longest = Math.max(g.run.longest, g.run.segs); }`, times: [-0.05, 0.05, 0.6, 1.4, 3.0, 9.0] });
 if (!process.env.GAME_ROOT) await page.evaluate(() => import('/game/tail.js').then((m) => { m.TAIL.tip = 'regrow'; }));

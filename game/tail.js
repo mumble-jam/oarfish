@@ -32,7 +32,7 @@ export const TAIL = {
   crush: { bend: 0.55, hold: 0.35, time: 1.3, bones: 3 }, // a crushing blow leaves the last bones bent (radians each), held, then easing back
   piece: { curl: 0.36, writhe: 0.55, writheFor: 2.6, spin: 0.3 }, // what has come off curls (radians a bone), writhes for a while, and turns slowly
   safe: { pale: 0.3, sheen: 0.55, wound: 0.7, fade: 0.35 }, // the sign that it cannot be hurt: how much paler, how bright the sheen and the wound; it fades out over the last `fade` seconds
-  tones: { wound: '#f2b9bf', pale: '#f5ece4', sheen: '#fff1e6' },
+  tones: { wound: '#ea7f91', pale: '#f5ece4', sheen: '#fff1e6' },
   // the kinds of hit the game tells apart (the fourth word of `game.bite`, and for a keeper which keeper it is) and the mark each leaves
   marks: { biter: 'torn', angler: 'torn', leech: 'torn', hook: 'torn', sum: 'torn', lamplighter: 'torn', mine: 'sting', sting: 'sting', shearer: 'clean', keeper: 'crush', warden: 'crush', shed: 'clean', toll: 'clean', bite: 'torn', cut: 'clean', crush: 'crush' },
 };
