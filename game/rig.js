@@ -132,13 +132,13 @@ export class OarfishRig {
       const t = d0 > 1e-6 ? s / d0 : 0;
       out.p.lerpVectors(this.pos, tr[0].p, t);
       out.roll = lerp(this.roll, tr[0].roll, t);
-      if (out.s) { out.s.lerpVectors(this.lean.side, tr[0].s, t); out.w = lerp(this.lean.w, tr[0].w, t); }
+      if (out.s) { if (tr[0].s) { out.s.lerpVectors(this.lean.side, tr[0].s, t); out.w = lerp(this.lean.w, tr[0].w, t); } else { out.s.copy(this.lean.side); out.w = 0; } }
       return out;
     }
     const j = (s - d0) / DS, i = Math.min(Math.floor(j), tr.length - 2), f = Math.min(j - i, 1);
     out.p.lerpVectors(tr[i].p, tr[i + 1].p, f);
     out.roll = lerp(tr[i].roll, tr[i + 1].roll, f);
-    if (out.s) { out.s.lerpVectors(tr[i].s, tr[i + 1].s, f); out.w = lerp(tr[i].w, tr[i + 1].w, f); }
+    if (out.s) { if (tr[i].s && tr[i + 1].s) { out.s.lerpVectors(tr[i].s, tr[i + 1].s, f); out.w = lerp(tr[i].w, tr[i + 1].w, f); } else { out.s.copy(this.lean.side); out.w = 0; } } // (a trail put back from a copy that kept only p and roll: upright)
     return out;
   }
 
@@ -221,7 +221,7 @@ export class OarfishRig {
       if (d < DS) break;
       const last = tr.pop();
       last.p.copy(tr[0].p).addScaledVector(step, DS / d);
-      last.roll = this.roll; last.s.copy(this.lean.side); last.w = this.lean.w;
+      last.roll = this.roll; (last.s || (last.s = new THREE.Vector3())).copy(this.lean.side); last.w = this.lean.w;
       tr.unshift(last);
     }
 
@@ -267,7 +267,7 @@ export class OarfishRig {
       for (const t of tr) {
         const dx = t.p.x - this.pos.x, dz = t.p.z - this.pos.z;
         t.p.x = this.pos.x + dx * c + dz * s; t.p.z = this.pos.z - dx * s + dz * c;
-        const sx = t.s.x, sz = t.s.z; t.s.x = sx * c + sz * s; t.s.z = -sx * s + sz * c;
+        if (t.s) { const sx = t.s.x, sz = t.s.z; t.s.x = sx * c + sz * s; t.s.z = -sx * s + sz * c; }
       }
     }
     const step = _ax;
@@ -277,7 +277,7 @@ export class OarfishRig {
       if (d < DS) break;
       const last = tr.pop();
       last.p.copy(tr[0].p).addScaledVector(step, DS / d);
-      last.roll = this.roll; last.s.copy(this.lean.side); last.w = this.lean.w;
+      last.roll = this.roll; (last.s || (last.s = new THREE.Vector3())).copy(this.lean.side); last.w = this.lean.w;
       tr.unshift(last);
     }
     const sn = clamp(this.speed / SPEED.sprint, 0, 1);
