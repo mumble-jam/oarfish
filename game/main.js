@@ -2004,7 +2004,7 @@ export async function start(saved = {}) {
   function tick(dt) {
     devices(dt);
     if (keys.size || pointers.size || look.buttons) touchedAt = performance.now(); // something held down is a hand on it, however long it is held
-    adrift.watch({ free: !paused && !lib.isOpen && run.state === 'play' && !cine(), long: performance.now() - touchedAt > QUIET.away * 1000 }); // started, and given back with a moment's grace
+    adrift.watch({ free: !paused && !lib.isOpen && run.state === 'play' && !cine(), long: performance.now() - touchedAt > QUIET.away * 1000 }); // started, and stopped: a touch or a hit gives the fish back
     haptics(dt);
     if (run.freeze > 0 && !paused) { run.freeze -= dt; return; } // a ram lands: the world holds still for an instant
     if (!paused) return step(dt);
@@ -2026,6 +2026,10 @@ export async function start(saved = {}) {
   function openLibrary(id) { if (!paused && !ended()) setPaused(true); stage.classList.add('lib'); lib.open(id); }
   $('btn-library').addEventListener('click', () => openLibrary());
   if (/^#library/.test(location.hash)) openLibrary(location.hash.split('/')[1]);
+  // ---- the frame gauge (gauge.js): "Show frame time" and "Measure the first band" in the testing tools. It wraps the animation loop set
+  // just below, and the renderer's render() only while one of them is on; off, it adds nothing to the page and draws nothing differently
+  { const { createGauge } = await import('./gauge.js');
+    window.__gauge = createGauge({ renderer, step, focus, ended, levels: { look: LOOK_LEVEL, point: PLATE_LEVEL }, game: () => window.__game }); }
   renderer.setAnimationLoop((now) => {
     if (light.on && now - last < light.gap) return; // a lighter picture: on a fast screen, every other frame
     const dt = Math.min((now - last) / 1000, 0.05);
