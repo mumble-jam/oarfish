@@ -1463,6 +1463,75 @@ s = await ev(async () => { const g = window.__game, T = window.T, G = window.__g
     && same(s.before.pos, s.after.pos) && Math.abs(s.before.yaw - s.after.yaw) < 1e-9 && s.after.mode === s.before.mode && s.after.paused === true && same(s.before.cam, s.after.cam) && s.after.hold === s.before.hold && s.after.floor === 0 && !s.touring && !s.own
     && s.stopped && s.rows2 < 12 && same(s.before.pos, s.after2.pos) && s.after2.paused && s.after2.mode === 'point', JSON.stringify({ ...s, lines: s.lines.slice(0, 12) })); }
 
+// ---- young fry and the debt (fry.js): food that comes back wins back length lost to being hurt, and never adds new length
+s = await ev(() => { const g = window.__game, T = window.T, F = g.FRY, out = {}, back0 = F.back; F.back = 2; // (quicker for the check; the rule is the same)
+  const smalls = () => g.world.schools.filter((sc) => sc.tier === 's' && !sc.bloom && !sc.of && sc.kind !== 'half');
+  const young = () => g.world.schools.reduce((a, sc) => a + (sc.young || 0), 0);
+  const far = () => { const w = g.world, c = w.spawn; let best = null; for (let x = -60; x <= 60; x += 6) for (let z = -60; z <= 60; z += 6) { const px = c.x + x, pz = c.z + z, d = Math.min(...smalls().map((sc) => Math.hypot(w.wrap(sc.x - px), w.wrap(sc.z - pz)))); if (!best || d > best.d) best = { x: px, z: pz, d }; } T.put(best.x, w.height(best.x, best.z) + 3, best.z, 0); return +best.d.toFixed(1); };
+  // nothing owed: the small swarms eaten, the fish away from them, and no fry come back
+  g.startRun(4242); g.run.safe = 1e9; for (const sc of smalls()) g.world.take(sc); out.away = far(); T.idle(12);
+  out.none = { owed: g.owed(), young: young() };
+  // bitten: now they come back, at the emptied homes, while it is away
+  g.run.safe = 0; g.bite(3, null, null, 'test'); g.run.safe = 1e9; out.bitten = { owed: g.owed(), segs: g.run.segs }; T.idle(7);
+  out.owed = { young: young(), homes: smalls().filter((sc) => sc.young > 0).length,  };
+  // paid back: nothing owed any more, and those waiting drift off while it is away
+  g.eat(400, 0, 400); out.paid = { owed: g.owed(), segs: g.run.segs }; const was = young(); T.idle(F.fade * 2 + 1); out.paid.before = was; out.paid.after = young();
+  F.back = back0; return out; });
+check('young fry come back to the homes of eaten small swarms only while segments are owed: none with nothing owed, at every emptied home once the fish is bitten and away, and once it is paid back those waiting drift off',
+  s.none.owed === 0 && s.none.young === 0 && s.away > 20 && s.bitten.owed === 3 && s.owed.young >= 5 && s.owed.homes === 5 && s.paid.owed === 0 && s.paid.before > 0 && s.paid.after < s.paid.before, JSON.stringify(s));
+
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  // bitten from 14 to 11: fry pay back the three owed and no more, through a real catch of young fish and then as many as it likes; nothing to the crest
+  g.startRun(4242); g.run.safe = 1e9; g.addFood(24); out.grown = g.run.segs; g.run.safe = 0; g.bite(3, null, null, 'test'); g.run.safe = 1e9; out.owed = g.owed();
+  const sc = g.world.schools.find((x) => x.tier === 's' && !x.bloom && !x.kind); g.world.take(sc); for (let i = 0; i < 8; i++) g.world.revive(sc); T.idle(0.2);
+  const food0 = g.run.food, segs0 = g.run.segs; T.aroundPoint(sc.x, sc.y, sc.z, 0.5); T.idle(0.4); let t = 0; while (sc.left > 0 && t < 10) { T.coil(0.1); t += 0.1; } T.idle(1.6);
+  out.catch = { left: sc.left, segs0, segs: g.run.segs, food0, food: g.run.food, owed: g.owed(), young: sc.young, t: +t.toFixed(1) };
+  g.eat(500, 0, 500); out.flood = { segs: g.run.segs, owed: g.owed(), charge: g.run.charge, fry: g.run.debt.fry };
+  // full grown: young fish are worth nothing to it, and never fill the crest
+  g.run.segs = 26; g.buildFish(26); g.fryStep(0); g.eat(60, 0, 60); out.full = { charge: g.run.charge, segs: g.run.segs };
+  return out; });
+check('young fry never take the fish past what it was owed: a catch of young fish grows back what is owed at the normal price and leaves the ordinary food alone; any number more stops at the length it had before the bite; full grown they fill no crest',
+  s.owed === 3 && s.catch.left === 0 && s.catch.segs === s.catch.segs0 + 1 && s.catch.food === s.catch.food0 && s.catch.young === 0 && s.flood.segs === s.grown && s.flood.owed === 0 && s.flood.charge === 0 && s.flood.fry === 0 && s.full.charge === 0 && s.full.segs === 26, JSON.stringify(s));
+
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  g.startRun(4242); g.run.safe = 1e9; g.addFood(24); out.start = g.run.segs; g.run.state = 'play';
+  g.shed(); out.shed = { segs: g.run.segs, owed: g.owed() }; T.idle(0.2);
+  g.payToll(2); out.toll = { segs: g.run.segs, owed: g.owed() };
+  g.run.safe = 0; g.bite(2, null, null, 'test'); g.run.safe = 1e9; g.shed(); out.both = { segs: g.run.segs, owed: g.owed() };
+  // down a rift the debt goes with it, and nothing comes back in the new band until the fish has eaten there
+  const F = g.FRY, back0 = F.back; F.back = 1; g.enterFloor(1, false); g.run.safe = 1e9; T.idle(6); out.below = { owed: g.owed(), young: g.world.schools.reduce((a, sc) => a + (sc.young || 0), 0) }; F.back = back0;
+  return out; });
+check('length spent on purpose is not owed back: a shed tail and a rift\'s toll leave nothing owed, a bite before a shed is still owed after it; the debt carries down a rift, where nothing comes back until the fish has eaten there',
+  s.shed.segs === s.start - 3 && s.shed.owed === 0 && s.toll.owed === 0 && s.toll.segs === s.start - 5 && s.both.owed === 2 && s.below.owed === 2 && s.below.young === 0, JSON.stringify(s));
+
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  const inside = (sc) => T.put(sc.x, sc.y, sc.z, 0); // the head in among its fish
+  // under eight, the head alone picks single fish off a whole small swarm (finite: counted off its own number, grows the fish as food does)
+  g.startRun(4242); g.run.safe = 1e9; g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 6; T.idle(0.2);
+  let sc = g.world.schools.find((x) => x.tier === 's' && !x.bloom && !x.kind && x !== g.world.schools[0]); inside(sc); const c0 = g.run.caught; T.idle(5);
+  out.whole = { left: sc.left, n: sc.n, caught: g.run.caught - c0, segs: g.run.segs, owed: g.owed() };
+  // a young fish is snapped the same way, and pays the debt
+  g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 10; g.world.take(sc); for (let i = 0; i < 6; i++) g.world.revive(sc); T.idle(0.1); inside(sc); T.idle(5);
+  out.young = { left: sc.left, young: sc.young, segs: g.run.segs, owed: g.owed(), food: g.run.food };
+  // the bloom's fry too
+  const fry = g.world.schools.find((x) => x.bloom); g.run.segs = 6; g.buildFish(6); inside(fry); const f0 = fry.left; T.idle(2); out.bloom = { was: f0, left: fry.left };
+  // from eight up nothing is snapped: a fish of eight held in a small swarm without wrapping takes nothing
+  g.run.segs = 8; g.buildFish(8); const sc2 = g.world.schools.find((x) => x.tier === 's' && !x.bloom && !x.kind && x.left === x.n); inside(sc2); T.idle(2); out.eight = { left: sc2.left, n: sc2.n };
+  return out; });
+check('a fish under eight segments can eat: its head snaps single fish off a whole small swarm (counted off that swarm), young fry (which pay the debt) and the bloom\'s fry; from eight up nothing is snapped',
+  s.whole.left < s.whole.n && s.whole.caught > 0 && s.whole.caught <= s.whole.n - s.whole.left && s.whole.segs > 6 && s.whole.owed === 0 && s.young.left < 6 && s.young.segs > 6 && s.bloom.left < s.bloom.was && s.eight.left === s.eight.n, JSON.stringify(s));
+
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  // finite food with a debt owed: a small swarm wrapped is ordinary food, its fish are not young, and it changes the debt only by the price of being short
+  g.startRun(4242); g.run.safe = 1e9; g.addFood(17); out.at = g.run.segs; g.run.safe = 0; g.bite(4, null, null, 'test'); g.run.safe = 1e9; out.owed0 = g.owed(); const segs0 = g.run.segs, food0 = g.run.food;
+  const sc = g.world.schools.find((x) => x.tier === 's' && !x.bloom && !x.kind); T.aroundPoint(sc.x, sc.y, sc.z, 0.5); T.idle(0.4); let t = 0; while (sc.left > 0 && t < 10) { T.coil(0.1); t += 0.1; } T.idle(1.6);
+  out.after = { left: sc.left, segs: g.run.segs, owed: g.owed(), grew: g.run.segs - segs0, food: g.run.food, food0, n: sc.n, young: sc.young || 0 };
+  // and the testing tool: every small swarm here eaten, the fish at six, what is owed shown in the panel
+  g.startRun(4242); document.getElementById('dev-fry').click(); out.dev = { segs: g.run.segs, owed: g.owed(), left: g.world.schools.filter((x) => x.tier === 's' && !x.bloom && !x.of).reduce((a, x) => a + x.left, 0), shown: document.getElementById('dev-owed').textContent };
+  return out; });
+check('finite swarms are as before with a debt owed: wrapped whole, eaten as ordinary food (eight fish, a segment and three over at nine), none of them young; the testing tool eats the small swarms and bites the fish to six, and the panel shows what is owed',
+  s.after.left === 0 && s.after.grew === 1 && s.after.young === 0 && s.after.owed === s.owed0 && s.dev.segs === 6 && s.dev.owed === 4 && s.dev.left === 0 && s.dev.shown === 'Owed: 4', JSON.stringify(s));
+
 await page.close();
 
 if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.evaluate(() => window.__game.sim(1.5, { dir: { x: 0.6, y: 0, z: -0.8 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false })); await snap(m, 'g-mobile'); console.log('mobile overflow', await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)); await m.close(); }

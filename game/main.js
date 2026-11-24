@@ -21,6 +21,7 @@ import { createKelpwood, KELPWOOD } from './kelpwood.js';
 import { createShapeView } from './shapes.js';
 import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
+import { FRY, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
 const START_SEGS = 10, MIN_SEGS = 4, MAX_SEGS = 26, SHED_COST = 3;
@@ -201,12 +202,13 @@ export async function start(saved = {}) {
   // A swarm that has been wrapped is not eaten all at once. It streams to the mouth, the nearest fish first, over a time that grows with
   // the swarm; each arrival steps a run of notes up the scale (music.gulp); and only when the last is in does the fish grow, all at once.
   // points: where the swarm's fish were. size: the swarm against a great one, 0 to 1.
-  function gulp(points, food, size) {
+  // young: how many of the fish were young fry come back, whose food pays only what is owed (fry.js)
+  function gulp(points, food, size, young = 0) {
     const n = Math.min(points.length, 24), per = Math.ceil(points.length / n), span = lerp(0.3, 1.15, size), each = food / points.length;
-    const stream = { total: 0, in: 0, food: 0, notes: Math.round(lerp(5, 14, size)), played: -1, size };
+    const stream = { total: 0, in: 0, food: 0, notes: Math.round(lerp(5, 14, size)), played: -1, size, young };
     const near = points.map((p) => [p, p.distanceToSquared(rig.snout)]).sort((a, b) => a[1] - b[1]);
     for (let i = 0, k = 0; i < near.length; i += per, k++) { stream.total++; mote(near[i][0], each * Math.min(per, near.length - i), (k / Math.max(1, n - 1)) * span, stream); }
-    if (stream.total <= 0) addFood(Math.round(food), size); // there was no room for a single spark: it is eaten all the same
+    if (stream.total <= 0) eat(Math.round(food), size, young); // there was no room for a single spark: it is eaten all the same
     stream.notes = Math.max(1, Math.min(stream.notes, stream.total)); // never more notes than there are sparks to sound them
     return stream;
   }
@@ -266,7 +268,7 @@ export async function start(saved = {}) {
   const session = { dives: 0, played: 0, frames: 0, clock: 0 }; // what this visit has been like, for a note of feedback
   const fb = { open: false, own: false }; // the feedback sheet. own: it opened over the end of a dive, with no pause menu under it
   const run = { seed: 1, floor: 0, segs: START_SEGS, food: 0, charge: 0, toll: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, state: 'play', stateT: 0, safe: 0,
-    stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9 };
+    stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 };
   let mods = shellMods([]), field = null; // what the worn shells add up to; the shells lying about this band
   let world = null, foes = null, bloom = null; // bloom: what lives at the bloom water, in the first band (bloom.js)
   const wrapD = (d) => (world ? world.wrap(d) : d); // the shortest way round the world the dive is in: each band says how far across it is
@@ -322,6 +324,24 @@ export async function start(saved = {}) {
     sand?.update(dt, camera); }
   $('dev-forget').addEventListener('click', () => { nest.sandflat = null; store.set('oarfish.nest', nest); }); // Empty the nest forgets the sand flat too
   Object.defineProperty(window, '__sand', { get: () => sand, configurable: true }); // for the checks: window.__sand
+
+  // ---- young fry (fry.js): while length is owed they come back to the homes of small swarms that have been eaten, and their food pays only the debt.
+  // The homes are made for each band's world the first time it is stepped. Under FRY.snap.below segments the head snaps single fish (`snapping`)
+  let fry = null;
+  function fryStep(dt) {
+    if (!fry || fry.world !== world) fry = createFryHomes(world, { owed: debtOwed, head: () => rig.snout, say: () => say('fry', 'Young fish gather where you have eaten. They grow back what was bitten off, and no more.', 5) });
+    debtLevel(run.debt, run.segs); // length come by without food (a station, the Pearl's bait, a testing tool) is never owed
+    if (run.state === 'play') fry.update(dt);
+  }
+  // A body too short to go round even a small swarm: the head snaps single fish off any swarm in reach, one at a time. A young one pays the debt; any other
+  // is that swarm's own, counted off its number, so it is finite food like the rest
+  function snapping(dt) {
+    run.snapT = Math.max(0, run.snapT - dt);
+    if (run.segs >= FRY.snap.below || run.haul || run.snapT > 0) return;
+    const p = world.snap(rig.snout, FRY.snap.reach); if (!p) return;
+    run.snapT = FRY.snap.every; run.snapped = (run.snapped || 0) + 1;
+    gulp([p], 1, 0, p.young ? 1 : 0);
+  }
 
   // the kelp forest's box jelly, its shell and the nook's fragment (kelpwood.js): it stings as the nettle does; the shell is laid as a cache's prize is; a clean take is kept in the nest
   let kelp = null; const BH = bloomHooks, kelpHooks = { rig, safe: BH.safe, bite: BH.bite, hurt: BH.hurt, segs: BH.segs, playing: BH.playing, moment: BH.moment, say: BH.say, get best() { return nest.kelp; }, prize(x, z, lift) { const have = new Set([...run.shells.map((s) => s.type), ...field.items.filter((it) => !it.taken).map((it) => it.type)]); return field.drop(x, z, run.pool.find((t) => !have.has(t)) || SHELL_TYPES[(run.floor * 3 + 1) % SHELL_TYPES.length], lift); },
@@ -385,7 +405,7 @@ export async function start(saved = {}) {
   function startRun(seed = (Math.random() * 1e6) | 0) {
     session.dives++;
     if (end.kind) { cam.zoom = 1; cam.pitch = feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL; cam.ease = null; } // an ending leaves the camera somewhere odd
-    Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9 });
+    Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 });
     run.pool = shellPool(nest.feats); // the kinds of shell this dive can turn up: what has been unlocked by now, and no more until the next
     shellsChanged();
     said.clear(); hintQueue.length = 0; hintT = 0;
@@ -528,6 +548,7 @@ export async function start(saved = {}) {
   function growPulse(k, slow = false) { pulse3.at = -0.12; pulse3.k = k; pulse3.pace = slow ? 0.85 : 1.55; }
   // size: how big the catch was that this came from, 0 to 1, if it came from one
   function addFood(n, size = 0) {
+    debtEat(run.debt, n, (s) => growCost(s, mods.food), MAX_SEGS); // finite food: the never-hurt fish of the debt eats it too (fry.js)
     run.food += n; run.caught += n;
     const before = run.segs;
     let grew = false;
@@ -548,6 +569,14 @@ export async function start(saved = {}) {
     if (grew && growCost(run.segs, 1) >= LENGTH.cost[0] + 3) say('cost', 'The longer you are, the more each new segment costs. A long body needs the bigger swarms.', 8);
     if (run.segs >= 12 && run.floor === 0) say('well', 'You are long enough now to go down. Somewhere the seabed is cracked open: dive into the rift when you find it.', 9);
   }
+  // a catch: the young fry's share of it pays only what is owed (fry.js); the rest is food like any other
+  function eat(n, size, young = 0) { const y = Math.min(young, n); if (n - y > 0) addFood(n - y, size); if (y) repay(y); }
+  function repay(n) {
+    run.caught += n; const before = run.segs;
+    run.segs = debtRepay(run.debt, run.segs, n, (s) => growCost(s, mods.food), MAX_SEGS);
+    if (run.segs > before) { buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); remember(); pulse('grow'); growPulse(0.8, false); moment('grow', 0.45); }
+  }
+  const debtOwed = () => owedOf(run.debt, run.segs); // segments lost to being hurt that young fry may still grow back
   function lose(n, kind) {
     const N = rig.spine.length;
     for (let i = 0; i < n; i++) foes.spawnPiece(rig.joints[Math.max(N - i, 1)], 'debris');
@@ -567,7 +596,7 @@ export async function start(saved = {}) {
     if (run.segs - SHED_COST < MIN_SEGS) { tell('Too short to shed your tail.', 3, { kind: 'warn' }); return; }
     const worn = run.shells.find((s) => s.seg > run.segs - SHED_COST); // a shell on the part being shed goes with it, and the bait takes its power
     const piece = foes.spawnPiece(rig.joints[rig.spine.length], 'decoy', worn ? worn.type : null);
-    run.segs -= SHED_COST; run.safe = 0.9; rig.boost = 1.6;
+    run.segs -= SHED_COST; debtSpend(run.debt, SHED_COST); run.safe = 0.9; rig.boost = 1.6; // spent on purpose: not owed back
     trimShells();
     if (worn) throwShell(piece, worn.type);
     buildFish(run.segs);
@@ -590,7 +619,7 @@ export async function start(saved = {}) {
   function payToll(n) { // the tail goes; the shells that rode on it move up the body to the rearmost places left
     if (n <= 0) return;
     const riding = run.shells.filter((sh) => sh.seg > run.segs - n).sort((a, b) => b.seg - a.seg);
-    run.segs -= n; run.shells = run.shells.filter((sh) => sh.seg <= run.segs);
+    run.segs -= n; debtSpend(run.debt, n); run.shells = run.shells.filter((sh) => sh.seg <= run.segs); // (the toll is a price: not owed back)
     let lost = 0;
     for (const sh of riding) { let seg = 0; for (let k = SLOT_EVERY; k <= run.segs; k += SLOT_EVERY) if (!run.shells.some((x) => x.seg === k)) seg = k; if (seg) run.shells.push({ type: sh.type, seg }); else lost++; }
     shellsChanged(); buildFish(run.segs);
@@ -1446,9 +1475,19 @@ export async function start(saved = {}) {
   // ---- testing tools: in the pause menu, and only while the keys and tools are on screen. Straight to any band, a longer body, the keeper out of the way
   $('dev-bands').innerHTML = FLOORS.map((f, i) => `<button type="button" data-band="${i}" title="${f.name}" aria-pressed="false">${i + 1}</button>`).join('');
   const DEV_NOTE = 'For trying things out. A band starts fresh, at the length you have.';
-  function showDev(msg) { for (const b of $('dev-bands').children) b.setAttribute('aria-pressed', String(+b.dataset.band === run.floor)); $('dev-keeper').disabled = !guard || guard.done; $('dev-grow').disabled = run.segs >= MAX_SEGS; $('dev-msg').textContent = msg || DEV_NOTE; }
+  function showDev(msg) { for (const b of $('dev-bands').children) b.setAttribute('aria-pressed', String(+b.dataset.band === run.floor)); $('dev-keeper').disabled = !guard || guard.done; $('dev-grow').disabled = run.segs >= MAX_SEGS; $('dev-msg').textContent = msg || DEV_NOTE; showOwed(); }
+  const showOwed = () => { const t = `Owed: ${debtOwed()}`; if ($('dev-owed').textContent !== t) $('dev-owed').textContent = t; }; // segments the fry may still grow back (fry.js)
   $('dev-bands').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || ended()) return; enterFloor(+b.dataset.band, false); setPaused(false); if (e.isTrusted) grab(true); });
   $('dev-grow').addEventListener('click', () => { run.segs = Math.min(MAX_SEGS, run.segs + 4); run.longest = Math.max(run.longest, run.segs); buildFish(run.segs); showDev(`${run.segs} segments now.`); });
+  // Testing young fry: every small swarm of this band eaten (for nothing) and the fish bitten down to six, so that fry start coming back as soon as it swims away
+  function devFry() {
+    if (ended()) return;
+    for (const sc of world.schools) if (sc.tier === 's' && !sc.bloom && !sc.of && sc.left > 0) world.take(sc);
+    debtLevel(run.debt, Math.max(run.segs, START_SEGS)); // (bitten from below six, it is owed as if it had started whole)
+    run.segs = 6; trimShells(); buildFish(run.segs); pulse('hurt'); run.safe = 1.5;
+    showDev(`The small swarms here are eaten and you are six segments long, ${debtOwed()} owed. Swim ${FRY.away} m away from where one was: young fish come back there, one every ${FRY.back} s.`);
+  }
+  $('dev-fry').addEventListener('click', devFry);
   $('dev-unlock').addEventListener('click', () => { for (const k of Object.values(SHELL_FEATS)) nest.feats[k] = true; store.set('oarfish.nest', nest); showDev('Every kind of shell can be found, from the next dive on.'); });
   $('dev-forget').addEventListener('click', () => { nest.reef = null; }); // the reef's coral (reef.js) is forgotten with the rest
   $('dev-forget').addEventListener('click', () => { Object.assign(nest, { record: 0, shells: [], fragments: 0, feats: {}, squid: null, kelp: null }); store.set('oarfish.nest', nest); showDev('The nest remembers nothing: no record, no shells, no fragments, nothing unlocked, no best with the squid or the box jelly. It shows from the next dive.'); });
@@ -1887,6 +1926,7 @@ export async function start(saved = {}) {
       for (const p of foes.pieces) if (p.fx === 'pearl' && !p.dead && p.age > 1.5 && p.life > 0.2 && p.pos.distanceTo(rig.snout) < 1.1) { // the Pearl's bait, taken back
         p.life = 0.1; run.segs = Math.min(MAX_SEGS, run.segs + 2); buildFish(run.segs); moment('grow'); pulse('grow');
       }
+      snapping(dt);
       for (const sc of world.schools) {
         if (sc.left <= 0 || sc.threat < 0.3 || run.haul) { sc.progress = 0; continue; }
         const w = rig.wrap(sc.x, sc.y, sc.z, sc.ball * 2.6 + 2);
@@ -1896,7 +1936,7 @@ export async function start(saved = {}) {
         if (sc.can && w.minD >= sc.fit * 0.88) { // long enough, and the body went round the ball, not through it
           flashWrap(w.k, sc.y);
           const at = world.take(sc); // the whole swarm streams to the mouth, a few fish to a spark
-          gulp(at, at.length, clamp(Math.sqrt(sc.n / SWARMS.h.n), 0, 1));
+          gulp(at, at.length, clamp(Math.sqrt(sc.n / SWARMS.h.n), 0, 1), at.young);
           fishCaught += sc.n;
           if (sc.tier === world.react?.greatest && sc.n === SWARMS[sc.tier].n) { world.react.earn('swarm'); feat('swarm'); } // the band's greatest swarm, whole: a carving on its mural
           if (sc.tier !== 's') say(`swarm-${sc.tier}`, sc.tier === 'h' ? 'The great swarm, whole.' : 'A bigger swarm, whole. Bigger ones still need a longer body.', 6);
@@ -1946,6 +1986,7 @@ export async function start(saved = {}) {
     ctx.fear = clamp(0.45 * rig.length, 0.6, 1.75); // a short body cannot hide its tail behind its own head
     foes.update(dt, ctx);
     bloom?.update(dt, camera);
+    fryStep(dt);
     reef?.update(dt);
     sandStep(dt);
     kelp?.update(dt, camera);
@@ -1972,7 +2013,7 @@ export async function start(saved = {}) {
       st.food += m.food; st.in++;
       const note = Math.round(((st.in - 1) / Math.max(1, st.total - 1)) * (st.notes - 1)); // the first in sounds the bottom of the run, the last the top
       if (note > st.played) { st.played = note; music.gulp(note, st.notes, 0.5 + 0.5 * st.size); buzz(0, 0.12 + 0.1 * st.size, 30); }
-      if (st.in >= st.total) addFood(Math.round(st.food), st.size); // the last one is in: now it grows
+      if (st.in >= st.total) eat(Math.round(st.food), st.size, st.young); // the last one is in: now it grows
     }
     moteGeo.attributes.position.needsUpdate = true;
     idle.bite = input.bite = scripted.bite = eating;
@@ -2037,7 +2078,7 @@ export async function start(saved = {}) {
   setMode(fp.mode || SHIPPED_FEEL.mode, true);
   setFull(ui.full === true, true);
   renderLegend();
-  if (Number.isFinite(saved.floor) && saved.floor > 0 && saved.floor < FLOORS.length) { run.segs = clamp(saved.segs | 0, MIN_SEGS, MAX_SEGS); buildFish(run.segs); enterFloor(saved.floor, false); }
+  if (Number.isFinite(saved.floor) && saved.floor > 0 && saved.floor < FLOORS.length) { run.segs = clamp(saved.segs | 0, MIN_SEGS, MAX_SEGS); run.debt = createDebt(run.segs); buildFish(run.segs); enterFloor(saved.floor, false); }
   for (const k of ['yaw', 'pitch', 'zoom']) if (Number.isFinite(saved[`cam_${k}`])) cam[k] = saved[`cam_${k}`];
   placeCamera(0);
   world.update(0, focus, rig.pos, camera);
@@ -2075,5 +2116,6 @@ export async function start(saved = {}) {
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read
   };
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
+  Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep } }); // young fry and the debt (fry.js)
   return true;
 }
