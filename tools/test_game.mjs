@@ -910,23 +910,92 @@ s = await ev(async () => { const g = window.__game, wait = (ms) => new Promise((
   return { idle, ticks, woke, live, left, back, state: g.run.state }; });
 check('a paused dive is not drawn again and again (about one frame a second, while the page goes on running), a key pressed has it drawn, and resumed it runs; an end card left alone goes quiet too, until it is touched', s.idle <= 5 && s.ticks >= 2 && s.woke >= 1 && s.live >= 3 && s.state === 'dead' && s.left <= 5 && s.back >= 2, JSON.stringify(s));
 
-// a lighter picture is there to be asked for, and is not given unasked; and a dive left alone does not sit still to be eaten
-s = await ev(async () => { const g = window.__game, box = document.getElementById('f-light'), wait = (ms) => new Promise((r) => setTimeout(r, ms)), kept = () => JSON.parse(localStorage.getItem('oarfish.feel') || '{}').light;
+// a lighter picture is there to be asked for, and is not given unasked
+s = await ev(async () => { const g = window.__game, box = document.getElementById('f-light'), kept = () => JSON.parse(localStorage.getItem('oarfish.feel') || '{}').light;
   const first = { box: box.checked, on: g.light.on, map: g.sun.shadow.mapSize.x };
   box.click(); const on = { on: g.light.on, map: g.sun.shadow.mapSize.x, ratio: g.renderer.getPixelRatio(), kept: kept() };
   box.click(); const off = { on: g.light.on, map: g.sun.shadow.mapSize.x, kept: kept() };
-  g.startRun(4242); g.sim(0.5); g.run.safe = 0; for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
+  return { first, on, off }; });
+check('the lighter picture is off until it is asked for, and is kept when it is (one pixel to a point, a shadow map of half the size)',
+  s.first.box === false && s.first.on === false && s.first.map === 2048 && s.on.on === true && s.on.map === 1024 && s.on.ratio === 1 && s.on.kept === true && s.off.on === false && s.off.map === 2048 && s.off.kept === false, JSON.stringify(s));
+
+// The idle show (figures.js). Its shapes are checked in Node, with the real rig at three lengths (tools/idle_fn.mjs); here, how it lives in the dive.
+{ const { idleFigures, judge } = await import('./idle_fn.mjs'); const r = await idleFigures(), bad = judge(r);
+  const line = (n) => r.rows.filter((x) => x.name === n).map((x) => `${x.segs}: ${x.secs.toFixed(1)} s, covers ${x.name === 'hang' ? `${x.upright} upright` : x.cover}`).join('; ');
+  for (const n of ['eight', 'upright', 'coil', 'corkscrew', 'hang', 'ring', 'knot']) console.log(`      ${n}: ${line(n)}`);
+    for (const m of r.mixed) console.log(`      the whole show from ${m.from}: ${m.acts.join(' ')} (swims went at most ${m.leash} m from where it was left)`);
+  check('each of the seven idle dances starts and ends at the anchor, strays no further than its own size, keeps the head on its curve, moves no joint further in a frame than the head goes, and has the body lying along most of it at 10, 18 and 26 segments (the hang: hanging upright); the order never repeats a figure twice running; the whole show mixes dances and swims one at a time, never the same act twice running, every swim inside its leash and clear of every hazard, no joint jumping at a join; beside a swarm it only dances',
+    bad.length === 0, bad.join(' | ') + ` order ${JSON.stringify(r.order.first)}`); }
+await ev(() => { const g = window.__game;
+  // a spot where the show needs neither to lift nor to move the anchor
+  window.IDLE = { spot(segs = 10) { g.startRun(4242); g.run.segs = segs; g.buildFish(segs); g.run.safe = 0; g.run.hush = 0; for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
+      const s = g.world.spawn; for (const [dx, dz] of [[-30, 30], [-40, 10], [30, 40], [-20, -40], [40, -10], [10, 50]]) { const x = s.x + dx, z = s.z + dz; window.T.put(x, g.world.height(x, z) + 3, z, 0.6); g.adrift.start(); const f = g.adrift.found; g.adrift.stop(); if (f && f.lift === 0 && f.moved === 0) return [x, z]; } return null; },
+    // run the show `secs`, the largest move of any joint in a frame, and of the camera
+    watch(secs) { const J = g.rig.joints, last = J.map((j) => j.clone()), cam = g.camera.position.clone(); let jump = 0, camMoved = 0, headMoved = 0; const h0 = g.rig.pos.clone();
+      for (let t = 0; t < secs; t += 1 / 60) { g.sim(1 / 60); J.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); camMoved = Math.max(camMoved, g.camera.position.distanceTo(cam)); headMoved = Math.max(headMoved, g.rig.pos.distanceTo(h0)); }
+      return { jump: +jump.toFixed(3), camMoved: +camMoved.toFixed(2), headMoved: +headMoved.toFixed(2) }; } }; });
+// left alone, it performs in place: started by the quiet, not blinking, not protected, taking nothing; the view rests on the figure; a key gives it back at once
+s = await ev(async () => { const g = window.__game, wait = (ms) => new Promise((r) => setTimeout(r, ms)), F = g.adrift.FIG, order = F.order;
+  const at = IDLE.spot(10); g.setPaused(false); F.order = ['eight'];
   window.__hold = false; const away = g.QUIET.away; g.QUIET.away = 0.5; g.adrift.allow = true; // (a page a test is driving is never left to itself, unless the test asks)
   for (let i = 0; i < 40 && !g.adrift.on; i++) await wait(100);
-  const began = g.adrift.on, p0 = g.rig.pos.clone(), segs = g.run.segs; let turned = 0, last = g.rig.yaw, far = 0;
-  for (let i = 0; i < 90; i++) { g.sim(0.1); const d = Math.atan2(Math.sin(g.rig.yaw - last), Math.cos(g.rig.yaw - last)); turned += Math.abs(d); last = g.rig.yaw; far = Math.max(far, Math.hypot(g.rig.pos.x - p0.x, g.rig.pos.z - p0.z)); }
-  const bitten = g.bite(2, g.rig.spine.length, g.rig.pos, 'biter'), blinking = g.run.safe > 0; // protected, but not by the kind of protection that shows
-  g.QUIET.away = away; window.dispatchEvent(new PointerEvent('pointerdown')); for (let i = 0; i < 40 && g.adrift.on; i++) await wait(100); const back = g.adrift.on;
-  g.adrift.allow = false; window.__hold = true;
-  return { first, on, off, began, turned: +turned.toFixed(1), far: +far.toFixed(1), bitten, blinking, lost: segs - g.run.segs, back, state: g.run.state }; });
-check('the lighter picture is off until it is asked for, and is kept when it is (one pixel to a point, a shadow map of half the size); a dive nobody touches has the fish swim figures about where it was left, bitten by nothing and not blinking, until it is touched',
-  s.first.box === false && s.first.on === false && s.first.map === 2048 && s.on.on === true && s.on.map === 1024 && s.on.ratio === 1 && s.on.kept === true && s.off.on === false && s.off.map === 2048 && s.off.kept === false
-  && s.began && s.turned > 6 && s.far < 16 && s.bitten === false && s.blinking === false && s.lost === 0 && s.back === false && s.state === 'play', JSON.stringify(s));
+  window.__hold = true; const began = g.adrift.on, p0 = g.rig.pos.clone(), segs = g.run.segs, caught = g.run.caught, found = g.adrift.found && { lift: g.adrift.found.lift, moved: g.adrift.found.moved };
+  for (let i = 0; i < 600 && g.adrift.phase !== 'fig'; i++) g.sim(1 / 60); // arrived, and rested
+  const inFig = IDLE.watch(4), far = +g.rig.pos.distanceTo(g.adrift.anchor).toFixed(2), anchorFrom = +g.adrift.anchor.distanceTo(p0).toFixed(2);
+  const blinking = g.run.safe > 0 || g.run.hush > 0;
+  // a key: given back that very frame, smoothly
+  const J = g.rig.joints, last = J.map((j) => j.clone()); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F13', code: 'F13' })); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'F13', code: 'F13' }));
+  g.sim(1 / 60); const back = !g.adrift.on; let jump = 0; for (let i = 0; i < 90; i++) { g.sim(1 / 60, window.T.none()); J.forEach((j, k) => { jump = Math.max(jump, j.distanceTo(last[k])); last[k].copy(j); }); }
+  g.QUIET.away = away; g.adrift.allow = false; F.order = order;
+  return { at, began, found, inFig, far, anchorFrom, blinking, lost: segs - g.run.segs, ate: g.run.caught - caught, back, handJump: +jump.toFixed(3), state: g.run.state }; });
+check('a dive nobody touches has the fish perform figures in place where it was left (the view resting on the figure, not following the head), not blinking, taking nothing, and a key gives it back that frame with no joint jumping',
+  s.began && s.found && s.found.lift === 0 && s.found.moved === 0 && s.anchorFrom < 1 && s.far < 3 && s.inFig.headMoved > 0.6 && s.inFig.camMoved < 0.25 && s.inFig.jump < 0.06 && !s.blinking && s.lost === 0 && s.ate === 0 && s.back && s.handJump < 0.08 && s.state === 'play', JSON.stringify(s));
+// hurt while it performs, it is hurt as in play, and the show ends there (George: 'If you're hurt during dancing, you're hurt'); it does not begin again until touched
+s = await ev(async () => { const g = window.__game, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  IDLE.spot(12); g.setPaused(false); window.__hold = false; const away = g.QUIET.away; g.QUIET.away = 0.5; g.adrift.allow = true;
+  for (let i = 0; i < 40 && !g.adrift.on; i++) await wait(100); window.__hold = true; const began = g.adrift.on;
+  for (let i = 0; i < 400 && g.adrift.phase !== 'fig'; i++) g.sim(1 / 60);
+  const was = g.run.segs, N = g.rig.spine.length, bitten = g.bite(2, N, g.rig.joints[N], 'biter'), cost = was - g.run.segs; g.sim(1 / 60); const ended = !g.adrift.on;
+  window.__hold = false; await wait(1200); window.__hold = true; g.sim(1 / 60); const again = g.adrift.on;
+  g.QUIET.away = away; g.adrift.allow = false;
+  return { began, bitten, cost, ended, again, blinking: g.run.safe > 0 && false }; });
+check('a fish performing figures has no protection: a bite costs what it costs in play, the show ends at once, and it does not begin again until something is touched',
+  s.began && s.bitten !== false && s.cost === 2 && s.ended && !s.again, JSON.stringify(s));
+// it does not itself take anything: left beside a small swarm it goes clear of it before it draws a ring, and the swarm is still there after
+s = await ev(() => { const g = window.__game, F = g.adrift.FIG, order = F.order; IDLE.spot(14); g.setPaused(false);
+  const sw = window.T.swarm('s'), n = sw.left, caught = g.run.caught; window.T.put(sw.x + 1.2, sw.y ?? sw.hy, sw.z, 0); g.sim(0.1, window.T.none());
+  F.order = ['ring']; g.adrift.next(); const found = g.adrift.found && { lift: g.adrift.found.lift, moved: g.adrift.found.moved }, A = g.adrift.anchor, d = Math.hypot(A.x - sw.x, A.y - (sw.y ?? sw.hy), A.z - sw.z);
+  let t = 0; for (; t < 30 && !(g.adrift.played.includes('ring') && g.adrift.phase === 'rest'); t += 1 / 60) g.sim(1 / 60);
+  const seen = g.adrift.played.slice(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F13', code: 'F13' })); g.sim(1 / 60); F.order = order;
+  return { found, d: +d.toFixed(1), reach: +(sw.ball * 2.6 + 2).toFixed(1), t: +t.toFixed(1), seen, left: sw.left, n, ate: g.run.caught - caught, off: !g.adrift.on }; });
+check('left beside a swarm, the show moves up or out of the swarm\'s reach and draws its ring there: the swarm is not taken',
+  s.found && (s.found.lift > 0 || s.found.moved > 0) && s.d > s.reach && s.seen.includes('ring') && s.left === s.n && s.ate === 0 && s.off, JSON.stringify(s));
+// where it would disturb something it performs higher up, or elsewhere: in the sand flat's meadow above the eels; never over the rift or by the Keeper; not in a fight
+s = await ev(() => { const g = window.__game, C = g.adrift.FIG.clear, out = {}; IDLE.spot(14); g.setPaused(false); const W = g.world, q = W.quiet.sandflat, M = q.meadow;
+  const startAt = (x, z, lift = 1.6) => { window.T.put(x, W.height(x, z) + lift, z, 0.4); g.sim(0.05, window.T.none()); g.adrift.next(); const f = g.adrift.found, A = g.adrift.anchor; const r = f ? { lift: +f.lift.toFixed(1), moved: f.moved, over: +(A.y - W.height(A.x, A.z)).toFixed(1), rift: +W.rift.in(A.x, A.z).toFixed(1), keeper: +Math.hypot(A.x - g.guard.pos.x, A.z - g.guard.pos.z).toFixed(1) } : null; g.adrift.stop(); return r; };
+  out.meadow = startAt(M.x, M.z);
+  const R = W.rift, edge = { x: R.x - R.nx * 4, z: R.z - R.nz * 4 }; out.rift = startAt(edge.x, edge.z, 3);
+  out.keeper = startAt(g.guard.pos.x + 6, g.guard.pos.z, 3);
+  // the Keeper hunting: the quiet does not start it
+  const at = IDLE.spot(10); const d = g.guard.state.danger; g.guard.state.danger = 0.6; g.adrift.allow = true; g.adrift.watch({ free: true, long: true }); out.fight = g.adrift.on; g.guard.state.danger = d; g.adrift.watch({ free: true, long: true }); out.calm = g.adrift.on; g.adrift.stop(); g.adrift.allow = false;
+  out.high = C.high; out.reach = { rift: C.rift, keeper: C.keeper }; return out; });
+check('in the sand flat\'s meadow it performs high over the eels; it never performs over a rift or on the Keeper\'s ground; it does not start in a fight',
+  s.meadow && s.meadow.over >= s.high && (!s.rift || s.rift.rift < -s.reach.rift) && (!s.keeper || s.keeper.keeper > s.reach.keeper) && s.fight === false && s.calm === true, JSON.stringify(s));
+// the testing tool: Show the idle figures starts the show at once and each press goes on to the next act, a dance or a swim, and says which
+s = await ev(() => { const g = window.__game, btn = document.getElementById('dev-figures'), said = () => (document.getElementById('stage').textContent.match(/(Dance|Swim): [^\n.]*/) || [''])[0].trim();
+  IDLE.spot(10); g.setPaused(true); btn.click(); g.sim(1 / 60); const on = g.adrift.on;
+  for (let i = 0; i < 900 && g.adrift.phase !== 'fig'; i++) g.sim(1 / 60); const acts = [g.adrift.act()], says = []; for (let i = 0; i < 60; i++) g.sim(1 / 60);
+  let jump = 0; const J = g.rig.joints, last = J.map((j) => j.clone());
+  for (let k = 0; k < 5 && !acts.some((a) => a.startsWith('swim')); k++) {
+    btn.click(); const stage = document.getElementById('stage'), heard = new Set(), hear = () => { for (const v of Object.values(g.adrift.names)) if (stage.textContent.includes(v)) heard.add(v); };
+    let t = 0; for (; t < 25 && g.adrift.act() === acts[acts.length - 1]; t += 1 / 60) { g.sim(1 / 60); hear(); J.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); }
+    const now = g.adrift.act(), name = g.adrift.names[now]; says.push(heard.has(name) ? name : `not said: ${name}`); // the name of the act it went on to was on the screen // (the message comes up a moment after the press)
+    acts.push(now); for (let i = 0; i < 90; i++) { g.sim(1 / 60); J.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); } }
+  const swimming = g.adrift.phase === 'swim', home = g.adrift.home, leash = Math.hypot(g.rig.pos.x - home.x, g.rig.pos.z - home.z);
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F13', code: 'F13' })); g.sim(1 / 60);
+  return { on, acts, says, swimming, leash: +leash.toFixed(1), jump: +jump.toFixed(3), off: !g.adrift.on }; });
+check('"Show the idle figures" in the testing tools starts the show at once, and each press goes on to another act, a dance or a swim, and says which; a swim comes within a few presses and stays on its leash; no joint jumps at the joins; a key ends it',
+  s.on && s.acts.length >= 2 && s.acts.every((a, i) => a && (!i || a !== s.acts[i - 1])) && s.acts.some((a) => a.startsWith('swim')) && s.says.length && s.says.every((x) => /^(Dance|Swim): /.test(x)) && s.leash <= 18 && s.jump < 0.09 && s.off, JSON.stringify(s));
 
 // The size of a band is its world's own (world.size, world.spawn, world.wrap), and the first band is wider than the others.
 s = await ev(() => { const g = window.__game, T = window.T, out = { sizes: [], mids: [], laps: [] }; g.startRun(4242);

@@ -21,6 +21,7 @@ import { createKelpwood, KELPWOOD } from './kelpwood.js';
 import { createShapeView } from './shapes.js';
 import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
+import { createShow } from './figures.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
 const START_SEGS = 10, MIN_SEGS = 4, MAX_SEGS = 26, SHED_COST = 3;
@@ -278,7 +279,7 @@ export async function start(saved = {}) {
   const feel = { assist: SHIPPED_FEEL.assist / 100, mode: 'point', look: SHIPPED_FEEL.look / 100, rumble: SHIPPED_FEEL.rumble / 100 };
   const focus = new THREE.Vector3();
   const game = {
-    safe: () => run.safe > 0 || run.hush > 0 || run.state !== 'play', // (hush: left to itself and swimming figures, or only just taken back. It is not `safe`, which shows: the fish blinks)
+    safe: () => run.safe > 0 || run.hush > 0 || run.state !== 'play', // (hush: kept from harm without showing it, for a testing tool. It is not `safe`, which shows: the fish blinks. The idle show does not use it: George wants a fish hurt while it performs to be hurt)
     // a hunter has reached a bait: what the shell that went with the bait does about it
     baited(decoy, hunter) {
       if (decoy.fx === 'spire') { for (const h of foes.blast(decoy.pos, 2.8)) mote(h.pos, h.food); decoy.life = Math.min(decoy.life, 0.15); run.kick = 1; moment('kill'); }
@@ -960,26 +961,9 @@ export async function start(saved = {}) {
     if (keep) { fp.light = on; store.set('oarfish.feel', fp); }
     stir();
   }
-  // Left alone in the middle of a dive, the fish does not hang there to be eaten: after QUIET.away seconds it swims figures by itself, about the place it was left,
-  // and nothing bites it. Any touch gives it back. (Not while the page is being driven by a test, unless the test asks.)
-  const adrift = { on: false, allow: navigator.webdriver !== true, t: 0, at: new THREE.Vector3(), turn: 0, inp: { dir: { x: 0, y: 0, z: 1 }, amount: 1, vertical: 0, sprint: false, gentle: true, coil: 0, tight: false, bite: false, aim: null } };
-  const FIGURES = [['eight', 15], ['rise', 8], ['coil', 4.5], ['wave', 8]], FIGURE_TIME = FIGURES.reduce((a, f) => a + f[1], 0);
-  function figures(dt) {
-    const p = rig.pos, o = adrift.inp; adrift.t += dt;
-    let t = adrift.t % FIGURE_TIME, kind = ''; for (const [name, secs] of FIGURES) { if (t < secs) { kind = name; break; } t -= secs; }
-    let rate = 0; o.vertical = 0; o.coil = 0;
-    if (kind === 'eight') rate = (t < 7.5 ? 1 : -1) * 0.84; // one ring to the left, one to the right
-    else if (kind === 'rise') { rate = 0.9; o.vertical = Math.sin(t / 8 * Math.PI * 2) * 0.8; } // a ring that climbs and comes down again
-    else if (kind === 'coil') { rate = 0.5; o.coil = t > 0.4 && t < 3.6 ? 1 : 0; } // drawn up into itself, and let go
-    else rate = 1.3 * Math.sin(t * 2.1); // a long wave
-    adrift.turn += rate * dt;
-    const dx = wrapD(adrift.at.x - p.x), dz = wrapD(adrift.at.z - p.z), far = Math.hypot(dx, dz);
-    if (far > 7) adrift.turn += clamp(Math.atan2(Math.sin(Math.atan2(dx, dz) - adrift.turn), Math.cos(Math.atan2(dx, dz) - adrift.turn)), -1, 1) * 1.6 * dt; // it does not wander off
-    if (!o.vertical) o.vertical = clamp((adrift.at.y - p.y) * 0.5, -0.6, 0.6);
-    o.dir.x = Math.sin(adrift.turn); o.dir.z = Math.cos(adrift.turn);
-    run.hush = 0.6; // nothing bites it, and nothing shows that: it does not blink
-    return o;
-  }
+  // Left alone in the middle of a dive, the fish does not just hang there: after QUIET.away seconds it performs by itself, dances in place and short swims (figures.js),
+  // unprotected: a hit counts as in play and gives it back, as any touch does. (Not while the page is being driven by a test, unless the test asks.)
+  const adrift = createShow({ rig, run, world: () => world, guard: () => guard, sum: () => sum, foes: () => foes }), figures = (dt) => adrift.step(dt) || readInput(); // (hurt, it is given back that frame)
   // Creatures to look at, in the water beside the fish: whatever the library holds under "Not yet in the dive". None of them is in the dive: this is a testing
   // tool (the pause menu), there so that a model can be seen where it would live. Each is brought and taken away by its own button; none harms or is harmed.
   // The squid hovers, turning to watch the fish; every few seconds it jets, mantle first, to another place near by; crowded, it blanches and goes.
@@ -1466,6 +1450,7 @@ export async function start(saved = {}) {
     showDev(on ? (many ? `${LIVES[id].n} ${name === 'moon jelly' ? 'moon jellies' : `${name}s`} are in the water just ahead of you. They are only to look at.` : `A ${name} is in the water just ahead of you. It is only to look at.`) : many ? 'They are gone.' : `The ${name} is gone.`); });
   $('dev-shapes').addEventListener('click', () => { hitView.on = !hitView.on; $('dev-shapes').setAttribute('aria-pressed', String(hitView.on)); if (hitView.on && guard?.shapes) hitView.draw(guard.shapes(sctx)); stir(); showDev(hitView.on ? 'Hit shapes on: blue is your body, white what is solid, green a leg that can be hurt now (grey: not now), amber a blow on its way, red where it lands.' : 'Hit shapes off.'); });
   $('dev-keeper').addEventListener('click', () => { if (guard && !guard.done) { guard.debug.fall(); showDev(`The ${guard.kind} is beaten: the rift is open.`); } });
+  $('dev-figures').addEventListener('click', () => { const act = adrift.next(); setPaused(false); tell(act, 3, { kind: 'note' }); }); // the idle show at once, and the next act (a dance or a swim) each press, named; a key or a click gives the fish back
   $('dev-marker').addEventListener('click', () => { devSee.marker = !devSee.marker; $('dev-marker').setAttribute('aria-pressed', String(devSee.marker)); stir(); showDev(devSee.marker ? 'The old marker is back, for you only: it points to the rift (or to the nursery’s lesson) with how far it is.' : 'Marker off, as a player has it.'); });
   $('dev-seal').addEventListener('click', () => { devSee.seal = SEAL.looks[(SEAL.looks.indexOf(devSee.seal) + 1) % SEAL.looks.length]; $('dev-seal').textContent = `Closed rift: ${devSee.seal}`; guard?.reseal(devSee.seal); stir(); showDev(devSee.seal === 'glass' ? 'A closed rift is sealed by a sheet like a second surface.' : 'A closed rift is filled by a shoal of small silver fish.'); });
   {
@@ -1733,6 +1718,7 @@ export async function start(saved = {}) {
   function placeCamera(dt) {
     const N = rig.joints.length - 1, V = VIEW[feel.mode];
     want.copy(rig.joints[0]).lerp(rig.joints[Math.min(5, N)], 0.5).addScaledVector(rig.forward, rig.speed * 0.32);
+    if (adrift.on) want.copy(adrift.focus); // performing in place, it is not followed: the view rests on the figure
     focus.lerp(want, dt ? 1 - Math.exp(-3.4 * dt) : 1);
     if (cam.ease) { // a move the game asked for, such as swinging in behind the fish; any look input cancels it
       const k = dt ? 1 - Math.exp(-(cam.ease.rate || 5) * dt) : 1;
@@ -1868,7 +1854,7 @@ export async function start(saved = {}) {
 
     // going most of the way round something catches it
     let wrapBest = 0;
-    if (run.state === 'play') {
+    if (run.state === 'play' && !adrift.on) { // (a fish performing figures takes nothing)
       const rule = wrapRule(feel.assist);
       rule.sweep *= mods.sweep; // the Ring
       let fishCaught = 0;
@@ -2018,8 +2004,7 @@ export async function start(saved = {}) {
   function tick(dt) {
     devices(dt);
     if (keys.size || pointers.size || look.buttons) touchedAt = performance.now(); // something held down is a hand on it, however long it is held
-    { const was = adrift.on; adrift.on = adrift.allow && !paused && !lib.isOpen && run.state === 'play' && !cine() && performance.now() - touchedAt > QUIET.away * 1000;
-      if (adrift.on && !was) { adrift.t = 0; adrift.at.copy(rig.pos); adrift.turn = rig.yaw; } else if (was && !adrift.on) run.hush = 1.2; } // given back, it has a moment before anything can bite
+    adrift.watch({ free: !paused && !lib.isOpen && run.state === 'play' && !cine(), long: performance.now() - touchedAt > QUIET.away * 1000 }); // started, and given back with a moment's grace
     haptics(dt);
     if (run.freeze > 0 && !paused) { run.freeze -= dt; return; } // a ram lands: the world holds still for an instant
     if (!paused) return step(dt);

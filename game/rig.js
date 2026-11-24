@@ -20,12 +20,22 @@ export const SPEED = { idle: 0.22, swim: 3.3, sprint: 6.4, coil: 1.45, dash: 13 
 export const DASH_TIME = 0.2; // seconds at dash speed; the lunge covers about three and a half metres in all
 export const SNOUT = 0.45; // metres from the neck to the tip of the nose
 
-const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _ax = new THREE.Vector3();
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _ax = new THREE.Vector3(), _sd = new THREE.Vector3();
 const _m = new THREE.Matrix4();
-// orientation whose +Z looks along `forward`, kept upright, then rolled around it
-function frame(forward, roll, out) {
+// orientation whose +Z looks along `forward`, kept upright, then rolled around it.
+// `side` and `w`: a side carried along the path (the idle figures, figures.js), for where 'upright' means nothing: a loop that stands on end, a fish
+// hanging head up. With w 1 the bone's side is that side squared to the bone; between, the two are blended, which is only done where they agree.
+function frame(forward, roll, out, side = null, w = 0) {
   _z.copy(forward).normalize();
   _x.crossVectors(UP, _z);
+  if (side && w > 0) {
+    _sd.copy(side).addScaledVector(_z, -side.dot(_z));
+    if (_sd.lengthSq() > 1e-8) {
+      _sd.normalize();
+      if (w >= 1 || _x.lengthSq() < 1e-6) _x.copy(_sd);
+      else { _x.normalize().lerp(_sd, w); if (_x.lengthSq() < 1e-6) _x.copy(_sd); }
+    }
+  }
   if (_x.lengthSq() < 1e-6) _x.set(1, 0, 0);
   _x.normalize();
   _y.crossVectors(_z, _x);
@@ -53,7 +63,10 @@ export class OarfishRig {
     this.tempo = 1; // how much faster than its own pace it swims: the harmony its oars have built (main.js, OARS)
     this._h = new THREE.Quaternion(); this._w0 = new THREE.Quaternion();
     this._e = new THREE.Euler(0, 0, 0, 'YXZ');
-    this._a = { p: new THREE.Vector3(), roll: 0 }; this._b = { p: new THREE.Vector3(), roll: 0 };
+    this._a = { p: new THREE.Vector3(), roll: 0, s: new THREE.Vector3(), w: 0 }; this._b = { p: new THREE.Vector3(), roll: 0, s: new THREE.Vector3(), w: 0 };
+    // led: the idle figures (figures.js) put the head on a curve and the body follows it as it follows any path. lean: the side the head carries
+    // (w 0 is the ordinary upright fish; see frame), laid into the trail with each point. calm: how much of the swimming wave is shown
+    this.lean = { side: new THREE.Vector3(1, 0, 0), w: 0 }; this.calm = 1; this.led = false;
     this._wrap = { angle: 0, sign: 1, start: 0, k: 0, minD: 0 };
   }
 
@@ -79,7 +92,7 @@ export class OarfishRig {
     this.length = this.cum[N];
     const old = this.joints;
     this.joints = Array.from({ length: N + 1 }, (_, i) => old[i] || (old.length ? old[old.length - 1].clone() : new THREE.Vector3()));
-    this._targets = Array.from({ length: N + 1 }, () => ({ p: new THREE.Vector3(), roll: 0 }));
+    this._targets = Array.from({ length: N + 1 }, () => ({ p: new THREE.Vector3(), roll: 0, s: new THREE.Vector3(), w: 0 }));
 
     this.pectoral = [{ bone: bone('pectoral_L'), side: 1 }, { bone: bone('pectoral_R'), side: -1 }];
     // the two long pelvic filaments: rest joints in the frame of the first spine bone
@@ -105,8 +118,8 @@ export class OarfishRig {
     this.yaw = yaw; this.pitch = pitch; this.roll = 0; this.yawRate = 0; this.speed = SPEED.idle; this.boost = 0; this.dashT = 0;
     this.forward.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     this.snout.copy(this.pos).addScaledVector(this.forward, SNOUT);
-    this.trail = [];
-    for (let i = 1; i <= TRAIL_POINTS; i++) this.trail.push({ p: pos.clone().addScaledVector(this.forward, -i * DS), roll: 0 });
+    this.trail = []; this.lean.w = 0; this.calm = 1; this.led = false;
+    for (let i = 1; i <= TRAIL_POINTS; i++) this.trail.push({ p: pos.clone().addScaledVector(this.forward, -i * DS), roll: 0, s: new THREE.Vector3(1, 0, 0), w: 0 });
     this._pose(0);
     for (const f of this.filaments) f.joints.forEach((j, i) => j.copy(f.rest[i]).applyQuaternion(this._w0).add(this.pos));
     this._pose(1e-3, this._world);
@@ -119,11 +132,13 @@ export class OarfishRig {
       const t = d0 > 1e-6 ? s / d0 : 0;
       out.p.lerpVectors(this.pos, tr[0].p, t);
       out.roll = lerp(this.roll, tr[0].roll, t);
+      if (out.s) { out.s.lerpVectors(this.lean.side, tr[0].s, t); out.w = lerp(this.lean.w, tr[0].w, t); }
       return out;
     }
     const j = (s - d0) / DS, i = Math.min(Math.floor(j), tr.length - 2), f = Math.min(j - i, 1);
     out.p.lerpVectors(tr[i].p, tr[i + 1].p, f);
     out.roll = lerp(tr[i].roll, tr[i + 1].roll, f);
+    if (out.s) { out.s.lerpVectors(tr[i].s, tr[i + 1].s, f); out.w = lerp(tr[i].w, tr[i + 1].w, f); }
     return out;
   }
 
@@ -135,6 +150,17 @@ export class OarfishRig {
     this._world = world;
     this.time += dt;
     this.boost = Math.max(0, this.boost - dt);
+    if (input.lead) return this._led(dt, input.lead, world);
+    this.led = false; this.calm = damp(this.calm, 1, 0.8, dt); // the wave comes back slowly: the tail may still lie in the tight bends of a figure
+    if (!(this.lean.w > 0)) this._natural(this.lean.side);
+    else { // given back from a figure: the side it carried turns back to upright about the way the head points, and only then lets go
+      _sd.crossVectors(UP, this.forward);
+      if (_sd.lengthSq() > 1e-4) {
+        _sd.normalize(); const s = this.lean.side, ang = Math.acos(clamp(s.dot(_sd), -1, 1)), turn = Math.min(ang, 4 * dt);
+        if (ang > 1e-4) { _ax.crossVectors(s, _sd); if (_ax.lengthSq() < 1e-8) _ax.copy(this.forward); s.applyAxisAngle(_ax.normalize(), turn).normalize(); }
+        if (ang < 0.05) this.lean.w = Math.max(0, damp(this.lean.w, 0, 4, dt) - dt * 0.05);
+      }
+    }
     const coil = input.coil || 0;
     const moving = !!input.dir && !coil;
     let dYaw = 0;
@@ -195,7 +221,7 @@ export class OarfishRig {
       if (d < DS) break;
       const last = tr.pop();
       last.p.copy(tr[0].p).addScaledVector(step, DS / d);
-      last.roll = this.roll;
+      last.roll = this.roll; last.s.copy(this.lean.side); last.w = this.lean.w;
       tr.unshift(last);
     }
 
@@ -208,14 +234,67 @@ export class OarfishRig {
     this._pose(dt, world);
   }
 
+  // The head led along a curve (the idle figures, figures.js): where it is, the way it points, how fast it goes, and the side it carries.
+  // The body follows its trail as it always does. lead: { pos, dir (unit), speed, lean (0..1), side, calm (0..1), yaw (for a head pointing straight up),
+  // spin (radians this frame: the whole body turned about the upright through the head, a pirouette) }
+  // the side an upright fish has, heading `dir`: what every point of the trail carries when nothing else is asked for, so that a blend between
+  // two points always has something to blend
+  _natural(out, dir = this.forward) {
+    _sd.crossVectors(UP, dir);
+    if (_sd.lengthSq() > 1e-6) out.copy(_sd.normalize());
+    return out;
+  }
+
+  _led(dt, L, world) {
+    this.led = true;
+    const h = Math.hypot(L.dir.x, L.dir.z), was = this.yaw;
+    if (h > 0.05) this.yaw = Math.atan2(L.dir.x, L.dir.z); else if (L.yaw !== undefined) this.yaw = L.yaw;
+    const turn = h > 0.3 && dt > 0 ? wrapPi(this.yaw - was) / dt : 0;
+    this.yawRate = damp(this.yawRate, clamp(turn, -3.6, 3.6), 8, dt);
+    this.pitch = Math.asin(clamp(L.dir.y, -1, 1));
+    this.speed = L.speed; this.dashT = 0; this.boost = 0;
+    this.lean.w = L.lean || 0;
+    if (this.lean.w > 0 && L.side) this.lean.side.copy(L.side); else this._natural(this.lean.side, L.dir);
+    this.calm = damp(this.calm, L.calm ?? 1, 2.5, dt);
+    this.roll = damp(this.roll, clamp(-this.yawRate * 0.16, -0.5, 0.5) * (1 - this.lean.w), 5, dt);
+    this.coiling = damp(this.coiling, Math.abs(this.yawRate) > 2 ? 1 : 0, 2.5, dt);
+    this.forward.copy(L.dir);
+    this.pos.copy(L.pos);
+    this.snout.copy(this.pos).addScaledVector(this.forward, SNOUT);
+    const tr = this.trail;
+    if (L.spin) { // turned whole about the upright through the head: every point of the trail, and the side it carries
+      const c = Math.cos(L.spin), s = Math.sin(L.spin);
+      for (const t of tr) {
+        const dx = t.p.x - this.pos.x, dz = t.p.z - this.pos.z;
+        t.p.x = this.pos.x + dx * c + dz * s; t.p.z = this.pos.z - dx * s + dz * c;
+        const sx = t.s.x, sz = t.s.z; t.s.x = sx * c + sz * s; t.s.z = -sx * s + sz * c;
+      }
+    }
+    const step = _ax;
+    for (let guard = 0; guard < 60; guard++) {
+      step.subVectors(this.pos, tr[0].p);
+      const d = step.length();
+      if (d < DS) break;
+      const last = tr.pop();
+      last.p.copy(tr[0].p).addScaledVector(step, DS / d);
+      last.roll = this.roll; last.s.copy(this.lean.side); last.w = this.lean.w;
+      tr.unshift(last);
+    }
+    const sn = clamp(this.speed / SPEED.sprint, 0, 1);
+    this.phase += dt * Math.PI * 2 * lerp(0.38, 1.55, sn);
+    this.headYaw = damp(this.headYaw, 0, 4, dt);
+    this.gape = damp(this.gape, 0.04, 5, dt);
+    this._pose(dt, world);
+  }
+
   _pose(dt, world) {
     const N = this.spine.length;
     const sn = clamp(this.speed / SPEED.sprint, 0, 1);
-    const ampTail = (0.1 + 0.25 * Math.pow(sn, 0.7)) * (1 - 0.6 * this.coiling); // calmer while coiled, so loops close cleanly
+    const ampTail = (0.1 + 0.25 * Math.pow(sn, 0.7)) * (1 - 0.6 * this.coiling) * this.calm; // calmer while coiled, so loops close cleanly
     const KAPPA = (Math.PI * 2) / 3.3; // one wave every 3.3 m of body
 
     const H = this._h;
-    frame(this.forward, this.roll, H);
+    frame(this.forward, this.roll, H, this.lean.side, this.lean.w);
     this.root.position.copy(this.pos);
     this.root.quaternion.copy(H);
 
@@ -230,10 +309,16 @@ export class OarfishRig {
       this._sample(s + 0.15, b);
       tan.subVectors(a.p, b.p);
       side.crossVectors(UP, tan);
-      if (side.lengthSq() < 1e-8) continue;
+      const w = t.w; // a side carried along the path (the idle figures): there the wave goes that way, steep or not
+      if (side.lengthSq() < 1e-8 && !(w > 0)) continue;
       // where the path stands near upright (pressed up the side of a column) 'sideways' has no steady meaning and flips from frame to frame:
       // there the wave fades out, as it does nowhere a fish can swim of its own accord (it is whole up to 60 degrees off level)
-      const level = Math.min(1, side.length() / tan.length() / 0.5);
+      let level = tan.lengthSq() > 1e-12 ? Math.min(1, side.length() / tan.length() / 0.5) : 0;
+      if (w > 0) {
+        const own = _sd.copy(t.s).addScaledVector(tan, -t.s.dot(tan) / Math.max(tan.lengthSq(), 1e-12));
+        if (own.lengthSq() > 1e-8) { own.normalize(); if (side.lengthSq() > 1e-8 && w < 1) side.normalize().lerp(own, w); else side.copy(own); level = lerp(level, 1, w); }
+      }
+      if (side.lengthSq() < 1e-8) continue;
       side.normalize();
       const amp = ampTail * Math.pow(Math.min(s / 4.4, 1), 1.25) * level;
       t.p.addScaledVector(side, amp * Math.sin(this.phase - KAPPA * s));
@@ -242,7 +327,7 @@ export class OarfishRig {
     if (world && world.bend) world.bend(targets, (k) => fishRadius(this.cum[k] / this.length)); // and where each joint wants to be, wave and all
     // aim each bone at the next target from where the chain actually is
     const prev = new THREE.Quaternion().copy(H), w = new THREE.Quaternion(), inv = new THREE.Quaternion();
-    const at = new THREE.Vector3().copy(this.pos), d = new THREE.Vector3(), nd = new THREE.Vector3();
+    const at = new THREE.Vector3().copy(this.pos), d = new THREE.Vector3(), nd = new THREE.Vector3(), lean = new THREE.Vector3();
     this.joints[0].copy(at);
     const bent = world && world.bend, one = this._one || (this._one = [{ p: new THREE.Vector3() }]);
     for (let k = 0; k < N; k++) {
@@ -250,7 +335,8 @@ export class OarfishRig {
       if (d.lengthSq() < 1e-10) d.copy(this.forward).negate();
       d.normalize();
       if (bent) { const r = fishRadius(this.cum[k + 1] / this.length); one[0].p.copy(at).addScaledVector(d, this.seg[k]); world.bend(one, () => r); d.subVectors(one[0].p, at); if (d.lengthSq() < 1e-10) d.copy(this.forward).negate(); d.normalize(); } // a joint that would land in something solid is turned out of it, and the bone aimed there
-      frame(nd.copy(d).negate(), (targets[k].roll + targets[k + 1].roll) / 2, w);
+      const lw = (targets[k].w + targets[k + 1].w) / 2; if (lw > 0) lean.addVectors(targets[k].s, targets[k + 1].s);
+      frame(nd.copy(d).negate(), (targets[k].roll + targets[k + 1].roll) / 2, w, lw > 0 ? lean : null, lw);
       this.spine[k].quaternion.copy(inv.copy(prev).invert()).multiply(w);
       if (k === 0) this._w0.copy(w);
       at.addScaledVector(d, this.seg[k]);
