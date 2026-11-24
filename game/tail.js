@@ -29,7 +29,7 @@ export const TAIL = {
   flinch: { amp: 0.42, speed: 13, width: 1.5, decay: 3.2, life: 1.1 }, // a bump that runs both ways along the body from where it was hit (joints a second, joints wide)
   recoil: 0.26, flare: 1, // the head thrown back (radians), the crest standing up and lighting
   sting: { width: 1.6, fade: 4.5 }, // a sting's pale band: joints either side of where it touched, and how long it takes to fade
-  crush: { bend: 0.55, hold: 0.35, time: 1.3, bones: 3 }, // a crushing blow leaves the last bones bent (radians each), held, then easing back
+  crush: { bend: 0.32, hold: 0.35, time: 1.3, bones: 3 }, // a crushing blow leaves the last bones bent (radians each), held, then easing back
   piece: { curl: 0.36, writhe: 0.55, writheFor: 2.6, spin: 0.3 }, // what has come off curls (radians a bone), writhes for a while, and turns slowly
   safe: { pale: 0.3, sheen: 0.55, wound: 0.7, fade: 0.35 }, // the sign that it cannot be hurt: how much paler, how bright the sheen and the wound; it fades out over the last `fade` seconds
   tones: { wound: '#ea7f91', pale: '#f5ece4', sheen: '#fff1e6' },
