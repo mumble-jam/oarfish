@@ -13,7 +13,7 @@ import { createPad, BTN } from './pad.js';
 import { createSum } from './boss.js';
 import { createSurface, SKY } from './surface.js';
 import { createGuard, KEEPER_FIGHT, SHEARER_FIGHT } from './guards.js';
-import { SHELLS, SHELL_TYPES, SHELL_FEATS, shellPool, SLOT_EVERY, shellMods, createShellKit, createShellField } from './shells.js';
+import { SHELLS, SHELL_TYPES, SHELL_FEATS, shellPool, SLOT_EVERY, shellMods, createShellKit, createShellField, shellSpots } from './shells.js';
 import { clamp, damp, lerp, glowTexture } from './geo.js';
 import { SAND_PETS, bringSand } from './sandpets.js';
 import { createBloom, BLOOM, diveMix, MIX } from './bloom.js';
@@ -25,6 +25,7 @@ import { createReef, REEF } from './reef.js';
 import { createTail, TAIL } from './tail.js';
 import { createShow } from './figures.js';
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
+import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
@@ -179,6 +180,7 @@ export async function start(saved = {}) {
   Object.defineProperty(window, '__tail', { get: () => tail, configurable: true }); // for the checks: window.__tail
   const show = { wire: !!saved.wire, bones: !!saved.bones };
   let fish = null;
+  const bodyShells = new Map(); let shellHidden = new Set(); // the shells drawn on the body, by segment; those the octopus has in his dishes are not drawn (garden.js)
   function buildFish(segments) {
     if (fish) { scene.remove(fish.group, fish.helper); fish.mesh.geometry.dispose(); fish.mesh.skeleton.dispose(); fish.helper.dispose?.(); }
     const end = tail.build(segments); rig.taper = end.whole / segments; // a stump keeps the taper it had: the hit shapes read it too (shapes.js)
@@ -196,11 +198,12 @@ export async function start(saved = {}) {
     fish = { group: built.group, mesh, ghost, bones, wire, helper };
     rig.attach(built.group);
     discs?.fit(segments); // a shorter body (a shed, the toll): the discs past its end move up onto it (a bite has knocked its own off first, in lose)
+    bodyShells.clear();
     for (const s of run.shells) { // each shell sits on the back of the segment that carries it
       const bone = rig.spine[s.seg - 1];
       if (!bone) continue;
-      const m = kit.mesh(s.type, 0.27); m.position.set(0, 0.11, -0.12); m.renderOrder = 2;
-      bone.add(m);
+      const m = kit.mesh(s.type, 0.27); m.position.set(0, 0.11, -0.12); m.renderOrder = 2; m.visible = !shellHidden.has(s.seg);
+      bone.add(m); bodyShells.set(s.seg, m);
     }
   }
   const kit = createShellKit();
@@ -352,6 +355,19 @@ export async function start(saved = {}) {
   const sandHooks = { rig, playing: () => run.state === 'play', shells: () => run.shells, pool: () => run.pool, say: (id, text) => say(id, text, 9), gulp: (i, n, v) => music.gulp(i, n, v), moment: (k, v) => moment(k, v),
     setDown(seg) { const i = run.shells.findIndex((s) => s.seg === seg); if (i < 0) return null; const [sh] = run.shells.splice(i, 1); shellsChanged(); buildFish(run.segs); return sh.type; },
     drop: (x, z, type) => field?.drop(x, z, type, 1.0), purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), price: (i) => DISCS.price[Math.min(i, DISCS.price.length - 1)], pay: (n, to) => discs.take(n, to), room: () => roomForShell(), discMat: discs.material, tell: (t, h, o) => tell(t, h, o), rest() { run.stamina = 1; run.winded = false; run.dashCool = 0; pulse('grow'); }, kept: () => nest.sandflat || null, keep(v) { nest.sandflat = v; store.set('oarfish.nest', nest); } };
+  // ---- the octopus's garden (garden.js): laid from the band's world without changing it, made the first time a frame finds the fish in a band
+  // that has one, and thrown away with that world. He moves the shells on the body for OCTOGARDEN.fee discs, and restyles the coat for nothing
+  let garden = null;
+  const gardenHooks = { rig, playing: () => run.state === 'play', shells: () => run.shells, segs: () => run.segs, slotEvery: SLOT_EVERY, kit, make, discMat: discs.material,
+    arrange(list) { run.shells = list.map((s) => ({ type: s.type, seg: s.seg })); shellsChanged(); buildFish(run.segs); remember(); },
+    hide(set) { shellHidden = new Set(set); for (const [seg, m] of bodyShells) m.visible = !shellHidden.has(seg); },
+    shellAt(seg, out) { const bone = rig.spine[seg - 1]; if (!bone) return out.copy(rig.snout); bone.updateMatrixWorld(true); return bone.localToWorld(out.set(0, 0.11, -0.12)); },
+    purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), pay: (n, to) => discs.take(n, to), restyle: (name) => discs.restyle(name), style: () => discs.style,
+    say: (id, text) => say(id, text, 9), tell: (t, h, o) => tell(t, h, o), moment: (k, v) => moment(k, v), gulp: (i, n, v) => music.gulp(i, n, v) };
+  function gardenStep(dt) { if (garden && garden.world !== world) { garden.dispose(); garden = null; }
+    if (!garden && world && !world.gardenTried) { world.gardenTried = true; const plan = layGarden(world, run.seed, run.floor, shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 })); if (plan) garden = createGarden(scene, world, plan, gardenHooks); }
+    garden?.update(dt, camera); }
+  Object.defineProperty(window, '__garden', { get: () => garden, configurable: true }); // for the checks: window.__garden
   function sandStep(dt) { if (sand && sand.world !== world) { sand.dispose(); sand = null; }
     if (!sand && world?.quiet?.sandflat && run.floor === 0) { sand = createSandflat(scene, world, { ...sandHooks, seed: run.seed, fresh: sandDive !== session.dives }); sandDive = session.dives; }
     sand?.update(dt, camera); }
@@ -1089,6 +1105,7 @@ export async function start(saved = {}) {
     const S = sand?.state, h = rig.snout; if (!S || !h) return false;
     if (S.burrows?.some((b) => b.given < SANDFLAT.burrow.per && Math.hypot(h.x - b.spot.x, h.z - b.spot.z) < SANDFLAT.burrow.near)) return true;
     return (S.circle?.calmT ?? 0) > 0; };
+  const withOctopus = () => !!garden?.holds(); // the fish with the octopus in his garden: the idle show waits, as at a cleaning station
   // Creatures to look at, in the water beside the fish: whatever the library holds under "Not yet in the dive". None of them is in the dive: this is a testing
   // tool (the pause menu), there so that a model can be seen where it would live. Each is brought and taken away by its own button; none harms or is harmed.
   // The squid hovers, turning to watch the fish; every few seconds it jets, mantle first, to another place near by; crowded, it blanches and goes.
@@ -1612,6 +1629,17 @@ export async function start(saved = {}) {
     mk('dev-discskinds', 'Three of every kind', () => { for (const k of Object.keys(MATERIALS)) discs.give(3, k); });
     mk('dev-discscatter', 'Scatter my discs', () => { if (!discs.count) return 'No discs to scatter: take some first.'; discs.bite(Math.round(run.segs / 2), run.segs); }); // as a bite in the middle of the body would, and nothing hurt
     mk('dev-discsdrop', 'Drop 12 around me', () => { const a = rig.forward; discs.burst(rig.snout.x + a.x * 3, rig.snout.y + 0.5, rig.snout.z + a.z * 3, 12); });
+    $('dev-msg').before(row);
+  }
+  { // ---- testing tools for the octopus's garden (garden.js): go there, and shells to have him move
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-garden';
+    const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
+    mk('dev-octogarden', 'Go to the octopus’s garden', () => { if (run.floor !== 0) enterFloor(0, false); gardenStep(0); const g = garden; if (!g) return 'This band has no octopus garden.';
+      const P = g.plan, fx = Math.sin(P.facing), fz = Math.cos(P.facing), x = P.x + fx * (P.R + 6), z = P.z + fz * (P.R + 6); // outside it, on the side toward the start, facing in
+      rig.reset(new THREE.Vector3(x, world.height(x, z) + 3, z), P.facing + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.5; });
+    mk('dev-shells3', 'Give me three shells', () => { const spare = (run.pool || SHELL_TYPES).filter((t) => !run.shells.some((s) => s.type === t)); let n = 0;
+      for (const t of spare) { if (n >= 3) break; if (!roomForShell()) { if (run.segs + 3 > MAX_SEGS) break; run.segs = Math.min(MAX_SEGS, run.segs + 3); buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); } if (giveShell(t)) n++; }
+      return n ? null : 'No room for more shells.'; });
     $('dev-msg').before(row);
   }
   {
@@ -2173,6 +2201,7 @@ export async function start(saved = {}) {
     fryStep(dt);
     reef?.update(dt);
     sandStep(dt);
+    gardenStep(dt);
     kelp?.update(dt, camera);
     field?.update(dt, focus, world.time.value);
     if (foes.state.mineNear) say('mine', 'A spined drifter costs a segment if your body brushes it. Head first it only breaks: dash through it, or wrap it.', 8);
@@ -2249,7 +2278,7 @@ export async function start(saved = {}) {
   function tick(dt) {
     devices(dt);
     if (keys.size || pointers.size || look.buttons) touchedAt = performance.now(); // something held down is a hand on it, however long it is held
-    adrift.watch({ free: !paused && !lib.isOpen && run.state === 'play' && !cine() && (adrift.on || !stayPut()), long: performance.now() - touchedAt > QUIET.away * 1000 }); // started, and stopped: a touch or a hit gives the fish back
+    adrift.watch({ free: !paused && !lib.isOpen && run.state === 'play' && !cine() && (adrift.on || !(stayPut() || withOctopus())), long: performance.now() - touchedAt > QUIET.away * 1000 }); // started, and stopped: a touch or a hit gives the fish back
     haptics(dt);
     if (run.freeze > 0 && !paused) { run.freeze -= dt; return; } // a ram lands: the world holds still for an instant
     if (!paused) return step(dt);

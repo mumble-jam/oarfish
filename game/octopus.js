@@ -298,8 +298,8 @@ export function octopusRig(a, pal, kind = 'neighbour') {
 
   // ---- the thing: lying on the bed, held, or flying
   function stepThing(dt, s, k) {
-    const sz = p.size, rad = thing.r = form.thing * sz * (thing.kind === 'shell' ? 1.15 : 1), mesh = things[thing.kind];
-    things.stone.visible = thing.kind === 'stone' && thing.state !== 'none'; things.shell.visible = thing.kind === 'shell' && thing.state !== 'none';
+    const sz = p.size, rad = thing.r = form.thing * sz * (thing.kind === 'shell' ? 1.15 : 1) * rig.thingScale, mesh = things[thing.kind];
+    things.stone.visible = !rig.ownProps && thing.kind === 'stone' && thing.state !== 'none'; things.shell.visible = !rig.ownProps && thing.kind === 'shell' && thing.state !== 'none';
     if (thing.state === 'none') return;
     const under = (out) => out.set(0, -(p.high * sz - rad * 1.05) / sz, p.mood === 'carry' ? 0.3 : 0.3 + (rad / sz) * 0.9).applyMatrix4(group.matrix); // under the web, between the arms (in front of the mouth when it sits low)
     if (s.treadmill && thing.state === 'bed') thing.pos.addScaledVector(V.set(s.vx || 0, 0, s.vz || 0), -dt);
@@ -351,6 +351,9 @@ export function octopusRig(a, pal, kind = 'neighbour') {
   // ---- what the owner can do with the thing and the den
   const rig = {
     update, arms, eyes, web, siphon, pose: p, thing, triangles, form, watch: null,
+    // for an owner that draws what it handles itself (garden.js: the game's own shells and its stones): its own props stay hidden, and `thingScale`
+    // makes the thing it reaches for, holds and lays bigger or smaller than its own (its arms wind round that girth); the owner reads thing.pos
+    ownProps: false, thingScale: 1,
     // put the thing on the bed at x, z (the parent's space): kind 'stone' or 'shell'
     lay(x, z, kind = thing.kind) { thing.kind = kind; thing.state = 'bed'; thing.from = null; thing.pos.set(x, bedAt(x, z), z); p.flung = false; stepThing(0, {}, 0); },
     hold(kind = thing.kind) { thing.kind = kind; thing.state = 'held'; thing.from = null; },

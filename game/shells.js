@@ -124,6 +124,7 @@ export function createShellKit() {
   const glow = glowTexture();
   return {
     geo, material, glow, refresh,
+    size: (type) => size[type], // a shell's own scale (its component's), which mesh() multiplies by
     mesh(type, scale = 1) { const m = new THREE.Mesh(geo[type], material); m.scale.setScalar(scale * size[type]); m.frustumCulled = false; return m; },
     dispose() { for (const t of SHELL_TYPES) geo[t].dispose(); material.dispose(); glow.dispose(); },
   };

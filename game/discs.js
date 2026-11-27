@@ -69,6 +69,12 @@ export const MATERIALS = {
   coral: { name: 'Coral-grown', face: '#a8805e', deep: '#f0745f', rough: 0.8, glint: 0.2, pearl: 0, glow: 0 },
 };
 export const KINDS = Object.keys(MATERIALS);
+// The octopus's ways of laying the coat (garden.js cycles through them; 'scattered' is the coat as the fish gathers it, laid by chance). from: where
+// the pattern begins, in segments behind the head; row: how far apart its rings are (segments); per: at least this many discs a side in a ring
+// (more when the body is too short for the coat). stripes: rings of one kind at a time, by turns; collar: packed close behind the head; sorted: the
+// rarest at the head, down to copper at the tail; rows: neat rings in the order they were found.
+export const STYLES = { stripes: { from: 0.4, row: 0.45, per: 5 }, collar: { from: 0.15, row: 0.34, per: 7 }, sorted: { from: 0.4, row: 0.42, per: 5 }, rows: { from: 0.4, row: 0.48, per: 4 } };
+const RANK = ['gold', 'pearl', 'coral', 'jade', 'silver', 'glass', 'copper']; // rarest first, for 'sorted' and the order of the stripes
 
 const SEG = 0.78 * 0.4; // a spine bone's length as the fish is drawn (oarfish.js: SEG times its scale)
 const SCALE = 0.4;
@@ -159,7 +165,7 @@ ${sh.fragmentShader
 }
 
 // an instanced mesh of discs with the attributes above, `n` long, every instance hidden
-function discMesh(n, mat) {
+export function discMesh(n, mat) {
   const g = coinGeometry(), mk = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
   for (const [name, k] of [['aFace', 3], ['aDeep', 3], ['aLook', 4], ['aBody', 2]]) g.setAttribute(name, mk(k));
   const mesh = new THREE.InstancedMesh(g, mat, n); mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true;
@@ -168,12 +174,12 @@ function discMesh(n, mat) {
 const colourCache = {};
 const rgb = (hex) => (colourCache[hex] ||= new THREE.Color(hex).toArray());
 // write a disc's kind into instance i of `mesh`
-function paint(mesh, i, kind, u, seed, glowAdd = 0) {
+export function paint(mesh, i, kind, u, seed, glowAdd = 0) {
   const M = MATERIALS[kind] || MATERIALS.copper, g = mesh.geometry.attributes;
   g.aFace.array.set(rgb(M.face), i * 3); g.aDeep.array.set(rgb(M.deep), i * 3);
   g.aLook.array.set([M.rough, M.glint, M.pearl, M.glow + glowAdd], i * 4); g.aBody.array.set([u, seed], i * 2);
 }
-const dirty = (mesh) => { for (const k of ['aFace', 'aDeep', 'aLook', 'aBody']) mesh.geometry.attributes[k].needsUpdate = true; mesh.instanceMatrix.needsUpdate = true; };
+export const dirty = (mesh) => { for (const k of ['aFace', 'aDeep', 'aLook', 'aBody']) mesh.geometry.attributes[k].needsUpdate = true; mesh.instanceMatrix.needsUpdate = true; };
 
 // ================================================================ the discs of a dive
 // hooks: rig (the OarfishRig: joints, spine), whole() (the length the body's taper is laid over, tail.js), segs() (segments the body has),
@@ -187,10 +193,17 @@ export function createDiscs(scene, hooks) {
   let lay = rng(90210), band = -1, world = null, streak = 0, streakT = 0;
   const stats = { found: 0, lost: 0, regained: 0, paid: 0 };
 
-  // ---- the one rule that places a disc on the body (a later job may restyle the coat: replace this, then call relay()).
+  // ---- the one rule that places a disc on the body. `style` (STYLES, below) is how the coat is laid: 'scattered' is the coat as it is found; the
+  // others are the octopus's (garden.js), laid by `restyle` over the whole coat at once. A disc taken after a restyle goes onto the next place of the
+  // pattern (the end of it), so nothing already laid moves; he tidies it again next time.
+  let style = 'scattered';
+  function layOn(d, segs, r = lay) {
+    if (style !== 'scattered') return laidAt(d, coat.includes(d) ? coat.indexOf(d) : coat.length, coat.length + (coat.includes(d) ? 0 : 1), segs);
+    return scatterOn(d, segs, r);
+  }
   // segs: the body's segments; r: a source of chance. Freely, all over the flanks and the belly, the front and middle more than the thin tail,
   // never under the dorsal fin; one laid where others are stands a little off them
-  function layOn(d, segs, r = lay) {
+  function scatterOn(d, segs, r = lay) {
     const C = DISCS.coat, whole = Math.max(segs, hooks.whole?.() || segs);
     let k = 0, t = 0; for (let tries = 0; tries < 6; tries++) { k = Math.floor(r() * Math.max(1, segs - 0.35)); t = r(); if (r() < BODY_H((k + t) / whole) * 1.05) break; }
     if (k >= segs - 1) t = Math.min(t, 0.75);
@@ -198,7 +211,34 @@ export function createDiscs(scene, hooks) {
     Object.assign(d, { seg: k, t, ang: side * lerp(C.fin, Math.PI - 0.32, up), roll: r() * TAU, tilt: (r() - 0.5) * 2 * C.tilt, lift: C.lift + r() * C.pile, seed: d.seed ?? r() });
     return d;
   }
-  function relay() { for (const d of coat) layOn(d, hooks.segs()); }
+  function relay() { if (style === 'scattered') { for (const d of coat) scatterOn(d, hooks.segs()); return; } order(); coat.forEach((d, i) => laidAt(d, i, coat.length, hooks.segs())); }
+  // the i-th of n discs in a neat pattern: rows round the body, `per` a side, from `from` segments behind the head on; each style says where its
+  // rows begin and how tight they are (STYLES)
+  function laidAt(d, i, n, segs) {
+    const C = DISCS.coat, S = STYLES[style] || STYLES.rows, top = Math.max(S.from + 0.5, segs - 0.6), most = Math.max(1, Math.floor((top - S.from) / S.row));
+    const per = Math.max(S.per, Math.ceil(n / (2 * most))), row = Math.floor(i / (2 * per)), k = i % (2 * per), side = k < per ? 1 : -1, j = k % per;
+    const wrapRow = row % most, layer = Math.floor(row / most), u = S.from + (wrapRow + 0.5) * S.row;
+    const a = lerp(C.fin + 0.12, Math.PI - 0.4, per > 1 ? (j + (wrapRow % 2) * 0.5) / (per - 0.5) : 0.5);
+    const seg = Math.min(segs - 1, Math.floor(u)), t = Math.min(u - Math.floor(u), seg >= segs - 1 ? 0.75 : 0.999);
+    Object.assign(d, { seg, t, ang: side * a, roll: (i * 0.37) % TAU, tilt: 0, lift: C.lift + layer * C.pile * 1.5, seed: d.seed ?? lay() });
+    return d;
+  }
+  // the coat put in the order a style wants it (before laying it): sorted is the rarest at the head; stripes are rings of one kind at a time, by turns
+  function order() {
+    const rank = (k) => RANK.indexOf(k) < 0 ? RANK.length : RANK.indexOf(k);
+    if (style === 'sorted') coat.sort((a, b) => rank(a.kind) - rank(b.kind));
+    else if (style === 'stripes') { const S = STYLES.stripes, segs = hooks.segs(), top = Math.max(S.from + 0.5, segs - 0.6), most = Math.max(1, Math.floor((top - S.from) / S.row)), ring = 2 * Math.max(S.per, Math.ceil(coat.length / (2 * most)));
+      const by = {}; for (const d of coat) (by[d.kind] ||= []).push(d); const kinds = Object.keys(by).sort((a, b) => rank(a) - rank(b)), out = [];
+      while (out.length < coat.length) for (const k of kinds) { const take = by[k].splice(0, ring); out.push(...take); }
+      coat.splice(0, coat.length, ...out); }
+  }
+  // the octopus lays the coat another way (garden.js): every disc is laid again by the new style and settles from bigger, a ripple from head to tail
+  function restyle(name) {
+    if (!STYLES[name] && name !== 'scattered') return false;
+    style = name; relay();
+    const segs = Math.max(1, hooks.segs()); for (const d of coat) d.pop = DISCS.coat.pop * (0.4 + 1.6 * (d.seg + d.t) / segs);
+    repaint(); return true;
+  }
   function fit(segs) { for (const d of coat) if (d.seg >= segs) layOn(d, segs); } // the body is shorter (a shed, the toll, a rebuild): discs past its end move up onto it
 
   // the bones' world matrices as the body is posed now (the step poses it after the last frame was drawn)
@@ -339,7 +379,7 @@ export function createDiscs(scene, hooks) {
     looseMesh.count = n; looseMesh.instanceMatrix.needsUpdate = true; if (looseMesh.userData.dirty) { dirty(looseMesh); looseMesh.userData.dirty = false; }
     drawCoat(dt, visible);
   }
-  function reset() { coat.length = 0; loose.length = 0; band = -1; Object.assign(stats, { found: 0, lost: 0, regained: 0, paid: 0 }); lay = rng(90210); streak = 0; streakT = 0; coatMesh.count = 0; looseMesh.count = 0; }
+  function reset() { style = 'scattered'; coat.length = 0; loose.length = 0; band = -1; Object.assign(stats, { found: 0, lost: 0, regained: 0, paid: 0 }); lay = rng(90210); streak = 0; streakT = 0; coatMesh.count = 0; looseMesh.count = 0; }
   // for the checks and the testing tools: what is where
   const debug = {
     coat, loose, stats, coatMesh, looseMesh,
@@ -347,7 +387,7 @@ export function createDiscs(scene, hooks) {
     drifting: () => loose.filter((l) => l.mode === 'drift' || (l.mode === 'fly' && l.settle === 'drift')).length,
     near(x, z, r) { const wrap = hooks.wrap || ((d) => d); return loose.filter((l) => l.mode !== 'pay' && Math.hypot(wrap(l.x - x), wrap(l.z - z)) < r); },
   };
-  return { get count() { return coat.length; }, get drawn() { return coatMesh.count; }, layOn, relay, fit, enter, burst, bite, scatterAll, take, give, update, reset, debug, stick,
+  return { get count() { return coat.length; }, get drawn() { return coatMesh.count; }, get style() { return style; }, restyle, layOn, relay, fit, enter, burst, bite, scatterAll, take, give, update, reset, debug, stick,
     material: mat, dispose() { scene.remove(coatMesh, looseMesh); coatMesh.geometry.dispose(); looseMesh.geometry.dispose(); mat.dispose(); } };
 }
 
