@@ -17,7 +17,7 @@ import { FLOORS } from './world.js';
 import { clamp } from './geo.js';
 
 export const SEAL = {
-  looks: ['glass', 'shoal'], // the first is the one a player gets
+  looks: ['shoal', 'glass'], // the first is the one a player gets (the shoal since George chose it over the glass, 27 Nov)
   over: 0.7, // how far out over the ledges, past the top of the walls, it reaches (its edge lies on the ledge, under the fish)
   glass: {
     lift: 0.16, step: 1, cols: 16, // how far over the ledges' floor it lies; its mesh: a row every metre along, this many across

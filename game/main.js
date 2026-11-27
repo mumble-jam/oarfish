@@ -1,6 +1,7 @@
 // The run: scene setup, input, camera, the rules of the dive, and the HUD.
 
 import * as THREE from 'three';
+import { aim as aimSight, SEE, SIGHT } from './sight.js'; // (review polish)
 import { buildOarfish, PALETTE, stature } from './oarfish.js';
 import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
@@ -15,13 +16,14 @@ import { createGuard, KEEPER_FIGHT, SHEARER_FIGHT } from './guards.js';
 import { SHELLS, SHELL_TYPES, SHELL_FEATS, shellPool, SLOT_EVERY, shellMods, createShellKit, createShellField } from './shells.js';
 import { clamp, damp, lerp, glowTexture } from './geo.js';
 import { SAND_PETS, bringSand } from './sandpets.js';
-import { createBloom, BLOOM } from './bloom.js';
+import { createBloom, BLOOM, diveMix, MIX } from './bloom.js';
 import { createSandflat, SANDFLAT } from './sandflat.js';
 import { createKelpwood, KELPWOOD } from './kelpwood.js';
 import { createShapeView } from './shapes.js';
 import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
 import { createShow } from './figures.js';
+import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
 const START_SEGS = 10, MIN_SEGS = 4, MAX_SEGS = 26, SHED_COST = 3;
@@ -127,8 +129,12 @@ export async function start(saved = {}) {
   const lamp = new THREE.PointLight('#ffe6ee', 0, 30, 1); // the fish's own glow, all there is in the deep
   const crest = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffd27a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false })); // the charge a full-grown fish eats into its crest: seen on the fish, not on the plate
   crest.renderOrder = 5; scene.add(crest);
+  // The crest also counts the young fry toward the next segment (fry.js, FRY.phrase), in pale pink: one step brighter a fish, a flash when the
+  // segment comes back. One owner: while there is any charge the sprite is the charge's, exactly as before; the count only has it when there is none
+  // (a fish owed length is never full grown, so the two never show at once). steps: 0 to FRY.phrase.notes; flash: seconds left of the flash
+  const fryCrest = { steps: 0, flash: 0, gold: new THREE.Color('#ffd27a'), pink: new THREE.Color(FRY.phrase.glow), owner: 'charge' };
   const hitView = createShapeView(scene); // the testing tool 'Show hit shapes' (shapes.js)
-  const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js)
+  const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js; the shoal since George chose it over the glass, 27 Nov)
   scene.add(hemi, sun, sun.target, lamp);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.3, 260);
 
@@ -154,6 +160,14 @@ export async function start(saved = {}) {
     blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0.4,
   });
   const wireMat = new THREE.MeshBasicMaterial({ color: '#06222e', wireframe: true, transparent: true, opacity: 0.6 });
+  // the skeleton: wherever a column, a lintel, kelp or a coral head hides the fish, its model shows through as a dark wireframe (George: 'it was
+  // beautiful'). Drawn with the ghost, after the world and before the fish itself, only where something already stands nearer the camera, so the
+  // fish's own surface never has it; blended like the ghost (not in the transparent pass), the wire's colour at `blendAlpha`.
+  const SKELETON = false; // off: George looked at it and wants the faint pink tint alone, as it always was ('that was exactly what i needed'); true brings the wireframe back
+  const boneMat = new THREE.MeshBasicMaterial({
+    color: '#06222e', wireframe: true, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: 0.6,
+  });
   const rig = new OarfishRig();
   const show = { wire: !!saved.wire, bones: !!saved.bones };
   let fish = null;
@@ -165,12 +179,12 @@ export async function start(saved = {}) {
     const twin = (material, order) => { const m = new THREE.SkinnedMesh(mesh.geometry, material); m.bind(mesh.skeleton, mesh.bindMatrix); m.frustumCulled = false; m.renderOrder = order; built.group.add(m); return m; };
     mesh.frustumCulled = false; // the bones carry the mesh far from its rest-pose bounds
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.renderOrder = 2;
-    const ghost = twin(ghostMat, 1), wire = twin(wireMat, 3);
+    const ghost = twin(ghostMat, 1), bones = twin(boneMat, 1.5), wire = twin(wireMat, 3); bones.visible = SKELETON;
     wire.visible = show.wire;
     const helper = new THREE.SkeletonHelper(built.group);
     helper.visible = show.bones; helper.frustumCulled = false;
     scene.add(built.group, helper);
-    fish = { group: built.group, mesh, ghost, wire, helper };
+    fish = { group: built.group, mesh, ghost, bones, wire, helper };
     rig.attach(built.group);
     for (const s of run.shells) { // each shell sits on the back of the segment that carries it
       const bone = rig.spine[s.seg - 1];
@@ -202,12 +216,14 @@ export async function start(saved = {}) {
   // A swarm that has been wrapped is not eaten all at once. It streams to the mouth, the nearest fish first, over a time that grows with
   // the swarm; each arrival steps a run of notes up the scale (music.gulp); and only when the last is in does the fish grow, all at once.
   // points: where the swarm's fish were. size: the swarm against a great one, 0 to 1.
-  function gulp(points, food, size) {
+  // young: how many of the fish were young fry come back, whose food pays only what is owed (fry.js). phrase: a young fish snapped, which sounds
+  // the next note of the fry's phrase when it is in (repay) instead of a gulp
+  function gulp(points, food, size, young = 0, phrase = false) {
     const n = Math.min(points.length, 24), per = Math.ceil(points.length / n), span = lerp(0.3, 1.15, size), each = food / points.length;
-    const stream = { total: 0, in: 0, food: 0, notes: Math.round(lerp(5, 14, size)), played: -1, size };
+    const stream = { total: 0, in: 0, food: 0, notes: Math.round(lerp(5, 14, size)), played: -1, size, young, phrase };
     const near = points.map((p) => [p, p.distanceToSquared(rig.snout)]).sort((a, b) => a[1] - b[1]);
     for (let i = 0, k = 0; i < near.length; i += per, k++) { stream.total++; mote(near[i][0], each * Math.min(per, near.length - i), (k / Math.max(1, n - 1)) * span, stream); }
-    if (stream.total <= 0) addFood(Math.round(food), size); // there was no room for a single spark: it is eaten all the same
+    if (stream.total <= 0) eat(Math.round(food), size, young, phrase); // there was no room for a single spark: it is eaten all the same
     stream.notes = Math.max(1, Math.min(stream.notes, stream.total)); // never more notes than there are sparks to sound them
     return stream;
   }
@@ -267,7 +283,7 @@ export async function start(saved = {}) {
   const session = { dives: 0, played: 0, frames: 0, clock: 0 }; // what this visit has been like, for a note of feedback
   const fb = { open: false, own: false }; // the feedback sheet. own: it opened over the end of a dive, with no pause menu under it
   const run = { seed: 1, floor: 0, segs: START_SEGS, food: 0, charge: 0, toll: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, state: 'play', stateT: 0, safe: 0,
-    stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9 };
+    stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 };
   let mods = shellMods([]), field = null; // what the worn shells add up to; the shells lying about this band
   let world = null, foes = null, bloom = null; // bloom: what lives at the bloom water, in the first band (bloom.js)
   const wrapD = (d) => (world ? world.wrap(d) : d); // the shortest way round the world the dive is in: each band says how far across it is
@@ -324,9 +340,49 @@ export async function start(saved = {}) {
   $('dev-forget').addEventListener('click', () => { nest.sandflat = null; store.set('oarfish.nest', nest); }); // Empty the nest forgets the sand flat too
   Object.defineProperty(window, '__sand', { get: () => sand, configurable: true }); // for the checks: window.__sand
 
+  // ---- young fry (fry.js): while length is owed they come back to the homes of small swarms that have been eaten, and their food pays only the debt.
+  // The homes are made for each band's world the first time it is stepped. Under FRY.snap.below segments the head snaps single fish (`snapping`)
+  let fry = null;
+  function fryStep(dt) {
+    if (!fry || fry.world !== world) fry = createFryHomes(world, { owed: debtOwed, head: () => rig.snout, say: () => say('fry', 'Young fish gather where you have eaten. They grow back what was bitten off, and no more.', 5) });
+    debtLevel(run.debt, run.segs); // length come by without food (a station, the Pearl's bait, a testing tool) is never owed
+    if (run.state === 'play') fry.update(dt);
+  }
+  // A body too short to go round even a small swarm: the head snaps single fish off any swarm in reach, one at a time. A young one pays the debt; any other
+  // is that swarm's own, counted off its number, so it is finite food like the rest
+  function snapping(dt) {
+    run.snapT = Math.max(0, run.snapT - dt);
+    if (run.segs >= FRY.snap.below || run.haul || run.snapT > 0) return;
+    const p = world.snap(rig.snout, FRY.snap.reach); if (!p) return;
+    run.snapT = FRY.snap.every; run.snapped = (run.snapped || 0) + 1;
+    gulp([p], 1, 0, p.young ? 1 : 0, !!p.young);
+  }
+
   // the kelp forest's box jelly, its shell and the nook's fragment (kelpwood.js): it stings as the nettle does; the shell is laid as a cache's prize is; a clean take is kept in the nest
   let kelp = null; const BH = bloomHooks, kelpHooks = { rig, safe: BH.safe, bite: BH.bite, hurt: BH.hurt, segs: BH.segs, playing: BH.playing, moment: BH.moment, say: BH.say, get best() { return nest.kelp; }, prize(x, z, lift) { const have = new Set([...run.shells.map((s) => s.type), ...field.items.filter((it) => !it.taken).map((it) => it.type)]); return field.drop(x, z, run.pool.find((t) => !have.has(t)) || SHELL_TYPES[(run.floor * 3 + 1) % SHELL_TYPES.length], lift); },
     took(r) { run.kelp = r; if (r.best) { nest.kelp = r.kept; store.set('oarfish.nest', nest); tell(r.stings ? `${r.time} seconds, stung ${r.stings} ${r.stings === 1 ? 'time' : 'times'}.` : `${r.time} seconds, and not stung once.`, 6, { kind: 'note', kick: 'A new best', title: 'The box jelly\u2019s shell' }); } } };
+
+  // ---- the mix (MIX and diveMix in bloom.js): which place of the quiet side rests this dive, and whether a current runs, drawn from the dive's own
+  // seed the first time a place asks (hooks.mix). Where the player has been is kept in the nest (nest.places, written by the places through
+  // hooks.been). The testing tools can force either. A page a test is driving draws nothing (every place awake, the water still) unless the test sets
+  // mix.allow, as with adrift. world.water.current is the value the plants are to read (0 still, 1 running; kelpwood.js eases it), and
+  // world.water.way the way each place's water goes (set by reef.js and kelpwood.js)
+  const mix = { allow: navigator.webdriver !== true, dive: -1, seed: null, drawn: null, rest: 'drawn', current: 'drawn' };
+  function mixNow() {
+    if (mix.dive !== session.dives || mix.seed !== run.seed) { mix.dive = session.dives; mix.seed = run.seed; mix.drawn = mix.allow ? diveMix(run.seed, nest.places) : { rest: null, current: false }; }
+    const d = mix.drawn, rest = mix.rest === 'drawn' ? d.rest : mix.rest === 'none' ? null : mix.rest, current = mix.current === 'drawn' ? d.current : mix.current === 'running';
+    if (world && !world.water) world.water = { current: { value: 0 }, way: {} }; // (a world that makes its own keeps it: its plants' materials hold it)
+    return { rest: run.floor === 0 ? rest : null, current };
+  }
+  const been = (name) => { if (nest.places?.[name] || !MIX.places.includes(name)) return; nest.places = { ...(nest.places || {}), [name]: true }; store.set('oarfish.nest', nest); };
+  for (const h of [bloomHooks, reefHooks, sandHooks, kelpHooks]) Object.assign(h, { mix: mixNow, been });
+  const MIX_NAMES = { drawn: 'as drawn', none: 'none', sandflat: 'sand flat', reef: 'reef head', kelpwood: 'kelp forest' };
+  $('dev-rest').addEventListener('click', () => { const all = ['drawn', 'none', ...MIX.places]; mix.rest = all[(all.indexOf(mix.rest) + 1) % all.length]; $('dev-rest').textContent = `Resting: ${MIX_NAMES[mix.rest]}`; const m = mixNow(); stir();
+    showDev(mix.rest === 'drawn' ? `As this dive drew it: ${m.rest ? MIX_NAMES[m.rest] + ' rests' : 'nothing rests'} (it rests only a place you have been to, once you know two).` : m.rest ? `The ${MIX_NAMES[m.rest]} rests now, whatever the dive drew.` : 'Every place is awake now.'); });
+  $('dev-current').addEventListener('click', () => { const all = ['drawn', 'still', 'running']; mix.current = all[(all.indexOf(mix.current) + 1) % all.length]; $('dev-current').textContent = `Water: ${mix.current === 'drawn' ? 'as drawn' : mix.current === 'still' ? 'still' : 'a current'}`; const m = mixNow(); stir();
+    showDev(m.current ? 'A current runs: the eels sit low, the jellies crowd to one side, the nettles’ trains stream out.' : 'The water is still.'); });
+  $('dev-forget').addEventListener('click', () => { nest.places = null; store.set('oarfish.nest', nest); }); // Empty the nest forgets where you have been, so every place is awake again
+  Object.defineProperty(window, '__mix', { get: () => Object.assign(mix, { now: mixNow, draw: diveMix }), configurable: true }); // for the checks: window.__mix
 
   function applyLook(F) {
     scene.background.set(F.water); scene.fog.color.set(F.water);
@@ -386,7 +442,7 @@ export async function start(saved = {}) {
   function startRun(seed = (Math.random() * 1e6) | 0) {
     session.dives++;
     if (end.kind) { cam.zoom = 1; cam.pitch = feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL; cam.ease = null; } // an ending leaves the camera somewhere odd
-    Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9 });
+    Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 });
     run.pool = shellPool(nest.feats); // the kinds of shell this dive can turn up: what has been unlocked by now, and no more until the next
     shellsChanged();
     said.clear(); hintQueue.length = 0; hintT = 0;
@@ -529,6 +585,7 @@ export async function start(saved = {}) {
   function growPulse(k, slow = false) { pulse3.at = -0.12; pulse3.k = k; pulse3.pace = slow ? 0.85 : 1.55; }
   // size: how big the catch was that this came from, 0 to 1, if it came from one
   function addFood(n, size = 0) {
+    debtEat(run.debt, n, (s) => growCost(s, mods.food), MAX_SEGS); // finite food: the never-hurt fish of the debt eats it too (fry.js)
     run.food += n; run.caught += n;
     const before = run.segs;
     let grew = false;
@@ -549,6 +606,18 @@ export async function start(saved = {}) {
     if (grew && growCost(run.segs, 1) >= LENGTH.cost[0] + 3) say('cost', 'The longer you are, the more each new segment costs. A long body needs the bigger swarms.', 8);
     if (run.segs >= 12 && run.floor === 0) say('well', 'You are long enough now to go down. Somewhere the seabed is cracked open: dive into the rift when you find it.', 9);
   }
+  // a catch: the young fry's share of it pays only what is owed (fry.js); the rest is food like any other
+  function eat(n, size, young = 0, phrase = false) { const y = Math.min(young, n); if (n - y > 0) addFood(n - y, size); if (y) repay(y, phrase); }
+  // phrase: one young fish snapped (snapping): it sounds the next note of the fry's phrase (FRY.phrase), whose place is the debt's own count toward
+  // the next segment, and the segment comes back on its last note. The crest's pink glow (fryCrest) shows the same count, for a player without sound
+  function repay(n, phrase = false) {
+    run.caught += n; const before = run.segs, owed = debtOwed() > 0;
+    run.segs = debtRepay(run.debt, run.segs, n, (s) => growCost(s, mods.food), MAX_SEGS);
+    const grew = run.segs > before;
+    if (phrase) { if (owed) { const k = grew ? FRY.phrase.notes - 1 : phraseStep(run.debt) - 1; run.phrase = { k, grew, m: music.fry(k, grew) }; } else music.gulp(0, 1, 0.5); } // nothing was owed after all: a plain gulp
+    if (grew) { fryCrest.flash = FRY.phrase.flash; buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); remember(); pulse('grow'); growPulse(0.8, false); moment('grow', 0.45); }
+  }
+  const debtOwed = () => owedOf(run.debt, run.segs); // segments lost to being hurt that young fry may still grow back
   function lose(n, kind) {
     const N = rig.spine.length;
     for (let i = 0; i < n; i++) foes.spawnPiece(rig.joints[Math.max(N - i, 1)], 'debris');
@@ -568,7 +637,7 @@ export async function start(saved = {}) {
     if (run.segs - SHED_COST < MIN_SEGS) { tell('Too short to shed your tail.', 3, { kind: 'warn' }); return; }
     const worn = run.shells.find((s) => s.seg > run.segs - SHED_COST); // a shell on the part being shed goes with it, and the bait takes its power
     const piece = foes.spawnPiece(rig.joints[rig.spine.length], 'decoy', worn ? worn.type : null);
-    run.segs -= SHED_COST; run.safe = 0.9; rig.boost = 1.6;
+    run.segs -= SHED_COST; debtSpend(run.debt, SHED_COST); run.safe = 0.9; rig.boost = 1.6; // spent on purpose: not owed back
     trimShells();
     if (worn) throwShell(piece, worn.type);
     buildFish(run.segs);
@@ -591,7 +660,7 @@ export async function start(saved = {}) {
   function payToll(n) { // the tail goes; the shells that rode on it move up the body to the rearmost places left
     if (n <= 0) return;
     const riding = run.shells.filter((sh) => sh.seg > run.segs - n).sort((a, b) => b.seg - a.seg);
-    run.segs -= n; run.shells = run.shells.filter((sh) => sh.seg <= run.segs);
+    run.segs -= n; debtSpend(run.debt, n); run.shells = run.shells.filter((sh) => sh.seg <= run.segs); // (the toll is a price: not owed back)
     let lost = 0;
     for (const sh of riding) { let seg = 0; for (let k = SLOT_EVERY; k <= run.segs; k += SLOT_EVERY) if (!run.shells.some((x) => x.seg === k)) seg = k; if (seg) run.shells.push({ type: sh.type, seg }); else lost++; }
     shellsChanged(); buildFish(run.segs);
@@ -635,11 +704,11 @@ export async function start(saved = {}) {
       else if (kind === 'laststand') music.flourish(guard?.kind, 'solo');
       else if (kind === 'turned') say('keeper-shell', 'Its shell turns a ram. Wait until it has struck and missed, then go for a leg.', 7);
       else if (kind === 'slam') { if (pos.distanceTo(rig.pos) < 16) { cam.shake = Math.max(cam.shake, 0.4); moment('burst'); } } // the great claw, or the Keeper itself, coming down on the bed
-      else if (kind === 'numb') say('keeper-leg', 'That leg has gone numb. Ram it again, or go round it, and it comes off.', 7);
+      else if (kind === 'numb') say('keeper-leg', 'That leg has gone numb. Ram it again, or go round it, and it comes off.', 7, 'teach', { while: lasts((S) => S.leg.includes(1)) });
       else if (kind === 'crack') { moment('ram'); pulse('grow'); cam.shake = Math.max(cam.shake, 0.25); }
-      else if (kind === 'knock') { moment('burst'); pulse('grow'); cam.shake = Math.max(cam.shake, 0.5); say('keeper-knock', 'A leg off the ground can be knocked away. It stumbles.', 6); }
-      else if (kind === 'stomp') { cam.shake = Math.max(cam.shake, 0.45); moment('burst'); say('keeper-stomp', 'Its spike is stuck in the bed. Ram that leg.', 6); }
-      else if (kind === 'held') say('keeper-held', 'You have its leg. Swim away and drag it out from under it.', 6);
+      else if (kind === 'knock') { moment('burst'); pulse('grow'); cam.shake = Math.max(cam.shake, 0.5); say('keeper-knock', 'A leg off the ground can be knocked away. It stumbles.', 6, 'teach', { while: lasts((S) => S.stun > 0 || S.open) }); }
+      else if (kind === 'stomp') { cam.shake = Math.max(cam.shake, 0.45); moment('burst'); say('keeper-stomp', 'Its spike is stuck in the bed. Ram that leg.', 6, 'teach', { while: lasts((S) => S.stomp && S.stomp.stuck > 0) }); }
+      else if (kind === 'held') say('keeper-held', 'You have its leg. Swim away and drag it out from under it.', 6, 'teach', { while: lasts((S) => S.held) });
       else if (kind === 'topple') { cam.shake = Math.max(cam.shake, 0.7); moment('kill'); }
       else if (kind === 'shed') { moment('burst'); say('keeper-shed', 'It let the leg go. The leg is food.', 6); }
       else if (kind === 'ate') { pulse('grow'); }
@@ -759,7 +828,11 @@ export async function start(saved = {}) {
   const LESSONS = ['hoop', 'hoop', 'hoop', 'pen', 'pens', 'big', 'jar'], COVERED = new Set(['loop', 'grow', 'toobig', 'ram', 'well', 'stamina', 'guard', 'cost', 'charge', 'toll', 'crest', 'oars']); // what the nursery teaches itself, and what can wait until it is over
   const tut = { on: false, step: 0, stall: 0, told: false, was: 0, prize: null };
   // a line of text is the last resort: once ever, never while the nursery is teaching the same thing by other means
-  function say(id, text, hold = 7, kind = 'teach') { if (!teach.on || said.has(id) || teach.learned[`say:${id}`] || (tut.on && COVERED.has(id))) return; said.add(id); know(`say:${id}`); hintQueue.push({ text, hold, kind }); }
+  // (review polish) o.while: a line about a passing moment is shown at once and only while it lasts, taken down when it ends, and if it ended before its turn came
+  // it is not counted as said; o.first: a line about a place, shown as soon as the place is met and not behind whatever is waiting
+  function say(id, text, hold = 7, kind = 'teach', o = {}) { if (!teach.on || said.has(id) || teach.learned[`say:${id}`] || (tut.on && COVERED.has(id))) return; said.add(id); know(`say:${id}`); const m = { text, hold, kind, id, while: o.while }; if (o.while) { if (showing && hintT > 1.2 && showing.kind !== 'note' && hintQueue.length < 4) hintQueue.unshift({ ...showing, hold: Math.max(3, hintT) }); hintQueue.unshift(m); hintT = 0; } else if (o.first) hintQueue.unshift(m); else hintQueue.push(m); } // (a line about a moment goes up at once, and what it interrupts comes back after it, as tell() does; a line about a place goes next, after what is showing)
+  const unsay = (id) => { said.delete(id); if (teach.learned[`say:${id}`]) { delete teach.learned[`say:${id}`]; saveTeach(); } }; // (review polish)
+  const lasts = (test) => () => { try { return !!guard && !guard.done && !!test(guard.state); } catch { return false; } }; // (review polish) a moment of the keeper's fight
   function setTeach(on, quiet) {
     if (on && !teach.on) { teach.done = false; teach.learned = {}; } // asked for again: from the beginning
     teach.on = on; saveTeach();
@@ -772,7 +845,7 @@ export async function start(saved = {}) {
     tut.stall += dt;
     const L = LESSONS[tut.step], head = rig.snout, t = world.time.value;
     const next = () => { tut.step++; tut.stall = 0; tut.told = false; tut.was = 0; music.hit('catch', 0.8); buzz(0, 0.5, 120); pulse('grow');
-      if (tut.step >= LESSONS.length) { tut.on = false; teach.done = true; saveTeach(); $('btn-skip').hidden = true; tell('The paved way goes on to the rift. Something keeps it.', 8, { kind: 'teach', title: 'That was the nursery', after: true }); } };
+      if (tut.step >= LESSONS.length) { tut.on = false; teach.done = true; saveTeach(); $('btn-skip').hidden = true; tell('The paved way ends here. The rest of this sea is yours to find.', 8, { kind: 'teach', title: 'That was the nursery', after: true }); } };
     if (L === 'hoop') {
       const h = N.hoops[tut.step], dx = wrapD(head.x - h.x), dz = wrapD(head.z - h.z), along = dx * h.ux + dz * h.uz, off = Math.hypot(dx - along * h.ux, dz - along * h.uz, head.y - h.y);
       h.mesh.material.emissiveIntensity = 0.3 + 0.25 * Math.sin(t * 3.2);
@@ -864,6 +937,16 @@ export async function start(saved = {}) {
     kelp?.cast(most, nearBy);
     return c;
   }
+  // Where this band's keeper is, for the band to carry it from afar and place it left or right (FAR in music.js): its nearest copy across
+  // the band's repeating edge, from the fish, against the way the camera looks on the level (the fish's heading if it looks straight down).
+  const earDir = new THREE.Vector3();
+  function keeperAt() {
+    if (!guard || guard.done) return null;
+    const dx = wrapD(guard.pos.x - rig.pos.x), dz = wrapD(guard.pos.z - rig.pos.z);
+    camera.getWorldDirection(earDir); let fx = earDir.x, fz = earDir.z; const l = Math.hypot(fx, fz);
+    if (l < 0.05) { fx = Math.sin(rig.yaw); fz = Math.cos(rig.yaw); } else { fx /= l; fz /= l; }
+    return { id: guard.kind, d: Math.hypot(dx, dz), side: -dx * fz + dz * fx, ahead: dx * fx + dz * fz };
+  }
   function nowPlaying(dt) { // what the band is playing, for whoever is tuning it
     nowT -= dt;
     if (nowT > 0 || !$('drawer').classList.contains('open')) return;
@@ -872,9 +955,17 @@ export async function start(saved = {}) {
     $('music-now').textContent = music.muted ? 'Sound is off.' : d ? `Now: ${d.mood}, in ${d.key}. ${d.bpm} bpm, energy ${Math.round(d.energy * 100)}%, intensity ${Math.round(d.intensity * 100)}%.${d.sitting.length ? ` Sitting in: ${d.sitting.join(', ')}.` : ''}` : 'Press any key or click to start the sound.';
     $('energy-live').style.width = `${Math.round(music.energy * 100)}%`;
   }
+  let titleAside = false; // (review polish)
   function hud(dt) {
+    { // (review polish) the band's title steps aside while a keeper is being fought, so its beads (drawn over its back) never sit on the words
+      const k = guard && !guard.done && world.wrap ? Math.hypot(world.wrap(rig.pos.x - guard.pos.x), world.wrap(rig.pos.z - guard.pos.z)) : 1e9;
+      titleAside = k < (titleAside ? 30 : 26); // a little wider to come back than to go, so it does not blink at the edge
+      const el = document.querySelector('.lettering.where'); if (el && el.classList.contains('aside') !== titleAside) el.classList.toggle('aside', titleAside);
+    }
     // hints, one at a time
     hintT -= dt;
+    if (showing?.while && !showing.while()) hintT = Math.min(hintT, 0); // (review polish) its moment is over: take it down
+    while (hintT <= 0 && hintQueue[0]?.while && !hintQueue[0].while()) unsay(hintQueue.shift().id); // (review polish) its moment ended before its turn: not said
     if (hintT <= 0) {
       const next = hintQueue.shift();
       const el = $('toast');
@@ -964,6 +1055,14 @@ export async function start(saved = {}) {
   // Left alone in the middle of a dive, the fish does not just hang there: after QUIET.away seconds it performs by itself, dances in place and short swims (figures.js),
   // unprotected: a hit counts as in play and gives it back, as any touch does. (Not while the page is being driven by a test, unless the test asks.)
   const adrift = createShow({ rig, run, world: () => world, guard: () => guard, sum: () => sum, foes: () => foes }), figures = (dt) => adrift.step(dt) || readInput(); // (hurt, it is given back that frame)
+  // Places that ask the fish to stay put hold the show off while it is in one and the place still has something to give: a cleaning station's ring with the
+  // whole body in it (the hunters come round a station at work and do not bite; the show would carry the fish out of the ring, `clear.station`), a goby's
+  // burrow within its `near` that has fragments left, the puffer's finished circle while the head rests in it. Left there, it stays, as the player left it.
+  const stayPut = () => {
+    if (world.react?.stations?.some((st) => st.uses > 0 && (st.on || (st.whole?.share ?? 0) >= 1))) return true;
+    const S = sand?.state, h = rig.snout; if (!S || !h) return false;
+    if (S.burrows?.some((b) => b.given < SANDFLAT.burrow.per && Math.hypot(h.x - b.spot.x, h.z - b.spot.z) < SANDFLAT.burrow.near)) return true;
+    return (S.circle?.calmT ?? 0) > 0; };
   // Creatures to look at, in the water beside the fish: whatever the library holds under "Not yet in the dive". None of them is in the dive: this is a testing
   // tool (the pause menu), there so that a model can be seen where it would live. Each is brought and taken away by its own button; none harms or is harmed.
   // The squid hovers, turning to watch the fish; every few seconds it jets, mantle first, to another place near by; crowded, it blanches and goes.
@@ -1127,7 +1226,6 @@ export async function start(saved = {}) {
   document.addEventListener('fullscreenchange', () => {
     const on = fsOn();
     for (const id of ['btn-fs', 'btn-full']) $(id).setAttribute('aria-pressed', String(on));
-    $('btn-full').textContent = on ? 'Leave full screen' : 'Full screen';
     $('btn-fs').setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
     if (!on) { try { navigator.keyboard?.unlock?.(); } catch { /* nothing was locked */ } }
     if (!on && !fsMine && !paused && !ended()) setPaused(true); // Esc took the page out of full screen: it usually means pause
@@ -1139,7 +1237,7 @@ export async function start(saved = {}) {
   function setFull(on, quiet) {
     ui.full = !!on; delete ui.bare; store.set('oarfish.ui', ui); // `bare` was this setting the other way round, when the full view was the usual one
     stage.classList.toggle('full', ui.full);
-    $('btn-keys').textContent = ui.full ? 'Hide keys and tools on screen' : 'Show keys and tools on screen';
+    $('btn-keys').setAttribute('aria-pressed', String(ui.full)); // a switch on the leaf's Settings page: a pearl for on
     if (!ui.full && !paused) closeDrawer();
     if (!ui.full && !quiet && !paused) tell(dev === 'pad' ? `Keys and tools hidden. ${pb('hide')} brings them back.` : touch ? 'Keys and tools hidden.' : `Keys and tools hidden. ${kb('hide')} brings them back.`, 4);
   }
@@ -1164,7 +1262,7 @@ export async function start(saved = {}) {
   const actionOf = (code) => { for (const [a] of ACTIONS) if (binds.keys[a].includes(code)) return a; return null; };
   const sameBinds = (a, b) => JSON.stringify(cleanBinds(a)) === JSON.stringify(cleanBinds(b));
   function showBinds(msg) {
-    const head = '<b>Action</b><b>Key</b><b>Or</b><b>Controller</b>';
+    const head = '<b>Action</b><b>Keyboard</b><b>Or</b><b>Controller</b>'; // the leaf sets the two key columns under one ruled head
     const f = document.activeElement?.closest?.('#bind-grid button'), keep = f ? `button[data-a="${f.dataset.a}"]${f.dataset.p ? '[data-p]' : `[data-k="${f.dataset.k}"]`}` : ''; // the grid is redrawn: keep the place
     $('bind-grid').innerHTML = head + ACTIONS.map(([a, label]) => {
       const slot = (i) => `<button type="button" data-a="${a}" data-k="${i}"${wait && wait.a === a && wait.k === i ? ' class="wait"' : ''}>${wait && wait.a === a && wait.k === i ? 'press a key' : keyName(binds.keys[a][i]) || '\u2013'}</button>`;
@@ -1383,8 +1481,8 @@ export async function start(saved = {}) {
         const at = menu.contains(document.activeElement) ? document.activeElement : null;
         const nudge = (pad.pressed(BTN.right) ? 1 : 0) - (pad.pressed(BTN.left) ? 1 : 0);
         if (nudge && at?.type === 'range') { at.value = +at.value + nudge * 5; at.dispatchEvent(new Event('input')); }
-        if (pad.pressed(BTN.cross)) (at?.tagName === 'BUTTON' ? at : menu.querySelector('button')).click();
-        if (paused && pad.pressed(BTN.circle)) { if (fb.open) openNote(false); else if ($('pause').classList.contains('binding')) openBinds(false); else setPaused(false); }
+        if (pad.pressed(BTN.cross)) (at && (at.tagName === 'BUTTON' || at.type === 'checkbox') ? at : menu.querySelector('button')).click();
+        if (paused && pad.pressed(BTN.circle)) { if (fb.open) openNote(false); else if ($('pause').classList.contains('binding')) openBinds(false); else if (!window.__leaf?.back()) setPaused(false); } // from inside a chapter, Circle first goes back to the left page
       } else {
         if (pp('hide')) setFull(!ui.full);
         if (pp('shed')) shed();
@@ -1430,9 +1528,19 @@ export async function start(saved = {}) {
   // ---- testing tools: in the pause menu, and only while the keys and tools are on screen. Straight to any band, a longer body, the keeper out of the way
   $('dev-bands').innerHTML = FLOORS.map((f, i) => `<button type="button" data-band="${i}" title="${f.name}" aria-pressed="false">${i + 1}</button>`).join('');
   const DEV_NOTE = 'For trying things out. A band starts fresh, at the length you have.';
-  function showDev(msg) { for (const b of $('dev-bands').children) b.setAttribute('aria-pressed', String(+b.dataset.band === run.floor)); $('dev-keeper').disabled = !guard || guard.done; $('dev-grow').disabled = run.segs >= MAX_SEGS; $('dev-msg').textContent = msg || DEV_NOTE; }
+  function showDev(msg) { for (const b of $('dev-bands').children) b.setAttribute('aria-pressed', String(+b.dataset.band === run.floor)); $('dev-keeper').disabled = !guard || guard.done; $('dev-grow').disabled = run.segs >= MAX_SEGS; $('dev-msg').textContent = msg || DEV_NOTE; showOwed(); }
+  const showOwed = () => { const t = `Owed: ${debtOwed()}`; if ($('dev-owed').textContent !== t) $('dev-owed').textContent = t; }; // segments the fry may still grow back (fry.js)
   $('dev-bands').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || ended()) return; enterFloor(+b.dataset.band, false); setPaused(false); if (e.isTrusted) grab(true); });
   $('dev-grow').addEventListener('click', () => { run.segs = Math.min(MAX_SEGS, run.segs + 4); run.longest = Math.max(run.longest, run.segs); buildFish(run.segs); showDev(`${run.segs} segments now.`); });
+  // Testing young fry: every small swarm of this band eaten (for nothing) and the fish bitten down to six, so that fry start coming back as soon as it swims away
+  function devFry() {
+    if (ended()) return;
+    for (const sc of world.schools) if (sc.tier === 's' && !sc.bloom && !sc.of && sc.left > 0) world.take(sc);
+    debtLevel(run.debt, Math.max(run.segs, START_SEGS)); // (bitten from below six, it is owed as if it had started whole)
+    run.segs = 6; trimShells(); buildFish(run.segs); pulse('hurt'); run.safe = 1.5;
+    showDev(`The small swarms here are eaten and you are six segments long, ${debtOwed()} owed. Swim ${FRY.away} m away from where one was: young fish come back there, one every ${FRY.back} s.`);
+  }
+  $('dev-fry').addEventListener('click', devFry);
   $('dev-unlock').addEventListener('click', () => { for (const k of Object.values(SHELL_FEATS)) nest.feats[k] = true; store.set('oarfish.nest', nest); showDev('Every kind of shell can be found, from the next dive on.'); });
   $('dev-forget').addEventListener('click', () => { nest.reef = null; }); // the reef's coral (reef.js) is forgotten with the rest
   $('dev-forget').addEventListener('click', () => { Object.assign(nest, { record: 0, shells: [], fragments: 0, feats: {}, squid: null, kelp: null }); store.set('oarfish.nest', nest); showDev('The nest remembers nothing: no record, no shells, no fragments, nothing unlocked, no best with the squid or the box jelly. It shows from the next dive.'); });
@@ -1516,7 +1624,9 @@ export async function start(saved = {}) {
   // The turnaround's three sliders and its switch (TURN in music.js) are music sliders like the rest, as shipped here: every 4 bars (66 of
   // off/8/4/2), a walk-up of three (66 of one passing note/2/3/4), stepwise (20), keepers only (0). A code from before them gives these.
   const TURN_SHIPPED = { turn: 66, turnsize: 66, turnheight: 20, turnall: 0 };
-  for (const [k, v] of Object.entries(TURN_SHIPPED)) { if (!MUSIC_KEYS.includes(k)) MUSIC_KEYS.push(k); SHIPPED_MUSIC.all[k] ??= v; }
+  // The keeper heard from afar (FAR in music.js) is a switch in the same way: on as shipped (100); a code from before it gives it on.
+  const FAR_SHIPPED = { farcarry: 100 };
+  for (const [k, v] of Object.entries({ ...TURN_SHIPPED, ...FAR_SHIPPED })) { if (!MUSIC_KEYS.includes(k)) MUSIC_KEYS.push(k); SHIPPED_MUSIC.all[k] ??= v; }
   const prefs = store.get('oarfish.music', {});
   if (!prefs.all) { prefs.all = {}; for (const k of MUSIC_KEYS) if (Number.isFinite(prefs[k])) prefs.all[k] = prefs[k]; } // settings saved by the first version
   prefs.zones ||= {};
@@ -1543,6 +1653,7 @@ export async function start(saved = {}) {
     }
     if (!Object.keys(got).length) return 'That code has no settings in it.';
     if (!Object.keys(TURN_SHIPPED).some((k) => k in got)) Object.assign(got, TURN_SHIPPED); // a code from before the turnaround: its shipped setting
+    if (!('farcarry' in got)) Object.assign(got, FAR_SHIPPED); // and from before the keeper carried far
     if (zone === null) Object.assign(prefs.all, got); else prefs.zones[zone] = { ...preset(zone), ...got };
     savePrefs(); showPreset();
     if (zone !== null) return `Applied to ${zoneName(zone)} only.`;
@@ -1636,11 +1747,22 @@ export async function start(saved = {}) {
     if (t) return rig.forward.x * (rig.snout.z - t.z) - rig.forward.z * (rig.snout.x - t.x) >= 0 ? 1 : -1;
     return Math.abs(rig.yawRate) > 0.25 ? Math.sign(rig.yawRate) : side;
   }
-  function readInput() {
+  // ---- the keyboard's swim ramps up from slow (George: "swim ramping up from slow as you hold"). A direction key first pressed swims the fish at the
+  // slowest a controller's stick gives (`amount` 0: SPEED.swim * 0.45, about 1.5 m/s, the target rig.js eases the body toward), so a tap or a short
+  // hold is a slow, careful swim; held, it builds smoothly (an S-curve) to today's full swim over `full` seconds. Turning, or changing keys, while any
+  // direction key stays down keeps what has been built; letting go of all of them starts it again. A held sprint swims at the sprint as before (the ramp
+  // goes on building under it), and the stick, the mouse and a finger are as they were: only the keys ramp.
+  const KEY_RAMP = { from: 0, full: 1.0 }; // from: the amount at the first press (0 the stick's slowest, 1 full); full: seconds of holding to full swim
+  const keyRamp = { t: 0, amount: 1 };
+  function rampKeys(dt, held) { keyRamp.t = held ? Math.min(KEY_RAMP.full, keyRamp.t + dt) : 0; const u = KEY_RAMP.full > 0 ? keyRamp.t / KEY_RAMP.full : 1; return (keyRamp.amount = KEY_RAMP.from + (1 - KEY_RAMP.from) * u * u * (3 - 2 * u)); }
+  Object.defineProperty(window, '__keyRamp', { get: () => ({ ...keyRamp, ...KEY_RAMP }), configurable: true }); // for the checks
+  function readInput(dt = 0) {
     let ix = (kd('right') ? 1 : 0) - (kd('left') ? 1 : 0), iy = (kd('up') ? 1 : 0) - (kd('down') ? 1 : 0), amount = 1;
+    const keyed = !!(kd('right') || kd('left') || kd('up') || kd('down')); amount = rampKeys(dt, keyed); if (!keyed) amount = 1; // (see KEY_RAMP)
     const P = pad.state, mouse = feel.mode === 'look' && (look.locked || (look.free && look.over)) ? look.buttons : 0;
     input.dir = null; input.amount = 1; input.gentle = false; input.aim = null;
     const sprintKey = kd('sprint') || !!(mouse & 2) || pd('sprint', 0.3) || held.dash;
+    if (keyed && sprintKey) amount = 1; // a sprint is a sprint from the first moment, as it was
     input.sprint = sprintKey; input.dashNow = sprintKey && !wasSprint; input.dash = false; input.winded = false; // pressing the sprint button is the dash; holding it on is the sprint
     wasSprint = sprintKey;
     // the one-button wrap (left mouse button, or whatever is bound to it) picks its own side, once, when it goes down; the left and right ones still choose
@@ -1764,11 +1886,70 @@ export async function start(saved = {}) {
     }
     sun.position.copy(focus).add(SUN_OFFSET);
     sun.target.position.copy(focus);
-    world.dress?.(focus); // (the last hall is a world of its own kind, with no dressing) what casts is whatever stands in the sun's box where it now is: this catches a cut, which moves it all at once
+    world.dress?.(focus, dressView()); // (review polish: small things by what the camera can show, sight.js block) (the last hall is a world of its own kind, with no dressing) what casts is whatever stands in the sun's box where it now is: this catches a cut, which moves it all at once
     lamp.position.set(rig.pos.x + sy * 2.4, rig.pos.y + 3, rig.pos.z + cy * 2.4); // above and on the viewer's side, so the flank is lit
     { const c = run.charge, full = c >= 1, beat = full ? 0.5 + 0.5 * Math.sin(world.time.value * 7) : 0; // the crest: a glow over the head that grows as it fills, and beats when it is full
-      crest.position.copy(rig.joints[0]).y += 0.3; crest.scale.setScalar(c > 0 ? 0.5 + 0.9 * c + 0.3 * beat : 0.01); crest.material.opacity = damp(crest.material.opacity, c > 0 ? 0.2 + 0.4 * c + 0.2 * beat : 0, 6, dt); }
+      const F = fryCrest; F.steps = debtOwed() > 0 ? phraseStep(run.debt) : 0; F.flash = Math.max(0, F.flash - dt);
+      crest.position.copy(rig.joints[0]).y += 0.3;
+      if (c > 0 || (!F.steps && F.flash <= 0 && F.owner === 'charge')) { // the charge's, as it always was
+        if (F.owner !== 'charge') { F.owner = 'charge'; crest.material.color.copy(F.gold); }
+        crest.scale.setScalar(c > 0 ? 0.5 + 0.9 * c + 0.3 * beat : 0.01); crest.material.opacity = damp(crest.material.opacity, c > 0 ? 0.2 + 0.4 * c + 0.2 * beat : 0, 6, dt);
+      } else { // the fry's count: a small pink glow a step brighter a fish, and a flash as the segment comes back; it hands the sprite back once dark
+        if (F.owner !== 'fry') { F.owner = 'fry'; crest.material.color.copy(F.pink); }
+        const s = F.steps / FRY.phrase.notes, f = F.flash / FRY.phrase.flash;
+        crest.scale.setScalar(F.steps || f > 0 ? Math.max(0.5 + 0.7 * s, 0.6 + 1.0 * f) : 0.01); crest.material.opacity = Math.max(damp(crest.material.opacity, F.steps ? 0.15 + 0.4 * s : 0, 8, dt), 0.75 * f);
+        if (!F.steps && f <= 0 && crest.material.opacity < 0.005) { F.owner = 'charge'; crest.material.color.copy(F.gold); crest.material.opacity = 0; }
+      } }
+
+    seeFish(); // (review polish) the window round the fish, where the camera now is (switched off since skeleton-look: SEE.on in sight.js)
+    ringsStep(dt); // (review polish) rings fade in
   }
+  // ---- review polish: the window round the fish (sight.js). Whatever stands between the camera and the fish is stippled away round it,
+  // and whatever is right in front of the lens; world.js hands its standing materials to it. Off in the testing tools' `devSee.window`, and
+  // off for everyone while `SEE.on` is false (it is: the skeleton, `boneMat`, shows the fish through things instead).
+  const seeSize = new THREE.Vector2();
+  function seeFish() {
+    camera.updateMatrixWorld(); renderer.getDrawingBufferSize(seeSize);
+    aimSight(camera, rig.joints, seeSize.x, seeSize.y, devSee.window !== false);
+  }
+  // small dressing is drawn by what the camera can show (world.js, VIEW_REACH): where it is, which way it looks across the bed, how far the fog lets it see
+  const dressAt = { x: 0, z: 0, fx: 0, fz: 1, far: 60 }, dressDir = new THREE.Vector3();
+  function dressView() { camera.getWorldDirection(dressDir); const l = Math.hypot(dressDir.x, dressDir.z);
+    if (l > 0.05) { dressAt.fx = dressDir.x / l; dressAt.fz = dressDir.z / l; } dressAt.x = camera.position.x; dressAt.z = camera.position.z; dressAt.far = scene.fog ? scene.fog.far : 60; return dressAt; }
+  // Rings fade in (review polish). Every ring in the game is a one-pixel line that its owner (world.js, reef.js, foes.js, boss.js, guards.js) shows
+  // or hides at once, which popped it on at a fixed distance. Here, without touching any owner: each line's own share of light, `k`, comes up
+  // from nothing over `RINGS.fade` seconds of the dive from the moment it is shown; while it is drawn, its material is swapped for a copy with
+  // that share in it and put back straight after (so an owner never sees the copy); and two more copies of it, a pixel to the side and a pixel
+  // up, are drawn with it at `RINGS.halo` of its light, so that it reads as a line two pixels wide from either camera without being heavy.
+  // Hiding is as it was (at once): the checks read `.visible`, and it stays the owner's.
+  const RINGS = { fade: 0.6, halo: 0.55, every: 0.5 };
+  const ringState = new Map(), ringNudge = { x: { value: new THREE.Vector2() }, y: { value: new THREE.Vector2() } }, ringHalo = new THREE.Group();
+  let ringScan = 0;
+  const ringLike = (o) => o.isLine && o.material && o.material.isLineBasicMaterial && !o.material.vertexColors && o.material.depthTest !== false;
+  function ringsStep(dt) {
+    if ((ringScan -= dt || 0) <= 0 || !dt) { ringScan = RINGS.every; const seen = new Set();
+      scene.traverse((o) => { if (ringLike(o)) { seen.add(o); if (!ringState.has(o)) ringState.set(o, { k: 0, was: false, copies: new Map() }); } });
+      for (const o of ringState.keys()) if (!seen.has(o)) ringState.delete(o); }
+    for (const [o, st] of ringState) { let on = true; for (let p = o; p; p = p.parent) if (!p.visible) { on = false; break; }
+      if (on && !st.was) st.k = 0; st.was = on; st.k = on ? Math.min(1, st.k + (dt || 0) / RINGS.fade) : 0; }
+  }
+  const ringCopy = (st, base) => { let c = st.copies.get(base); if (c) return c;
+    const nudge = (m, u) => { m.onBeforeCompile = (sh) => { sh.uniforms.uNudge = u; sh.vertexShader = 'uniform vec2 uNudge;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.xy += uNudge * gl_Position.w;'); }; m.customProgramCacheKey = () => `ring-nudge-${u === ringNudge.x ? 'x' : 'y'}`; return m; };
+    c = { fade: base.clone(), x: nudge(base.clone(), ringNudge.x), y: nudge(base.clone(), ringNudge.y) };
+    for (const m of [c.fade, c.x, c.y]) m.transparent = true;
+    st.copies.set(base, c); return c; };
+  const ringDrawn = [];
+  function ringsBefore() { renderer.getDrawingBufferSize(seeSize); ringNudge.x.value.set(2 / seeSize.x, 0); ringNudge.y.value.set(0, 2 / seeSize.y);
+    for (const [o, st] of ringState) { if (!o.visible || !o.parent) continue; const base = o.material, c = ringCopy(st, base);
+      for (const m of [c.fade, c.x, c.y]) { m.color.copy(base.color); m.blending = base.blending; m.depthWrite = base.depthWrite; m.fog = base.fog; }
+      c.fade.opacity = base.opacity * st.k; c.x.opacity = c.y.opacity = base.opacity * st.k * RINGS.halo;
+      o.material = c.fade; ringDrawn.push([o, base]);
+      for (const m of [c.x, c.y]) { let t = st[m === c.x ? 'tx' : 'ty']; if (!t) { t = st[m === c.x ? 'tx' : 'ty'] = new THREE.Line(o.geometry, m); t.matrixAutoUpdate = false; t.frustumCulled = false; }
+        t.geometry = o.geometry; t.material = m; t.renderOrder = o.renderOrder; o.updateWorldMatrix(true, false); t.matrix.copy(o.matrixWorld); t.matrixWorld.copy(o.matrixWorld); ringHalo.add(t); } }
+    if (ringHalo.children.length) scene.add(ringHalo); }
+  function ringsAfter() { for (const [o, base] of ringDrawn) o.material = base; ringDrawn.length = 0; ringHalo.clear(); scene.remove(ringHalo); }
+  window.__sight = { SEE, SIGHT, devSee, fish: () => fish, rings: ringState, RINGS, guardEvent: (k, p) => guardGame.event(k, p), say: (...a) => say(...a) }; // for the checks and tools (tools/sight_fn.mjs)
+  // ---- end review polish
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
     renderer.setSize(w, h, false); stir(); // a canvas that changes size is wiped
@@ -1784,7 +1965,7 @@ export async function start(saved = {}) {
   const sctx = {};
   const body = { joints: rig.joints, snout: rig.snout, total: 3.5, assist: feel.assist };
   function step(dt, forced) {
-    let inp = forced || (adrift.on ? figures(dt) : readInput());
+    let inp = forced || (adrift.on ? figures(dt) : readInput(dt));
     if (run.state === 'play' && run.haul && (inp.coil || inp.tight)) inp = { ...inp, coil: 0, tight: false }; // a body with a load in it cannot coil
     if (run.state === 'play') { effort(dt, inp); inp = assist(inp); }
     run.stateT += dt;
@@ -1829,6 +2010,7 @@ export async function start(saved = {}) {
     fall(dt);
     run.safe = Math.max(0, run.safe - dt); run.hush = Math.max(0, (run.hush || 0) - dt);
     rig.update(dt, inp, arena);
+    if (adrift.on) rig.asked = SPEED.idle; // the show is not the player: nothing is asked for (sandflat.js's market reads a fish left alone as let be, whatever figure it swims)
     if (run.state === 'play' && rig.dashT > 0) for (const u of world.urns) { // a dash breaks a sealed jar open
       if (u.broken || Math.hypot(wrapD(rig.snout.x - u.x), wrapD(rig.snout.z - u.z)) > u.col.r + 0.85 || rig.snout.y > u.y + u.size + 0.4) continue;
       world.breakUrn(u); moment('ram'); run.freeze = 0.06; cam.shake = Math.max(cam.shake, 0.35); rig.dashT = 0;
@@ -1873,6 +2055,7 @@ export async function start(saved = {}) {
       for (const p of foes.pieces) if (p.fx === 'pearl' && !p.dead && p.age > 1.5 && p.life > 0.2 && p.pos.distanceTo(rig.snout) < 1.1) { // the Pearl's bait, taken back
         p.life = 0.1; run.segs = Math.min(MAX_SEGS, run.segs + 2); buildFish(run.segs); moment('grow'); pulse('grow');
       }
+      snapping(dt);
       for (const sc of world.schools) {
         if (sc.left <= 0 || sc.threat < 0.3 || run.haul) { sc.progress = 0; continue; }
         const w = rig.wrap(sc.x, sc.y, sc.z, sc.ball * 2.6 + 2);
@@ -1882,7 +2065,7 @@ export async function start(saved = {}) {
         if (sc.can && w.minD >= sc.fit * 0.88) { // long enough, and the body went round the ball, not through it
           flashWrap(w.k, sc.y);
           const at = world.take(sc); // the whole swarm streams to the mouth, a few fish to a spark
-          gulp(at, at.length, clamp(Math.sqrt(sc.n / SWARMS.h.n), 0, 1));
+          gulp(at, at.length, clamp(Math.sqrt(sc.n / SWARMS.h.n), 0, 1), at.young);
           fishCaught += sc.n;
           if (sc.tier === world.react?.greatest && sc.n === SWARMS[sc.tier].n) { world.react.earn('swarm'); feat('swarm'); } // the band's greatest swarm, whole: a carving on its mural
           if (sc.tier !== 's') say(`swarm-${sc.tier}`, sc.tier === 'h' ? 'The great swarm, whole.' : 'A bigger swarm, whole. Bigger ones still need a longer body.', 6);
@@ -1917,7 +2100,7 @@ export async function start(saved = {}) {
           else if (run.time - end.burst > 2) { end.burst = run.time; moment('burst'); } // a body too short to hold it
         }
       }
-      if (guard && !guard.done && Math.hypot(wrapD(world.goal.x - rig.pos.x), wrapD(world.goal.z - rig.pos.z)) < 20) say('guard', 'Something keeps this rift. Deal with it and the way down opens.', 7);
+      if (guard && !guard.done && (Math.hypot(wrapD(world.goal.x - rig.pos.x), wrapD(world.goal.z - rig.pos.z)) < 20 || Math.hypot(wrapD(guard.pos.x - rig.pos.x), wrapD(guard.pos.z - rig.pos.z)) < 30)) say('guard', 'Something keeps this rift. Deal with it and the way down opens.', 7, 'teach', { first: true }); // (review polish) said as its ground is first met, before it takes up
       if (overRift()) say('toll', 'A rift takes part of your tail as you go down it. The dark end of your scale is what this one will take.', 9);
       if (run.state === 'play' && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.atGoal(rig.pos)) { // the palace gate only leads into the hall
         const owed = tollOf(run.segs);
@@ -1932,6 +2115,7 @@ export async function start(saved = {}) {
     ctx.fear = clamp(0.45 * rig.length, 0.6, 1.75); // a short body cannot hide its tail behind its own head
     foes.update(dt, ctx);
     bloom?.update(dt, camera);
+    fryStep(dt);
     reef?.update(dt);
     sandStep(dt);
     kelp?.update(dt, camera);
@@ -1957,15 +2141,15 @@ export async function start(saved = {}) {
       if (!st) { addFood(m.food); continue; }
       st.food += m.food; st.in++;
       const note = Math.round(((st.in - 1) / Math.max(1, st.total - 1)) * (st.notes - 1)); // the first in sounds the bottom of the run, the last the top
-      if (note > st.played) { st.played = note; music.gulp(note, st.notes, 0.5 + 0.5 * st.size); buzz(0, 0.12 + 0.1 * st.size, 30); }
-      if (st.in >= st.total) addFood(Math.round(st.food), st.size); // the last one is in: now it grows
+      if (note > st.played && !st.phrase) { st.played = note; music.gulp(note, st.notes, 0.5 + 0.5 * st.size); buzz(0, 0.12 + 0.1 * st.size, 30); }
+      if (st.in >= st.total) eat(Math.round(st.food), st.size, st.young, st.phrase); // the last one is in: now it grows (a snapped young fish: the phrase's next note, repay)
     }
     moteGeo.attributes.position.needsUpdate = true;
     idle.bite = input.bite = scripted.bite = eating;
     flash.material.opacity = Math.max(0, flash.material.opacity - dt * 1.1);
 
     placeCamera(dt);
-    body.joints = rig.joints; body.total = bodyMetres() - 0.05; body.assist = feel.assist;
+    body.joints = rig.joints; body.total = bodyMetres() - 0.05; body.assist = feel.assist; body.segs = run.segs; // (segs: a fry home shows no ring to a fish that snaps, world.js)
     world.update(dt, focus, rig.pos, camera, body);
     if (world.react) for (const c of world.react.opened.splice(0)) openCache(c);
     for (const sh of nestShells) { sh.m.rotation.y += dt * 0.5; sh.m.position.y = sh.p.y + 0.05 * Math.sin(world.time.value * 1.3 + sh.ph); } // the nest's shells turn over their places
@@ -2002,7 +2186,7 @@ export async function start(saved = {}) {
     hud(dt);
     music.update(dt, {
       speed: clamp(rig.speed / SPEED.sprint, 0, 1), coil: Math.max((hap.wrap = wrapBest, rig.coiling * 0.5), wrapBest), danger: Math.max(foes.state.danger, sum ? sum.state.danger : 0, guard ? guard.state.danger : 0), // the roll tightens as the wrap closes
-      low: run.segs <= MIN_SEGS + 2, alive: run.state !== 'dead', length: run.segs / MAX_SEGS, activity: activity(), cast: castNear(), chain: run.state === 'play' ? run.chain : 0, harmony: run.state === 'play' ? run.harmony : 0,
+      low: run.segs <= MIN_SEGS + 2, alive: run.state !== 'dead', length: run.segs / MAX_SEGS, activity: activity(), cast: castNear(), far: keeperAt(), chain: run.state === 'play' ? run.chain : 0, harmony: run.state === 'play' ? run.harmony : 0,
     });
   }
 
@@ -2010,7 +2194,7 @@ export async function start(saved = {}) {
   function tick(dt) {
     devices(dt);
     if (keys.size || pointers.size || look.buttons) touchedAt = performance.now(); // something held down is a hand on it, however long it is held
-    adrift.watch({ free: !paused && !lib.isOpen && run.state === 'play' && !cine(), long: performance.now() - touchedAt > QUIET.away * 1000 }); // started, and stopped: a touch or a hit gives the fish back
+    adrift.watch({ free: !paused && !lib.isOpen && run.state === 'play' && !cine() && (adrift.on || !stayPut()), long: performance.now() - touchedAt > QUIET.away * 1000 }); // started, and stopped: a touch or a hit gives the fish back
     haptics(dt);
     if (run.freeze > 0 && !paused) { run.freeze -= dt; return; } // a ram lands: the world holds still for an instant
     if (!paused) return step(dt);
@@ -2022,7 +2206,7 @@ export async function start(saved = {}) {
   setMode(fp.mode || SHIPPED_FEEL.mode, true);
   setFull(ui.full === true, true);
   renderLegend();
-  if (Number.isFinite(saved.floor) && saved.floor > 0 && saved.floor < FLOORS.length) { run.segs = clamp(saved.segs | 0, MIN_SEGS, MAX_SEGS); buildFish(run.segs); enterFloor(saved.floor, false); }
+  if (Number.isFinite(saved.floor) && saved.floor > 0 && saved.floor < FLOORS.length) { run.segs = clamp(saved.segs | 0, MIN_SEGS, MAX_SEGS); run.debt = createDebt(run.segs); buildFish(run.segs); enterFloor(saved.floor, false); }
   for (const k of ['yaw', 'pitch', 'zoom']) if (Number.isFinite(saved[`cam_${k}`])) cam[k] = saved[`cam_${k}`];
   placeCamera(0);
   world.update(0, focus, rig.pos, camera);
@@ -2036,6 +2220,14 @@ export async function start(saved = {}) {
   // just below, and the renderer's render() only while one of them is on; off, it adds nothing to the page and draws nothing differently
   { const { createGauge } = await import('./gauge.js');
     window.__gauge = createGauge({ renderer, step, focus, ended, levels: { look: LOOK_LEVEL, point: PLATE_LEVEL }, game: () => window.__game }); }
+  // ---- the front page (title.js): while it holds the dive (`holds`), nothing of the dive is stepped or drawn. It wraps the loop set just
+  // below, as the gauge does. The library still draws its own stage; while one of the dive's menus is open over the page (`menus`), the
+  // devices are still read, so a controller works that menu, and the dive's picture is still not drawn. With no front page, nothing changes.
+  if (window.__front) { const set = renderer.setAnimationLoop.bind(renderer);
+    renderer.setAnimationLoop = (fn) => set(fn && ((now) => { const F = window.__front;
+      if (!F.holds || lib.isOpen) return fn(now);
+      const dt = Math.min((now - last) / 1000, 0.05); last = now;
+      if (F.menus && paused) tick(dt); })); }
   renderer.setAnimationLoop((now) => {
     if (light.on && now - last < light.gap) return; // a lighter picture: on a fast screen, every other frame
     const dt = Math.min((now - last) / 1000, 0.05);
@@ -2044,7 +2236,7 @@ export async function start(saved = {}) {
     if (lib.isOpen) { if (!window.__hold) lib.frame(dt); return renderer.render(lib.scene, lib.camera); }
     if (!window.__hold) tick(dt);
     if (still() && owed <= 0 && now > drawUntil && now - drewAt < QUIET.beat * 1000) return; // nothing has moved: what is on the screen stays there
-    owed--; drewAt = now; renderer.render(scene, camera);
+    owed--; drewAt = now; ringsBefore(); renderer.render(scene, camera); ringsAfter(); // (review polish: rings fade in and read two pixels wide)
   });
 
   // keep the dive going when the page is republished under an open viewer
@@ -2053,12 +2245,13 @@ export async function start(saved = {}) {
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
-    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, activity, castNear, readInput, session, QUIET, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, bite: game.bite, STAMINA, giveShell, SHELLS,
+    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, activity, castNear, keeperAt, readInput, session, QUIET, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, bite: game.bite, STAMINA, giveShell, SHELLS,
     get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read
   };
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
+  Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep }, fryCrest: { value: fryCrest }, crest: { value: crest }, phraseStep: { value: () => phraseStep(run.debt) } }); // young fry and the debt (fry.js)
   return true;
 }
