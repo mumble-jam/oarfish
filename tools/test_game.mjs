@@ -1734,6 +1734,9 @@ check('a fish beaten down to the shortest it can be in the first band, with the 
     r.every((o) => o.before === 16 && o.owed === 12 && o.catchable === 0 && o.homes === 5 && o.marks.first <= o.FRY.back + 1 && o.minutes !== null && o.minutes < 6 && o.top === o.before && o.segs === o.before && o.waiting === 0),
     JSON.stringify(r.map((o) => ({ seed: o.seed, minutes: o.minutes, marks: o.marks, top: o.top, before: o.before, eaten: o.eatenYoung, came: o.came })))); }
 
+// a different mix each dive, and the reviewer's items at the sand flat and the reef (tools/mix_checks.mjs); on the main page, before it is closed
+await mixChecks(ev, check, ROOT);
+
 await page.close();
 
 if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.evaluate(() => window.__game.sim(1.5, { dir: { x: 0.6, y: 0, z: -0.8 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false })); await snap(m, 'g-mobile'); console.log('mobile overflow', await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)); await m.close(); }
@@ -1744,8 +1747,6 @@ if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.ev
 { const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', '1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
   let before = '', now = ''; try { before = run('--ref', '5428c39'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
   check('the quiet side moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 5428c39)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
-// a different mix each dive, and the reviewer's items at the sand flat and the reef (tools/mix_checks.mjs); before the browser is closed
-await mixChecks(ev, check, ROOT);
 await browser.close(); server.close();
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');

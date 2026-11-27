@@ -10,7 +10,9 @@ Brief: phase 3 of the first-band plan (each dive rests one quiet-side place and 
 - [x] kelpwood.js: box jelly resting on the sand, wakes on a dash or a body near; world.water eased
 - [x] keyboard ramp (George, mid-task): slow on first press, full in 1 s, own block in main.js input; control checks
 - [x] checks (tools/mix_checks.mjs, run by the game suite: all passed once alone), pictures (tools/shot_mix.mjs), CLAUDE.md
-- [ ] the five suites, the sheet, merge, pub-copy
+- [x] merged squid-play (b767049, the leaf, the market's stop-swimming rule): the mix's switches in the Workbench; rig.asked floored at the slowest swim while a key or the stick is held, so the ramp's slow start still reads as swimming to the market
+- [x] game (158 pass), controls and leaf suites pass on the merge; the mix checks had run after test_game closed its page, and now run before; their fingerprint reference is b767049
+- [ ] the sheet, the boss / teach / library suites (not run this round)
 
 ## Decisions (and why)
 - Nothing rests until the player has been to two of the three (else the one place a new player knows rests every dive).
