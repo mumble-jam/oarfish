@@ -9,6 +9,26 @@ Brief: /home/claude/brief/discs-and-crabs.md. Worktree `/home/claude/oarfish-dis
 4. Pay: caches, keepers' falls, feats burst discs out to be picked up.
 5. Crabs: the market takes discs (price board on the table), keeps the player's shells, can sell again and again; stock shell on the table goes down the line.
 6. Words, This dive count, Workbench tools, checks, stills, measures.
+
+## Done
+- [x] All six steps built (commits on discs-coat). Checks: test_game 181 passed (six market and disc checks new or rewritten), test_leaf, test_controls (62), test_title (59) all pass. Bands' digests the same before and after (seeds 4242, 7, all bands).
+- [x] Sheet `/home/claude/discs-sheet.jpg` (tools/shot_discs.mjs), looked at.
+
+## Measured
+- Discs lying, seed 4242/7/99 (Node, `layBand`): band 1: 64 (copper 55-57, pearl 5-7, coral 1-3; gold none in these seeds), 21-30 of them within 40 m of the start, 42-50 within 80 m (the sand flat is 87-101 m out). Band 2: 72, band 3: 80 (jade 15-22), band 4: 88 (glass 21-35), band 5: 80.
+- What the first band pays besides: 3 caches x 8 = 24, greatest swarm 5, mural 8, two column tops 6 each = 12; 113 before the Keeper (who pays 24 more).
+- Prices 12, 18, 24, 30: one shell is the first 12 discs (half of what lies within 40 m of the start); three shells are 54, about half of what the band holds before the Keeper. Nobody has played it, so whether a player finds half is not measured.
+- Coat cost (tools/perf.mjs 0 --look, seed 4242, at the start; software renderer): no coat 779,094 triangles, 438 draws, frame 192 ms, step 2.28 ms; 400 carried (320 drawn) 830,294 triangles (+6.6%), 440 draws (+2), frame 228 ms, step 2.62 ms (+0.34 ms). Only the comparison means anything.
+
+## Decisions (choices George has not made; each is one line in DISCS / MATERIALS / BOARD / SANDFLAT.market)
+- Discs are lost when a dive ends (`discs.reset()` in startRun).
+- Shed tail and rift toll: their discs move up onto the body; none lost. The Cap taking a bite saves the discs. Death bursts the whole coat.
+- A bite knocks off: discs on lost segments, within 2 segments of the bite, and at least a quarter of the coat. They last 6 s.
+- Price: rising, 12, 18, 24, 30, 36, 40; six purchases a dive at most.
+- Shown without words: rings on the table, filled with a disc for each carried; glowing when affordable; blinking when asked with too few.
+- No room for a shell: the sale is refused with a warning line (discs kept).
+- The gesture: the body (any joint) over the table while let be, 1.2 s, as before.
+- What goes down the line: the crabs' own stock shell lying at the table's edge.
 # The tail that comes off and grows back (branch tail-sheds): progress
 
 Brief: the tail really comes off as one piece; growth buds from the stump; hit reactions with no blink; each kind of hit leaves its mark. No rule changes. Worktree `/home/claude/oarfish-tailgrow`; scratch and logs `/home/claude/tail-work/`; sheet `/home/claude/tail-sheet.jpg`.
