@@ -1,3 +1,29 @@
+# The tail that comes off and grows back (branch tail-sheds): progress
+
+Brief: the tail really comes off as one piece; growth buds from the stump; hit reactions with no blink; each kind of hit leaves its mark. No rule changes. Worktree `/home/claude/oarfish-tailgrow`; scratch and logs `/home/claude/tail-work/`; sheet `/home/claude/tail-sheet.jpg`.
+
+## Steps
+- [x] 1. The tail comes off: `oarfish.js` builds a stump (`whole`, `end`, `wound`) and a piece (`from`, `front`); `tail.js` cuts, poses and moves the piece on the dive's loose piece (debris, or the bait); one piece per loss (lose, shed, toll); the mine's extra bit gone.
+- [x] 2. Growth buds (shader), pale then coloured; the wound heals to a dome; tip setting (`TAIL.tip`, testing tools).
+- [x] 3. Flinch, flare, recoil; no blink; the calm sign (paler + sheen, wound glowing).
+- [x] 4. Marks: sting band, torn, clean, crushed-and-bent.
+- [x] Testing tools (built from main.js, row `dev-tail`). [x] CLAUDE.md, README. [x] merged squid-play (b2c03f3) into tail-sheds, no conflicts.
+- [x] Pictures looked at three times (sheet1 in kelp; sheet2 open ground; t3 close-ups): the piece is plainly the fish's own tail, the bud plainly grows (pale), the tip buds last, the crush bend was too sharp (0.55 -> 0.32 rad a bone), the wound tone too close to the calm pale (now #ea7f91), the bitten end made more ragged.
+- [x] Tail checks on their own (tools/_tailonly.mjs, not committed): 4 of 7 passed first time; the 3 failures were a piece's bones not placed until the next frame (fixed in tail.js) and two thresholds measured too tight (rounding). That run then hung at its end (the copy lacks the suite's ending) and holds the lock until its 30-min limit: a stop was refused, so it is left to time out.
+- [x] (27 Nov, a second agent, the first could not be resumed) merged squid-play (fec432f, 72 commits) into tail-sheds; conflicts in main.js, test_game.mjs, README, PROGRESS resolved keeping both. The tail's checks had been placed after the browser closed: moved onto the main page before it closes, each run sets `hush` back to 0.
+- [x] George, 27 Nov: the stump is how the fish looks while it is owed length. `TAIL.tip` 'regrow' now reads `run.debt.whole` (fry.js) and not `run.longest`: the tip buds back once nothing is owed (young fry, a cleaning station, food that happens to close the gap); a shed or the toll is not owed, so its tip buds back from the stump at once (the last segment buds again, as the tip). Shells are untouched: one goes with its piece, the gap stays, nothing is handed back. The pink ghost twin, the switched-off skeleton and the wire carry the tail's shape (`tail.form`). Two checks for it.
+- [x] Checks under the lock: test_game 176 passed (the nine tail checks among them), test_boss 30 passed, test_title 59 passed. Sheet `/home/claude/tail-sheet.jpg` (shot_tail.mjs `fin`, cropped close-ups) looked at: the piece reads as the fish's own tail, the ragged end shows its pink wound tone, the tip buds pale and takes its colour, the crushed end bends up under the calm sign.
+- [x] ff-merged into squid-play; game files copied to pub-copy.
+- Note: the four steps share one file and one shader, so they were built together and committed as one; first pictures (sheet1) showed the piece reads as the fish's own tail, the stump blunt, the crush bend and the sting band plain; the first spot was in kelp and is replaced by an open one.
+
+## Decisions (and why)
+- The bud is drawn only: the new segment is in the rig (joints, hit shapes) at once, as the rule has it, and its skin swells in the shader over 1 s (next ones start 0.2 s apart, all under way within 0.4 s, so the picture is whole within 1.4 s at most). What can be hit runs ahead of what is drawn by at most the bud's missing length for that time; shrinking the hit shapes would have changed a rule (a bite on the bud missing).
+- The stump keeps the taper the body had (`whole`): the body left is the front of the longer fish, so nothing moves when the piece leaves. The hit shapes read the same taper (`rig.taper`, shapes.js), so a thick stump is hit as thick.
+- Flinch, crest flare, head recoil and the crushed end's bend are drawn on the bones after the rig poses them; the rig's joints (what the game judges by) do not move. They all happen inside the time the fish cannot be hurt, so no hit is judged against a body drawn elsewhere.
+- Marks: biter, angler, leech, hook, the Sum and the Lamplighter tear (torn end); jellyfish and the spined drifters sting (pale band); the Shearer cuts (clean flat end); the Keeper and the Warden crush (end bent); a shed and the rift's toll leave a clean end.
+- A shed's shell rides on the piece where it was worn, at its worn size, instead of the big shell spun on the old bait.
+- The toll's piece leaves when the descent starts, and the body is drawn without it from then; the count still changes when the next band opens, as before (0.8 s, under the fade).
+
 # A different mix each dive (branch dive-mix): progress
 
 Brief: phase 3 of the first-band plan (each dive rests one quiet-side place and draws still water or a current) and the reviewer's items 4-7. Worktree `/home/claude/oarfish-mix`; scratch `/home/claude/mix-work/`; sheet `/home/claude/mix-sheet.jpg`.

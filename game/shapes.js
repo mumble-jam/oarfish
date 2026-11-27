@@ -40,7 +40,7 @@ export const FISH = { scale: 0.4, head: 0.15, least: 0.03 };
 export const fishRadius = (u) => Math.max(FISH.least, FISH.scale * (along(HEIGHT, u) + along(BREADTH, u)) / 4); // u: 0 at the neck, 1 at the tip of the tail
 // the fish's body as capsules: { t: 'cap', a, b, r, j, role: 'fish' }; j is the joint at the back of that length (0 for the head)
 export function fishBody(rig, out = []) {
-  const J = rig.joints, N = J.length - 1, L = rig.length || 1;
+  const J = rig.joints, N = J.length - 1, L = (rig.length || 1) * (rig.taper || 1); // taper: a body that has lost its tail keeps the shape it had, ending thick (tail.js)
   while (out.length < N + 1) out.push({ t: 'cap', a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0, j: 0, role: 'fish' });
   out.length = N + 1;
   out[0].a.copy(rig.snout); out[0].b.copy(J[0]); out[0].r = FISH.head; out[0].j = 0;

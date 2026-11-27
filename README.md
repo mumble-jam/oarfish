@@ -49,6 +49,7 @@ then open http://localhost:8080. Any static server pointed at this folder does t
 | `game/boss.js` | The Sum, and the palace hall. |
 | `game/shells.js` | The ten shells: what each does, and its model. |
 | `game/oarfish.js`, `game/rig.js` | The player's fish: its model, and how its body follows its head. |
+| `game/tail.js` | The tail coming off as one piece and growing back from the stump, the hit marks and the calm sign: the picture of the length changing, no rules. |
 | `game/figures.js` | The idle show: seven figures the fish performs in place when the player has touched nothing for a while. Every number is in `FIG`. |
 | `game/kit.js`, `game/geo.js` | Shared tools for building flat-shaded models, and small maths. |
 | `game/music.js` | The band: generated jazz that follows the play. Each hunter and keeper has an instrument of its own (`CAST`) that sits in while it is near. |
