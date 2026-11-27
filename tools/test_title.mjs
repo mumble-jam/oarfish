@@ -262,7 +262,7 @@ await ctx.close();
     });
     { const bad = [], c = (b) => (b.l + b.r) / 2, f1 = (x) => x.toFixed(1), meet = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
       const [bb, nb, cb] = G.base;
-      if (Math.abs(bb - cb) > 1 || (kind !== 'up' && Math.abs(bb - nb) > 1)) bad.push(`head line baselines ${[bb, nb, cb].map(f1).join(' / ')}`);
+      if (Math.abs(bb - cb) > 1) bad.push /* the game's name is no longer lettered on the plate (hidden, for screen readers only), so its baseline is not compared */(`head line baselines ${[bb, nb, cb].map(f1).join(' / ')}`);
       if (Math.abs(G.book.l - (G.W - G.cls.r)) > 1) bad.push(`margins ${f1(G.book.l)} left, ${f1(G.W - G.cls.r)} right`);
       if (Math.abs(c(G.credit) - c(G.caption)) > 2) bad.push(`credit centred at ${f1(c(G.credit))}, the caption at ${f1(c(G.caption))}`);
       if (G.credit.t < G.capBox.b) bad.push(`the credit (top ${f1(G.credit.t)}) is not under the caption (foot ${f1(G.capBox.b)})`);
