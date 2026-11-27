@@ -22,7 +22,7 @@ import { createKelpwood, KELPWOOD } from './kelpwood.js';
 import { createShapeView } from './shapes.js';
 import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
-import { FRY, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
+import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
 const START_SEGS = 10, MIN_SEGS = 4, MAX_SEGS = 26, SHED_COST = 3;
@@ -128,6 +128,10 @@ export async function start(saved = {}) {
   const lamp = new THREE.PointLight('#ffe6ee', 0, 30, 1); // the fish's own glow, all there is in the deep
   const crest = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffd27a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false })); // the charge a full-grown fish eats into its crest: seen on the fish, not on the plate
   crest.renderOrder = 5; scene.add(crest);
+  // The crest also counts the young fry toward the next segment (fry.js, FRY.phrase), in pale pink: one step brighter a fish, a flash when the
+  // segment comes back. One owner: while there is any charge the sprite is the charge's, exactly as before; the count only has it when there is none
+  // (a fish owed length is never full grown, so the two never show at once). steps: 0 to FRY.phrase.notes; flash: seconds left of the flash
+  const fryCrest = { steps: 0, flash: 0, gold: new THREE.Color('#ffd27a'), pink: new THREE.Color(FRY.phrase.glow), owner: 'charge' };
   const hitView = createShapeView(scene); // the testing tool 'Show hit shapes' (shapes.js)
   const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js)
   scene.add(hemi, sun, sun.target, lamp);
@@ -211,13 +215,14 @@ export async function start(saved = {}) {
   // A swarm that has been wrapped is not eaten all at once. It streams to the mouth, the nearest fish first, over a time that grows with
   // the swarm; each arrival steps a run of notes up the scale (music.gulp); and only when the last is in does the fish grow, all at once.
   // points: where the swarm's fish were. size: the swarm against a great one, 0 to 1.
-  // young: how many of the fish were young fry come back, whose food pays only what is owed (fry.js)
-  function gulp(points, food, size, young = 0) {
+  // young: how many of the fish were young fry come back, whose food pays only what is owed (fry.js). phrase: a young fish snapped, which sounds
+  // the next note of the fry's phrase when it is in (repay) instead of a gulp
+  function gulp(points, food, size, young = 0, phrase = false) {
     const n = Math.min(points.length, 24), per = Math.ceil(points.length / n), span = lerp(0.3, 1.15, size), each = food / points.length;
-    const stream = { total: 0, in: 0, food: 0, notes: Math.round(lerp(5, 14, size)), played: -1, size, young };
+    const stream = { total: 0, in: 0, food: 0, notes: Math.round(lerp(5, 14, size)), played: -1, size, young, phrase };
     const near = points.map((p) => [p, p.distanceToSquared(rig.snout)]).sort((a, b) => a[1] - b[1]);
     for (let i = 0, k = 0; i < near.length; i += per, k++) { stream.total++; mote(near[i][0], each * Math.min(per, near.length - i), (k / Math.max(1, n - 1)) * span, stream); }
-    if (stream.total <= 0) eat(Math.round(food), size, young); // there was no room for a single spark: it is eaten all the same
+    if (stream.total <= 0) eat(Math.round(food), size, young, phrase); // there was no room for a single spark: it is eaten all the same
     stream.notes = Math.max(1, Math.min(stream.notes, stream.total)); // never more notes than there are sparks to sound them
     return stream;
   }
@@ -349,7 +354,7 @@ export async function start(saved = {}) {
     if (run.segs >= FRY.snap.below || run.haul || run.snapT > 0) return;
     const p = world.snap(rig.snout, FRY.snap.reach); if (!p) return;
     run.snapT = FRY.snap.every; run.snapped = (run.snapped || 0) + 1;
-    gulp([p], 1, 0, p.young ? 1 : 0);
+    gulp([p], 1, 0, p.young ? 1 : 0, !!p.young);
   }
 
   // the kelp forest's box jelly, its shell and the nook's fragment (kelpwood.js): it stings as the nettle does; the shell is laid as a cache's prize is; a clean take is kept in the nest
@@ -601,11 +606,15 @@ export async function start(saved = {}) {
     if (run.segs >= 12 && run.floor === 0) say('well', 'You are long enough now to go down. Somewhere the seabed is cracked open: dive into the rift when you find it.', 9);
   }
   // a catch: the young fry's share of it pays only what is owed (fry.js); the rest is food like any other
-  function eat(n, size, young = 0) { const y = Math.min(young, n); if (n - y > 0) addFood(n - y, size); if (y) repay(y); }
-  function repay(n) {
-    run.caught += n; const before = run.segs;
+  function eat(n, size, young = 0, phrase = false) { const y = Math.min(young, n); if (n - y > 0) addFood(n - y, size); if (y) repay(y, phrase); }
+  // phrase: one young fish snapped (snapping): it sounds the next note of the fry's phrase (FRY.phrase), whose place is the debt's own count toward
+  // the next segment, and the segment comes back on its last note. The crest's pink glow (fryCrest) shows the same count, for a player without sound
+  function repay(n, phrase = false) {
+    run.caught += n; const before = run.segs, owed = debtOwed() > 0;
     run.segs = debtRepay(run.debt, run.segs, n, (s) => growCost(s, mods.food), MAX_SEGS);
-    if (run.segs > before) { buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); remember(); pulse('grow'); growPulse(0.8, false); moment('grow', 0.45); }
+    const grew = run.segs > before;
+    if (phrase) { if (owed) { const k = grew ? FRY.phrase.notes - 1 : phraseStep(run.debt) - 1; run.phrase = { k, grew, m: music.fry(k, grew) }; } else music.gulp(0, 1, 0.5); } // nothing was owed after all: a plain gulp
+    if (grew) { fryCrest.flash = FRY.phrase.flash; buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); remember(); pulse('grow'); growPulse(0.8, false); moment('grow', 0.45); }
   }
   const debtOwed = () => owedOf(run.debt, run.segs); // segments lost to being hurt that young fry may still grow back
   function lose(n, kind) {
@@ -1886,7 +1895,17 @@ export async function start(saved = {}) {
     world.dress?.(focus, dressView()); // (review polish: small things by what the camera can show, sight.js block) (the last hall is a world of its own kind, with no dressing) what casts is whatever stands in the sun's box where it now is: this catches a cut, which moves it all at once
     lamp.position.set(rig.pos.x + sy * 2.4, rig.pos.y + 3, rig.pos.z + cy * 2.4); // above and on the viewer's side, so the flank is lit
     { const c = run.charge, full = c >= 1, beat = full ? 0.5 + 0.5 * Math.sin(world.time.value * 7) : 0; // the crest: a glow over the head that grows as it fills, and beats when it is full
-      crest.position.copy(rig.joints[0]).y += 0.3; crest.scale.setScalar(c > 0 ? 0.5 + 0.9 * c + 0.3 * beat : 0.01); crest.material.opacity = damp(crest.material.opacity, c > 0 ? 0.2 + 0.4 * c + 0.2 * beat : 0, 6, dt); }
+      const F = fryCrest; F.steps = debtOwed() > 0 ? phraseStep(run.debt) : 0; F.flash = Math.max(0, F.flash - dt);
+      crest.position.copy(rig.joints[0]).y += 0.3;
+      if (c > 0 || (!F.steps && F.flash <= 0 && F.owner === 'charge')) { // the charge's, as it always was
+        if (F.owner !== 'charge') { F.owner = 'charge'; crest.material.color.copy(F.gold); }
+        crest.scale.setScalar(c > 0 ? 0.5 + 0.9 * c + 0.3 * beat : 0.01); crest.material.opacity = damp(crest.material.opacity, c > 0 ? 0.2 + 0.4 * c + 0.2 * beat : 0, 6, dt);
+      } else { // the fry's count: a small pink glow a step brighter a fish, and a flash as the segment comes back; it hands the sprite back once dark
+        if (F.owner !== 'fry') { F.owner = 'fry'; crest.material.color.copy(F.pink); }
+        const s = F.steps / FRY.phrase.notes, f = F.flash / FRY.phrase.flash;
+        crest.scale.setScalar(F.steps || f > 0 ? Math.max(0.5 + 0.7 * s, 0.6 + 1.0 * f) : 0.01); crest.material.opacity = Math.max(damp(crest.material.opacity, F.steps ? 0.15 + 0.4 * s : 0, 8, dt), 0.75 * f);
+        if (!F.steps && f <= 0 && crest.material.opacity < 0.005) { F.owner = 'charge'; crest.material.color.copy(F.gold); crest.material.opacity = 0; }
+      } }
 
     seeFish(); // (review polish) the window round the fish, where the camera now is (switched off since skeleton-look: SEE.on in sight.js)
     ringsStep(dt); // (review polish) rings fade in
@@ -2127,15 +2146,15 @@ export async function start(saved = {}) {
       if (!st) { addFood(m.food); continue; }
       st.food += m.food; st.in++;
       const note = Math.round(((st.in - 1) / Math.max(1, st.total - 1)) * (st.notes - 1)); // the first in sounds the bottom of the run, the last the top
-      if (note > st.played) { st.played = note; music.gulp(note, st.notes, 0.5 + 0.5 * st.size); buzz(0, 0.12 + 0.1 * st.size, 30); }
-      if (st.in >= st.total) eat(Math.round(st.food), st.size, st.young); // the last one is in: now it grows
+      if (note > st.played && !st.phrase) { st.played = note; music.gulp(note, st.notes, 0.5 + 0.5 * st.size); buzz(0, 0.12 + 0.1 * st.size, 30); }
+      if (st.in >= st.total) eat(Math.round(st.food), st.size, st.young, st.phrase); // the last one is in: now it grows (a snapped young fish: the phrase's next note, repay)
     }
     moteGeo.attributes.position.needsUpdate = true;
     idle.bite = input.bite = scripted.bite = eating;
     flash.material.opacity = Math.max(0, flash.material.opacity - dt * 1.1);
 
     placeCamera(dt);
-    body.joints = rig.joints; body.total = bodyMetres() - 0.05; body.assist = feel.assist;
+    body.joints = rig.joints; body.total = bodyMetres() - 0.05; body.assist = feel.assist; body.segs = run.segs; // (segs: a fry home shows no ring to a fish that snaps, world.js)
     world.update(dt, focus, rig.pos, camera, body);
     if (world.react) for (const c of world.react.opened.splice(0)) openCache(c);
     for (const sh of nestShells) { sh.m.rotation.y += dt * 0.5; sh.m.position.y = sh.p.y + 0.05 * Math.sin(world.time.value * 1.3 + sh.ph); } // the nest's shells turn over their places
@@ -2239,6 +2258,6 @@ export async function start(saved = {}) {
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read
   };
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
-  Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep } }); // young fry and the debt (fry.js)
+  Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep }, fryCrest: { value: fryCrest }, crest: { value: crest }, phraseStep: { value: () => phraseStep(run.debt) } }); // young fry and the debt (fry.js)
   return true;
 }

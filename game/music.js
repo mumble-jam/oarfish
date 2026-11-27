@@ -749,7 +749,7 @@ export function createMusic({ context = null } = {}) {
       return { at: st.nextTime, index: st.bar * 4 + st.tick / 3, dur: 60 / (lerp(108, 172, energyNow()) * (1 + 0.1 * st.intensity) * (st.alive ? 1 : 0.6)), late };
     },
     beat(index) { const b = st.beats.find((x) => x.index === index); return b ? { at: b.at, dur: b.dur, late: lerp(0.5, 0.74, params.swing) } : null; }, // one beat it has scheduled (it keeps the last sixteen)
-    chordOf(bar) { const ch = chordAt(bar); return { root: ch.root, voice: ch.q.voice, tones: ch.q.tones }; },
+    chordOf(bar) { const ch = chordAt(bar); return { root: ch.root, voice: ch.q.voice, tones: ch.q.tones, scale: ch.q.scale }; },
     get energy() { return energyNow(); },
     get muted() { return st.muted; },
     get running() { return st.started && ctx?.state === 'running'; },
@@ -827,6 +827,27 @@ export function createMusic({ context = null } = {}) {
       pianoNote(t, m, last ? 0.5 : 0.16, (0.5 + 0.4 * (k / of)) * vol);
       tone(t, { f0: mtof(m + 12), f1: mtof(m + 12) * 1.25, glide: 0.06, decay: 0.08, gain: 0.07 * vol, out: n.keysIn }); // and a bubble on top of each
       st.gulped = m;
+      return m;
+    },
+    // One note of the young fry's phrase (fry.js, FRY.phrase; main.js, repay): step k (0 to 4) of five rising up the scale of the chord the band is on
+    // at this moment (root, second, third, fifth, octave), on the vibraphone, so whatever the band plays it belongs; where the chord changes under
+    // a phrase each note is still taken a step up from the one before, in the new chord's scale, so the phrase always rises and lands on the chord (its root, or a third or fifth when the root is far). `resolve`: the segment has come back
+    // on it, and the octave rings long over the chord's root and fifth; the top note without it (a count that takes more than one phrase) is plain.
+    // Returns the note, or null if the band is not playing.
+    fry(k, resolve = false) {
+      if (!st.started || !n) return null;
+      const t = now() + 0.008, ch = chordAt(st.bar), sc = ch.q.scale, step = [0, 1, 2, 4, 7][clamp(k | 0, 0, 4)], vol = lerp(0.35, 1, params.react);
+      let base = 60 + ch.root; if (base < 66) base += 12; // the phrase sits over the gulps' run, in the vibraphone's bright middle
+      let m = base + sc[step % 7] + 12 * Math.floor(step / 7);
+      const prev = k > 0 && st.fried && st.fried.k === k - 1 ? st.fried.m : null, pc = (x) => ((x - 60 - ch.root) % 12 + 12) % 12;
+      if (prev !== null) { // from the note before, in this chord's scale: one step up, two to the fifth note, and the fifth its root above (an octave over the first while the chord holds)
+        const up = (x) => { x++; while (!sc.includes(pc(x))) x++; return x; };
+        m = k === 4 ? prev + 1 : up(prev); if (k === 3) m = up(m);
+        if (k === 4) { const root = (() => { let x = m; while (pc(x) !== 0) x++; return x; })(); if (root - prev <= 7) m = root; else { const home = ch.q.tones.slice(0, 3); while (!home.includes(pc(m))) m++; } } // its root above, or the chord's third or fifth if the root is far
+      }
+      if (resolve) { voices.vibes(t, m, 1.4, 0.95 * vol); voices.vibes(t + 0.02, m - 12, 1.2, 0.55 * vol); voices.vibes(t + 0.04, m - 12 + sc[4], 1.2, 0.45 * vol); }
+      else voices.vibes(t, m, 0.32, (0.5 + 0.08 * k) * vol);
+      st.fried = { k, m, resolve: !!resolve, bar: st.bar };
       return m;
     },
     // the notes the chimes may ring right now, low to high

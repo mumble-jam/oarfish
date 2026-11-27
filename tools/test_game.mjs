@@ -1707,6 +1707,57 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {};
 check('finite swarms are as before with a debt owed: wrapped whole, eaten as ordinary food (eight fish, a segment and three over at nine), none of them young; the testing tool eats the small swarms and bites the fish to six, and the panel shows what is owed',
   s.after.left === 0 && s.after.grew === 1 && s.after.young === 0 && s.after.owed === s.owed0 && s.dev.segs === 6 && s.dev.owed === 4 && s.dev.left === 0 && s.dev.shown === 'Owed: 4', JSON.stringify(s));
 
+// ---- George's feedback on the fry: no red ring on a fry home for a fish that snaps; a five-note phrase counts the fry toward the next segment; the crest counts in pink
+s = await ev(() => { const g = window.__game, T = window.T, F = g.FRY, out = {}, reach0 = F.snap.reach; F.snap.reach = 0.001; // (nothing snapped: the ring alone is looked at)
+  const colour = (sc) => sc.ring.visible ? '#' + sc.ring.material.color.getHexString() : 'none';
+  const look = (sc, segs) => { g.run.segs = segs; g.buildFish(segs); g.run.debt.whole = Math.max(g.run.debt.whole, segs + 2); T.put(sc.x + 2.5, sc.y, sc.z, -Math.PI / 2); let seen = 'none', most = 0; for (let i = 0; i < 12; i++) { T.idle(0.1); most = Math.max(most, sc.threat); if (sc.ring.visible) seen = colour(sc); } return { seen, threat: +most.toFixed(2), left: sc.left }; };
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; T.idle(0.2);
+  const [home, plain] = g.world.schools.filter((x) => x.tier === 's' && !x.bloom && !x.of && x.kind !== 'half' && x !== g.world.schools[0]);
+  g.world.take(home); T.idle(0.2); for (let i = 0; i < 8; i++) g.world.revive(home); T.idle(0.2); // an emptied home, its young come back
+  out.home6 = look(home, 6); out.home7 = look(home, 7); out.home8 = look(home, 8); out.plain6 = look(plain, 6); out.plain8 = look(plain, 8); out.emptied = !!home.emptied;
+  F.snap.reach = reach0; return out; });
+check('a fry home shows no ring to a fish short enough to snap its fry (6 and 7 segments), and the normal pale ring from 8; an ordinary small swarm still shows red under 8 and pale from 8',
+  s.emptied && s.home6.threat > 0.3 && s.home6.seen === 'none' && s.home7.seen === 'none' && s.home8.seen === '#f2faf7' && s.plain6.seen === '#ff7f96' && s.plain8.seen === '#f2faf7', JSON.stringify(s));
+
+s = await ev(async () => { const g = window.__game, T = window.T, out = {};
+  // the count in play: a fish of six owed two, eight young at a home; each one snapped is the next step, the fifth brings the segment back and resolves
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 8; g.run.debt.fry = 0; T.idle(0.2);
+  const sc = g.world.schools.find((x) => x.tier === 's' && !x.bloom && !x.kind && x !== g.world.schools[0]); g.world.take(sc); T.idle(0.2); for (let i = 0; i < 8; i++) g.world.revive(sc); T.idle(0.1);
+  const steps = []; let last = g.run.caught; g.run.phrase = null; T.put(sc.x, sc.y, sc.z, 0);
+  for (let t = 0; t < 8 && steps.length < 7; t += 0.05) { g.sim(0.05, T.none()); if (g.run.caught !== last) { last = g.run.caught; const C = g.fryCrest; steps.push({ k: g.run.phrase?.k, grew: g.run.phrase?.grew, step: g.phraseStep(), fry: g.run.debt.fry, segs: g.run.segs, owner: C.owner, flash: +C.flash.toFixed(2) }); } }
+  out.steps = steps;
+  // the phrase follows the count, not a clock: left half played for a long while, the next young fish goes on from where it was
+  const reach0 = g.FRY.snap.reach; g.FRY.snap.reach = 0.001; /* (nothing snapped meanwhile) */ T.idle(1.5); /* (and what was on its way to the mouth is in) */ g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 9; g.run.debt.fry = 2; T.idle(30); g.FRY.snap.reach = reach0; out.held = g.phraseStep(); g.eat(1, 0, 1, true); out.after = { k: g.run.phrase.k, fry: g.run.debt.fry };
+  // past eleven a segment costs more than five: still five notes, the count goes round, and the segment comes back on the resolving top note
+  g.run.segs = 16; g.buildFish(16); g.run.debt.whole = 18; g.run.debt.fry = 0; const cost = g.growCost(16); const long = []; for (let i = 0; i < cost; i++) { g.eat(1, 0, 1, true); long.push(g.run.phrase.k + (g.run.phrase.grew ? '!' : '')); } out.long = { cost, ks: long.join(' '), segs: g.run.segs };
+  // the notes themselves, in the band's own music on a silent clock: five rising up the scale of the chord it is on, the last the octave over the first
+  const M = await import('/game/music.js'), ctx = new OfflineAudioContext(2, 44100 * 4, 44100), m = M.createMusic({ context: ctx }); m.state.log = []; const got = [];
+  await m.render(3, (t) => { const i = Math.round(t / 0.05); if (i >= 20 && i <= 28 && i % 2 === 0) { const k = (i - 20) / 2, n = m.fry(k, k === 4), ch = m.chordOf(m.state.bar); got.push({ k, n, bar: m.state.bar, rel: ((n - ch.root) % 12 + 12) % 12, ok: k === 0 ? ((n - ch.root) % 12 + 12) % 12 === 0 : k === 4 ? ch.tones.slice(0, 3).includes(((n - ch.root) % 12 + 12) % 12) : ch.scale.includes(((n - ch.root) % 12 + 12) % 12) }); } });
+  out.notes = got.map((x) => x.n); out.inScale = got.every((x) => x.ok); out.oneChord = new Set(got.map((x) => x.bar)).size === 1; out.vibes = m.state.log.filter((e) => e.voice === 'vibes').length;
+  return out; });
+{ const st = s.steps || [], up = s.notes.every((n, i) => i === 0 || n > s.notes[i - 1]);
+  check('each young fry snapped toward the debt plays the next note of a five-note phrase: steps 0 to 4 and the segment back on the fifth, then it starts again; the count is the debt\'s own and waits however long (30 s) a phrase is left; past eleven segments it takes more than one phrase and the segment lands on the resolving note; the notes rise up the band\'s chord, root to octave, and keep rising, in the new chord\'s scale, if the band changes chord under them',
+    st.length >= 6 && st.slice(0, 5).map((x) => x.k).join() === '0,1,2,3,4' && st[4].grew === true && st[4].segs === 7 && st.slice(0, 4).every((x) => x.step === x.k + 1 && !x.grew) && st[5].k === 0 && s.held === 2 && s.after.k === 2 && s.after.fry === 3
+    && s.long.segs === 17 && s.long.ks.endsWith('4!') && s.long.ks.startsWith('0 1 2 3 4 0') && up && s.notes.length === 5 && s.inScale && up && (!s.oneChord || s.notes[4] - s.notes[0] === 12) && s.vibes >= 7, JSON.stringify(s)); }
+
+s = await ev(() => { const g = window.__game, T = window.T, out = {}, C = g.fryCrest, sp = g.crest, hex = () => sp.material.color.getHexString();
+  // the crest in pink, one step a fish toward the next segment, and a flash on the fifth
+  const reach0 = g.FRY.snap.reach; g.FRY.snap.reach = 0.001; // (nothing snapped by chance: the count is set by hand)
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; g.run.charge = 0; g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 8;
+  out.steps = []; for (const f of [0, 1, 2, 3, 4]) { g.run.debt.fry = f; T.idle(1.2); out.steps.push({ f, colour: hex(), owner: C.owner, opacity: +sp.material.opacity.toFixed(3), scale: +sp.scale.x.toFixed(3) }); }
+  g.eat(1, 0, 1, true); T.idle(0.05); out.flash = { colour: hex(), opacity: +sp.material.opacity.toFixed(3), scale: +sp.scale.x.toFixed(3), segs: g.run.segs };
+  T.idle(0.3); out.next = { step: g.phraseStep(), owed: g.owed() }; g.run.debt.whole = g.run.segs; T.idle(2); out.dark = { opacity: +sp.material.opacity.toFixed(3), owner: C.owner, colour: hex() };
+  // the gold charge of a full-grown fish, exactly as it was: the same colour, size and light for the same charge, the beat when it is full
+  g.run.segs = 26; g.buildFish(26); g.run.debt.whole = 26; out.gold = [];
+  for (const c of [0.34, 0.68, 1]) { g.run.charge = c; T.idle(2); const k = g.run.charge, full = k >= 1, beat = full ? 0.5 + 0.5 * Math.sin(g.world.time.value * 7) : 0; out.gold.push({ c, colour: hex(), owner: C.owner, scale: +sp.scale.x.toFixed(3), want: +(0.5 + 0.9 * k + 0.3 * beat).toFixed(3), opacity: +sp.material.opacity.toFixed(2), wantO: +(0.2 + 0.4 * k + 0.2 * beat).toFixed(2) }); }
+  // and while charged, nothing of the count takes the sprite (they cannot fight over it)
+  g.run.debt.whole = 27; g.run.debt.fry = 3; g.run.charge = 0.5; T.idle(1); out.both = { colour: hex(), owner: C.owner, scale: +sp.scale.x.toFixed(3) };
+  g.FRY.snap.reach = reach0; return out; });
+{ const st = s.steps; const rising = st.every((x, i) => i === 0 || (x.opacity > st[i - 1].opacity && x.scale > st[i - 1].scale));
+  check('the crest counts the fry in pale pink (not the charge\'s gold): dark with none, one step brighter and bigger a fish, a flash brighter than any step when the segment comes back, then dark again; the gold charge of a full-grown fish is exactly as before and keeps the sprite while charged',
+    st[0].opacity < 0.01 && st.slice(1).every((x) => x.colour === 'ff9dbd' && x.owner === 'fry') && rising && s.flash.colour === 'ff9dbd' && s.flash.opacity > st[4].opacity && s.flash.scale > st[4].scale && s.flash.segs === 7
+    && s.dark.opacity < 0.01 && s.dark.owner === 'charge' && s.dark.colour === 'ffd27a' && s.gold.every((x) => x.colour === 'ffd27a' && x.owner === 'charge' && Math.abs(x.scale - x.want) < 0.02 && (x.c >= 1 || Math.abs(x.opacity - x.wantO) < 0.03)) && s.both.colour === 'ffd27a' && s.both.owner === 'charge' && Math.abs(s.both.scale - 0.95) < 0.01, JSON.stringify(s)); }
+
 // beaten short: the first band's small swarms eaten, then beaten down to the shortest a fish can be, so that nothing left can be wrapped. With the game's own numbers
 s = await ev(() => { const g = window.__game, T = window.T, F = g.FRY, out = {};
   const smalls = () => g.world.schools.filter((sc) => sc.tier === 's' && !sc.bloom && !sc.of && sc.kind !== 'half');

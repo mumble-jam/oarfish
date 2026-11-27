@@ -2,6 +2,10 @@
 // to an emptied home (for the picture only, the emptied home's swarm is drawn up three metres from the other, so both are in one frame); the young
 // fry at their own home; and a fish under eight segments snapping one of them, the fish streaking to its mouth. Then tiles them into one sheet.
 //   node tools/shot_fry.mjs [out.jpg] [seed]       writes out/shots/fry-<n>.png and the sheet (default out/shots/fry-sheet.jpg)
+//   node tools/shot_fry.mjs <out.jpg> <seed> --feedback [--wav out.wav]
+//       George's three fixes instead: a fish of six at a fry home (no ring), the same home at eight (the pale ring), and the crest's pink count at
+//       0, 2 and 4 fry and on the flash as the segment comes back, each cropped round the head; with --wav, the five-note phrase over the band (music.js
+//       `fry`, rendered on a silent clock as tools/hear_strike.mjs renders) written to a WAV
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -28,6 +32,7 @@ await page.waitForFunction('window.__ready === true', null, { timeout: 90000 });
 await page.addStyleTag({ content: '#stage > :not(canvas):not(#library) { display: none !important; }' });
 const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 const files = [];
+const FEEDBACK = process.argv.includes('--feedback'), WAV = process.argv.includes('--wav') ? process.argv[process.argv.indexOf('--wav') + 1] : null;
 const shot = async (n, what) => { await frame(); await page.screenshot({ path: out(n) }); files.push(out(n)); console.log(`${out(n)}  ${what}`); };
 await page.evaluate((seed) => { window.__hold = true; const g = window.__game;
   window.S = { none: { dir: null, amount: 0, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false },
@@ -38,6 +43,38 @@ await page.evaluate((seed) => { window.__hold = true; const g = window.__game;
     // the fish `d` metres off a point, facing it, the camera behind and drawn in
     face(px, py, pz, yaw, d, zoom = 0.45) { g.rig.reset(g.rig.pos.clone().set(px - Math.sin(yaw) * d, py, pz - Math.cos(yaw) * d), yaw); g.cam.yaw = yaw + Math.PI; g.cam.zoom = zoom; g.snap(); } };
 }, seed);
+if (FEEDBACK) {
+  // a crop round a point of the world as the camera sees it
+  const crop = async (n, what, at, w = 520, h = 340) => { await frame(); const c = await page.evaluate(([x, y, z]) => { const g = window.__game, v = g.rig.pos.clone().set(x, y, z).project(g.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }, at);
+    const clip = { x: Math.max(0, Math.min(1200 - w, c.x - w / 2)), y: Math.max(0, Math.min(750 - h, c.y - h / 2)), width: w, height: h }; await page.screenshot({ path: out(n), clip }); files.push(out(n)); console.log(`${out(n)}  ${what}`); };
+  // 0, 1. a fry home, the fish beside it (nothing snapped: the ring alone), at six and at eight segments
+  for (const [n, segs] of [['fb-ring6', 6], ['fb-ring8', 8]]) {
+    const at = await page.evaluate((segs) => { const g = window.__game, { young } = S.fresh(); const reach0 = g.FRY.snap.reach; g.FRY.snap.reach = 0.001; g.run.segs = segs; g.buildFish(segs); g.run.debt.whole = segs + 2;
+      S.face(young.x, young.y, young.z, 1.2, 2.6, 0.42); g.sim(1.2, S.none); g.run.safe = 0; g.run.hush = 1e9; g.sim(0.02, S.none); g.FRY.snap.reach = reach0; window.__ringShown = young.ring.visible ? '#' + young.ring.material.color.getHexString() : 'none'; return [young.x, young.y, young.z]; }, segs);
+    await crop(n, `a fish of ${segs} beside a fry home (ring: ${await page.evaluate(() => window.__ringShown)})`, at, 600, 400);
+  }
+  // 2 to 5. the crest's count: 0, 2 and 4 fry toward the next segment, and the flash as the fifth brings it back
+  for (const [n, f] of [['fb-crest0', 0], ['fb-crest2', 2], ['fb-crest4', 4], ['fb-flash', 5]]) {
+    const at = await page.evaluate((f) => { const g = window.__game; S.fresh(); const reach0 = g.FRY.snap.reach; g.FRY.snap.reach = 0.001; g.run.charge = 0; g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 8;
+      const p = g.rig.pos.clone(); g.rig.reset(p, 0.6); g.cam.yaw = 0.6 + Math.PI * 0.75; g.cam.zoom = 0.55; g.snap(); g.run.debt.fry = Math.min(f, 4); g.sim(1.5, S.none);
+      if (f >= 5) { g.run.debt.fry = 4; g.eat(1, 0, 1, true); g.sim(f === 5 ? 0.08 : 0.8, S.none); } // (6: the same, 0.8 s after the flash)
+      g.run.safe = 0; g.run.hush = 1e9; g.sim(0.02, S.none); /* (run.safe makes the fish blink: hushed, it is drawn) */ g.FRY.snap.reach = reach0; const j = g.rig.joints[0]; let meshes = 0; g.scene.traverse((o) => { if (o.isSkinnedMesh && o.visible) meshes++; }); window.__crestInfo = { meshes, cam: g.camera.position.distanceTo(j), fry: g.run.debt.fry, segs: g.run.segs, opacity: +g.crest.material.opacity.toFixed(2), colour: g.crest.material.color.getHexString() }; return [j.x, j.y + 0.3, j.z]; }, f);
+    await crop(n, `the crest at ${f === 5 ? 'the flash' : f + ' fry'} ${JSON.stringify(await page.evaluate(() => window.__crestInfo))}`, at, 450, 300);
+  }
+  if (WAV) { // the phrase over the band: notes at 2.0, 2.5, 3.0, 3.5 s and the resolving fifth at 4.0 s; then a phrase left hanging after three
+    const r = await page.evaluate(async () => { const M = await import('/game/music.js'), SR = 44100, secs = 9, ctx = new OfflineAudioContext(2, SR * secs, SR), m = M.createMusic({ context: ctx }), notes = [];
+      const at = { 40: 0, 50: 1, 60: 2, 70: 3, 80: 4, 120: 0, 130: 1, 140: 2 };
+      const buf = await m.render(secs - 0.5, (t) => { const k = at[Math.round(t / 0.05)]; if (k !== undefined && Math.abs(t / 0.05 - Math.round(t / 0.05)) < 1e-6) { notes.push({ t: +t.toFixed(2), k, m: m.fry(k, k === 4 && t < 5) }); } });
+      const ch = [buf.getChannelData(0), buf.getChannelData(1)], i16 = new Int16Array(buf.length * 2); let peak = 0; for (let i = 0; i < buf.length; i++) for (let c = 0; c < 2; c++) peak = Math.max(peak, Math.abs(ch[c][i]));
+      const g = peak > 0.95 ? 0.95 / peak : 1; for (let i = 0; i < buf.length; i++) for (let c = 0; c < 2; c++) i16[i * 2 + c] = Math.round(Math.max(-1, Math.min(1, ch[c][i] * g)) * 32767);
+      let s = ''; const u8 = new Uint8Array(i16.buffer); for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return { data: btoa(s), notes, peak }; });
+    const pcm = Buffer.from(r.data, 'base64'), head = Buffer.alloc(44); head.write('RIFF', 0); head.writeUInt32LE(36 + pcm.length, 4); head.write('WAVE', 8); head.write('fmt ', 12); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(2, 22); head.writeUInt32LE(44100, 24); head.writeUInt32LE(44100 * 4, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.length, 40);
+    fs.writeFileSync(WAV, Buffer.concat([head, pcm])); console.log(WAV, JSON.stringify(r.notes), 'peak', r.peak.toFixed(2));
+  }
+  await browser.close(); server.close();
+  execFileSync('python3', [path.join(import.meta.dirname, 'sheet.py'), sheet, '3', '600', ...files], { stdio: 'inherit' });
+  console.log(sheet); process.exit(0);
+}
 // 0. side by side: a small swarm of the band's own (left) and young fry (right), the fish looking on from far enough not to corner them
 await page.evaluate(() => { const g = window.__game, { young, whole } = S.fresh();
   young.hx = whole.hx + 3; young.hz = whole.hz; young.hy = whole.hy; young.ph = whole.ph; young.r = whole.r; young.clock = whole.clock; young.px = young.pz = 0; // (drawn up beside it, for the picture)

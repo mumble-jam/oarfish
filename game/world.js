@@ -1900,7 +1900,7 @@ float seaLight(vec2 p, float t) {
       const total = body ? body.total : 0;
       sc.can = canWrap(total, sc.ball);
       sc.orbit = clamp((0.9 * total) / rule.sweep, sc.fit + 0.1, sc.ball * 0.95 + 0.3); // the ring an assisted swim follows
-      const showing = sc.left > 0 && sc.threat > 0.3;
+      const showing = sc.left > 0 && sc.threat > 0.3 && !((sc.emptied || sc.young > 0) && !sc.bloom && body && body.segs < FRY.snap.below); // a fry home (fry.js) shows no ring to a fish short enough to snap its fry: red would say it cannot be had
       sc.ring.visible = showing; sc.arc.visible = showing && sc.progress > 0.02;
       if (showing) {
         const R = sc.ball * sc.pack + 0.26;

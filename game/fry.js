@@ -31,7 +31,15 @@ export const FRY = {
   snap: { below: 8, reach: 1.1, every: 0.45 },
   // how a young fish looks: `size` of a grown one, and `pale` of the way from its swarm's colour to white
   look: { size: 0.7, pale: 0.45 },
+  // the count toward the next segment, heard and seen (main.js: repay, the crest; music.js: fry): each young fish snapped toward what is owed plays the
+  // next of `notes` notes rising up the band's chord, and the crest glows one step brighter in `glow` (a pale pink: not the charge's gold); the segment
+  // comes back on the last note, which resolves the phrase, and the glow flashes (`flash` seconds). Where a segment costs more than `notes` fish (past 11
+  // segments) the count takes more than one phrase; it is never stretched. The count is the debt's own (`fry`), so it is never forgotten while anything
+  // is owed: a phrase left half played waits where it was
+  phrase: { notes: 5, glow: '#ff9dbd', flash: 0.7 }, // (glow: the fry's pink, as deep as it must be to stay pink when added over pale water)
 };
+// where the count toward the next segment stands, in steps of the phrase: 0 nothing yet, 1 to `notes` (the debt's `fry`, counted in phrases)
+export const phraseStep = (d) => (d.fry > 0 ? ((d.fry - 1) % FRY.phrase.notes) + 1 : 0);
 
 // ---------------------------------------------------------------- the debt (pure: main.js keeps one per dive, tools/budget.mjs drives the same code)
 // cost(segs): fish to grow one segment at that length (growCost, with the worn shells' discount). most: the longest a fish can be.
