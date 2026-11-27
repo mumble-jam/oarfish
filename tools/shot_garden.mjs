@@ -94,9 +94,13 @@ if (want('strip')) {
     const file = path.join(OUT, `${prefix}-close-${String(j).padStart(3, '0')}.png`); await page.screenshot({ path: file }); console.log(`${file}  close ${(j / 3).toFixed(1)}s`); if (fin) break; }
 }
 if (want('sheet')) {
-  const fish = async (name, label, setup) => { await page.evaluate(setup); await frame(); const file = path.join(OUT, `${prefix}-sheet-${name}.png`); await page.screenshot({ path: file }); console.log(`${file}  ${label}`); };
-  for (const cam of ['look', 'point']) for (const d of [30, 15]) await fish(`far${d}-${cam}`, `the garden from ${d} m, ${cam} camera`, `() => { const g = window.__game, V = window.V; g.setMode('${cam}'); V.fresh(16, [], 0); V.outside(${d}); g.sim(2.5, V.none); }`);
-  await page.evaluate(() => window.__game.setMode('look'));
+  const fish = async (name, label, setup) => { await page.evaluate(`(${setup})()`); await frame(); const file = path.join(OUT, `${prefix}-sheet-${name}.png`); await page.screenshot({ path: file }); console.log(`${file}  ${label}`); };
+  // from afar, the fish facing the garden: a camera behind and above the fish as each of the dive's cameras sits (adventure: 3.5 m back, 1.6 m up,
+  // looking ahead level; plate: 7 m back, 10 m up, looking down at a point 5 m ahead of the head). Set by hand, not the dive's own camera
+  for (const cam of ['look', 'point']) for (const d of [30, 15]) await fish(`far${d}-${cam}`, `the garden from ${d} m, ${cam} camera (set by hand)`, `() => { const g = window.__game, V = window.V; V.fresh(16, [], 0); V.outside(${d}); g.sim(1, V.none);
+    const f = g.rig.forward, h = g.rig.snout, fx = f.x, fz = f.z, n = Math.hypot(fx, fz); const ux = fx / n, uz = fz / n;
+    if ('${cam}' === 'look') { g.camera.position.set(h.x - ux * 3.5, h.y + 1.6, h.z - uz * 3.5); g.camera.lookAt(h.x + ux * 20, h.y - 0.6, h.z + uz * 20); }
+    else { g.camera.position.set(h.x - ux * 7, h.y + 10, h.z - uz * 7); g.camera.lookAt(h.x + ux * 5, h.y - 1.5, h.z + uz * 5); } }`);
   await fish('close', 'the garden close up', '() => { const g = window.__game, V = window.V; V.fresh(16, [], 0); V.outside(40); g.sim(1, V.none); V.cam(10, 0.85, 0.2); }');
   await fish('rest', 'him at rest in his den', '() => { const g = window.__game, V = window.V; V.fresh(16, [], 0); V.outside(40); g.sim(3, V.none); const a = V.octoAt(); V.cam(2.6, 0.55, 0.3, a); }');
   await fish('watch', 'him watching the fish', '() => { const g = window.__game, V = window.V; V.fresh(16, ["horn"], 10); V.outside(7); g.sim(3, V.none); const a = V.octoAt(); V.cam(3.4, 0.5, -0.6, a); }');

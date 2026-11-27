@@ -2002,6 +2002,68 @@ check('a bite knocks the discs off the bitten part (a quarter of the coat at lea
 check('a tail shed on purpose keeps its discs (they move up onto the body); the Keeper\'s fall pays discs out to lie on the bed; the Workbench gives twenty and scatters them; a new dive starts with none',
   s.shed.count === s.shed.had && s.shed.drifting === 0 && s.shed.onBody && s.shed.segs === 13 && s.keeper.done && s.keeper.paid === (await ev(() => window.__game.DISCS.pay.keeper)) && s.tools.give === 20 && s.tools.after < 20 && s.tools.drifting && s.fresh === 0, JSON.stringify(s));
 
+// ---- the octopus's garden (garden.js): placed in the first band; he is there and harmless; a rearrangement moves exactly the shells asked and
+// nothing else, takes the fee, is refused without enough discs and undone for nothing by swimming off; a bite still leaves its gap; the idle show waits
+await ev(() => { const g = window.__game, T = window.T;
+  window.GD = {
+    fresh(segs = 22, shells = ['horn', 'fan', 'spire'], discs = 30) { g.startRun(4242); g.run.hush = 0; g.run.segs = segs; g.run.debt.whole = segs; g.run.longest = segs; g.buildFish(segs);
+      for (const list of [g.foes.biters, g.foes.anglers || []]) for (const b of list) { b.alive = false; (b.mesh || b.group).visible = false; }
+      g.dropShells(); for (const t of shells) g.giveShell(t); g.discs.give(discs); g.run.safe = 1e9; g.sim(0.1, T.none()); return window.__garden; },
+    outside(d = 9) { const P = window.__garden.plan, o = window.__garden.debug.off, x = P.x + o.x + Math.sin(P.facing) * d, z = P.z + o.z + Math.cos(P.facing) * d; T.put(x, g.world.height(x, z) + 2, z, P.facing + Math.PI); g.sim(0.5, T.none()); },
+    where(kind, i) { const G = window.__garden, w = G.debug.where(kind, i), o = G.debug.off; return { x: w.x + o.x, z: w.z + o.z }; },
+    // swim the head there at the slowest swim, let go within half a metre, let it be
+    to(kind, i, wait = 1.5) { const w = this.where(kind, i); for (let t = 0; t < 14; t += 1 / 30) { const h = g.rig.snout, dx = w.x - h.x, dz = w.z - h.z, d = Math.hypot(dx, dz); if (d < 0.5) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, amount: 0 }); } g.sim(wait, T.none()); },
+    work() { const G = window.__garden; for (let t = 0; t < 40 && (G.state.jobs.length || G.debug.octo.job); t += 0.25) g.sim(0.25, T.none()); },
+    shells: () => g.run.shells.map((s) => `${s.type}@${s.seg}`).sort().join(' '),
+  }; });
+s = await ev(() => { const g = window.__game, T = window.T, GD = window.GD, out = {};
+  const G = GD.fresh(); out.has = !!G; if (!G) return out; const P = G.plan, s0 = g.world.spawn;
+  out.plan = { R: P.R, outer: Math.max(Math.abs(P.x - s0.x), Math.abs(P.z - s0.z)) > 72 + P.R, rift: +g.world.rift.in(P.x, P.z).toFixed(1), keeper: +Math.hypot(P.x - g.world.keeperGround.x, P.z - g.world.keeperGround.z).toFixed(1),
+    quiet: Math.min(...g.world.quiet.places.map((q) => Math.hypot(P.x - q.x, P.z - q.z) - q.R)), dishes: P.dishes.length, octo: 0 };
+  g.scene.traverse((x) => { if (x.name === 'octopus') out.plan.octo++; });
+  // harmless: the fish swims back and forth through his garden at a sprint and lies over him; nothing is lost, he stays in his garden
+  { g.run.safe = 0; const segs = g.run.segs, O = G.debug.octo; let far = 0; GD.outside(12);
+    for (let k = 0; k < 4; k++) { const w = GD.where('den'); for (let t = 0; t < 4; t += 1 / 30) { const h = g.rig.snout, dx = w.x - h.x + (k % 2 ? 6 : -6) * Math.cos(P.facing), dz = w.z - h.z, d = Math.hypot(dx, dz) || 1; g.sim(1 / 30, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, sprint: true }); far = Math.max(far, Math.hypot(O.x - P.x, O.z - P.z)); } }
+    out.harmless = { segs: g.run.segs === segs, far: +far.toFixed(2), mode: G.state.mode }; g.run.safe = 1e9; GD.outside(12); g.sim(3, T.none()); }
+  // a whole visit: ask, take the shell at the tail end (dish 6, segment 21) and put it at the head (dish 0); swap two; done
+  { GD.fresh(); GD.outside(); const before = GD.shells(), purse = g.discs.count; GD.to('den', 0, 3.5); out.asked = { mode: G.state.mode, hidden: [...G.state.hidden].length };
+    GD.to('dish', 6); GD.to('dish', 0); GD.work(); GD.to('dish', 4); GD.to('dish', 5); GD.work(); out.plan2 = G.state.cur.map((t) => t || '-').join(' '); out.during = GD.shells() === before;
+    GD.to('den', 0, 6); out.visit = { before, after: GD.shells(), paid: purse - g.discs.count, mode: G.state.mode, fee: g.OCTOGARDEN?.fee ?? 5, hidden: [...G.state.hidden].length, drawn: g.rig.spine.map((b) => b.children.filter((c) => c.isMesh && c.visible).length).reduce((a, b) => a + b, 0) }; }
+  // swum off in the middle: as they were, nothing paid
+  { GD.fresh(); GD.outside(); const before = GD.shells(), purse = g.discs.count; GD.to('den', 0, 3.5); GD.to('dish', 6); GD.to('dish', 0); GD.work(); GD.outside(18); g.sim(4, T.none());
+    out.cancel = { before, after: GD.shells(), paid: purse - g.discs.count, mode: G.state.mode, hidden: [...G.state.hidden].length }; }
+  // nothing moved: done for nothing
+  { GD.fresh(); GD.outside(); const purse = g.discs.count; GD.to('den', 0, 3.5); GD.outside(1.2); GD.to('den', 0, 5); out.nothing = { paid: purse - g.discs.count, mode: G.state.mode }; }
+  // too few discs: refused, nothing moves
+  { GD.fresh(22, ['horn', 'fan'], 3); GD.outside(); const before = GD.shells(); GD.to('den', 0, 3.5); out.poor = { mode: G.state.mode, refused: G.state.refused, after: GD.shells() === before, discs: g.discs.count, blink: G.debug.board.state.blink > 0 }; }
+  // a shell taken up and let go of over the same dish is left; a stop over a dish past the body's end does nothing; passing over dishes without stopping does nothing
+  { GD.fresh(16, ['horn', 'fan'], 30); GD.outside(); GD.to('den', 0, 3.5); const cur = G.state.cur.join(); GD.to('dish', 4); const took = G.state.sel; GD.outside(1.2); GD.to('dish', 4); const left = G.state.sel;
+    GD.to('dish', 7); const beyond = G.state.cur.join() === cur && G.state.sel === null;
+    const w = GD.where('dish', 2), v = GD.where('dish', 5); let t = 0; for (; t < 6; t += 1 / 30) { const h = g.rig.snout, dx = v.x - h.x, dz = v.z - h.z, d = Math.hypot(dx, dz); if (d < 0.3) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, amount: 0.6 }); }
+    out.careful = { took, left, beyond, passed: G.state.cur.join() === cur && G.state.sel === null && !G.state.jobs.length, w: !!w }; GD.outside(18); g.sim(4, T.none()); }
+  // the coat: a stop over his hoard lays it another way, for nothing
+  { GD.fresh(16, [], 40); GD.outside(); const purse = g.discs.count, was = g.discs.style; GD.to('hoard', 0, 2); out.coat = { was, now: g.discs.style, purse: g.discs.count === purse, restyles: G.state.restyles }; }
+  // the idle show waits while the fish is with him
+  return out; });
+check('the octopus\'s garden is in the first band: in the outer ring, clear of the rift, the Keeper\'s ground and the quiet places, with a dish for each place a shell can ride, and one octopus in it',
+  s.has && s.plan.outer && s.plan.rift < -10 && s.plan.keeper > 30 && s.plan.quiet > 5 && s.plan.dishes === 8 && s.plan.octo === 1, JSON.stringify(s.plan));
+check('he is harmless: a fish sprinting back and forth through his garden loses nothing, and he never leaves it', s.harmless.segs && s.harmless.far < 5 && s.harmless.mode === 'idle', JSON.stringify(s.harmless));
+check('a visit: a stop over his den lays the shells out in his dishes (the body\'s own hidden); the tail\'s shell moved to the head and two swapped are what is put back, nothing else moves, the fee is taken once, and every shell is drawn on the body again',
+  s.asked.mode === 'open' && s.asked.hidden === 3 && s.during && s.plan2 === 'horn - - - fan spire - -' && s.visit.before === 'fan@18 horn@21 spire@15' && s.visit.after === 'fan@15 horn@3 spire@18' && s.visit.paid === 5 && s.visit.mode === 'idle' && s.visit.hidden === 0 && s.visit.drawn === 3, JSON.stringify({ asked: s.asked, plan2: s.plan2, visit: s.visit }));
+check('swimming off in the middle puts them back as they were, for nothing; a visit that moved nothing costs nothing; with too few discs he refuses: nothing moves, nothing is taken, the rings blink',
+  s.cancel.after === s.cancel.before && s.cancel.paid === 0 && s.cancel.mode === 'idle' && s.cancel.hidden === 0 && s.nothing.paid === 0 && s.nothing.mode === 'idle' && s.poor.mode === 'idle' && s.poor.refused === 1 && s.poor.after && s.poor.discs === 3 && s.poor.blink, JSON.stringify({ cancel: s.cancel, nothing: s.nothing, poor: s.poor }));
+check('no shell moves that was not meant to: a shell taken up and stopped over again is left where it was, a dish past the body\'s end takes nothing, and swimming over dishes without stopping does nothing; a stop over his hoard restyles the coat for nothing',
+  s.careful.took === 4 && s.careful.left === null && s.careful.beyond && s.careful.passed && s.coat.was === 'scattered' && s.coat.now === 'stripes' && s.coat.purse && s.coat.restyles === 1, JSON.stringify({ careful: s.careful, coat: s.coat }));
+s = await ev(async () => { const g = window.__game, T = window.T, GD = window.GD, wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {};
+  const G = GD.fresh(16, ['horn'], 10); GD.outside(); GD.to('den', 0, 0.2); g.setPaused(false); window.__hold = false; const away = g.QUIET.away; g.QUIET.away = 0.5; g.adrift.allow = true;
+  await wait(2500); out.inGarden = g.adrift.on; window.__hold = true; g.adrift.stop?.(); GD.outside(40); g.sim(3, T.none()); window.__hold = false; await wait(2500); out.away = g.adrift.on; window.__hold = true; g.adrift.stop?.();
+  g.QUIET.away = away; g.adrift.allow = false;
+  // a bite still leaves its gap: shells at 6, 9 and 12; the tail bitten; 12's shell goes and the others stay where they were; grown back, 12 is empty
+  GD.fresh(12, ['horn', 'fan', 'spire'], 0); const before = GD.shells(); g.run.safe = 0; g.run.hush = 0; g.bite(1, 12, null, 'biter'); g.sim(0.3, T.none()); const bitten = GD.shells(); g.run.segs = 13; g.buildFish(13); g.sim(0.2, T.none());
+  out.gap = { before, bitten, grown: GD.shells() }; g.run.safe = 1e9; return out; });
+check('the idle show waits while the fish is in his garden, and starts again away from it; a bite still leaves its gap (the shells do not slide, growing back hands nothing back)',
+  s.inGarden === false && s.away === true && s.gap.bitten === s.gap.before.split(' ').filter((x) => !x.endsWith('@12')).join(' ') && s.gap.grown === s.gap.bitten, JSON.stringify(s));
+
 await page.close();
 
 if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.evaluate(() => window.__game.sim(1.5, { dir: { x: 0.6, y: 0, z: -0.8 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false })); await snap(m, 'g-mobile'); console.log('mobile overflow', await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)); await m.close(); }
@@ -2012,6 +2074,10 @@ if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.ev
 { const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', '1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
   let before = '', now = ''; try { before = run('--ref', '5428c39'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
   check('the quiet side moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 5428c39)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
+// the octopus's garden changed nothing the world is built of: every band of three worlds fingerprints the same as before it (09401c4)
+{ const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '4242,7,99', '0,1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
+  let before = '', now = ''; try { before = run('--ref', '09401c4'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
+  check('the octopus\'s garden moved nothing: all five bands of three worlds fingerprint the same as before it (commit 09401c4)', before === now && now.split('\n').length === 15, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
 await browser.close(); server.close();
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');

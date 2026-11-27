@@ -41,12 +41,12 @@ export const OCTOGARDEN = {
   // 1.6, in world.js); dist, metres from the start; R, the ground it claims (radius); room: how far clear of everything else beyond R
   rel: [[0.45, 1.1], [2.1, 3.14], [-3.14, -0.45]], dist: [72, 100], R: 5.4, room: 2,
   // ---- what is in it (metres from its middle; a bearing 0 is toward the start, the side the fish arrives from)
-  ring: { r: 4.55, n: 22, stone: [0.2, 0.3], tall: [0.16, 0.3] }, // the outer ring: pale stones and shells by turns, one place left open (he moves them)
+  ring: { r: 4.55, n: 22, stone: [0.2, 0.3], tall: [0.16, 0.3], every: 4, high: [0.9, 1.25] }, // the outer ring: pale stones and shells by turns, one place left open (he moves them); every `every`-th stone stands `high` m (seen from further off)
   discs: { r: 3.05, n: 46 }, // the ring of collected discs, laid flat
   dishes: { r: 1.95, n: 8, size: [0.36, 0.24], first: 0.42 }, // one dish for each place a shell can ride; `first`: the bearing of the first (the head's)
-  head: { r: 2.75, tall: 1.55 }, // the tall pale stone by the first dish
-  hoard: { at: Math.PI, r: 3.05, size: 0.62, pile: 26 }, // his hoard stone, behind the den: the fee as rings, and his pile of discs
-  den: { size: 1.1 }, // the den: a slab on stones behind the middle, scaled
+  head: { r: 2.75, tall: 2.4 }, // the tall pale stone by the first dish (the tallest thing in it: what is seen of it from afar)
+  hoard: { at: Math.PI, r: 3.05, size: 0.85, pile: 26 }, // his hoard stone, behind the den: the fee as rings, and his pile of discs
+  den: { size: 0.85 }, // the den: a low kerb of pale stones round the back of his spot, this far out
   // ---- the service. fee: discs, each time something was moved (a small steady fee, the same every time). ease, hold, drift: the stop, as the market
   // reads it (rig.asked under `ease`; held `hold` s; `drift` m of glide allowed; `lead`: seconds of the glide ahead that the choice is judged at); ask: held this long over the den to ask (a little longer, so a fish
   // that only rests by him is not taken for asking); reach: how near the head has to be let go over a dish, his den or his hoard (m, across);
@@ -57,7 +57,7 @@ export const OCTOGARDEN = {
   // ---- the coat of discs (discs.js STYLES), in the order he cycles through them; how long between two restyles
   coat: { styles: ['stripes', 'collar', 'sorted', 'rows', 'scattered'], every: 2.2 },
   // ---- the shells' size in the dishes and in his arms (as kit.mesh's scale)
-  shell: 0.62,
+  shell: 0.44,
 };
 
 const TAU = Math.PI * 2;
@@ -96,8 +96,8 @@ export function layGarden(w, seed, band, shells = []) {
   const D = G.dishes, dishes = Array.from({ length: D.n }, (_, i) => ({ ...at(D.first + (i / D.n) * TAU, D.r), r: D.size[0] + (D.size[1] - D.size[0]) * (i / (D.n - 1)), i, bearing: facing + D.first + (i / D.n) * TAU }));
   const head = { ...at(D.first - 0.32, G.head.r), tall: G.head.tall };
   const hoard = { ...at(G.hoard.at, G.hoard.r), r: G.hoard.size };
-  const ring = Array.from({ length: G.ring.n }, (_, i) => { const p = at((i / G.ring.n) * TAU + 0.07, G.ring.r); return { ...p, i, kind: i % 2 ? 'shell' : 'stone', size: rr(G.ring.stone[0], G.ring.stone[1]), tall: rr(G.ring.tall[0], G.ring.tall[1]), yaw: rr(0, TAU), tone: r() }; });
-  const open = Math.floor(r() * G.ring.n); // the one place in the ring left open: he moves the others round it
+  const ring = Array.from({ length: G.ring.n }, (_, i) => { const p = at((i / G.ring.n) * TAU + 0.07, G.ring.r), high = i % 2 === 0 && (i / 2) % G.ring.every === 0; return { ...p, i, kind: i % 2 ? 'shell' : 'stone', size: rr(G.ring.stone[0], G.ring.stone[1]), tall: high ? rr(G.ring.high[0], G.ring.high[1]) : rr(G.ring.tall[0], G.ring.tall[1]), yaw: rr(0, TAU), tone: r(), high }; });
+  let open = Math.floor(r() * G.ring.n); if (ring[open].high) open = (open + 1) % G.ring.n; // the one place in the ring left open: he moves the others round it (never a standing stone)
   const discs = []; for (let i = 0; i < G.discs.n; i++) { const b = (i / G.discs.n) * TAU, p = at(b, G.discs.r); if (Math.hypot(p.x - hoard.x, p.z - hoard.z) < hoard.r + 0.35) continue; discs.push({ ...p, yaw: rr(0, TAU), kind: r() }); }
   return { x, z, R, facing, dishes, head, hoard, den: { x, z, yaw: facing }, ring, open, discs, clutter: c, band };
 }
@@ -124,14 +124,14 @@ export function createGarden(scene, world, plan, hooks) {
   const hsh = (i, k = 0) => { const v = Math.sin(i * 127.1 + k * 311.7 + 0.5) * 43758.5453; return v - Math.floor(v); };
 
   // ---------------------------------------------------------------- what is built (nothing in the world moves: all of it is the garden's own)
-  // the den: a slab of pale stone on three, behind the middle, its mouth toward the arrival side
-  { const D = G.den.size, b = P.facing + Math.PI, bx = P.x + Math.sin(b) * 0.55 * D, bz = P.z + Math.cos(b) * 0.55 * D, y = bed(bx, bz);
-    for (const [u, v, h] of [[-0.55, 0.5, 0.36], [-0.55, -0.5, 0.4], [0.25, 0, 0.42]]) { const px = bx + Math.sin(b) * u * D + Math.cos(b) * v * D, pz = bz + Math.cos(b) * u * D - Math.sin(b) * v * D;
-      solid(new THREE.DodecahedronGeometry(0.28 * D, 0), '#b9ae95', px, bed(px, pz) + h * 0.45 * D, pz, hsh(u + v, 1) * 6, 1, h / 0.28, 1); }
-    const slab = solid(new THREE.BoxGeometry(1.5 * D, 0.16 * D, 1.15 * D), '#e2d8bd', bx, y + 0.5 * D, bz, b); slab.rotation.z = 0.06; }
+  // the den: his own low wall of stones round the back of his spot (octopus.js `den`, laid with him below), and a low pale kerb round it, so it is
+  // seen; nothing tall in the middle, for his ways out to the dishes go across it
+  { const n = 14, r0 = G.den.size; for (let i = 0; i < n; i++) { const b = P.facing + Math.PI * 0.35 + (i / n) * Math.PI * 1.3, px = P.x + Math.sin(b) * r0, pz = P.z + Math.cos(b) * r0;
+      solid(new THREE.DodecahedronGeometry(0.14 + 0.04 * hsh(i, 7), 0), '#e9e1cb', px, bed(px, pz) + 0.06, pz, hsh(i, 8) * 6, 1, 0.6, 1); } }
   // the head stone: tall and pale, by the first dish
-  { const h = P.head; solid(new THREE.CylinderGeometry(0.17, 0.27, h.tall, 6), '#f1ead6', h.x, bed(h.x, h.z) + h.tall / 2 - 0.05, h.z, 0.3).rotation.z = 0.05;
-    solid(new THREE.DodecahedronGeometry(0.2, 0), '#f6f1e4', h.x, bed(h.x, h.z) + h.tall - 0.02, h.z, 0.9, 1, 0.7, 1); }
+  { const h = P.head, lit = own(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: '#fff4dc', emissiveIntensity: 0.32 })); // a little light of its own, so it reads pale from every side
+    const s1 = solid(new THREE.CylinderGeometry(0.17, 0.27, h.tall, 6), '#f1ead6', h.x, bed(h.x, h.z) + h.tall / 2 - 0.05, h.z, 0.3); s1.rotation.z = 0.05; s1.material = lit;
+    solid(new THREE.DodecahedronGeometry(0.2, 0), '#f6f1e4', h.x, bed(h.x, h.z) + h.tall - 0.02, h.z, 0.9, 1, 0.7, 1).material = lit; }
   // the dishes: a low pale rim and a darker hollow, smaller toward the tail; `lit` is how much each is lit (the body reaches it)
   const dishes = P.dishes.map((d) => { const y = bed(d.x, d.z), g = new THREE.Group(); g.position.set(d.x, y, d.z); root.add(g);
     const rimMat = own(new THREE.MeshLambertMaterial({ color: '#efe6cf', flatShading: true, emissive: '#fff2d6', emissiveIntensity: 0 })), hollow = own(new THREE.MeshLambertMaterial({ color: '#7d7467', flatShading: true }));
@@ -141,7 +141,7 @@ export function createGarden(scene, world, plan, hooks) {
     return { ...d, y, g, rimMat, hollow, hi, top: y + 0.11 }; });
   // the hoard stone: a flat round stone with his pile of discs, and the fee laid on it as rings (createBoard, as the crabs' price)
   const H = P.hoard, hoardY = bed(H.x, H.z);
-  solid(new THREE.CylinderGeometry(H.r, H.r * 1.1, 0.22, 10), '#d8cfb6', H.x, hoardY + 0.06, H.z, 0.2);
+  solid(new THREE.CylinderGeometry(H.r, H.r * 1.1, 0.22, 10), '#6f6a62', H.x, hoardY + 0.06, H.z, 0.2); // dark slate, so his discs and the rings of his fee show on it
   const hoardTop = hoardY + 0.17;
   const pile = discMesh(G.hoard.pile + 64, hooks.discMat); root.add(pile); own({ dispose: () => pile.geometry.dispose() });
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S3 = new THREE.Vector3();
@@ -153,7 +153,8 @@ export function createGarden(scene, world, plan, hooks) {
     pile.count = n; pile.instanceMatrix.needsUpdate = true; dirty(pile); }
   state.paidKinds = [];
   drawPile();
-  const board = createBoard(root, { x: H.x + Math.sin(P.facing) * H.r * 0.25, y: hoardTop, z: H.z + Math.cos(P.facing) * H.r * 0.25 }, H.r * 0.62, hooks.discMat);
+  const pileAt = { x: H.x + Math.sin(P.facing + Math.PI) * H.r * 0.42, z: H.z + Math.cos(P.facing + Math.PI) * H.r * 0.42, r: 0.36 };
+  const board = createBoard(root, { x: H.x, y: hoardTop, z: H.z }, H.r * 0.95, hooks.discMat, pileAt); // the rings round his pile, clear of it
   // the ring of collected discs, laid flat round the dishes, catching the light
   { const n = P.discs.length, m = discMesh(n, hooks.discMat); root.add(m); own({ dispose: () => m.geometry.dispose() });
     P.discs.forEach((d, i) => { Q.setFromEuler(E.set(0.08 * Math.sin(i), d.yaw, 0.08 * Math.cos(i * 1.3))); m.setMatrixAt(i, M4.compose(V.set(d.x, bed(d.x, d.z) + 0.03, d.z), Q, S3.setScalar(0.11)));
@@ -305,7 +306,7 @@ export function createGarden(scene, world, plan, hooks) {
       const want = fishNear ? Math.atan2(head.x - O.x, head.z - O.z) : P.facing; O.yaw = turnTo(O.yaw, want, (fishNear ? 1.2 : 0.4) * dt);
       O.tidyWait -= dt; if (O.tidyWait <= 0 && !fishNear) { // the stone or shell next to the open place, round the ring one way, is moved into it: he is never done tidying
         const ao = Math.atan2(ringOpen.x - P.x, ringOpen.z - P.z); let item = null, best = 9;
-        for (const it of ring) { if (it.gone) continue; const da = ((Math.atan2(it.at.x - P.x, it.at.z - P.z) - ao) % TAUf + TAUf) % TAUf; if (da > 0.05 && da < best) { best = da; item = it; } }
+        for (const it of ring) { if (it.gone || it.high) continue; const da = ((Math.atan2(it.at.x - P.x, it.at.z - P.z) - ao) % TAUf + TAUf) % TAUf; if (da > 0.05 && da < best) { best = da; item = it; } }
         if (item) O.tidy = { item, phase: 'go', t: 0, to: { x: ringOpen.x, z: ringOpen.z }, from: { x: item.at.x, z: item.at.z } }; } }
   }
   function placeTidy() { const td = O.tidy, it = td.item; it.held = false; R.drop(); it.at = { x: td.to.x, z: td.to.z };
@@ -326,9 +327,9 @@ export function createGarden(scene, world, plan, hooks) {
           m.position.set(lerp(f.from.x, _p.x, e), lerp(f.from.y, _p.y, e) + Math.sin(Math.PI * e) * 0.9, lerp(f.from.z, _p.z, e)); m.rotation.set(-e * 2.4, e * 3.1, 0); m.scale.setScalar(hooks.kit.size(it.type) * lerp(shellSize, 0.27, e));
           if (f.t >= 1) { state.hidden.delete(f.seg); hooks.hide(state.hidden); root.remove(m); items.splice(k, 1); } }
         continue; }
-      if (it.dish === -1) { const th = R.thing; m.position.set(th.pos.x, th.pos.y + 0.02, th.pos.z); m.rotation.y = O.yaw + 0.6; continue; } // in his arms, under the web
+      if (it.dish === -1) { const th = R.thing; m.position.set(th.pos.x, th.pos.y + 0.02, th.pos.z); m.rotation.set(1.25, O.yaw + 0.6, 0, 'YXZ'); continue; } // lying on its side under the web, not standing up through him // in his arms, under the web
       if (it.hop) { const h = it.hop; h.t += dt / 0.45; const e = ease(clamp(h.t, 0, 1)); m.position.set(lerp(h.from.x, h.to.x, e), bed(lerp(h.from.x, h.to.x, e), lerp(h.from.z, h.to.z, e)) + 0.1 + Math.sin(Math.PI * e) * 0.25, lerp(h.from.z, h.to.z, e)); if (h.t >= 1) it.hop = null; continue; }
-      if (it.settle) { const s = it.settle; s.t += dt / 0.35; const d = dishes[it.dish], e = ease(clamp(s.t, 0, 1)); m.position.set(lerp(s.from.x, d.x, e), lerp(s.from.y, d.top + 0.05, e), lerp(s.from.z, d.z, e)); if (s.t >= 1) it.settle = null; continue; }
+      if (it.settle) { const s = it.settle; s.t += dt / 0.35; const d = dishes[it.dish], e = ease(clamp(s.t, 0, 1)); m.position.set(lerp(s.from.x, d.x, e), lerp(s.from.y, d.top + 0.05, e), lerp(s.from.z, d.z, e)); if (s.t >= 1) { it.settle = null; m.rotation.set(0, dishes[it.dish].bearing, 0, 'XYZ'); } continue; }
       if (it.dish >= 0) { const d = dishes[it.dish], lift = state.sel === it.dish ? 0.18 + 0.05 * Math.sin(state.t * 4) : 0; m.position.set(d.x, d.top + 0.05 + lift, d.z); }
     }
     if (state.mode === 'laying' && items.every((it) => !it.fly)) { state.mode = 'open'; note('laid'); }
@@ -368,8 +369,9 @@ export function createGarden(scene, world, plan, hooks) {
     const skin = O.blanch > 0 ? 'blanched' : O.skin || (state.mode !== 'idle' ? 'mottled' : '');
     const mood = O.blanch > 0 && !O.job ? 'den' : O.mood;
     watch.set(head.x, head.y, head.z); const looking = dist < G.watch * 1.6;
-    R.thingScale = O.job || O.tidy?.item?.kind === 'shell' ? 1.9 : O.tidy ? 2.3 : 1;
+    R.thingScale = O.job || O.tidy?.item?.kind === 'shell' ? 1.5 : O.tidy ? 2 : 1;
     R.update(Math.min(dt, 0.05), { x: O.x, z: O.z, yaw: O.yaw, mood, k: O.k, ground: bed, watch: looking ? watch : null, skin });
+    if (!state.denLaid) { state.denLaid = true; R.den(P.x, P.z, P.facing); } // (once it knows the bed)
     // the dishes: lit while his dishes are open and the body reaches them; the price on his hoard
     const n = slots(), open = state.mode === 'open' || state.mode === 'laying';
     for (const d of dishes) { const reach = d.i < n; d.rimMat.emissiveIntensity = damp(d.rimMat.emissiveIntensity, open ? (reach ? 0.35 : 0) : reach ? 0.08 : 0, 4, dt); d.rimMat.color.set(reach ? '#efe6cf' : '#a39a88');

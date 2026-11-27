@@ -71,9 +71,9 @@ export const MATERIALS = {
 export const KINDS = Object.keys(MATERIALS);
 // The octopus's ways of laying the coat (garden.js cycles through them; 'scattered' is the coat as the fish gathers it, laid by chance). from: where
 // the pattern begins, in segments behind the head; row: how far apart its rings are (segments); per: at least this many discs a side in a ring
-// (more when the body is too short for the coat). stripes: rings of one kind at a time, by turns; collar: packed close behind the head; sorted: the
+// (more when the body is too short for the coat); spread: the rings are stretched to cover the whole body, however few the discs. stripes: rings of one kind at a time, by turns; collar: packed close behind the head; sorted: the
 // rarest at the head, down to copper at the tail; rows: neat rings in the order they were found.
-export const STYLES = { stripes: { from: 0.4, row: 0.45, per: 5 }, collar: { from: 0.15, row: 0.34, per: 7 }, sorted: { from: 0.4, row: 0.42, per: 5 }, rows: { from: 0.4, row: 0.48, per: 4 } };
+export const STYLES = { stripes: { from: 0.4, row: 0.45, per: 5, spread: true }, collar: { from: 0.15, row: 0.34, per: 7 }, sorted: { from: 0.4, row: 0.42, per: 5, spread: true }, rows: { from: 0.4, row: 0.48, per: 4, spread: true } };
 const RANK = ['gold', 'pearl', 'coral', 'jade', 'silver', 'glass', 'copper']; // rarest first, for 'sorted' and the order of the stripes
 
 const SEG = 0.78 * 0.4; // a spine bone's length as the fish is drawn (oarfish.js: SEG times its scale)
@@ -217,7 +217,8 @@ export function createDiscs(scene, hooks) {
   function laidAt(d, i, n, segs) {
     const C = DISCS.coat, S = STYLES[style] || STYLES.rows, top = Math.max(S.from + 0.5, segs - 0.6), most = Math.max(1, Math.floor((top - S.from) / S.row));
     const per = Math.max(S.per, Math.ceil(n / (2 * most))), row = Math.floor(i / (2 * per)), k = i % (2 * per), side = k < per ? 1 : -1, j = k % per;
-    const wrapRow = row % most, layer = Math.floor(row / most), u = S.from + (wrapRow + 0.5) * S.row;
+    const rows = Math.max(1, Math.ceil(n / (2 * per))), step = S.spread ? Math.max(S.row, (top - S.from) / rows) : S.row; // spread: the rings stretched over the whole body
+    const wrapRow = row % most, layer = Math.floor(row / most), u = S.from + (wrapRow + 0.5) * Math.min(step, (top - S.from) / Math.min(rows, most));
     const a = lerp(C.fin + 0.12, Math.PI - 0.4, per > 1 ? (j + (wrapRow % 2) * 0.5) / (per - 0.5) : 0.5);
     const seg = Math.min(segs - 1, Math.floor(u)), t = Math.min(u - Math.floor(u), seg >= segs - 1 ? 0.75 : 0.999);
     Object.assign(d, { seg, t, ang: side * a, roll: (i * 0.37) % TAU, tilt: 0, lift: C.lift + layer * C.pile * 1.5, seed: d.seed ?? lay() });
