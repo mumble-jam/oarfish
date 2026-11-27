@@ -2016,8 +2016,8 @@ await ev(() => { const g = window.__game, T = window.T;
     work() { const G = window.__garden; for (let t = 0; t < 40 && (G.state.jobs.length || G.debug.octo.job); t += 0.25) g.sim(0.25, T.none()); },
     shells: () => g.run.shells.map((s) => `${s.type}@${s.seg}`).sort().join(' '),
   }; });
-s = await ev(() => { const g = window.__game, T = window.T, GD = window.GD, out = {};
-  const G = GD.fresh(); out.has = !!G; if (!G) return out; const P = G.plan, s0 = g.world.spawn;
+s = await ev(() => { const g = window.__game, T = window.T, GD = window.GD, out = {}; const G = new Proxy({}, { get: (_, k) => window.__garden[k] }); // (a new dive makes a new garden: always the one there now)
+  const G0 = GD.fresh(); out.has = !!G0; if (!G0) return out; const P = G0.plan, s0 = g.world.spawn;
   out.plan = { R: P.R, outer: Math.max(Math.abs(P.x - s0.x), Math.abs(P.z - s0.z)) > 72 + P.R, rift: +g.world.rift.in(P.x, P.z).toFixed(1), keeper: +Math.hypot(P.x - g.world.keeperGround.x, P.z - g.world.keeperGround.z).toFixed(1),
     quiet: Math.min(...g.world.quiet.places.map((q) => Math.hypot(P.x - q.x, P.z - q.z) - q.R)), dishes: P.dishes.length, octo: 0 };
   g.scene.traverse((x) => { if (x.name === 'octopus') out.plan.octo++; });
@@ -2035,7 +2035,7 @@ s = await ev(() => { const g = window.__game, T = window.T, GD = window.GD, out 
   // nothing moved: done for nothing
   { GD.fresh(); GD.outside(); const purse = g.discs.count; GD.to('den', 0, 3.5); GD.outside(1.2); GD.to('den', 0, 5); out.nothing = { paid: purse - g.discs.count, mode: G.state.mode }; }
   // too few discs: refused, nothing moves
-  { GD.fresh(22, ['horn', 'fan'], 3); GD.outside(); const before = GD.shells(); GD.to('den', 0, 3.5); out.poor = { mode: G.state.mode, refused: G.state.refused, after: GD.shells() === before, discs: g.discs.count, blink: G.debug.board.state.blink > 0 }; }
+  { GD.fresh(22, ['horn', 'fan'], 3); GD.outside(); const before = GD.shells(); GD.to('den', 0, 3.5); out.poor = { mode: G.state.mode, refused: G.state.refused, after: GD.shells() === before, discs: g.discs.count, blink: G.state.blinked }; }
   // a shell taken up and let go of over the same dish is left; a stop over a dish past the body's end does nothing; passing over dishes without stopping does nothing
   { GD.fresh(16, ['horn', 'fan'], 30); GD.outside(); GD.to('den', 0, 3.5); const cur = G.state.cur.join(); GD.to('dish', 4); const took = G.state.sel; GD.outside(1.2); GD.to('dish', 4); const left = G.state.sel;
     GD.to('dish', 7); const beyond = G.state.cur.join() === cur && G.state.sel === null;
@@ -2055,7 +2055,7 @@ check('swimming off in the middle puts them back as they were, for nothing; a vi
 check('no shell moves that was not meant to: a shell taken up and stopped over again is left where it was, a dish past the body\'s end takes nothing, and swimming over dishes without stopping does nothing; a stop over his hoard restyles the coat for nothing',
   s.careful.took === 4 && s.careful.left === null && s.careful.beyond && s.careful.passed && s.coat.was === 'scattered' && s.coat.now === 'stripes' && s.coat.purse && s.coat.restyles === 1, JSON.stringify({ careful: s.careful, coat: s.coat }));
 s = await ev(async () => { const g = window.__game, T = window.T, GD = window.GD, wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {};
-  const G = GD.fresh(16, ['horn'], 10); GD.outside(); GD.to('den', 0, 0.2); g.setPaused(false); window.__hold = false; const away = g.QUIET.away; g.QUIET.away = 0.5; g.adrift.allow = true;
+  GD.fresh(16, ['horn'], 10); GD.outside(); GD.to('den', 0, 0.2); g.setPaused(false); window.__hold = false; const away = g.QUIET.away; g.QUIET.away = 0.5; g.adrift.allow = true;
   await wait(2500); out.inGarden = g.adrift.on; window.__hold = true; g.adrift.stop?.(); GD.outside(40); g.sim(3, T.none()); window.__hold = false; await wait(2500); out.away = g.adrift.on; window.__hold = true; g.adrift.stop?.();
   g.QUIET.away = away; g.adrift.allow = false;
   // a bite still leaves its gap: shells at 6, 9 and 12; the tail bitten; 12's shell goes and the others stay where they were; grown back, 12 is empty

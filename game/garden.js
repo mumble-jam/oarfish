@@ -114,7 +114,7 @@ export function createGarden(scene, world, plan, hooks) {
   const owned = [], own = (o) => { owned.push(o); return o; };
   const bed = (x, z) => world.drawn(x, z);
   const off = { x: 0, z: 0 }, head = new THREE.Vector3(), V = new THREE.Vector3(), V2 = new THREE.Vector3();
-  const state = { t: 0, near: false, seen: false, mode: 'idle', latch: null, hold: 0, spent: null, sel: null, jobs: [], log: [], refused: 0, paid: 0, visits: 0, restyles: 0, wait: 0, styleI: -1, hoard: 0 };
+  const state = { t: 0, near: false, seen: false, mode: 'idle', latch: null, hold: 0, spent: null, sel: null, jobs: [], log: [], refused: 0, paid: 0, visits: 0, restyles: 0, wait: 0, styleI: -1, hoard: 0, hidden: new Set() };
   const note = (kind, v = {}) => { state.log.push({ kind, t: +state.t.toFixed(2), ...v }); if (state.log.length > 60) state.log.shift(); };
   const flat = (geo, colour) => { const g = geo.index ? geo.toNonIndexed() : geo; if (g !== geo) geo.dispose(); const n = g.attributes.position.count, a = new Float32Array(n * 3), c = new THREE.Color(colour); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); return g; };
   const stoneMat = own(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
@@ -229,7 +229,7 @@ export function createGarden(scene, world, plan, hooks) {
     state.mode = 'closing'; state.sel = null; state.jobs = []; O.job = null; R.drop(); state.result = { how, changed }; note(how, { changed });
   }
   const orderChanged = () => { const was = Array.from({ length: P.dishes.length }, () => null); for (const s of state.orig) { const i = s.seg / hooks.slotEvery - 1; if (i >= 0 && i < was.length) was[i] = s.type; } return was.some((t, i) => t !== state.cur[i]); };
-  function refuse(why) { board.refuse(); state.refused++; state.wait = G.refuse; O.skin = 'pale'; O.skinT = 1.6; O.turnAway = 1.6; hooks.moment('burst'); hooks.say('garden-poor', WORDS.poor); note('refused', { why, purse: hooks.purse() }); }
+  function refuse(why) { board.refuse(); state.blinked = board.state.blink > 0; state.refused++; state.wait = G.refuse; O.skin = 'pale'; O.skinT = 1.6; O.turnAway = 1.6; hooks.moment('burst'); hooks.say('garden-poor', WORDS.poor); note('refused', { why, purse: hooks.purse() }); }
   const boardSpot = (i) => { const sl = board.slotAt(i); return new THREE.Vector3(sl[0], hoardTop + 0.02, sl[1]); };
   // a stop over a dish while his dishes hold the shells: take one up, or say where it goes
   function onDish(i) {
