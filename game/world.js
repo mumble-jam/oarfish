@@ -36,11 +36,13 @@ const KIND = { b: 'bolt', t: 'twin', g: 'glow' }, LOWER = { m: 's', l: 'm' };
 // that kind has been found. The first of them stand on the column tops that have been hauled to the rifts, one for each.
 export const NEST = { yaw: 2.5, line: -1.25, step: 0.42, rows: [2.3, 3.45], gap: 0.95, lift: 0.3, stand: 0.6 };
 // The mural at a rift: a stele back from the near lip, clear of the row of columns that stands behind the kerb, with three carvings, lit for what has been done in this band in this dive: its greatest swarm taken,
-// a cache opened, the rift's keeper beaten. They light, one after another, when the head comes within `near` metres; all three lit, the stele's
-// painted top lights too. Nothing is written on it. The third carving is the keeper's own sign, band by band.
+// a cache opened, an offering given to the rift (a fragment of the ruins hauled out over it and let go down). They light, one after another, when the head
+// comes within `near` metres; all three lit, the stele's painted top lights too. Nothing is written on it. Each one won lightens the rift's toll (main.js, LENGTH.toll).
+// The third carving was the keeper's own sign until the offering took its place: the rift opens only when its keeper falls, so that one was won by every fish
+// that went down. The offering's sign is the same in every band.
 // Every rift has one. It is looked for at `back` metres from the rift's line and `side` along it, nearest first; where all of that ground is taken (a ruin, a puzzle, the Keeper),
 // the search goes wider (`wide`), and at the last it stands on the first of that wider ground that is clear of the rift and of anything solid, whoever has claimed it.
-export const MURAL = { near: 13, each: 0.55, back: [19.5, 22, 25, 28, 32], side: [7.5, 9.5, 12, 15, 18], wide: { back: [19.5, 22, 25, 28, 32, 36, 40, 45], side: [7.5, 9.5, 12, 15, 18, 21, 24, 27, 30, 34] }, signs: ['swarm', 'cache', 'guard'], keeper: ['claw', 'saw', 'lamp', 'jaw'] };
+export const MURAL = { near: 13, each: 0.55, back: [19.5, 22, 25, 28, 32], side: [7.5, 9.5, 12, 15, 18], wide: { back: [19.5, 22, 25, 28, 32, 36, 40, 45], side: [7.5, 9.5, 12, 15, 18, 21, 24, 27, 30, 34] }, signs: ['swarm', 'cache', 'offer'] };
 const TIERS = 'smlh';
 // A cleaning station: a coral head kept by cleaner wrasse, one to a band where there are tail-biters. The whole body held still inside its ring (every
 // joint from the snout to the tail within the ring's radius, the head slower than `still`) for `time` seconds has a segment grown back; a station does this `uses` times in a dive, with `rest` seconds between. While the cleaners
@@ -1456,11 +1458,11 @@ float seaLight(vec2 p, float t) {
       cache: draw(({ quad, bar, gem }) => { quad([-0.27, -0.36], [0.27, -0.36], [0.23, -0.08], [-0.23, -0.08]); bar([-0.3, 0.05], [0.2, 0.19], 0.085); gem(-0.06, 0.3, 0.05); gem(0.16, 0.36, 0.038); gem(-0.24, 0.34, 0.032); }),
       // the mural itself, its three carvings as three stones: for what is won by lighting a whole one
       mural: draw(({ bar, gem }) => { bar([-0.4, -0.33], [0.4, -0.33], 0.1); bar([-0.38, 0.31], [0.38, 0.31], 0.09); bar([-0.33, -0.3], [-0.33, 0.28], 0.06); bar([0.33, -0.3], [0.33, 0.28], 0.06); for (const x of [-0.19, 0, 0.19]) gem(x, -0.01, 0.07); }),
-      // the keepers' signs: the crab's claw, the sawfish's saw, the angler's lamp, the moray's jaws
+      // an offering to the rift: a column top going down between the rift's two walls, the depth under it as three falling marks
+      offer: draw(({ tri, quad, bar, gem }) => { quad([-0.42, 0.06], [-0.2, 0.06], [-0.24, -0.06], [-0.42, -0.08]); tri([-0.42, -0.08], [-0.24, -0.06], [-0.3, -0.42]); quad([0.42, 0.06], [0.2, 0.06], [0.24, -0.06], [0.42, -0.08]); tri([0.42, -0.08], [0.24, -0.06], [0.3, -0.42]);
+        quad([-0.17, 0.34], [0.17, 0.34], [0.17, 0.27], [-0.17, 0.27]); quad([-0.1, 0.27], [0.1, 0.27], [0.06, 0.17], [-0.06, 0.17]); bar([0, 0.17], [0, 0.12], 0.07); gem(0, -0.02, 0.045, 0, 1); gem(0, -0.15, 0.035, 0, 1); gem(0, -0.26, 0.026, 0, 1); }),
+      // the crab's claw, for a keeper beaten: the sign in the nest's place for the Horn (the mural carried the keepers' own signs until the offering took their place)
       claw: draw(({ tri, quad }) => { quad([-0.36, -0.38], [-0.08, -0.4], [0.14, -0.06], [-0.14, 0.1]); tri([-0.14, 0.1], [0.12, 0.38], [0.32, 0.16]); tri([-0.14, 0.1], [0.32, 0.16], [0.06, 0.02]); tri([0.14, -0.06], [0.4, 0.02], [0.16, -0.24]); }),
-      saw: draw(({ tri, bar }) => { bar([-0.38, -0.2], [0.38, 0.2], 0.09); const ux = 0.885, uy = 0.466; for (let i = 0; i < 6; i++) { const t = -0.3 + i * 0.125, x = t * ux, y = t * uy; for (const sd of [1, -1]) tri([x - ux * 0.035 - uy * 0.04 * sd, y - uy * 0.035 + ux * 0.04 * sd], [x + ux * 0.035 - uy * 0.04 * sd, y + uy * 0.035 + ux * 0.04 * sd], [x - uy * 0.15 * sd, y + ux * 0.15 * sd]); } }),
-      lamp: draw(({ bar, gem }) => { bar([-0.22, -0.38], [-0.26, -0.02], 0.07); bar([-0.26, -0.02], [-0.1, 0.24], 0.065); bar([-0.1, 0.24], [0.1, 0.27], 0.06); gem(0.2, 0.16, 0.1, 0, 0.8); for (const a of [0.2, 1.3, 2.4]) bar([0.2 + Math.sin(a) * 0.15, 0.16 - Math.cos(a) * 0.15], [0.2 + Math.sin(a) * 0.24, 0.16 - Math.cos(a) * 0.24], 0.035); }),
-      jaw: draw(({ tri, bar }) => { bar([-0.38, 0], [0.38, 0.3], 0.075); bar([-0.38, 0], [0.38, -0.3], 0.075); for (let i = 0; i < 4; i++) { const x = -0.12 + i * 0.14, yu = 0.1 + (x + 0.38) * 0.395 - 0.1, w = 0.05; tri([x - w, yu - 0.02], [x + w, yu + 0.02], [x + 0.01, yu - 0.15]); tri([x - w, -yu + 0.02], [x + 0.01, -yu + 0.15], [x + w, -yu - 0.02]); } }),
     }; })();
   // The nest (NEST). One group, moved with the world as it comes round; everything in it is placed from the start point.
   let nestAt = null;
@@ -1493,7 +1495,7 @@ float seaLight(vec2 p, float t) {
     block(stoneTones[1 % stoneTones.length], 0, 0, 0, 4.5, 0.42, 1.05); block(stoneTones[0], 0, 0.42, 0, 3.95, 2.45, 0.44);
     mural.top = block(district, 0, 2.87, 0, 4.35, 0.26, 0.66, { emissive: district, emissiveIntensity: 0 });
     mural.signs.forEach((sg, i) => { const x = (i - 1) * 1.26; block(shade, x, 1.06, 0.2, 1.06, 1.06, 0.06).castShadow = false;
-      const geo = SIGNS[sg.kind === 'guard' ? MURAL.keeper[floor] || 'jaw' : sg.kind], m = new THREE.Mesh(geo, mat(new THREE.MeshLambertMaterial({ color: '#3a4a52', vertexColors: true, side: THREE.DoubleSide, emissive: '#ffdf9a', emissiveIntensity: 0 })));
+      const geo = SIGNS[sg.kind], m = new THREE.Mesh(geo, mat(new THREE.MeshLambertMaterial({ color: '#3a4a52', vertexColors: true, side: THREE.DoubleSide, emissive: '#ffdf9a', emissiveIntensity: 0 })));
       m.position.set(x, 1.59, 0.262); m.scale.setScalar(1.08); g.add(m); sg.mesh = m; });
     g.rotation.y = mural.yaw; mural.mesh = g; single.push(mural); }
   // A cleaning station: a coral head on a mound with a sponge or two at its foot, its cleaners over it, and a pale ring that fills as they work.

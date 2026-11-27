@@ -38,9 +38,12 @@ const START_SEGS = 10, MIN_SEGS = 4, MAX_SEGS = 26, SHED_COST = 3;
 //   toll    what a rift takes as the fish goes down it: `part` of every segment over `over`, never fewer than `least`. It never leaves a fish
 //           with fewer than `keep`, the least that can still take a small swarm: a fish that cannot spare it is turned back while there is
 //           still something here it could eat, and let through for nothing when there is not.
+//           Each carving won on the band's mural in this dive (world.js, MURAL: its greatest swarm, a cache, an offering to the rift) takes `mural` of
+//           it off (George: 'each of the glowing icons here should reduce like 16.5% of the hit'). Segments are whole, so the share is rounded down,
+//           and each carving is worth at least one segment more than the one before it, down to `lowest`: the rift always takes something.
 //   charge  full grown, food is not wasted: `full` fish fill the crest. Charged, a dash goes `reach` times as far, and the next ram that lands
 //           counts for `blows` and stuns what is within `shock` metres for `stun` seconds. That spends it.
-const LENGTH = { cost: [5, 17], bend: 1.15, toll: { part: 0.4, over: 8, least: 2, keep: 8 }, charge: { full: 30, reach: 1.5, blows: 2, shock: 6, stun: 2.5 } };
+const LENGTH = { cost: [5, 17], bend: 1.15, toll: { part: 0.4, over: 8, least: 2, keep: 8, mural: 0.165, lowest: 1 }, charge: { full: 30, reach: 1.5, blows: 2, shock: 6, stun: 2.5 } };
 const growCost = (segs, discount = 1) => Math.max(1, Math.round(lerp(LENGTH.cost[0], LENGTH.cost[1], Math.pow(clamp((segs - START_SEGS) / (MAX_SEGS - 1 - START_SEGS), 0, 1), LENGTH.bend)) * discount));
 // The oars. An oarfish is named for the two long fins under its chin, and here they are rowed: pull the left and the right in turn, on
 // the beat of the band. A pull in time adds a voice to a chord the band holds for the fish (`top` of them) and each voice adds `speed` to
@@ -52,7 +55,7 @@ const OARS = { good: 0.115, perfect: 0.045, top: 5, speed: 0.15, hold: 2, drive:
 // Catches in a row: one within `window` seconds of the last adds a layer to the band, up to `top` of them, and the top one is a solo.
 // A bite ends it.
 const CHAIN = { window: 9, top: 3 };
-const riftToll = (segs) => Math.max(LENGTH.toll.least, Math.round((segs - LENGTH.toll.over) * LENGTH.toll.part));
+const riftToll = (segs, marks = 0) => { const T = LENGTH.toll, n = Math.max(T.least, Math.round((segs - T.over) * T.part)); return marks > 0 ? Math.max(T.lowest, Math.min(Math.floor(n * (1 - T.mural * marks) + 1e-9), n - marks)) : n; }; // marks: carvings won on the band's mural
 // Stamina. It is only spent while something is hunting the fish; with nothing about, sprinting and dashing are free.
 // sprint: seconds of sprint in a full bar. regen: seconds to refill, after `pause` seconds of not spending.
 // dash: the share of the bar one dash costs. cool: seconds between dashes. linger: how long a hunt still counts after it breaks off.
@@ -302,7 +305,7 @@ export async function start(saved = {}) {
   }
   const session = { dives: 0, played: 0, frames: 0, clock: 0 }; // what this visit has been like, for a note of feedback
   const fb = { open: false, own: false }; // the feedback sheet. own: it opened over the end of a dive, with no pause menu under it
-  const run = { seed: 1, floor: 0, segs: START_SEGS, food: 0, charge: 0, toll: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, state: 'play', stateT: 0, safe: 0,
+  const run = { seed: 1, floor: 0, segs: START_SEGS, food: 0, charge: 0, toll: 0, spared: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, state: 'play', stateT: 0, safe: 0,
     stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 };
   let mods = shellMods([]), field = null; // what the worn shells add up to; the shells lying about this band
   let world = null, foes = null, bloom = null; // bloom: what lives at the bloom water, in the first band (bloom.js)
@@ -478,7 +481,7 @@ export async function start(saved = {}) {
   function startRun(seed = (Math.random() * 1e6) | 0) {
     session.dives++;
     if (end.kind) { cam.zoom = 1; cam.pitch = feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL; cam.ease = null; } // an ending leaves the camera somewhere odd
-    Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 });
+    Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, spared: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 });
     run.pool = shellPool(nest.feats); // the kinds of shell this dive can turn up: what has been unlocked by now, and no more until the next
     shellsChanged();
     said.clear(); hintQueue.length = 0; hintT = 0;
@@ -609,7 +612,8 @@ export async function start(saved = {}) {
     const N = rig.joints.length - 1, j = rig.joints[clamp(Math.round(N * HAUL.at), 1, N)]; // it rides under the middle of the body
     f.x = j.x; f.z = j.z; f.y = j.y - 0.62; f.mesh.position.set(f.x, f.y, f.z); f.mesh.rotation.y += dt * 0.4;
     const r = world.rift, there = r ? r.in(rig.pos.x, rig.pos.z) > r.ledge + 0.4 : Math.hypot(wrapD(rig.pos.x - world.goal.x), wrapD(rig.pos.z - world.goal.z)) < 5;
-    if (there) { discs.burst(f.x, f.y + 0.6, f.z, DISCS.pay.haul); run.haul = null; f.held = false; f.gone = true; run.hauled++; nest.fragments++; store.set('oarfish.nest', nest); moment('cache'); run.kick = Math.max(run.kick, 0.5); flash.material.opacity = Math.max(flash.material.opacity, 0.25); }
+    if (there) { discs.burst(f.x, f.y + 0.6, f.z, DISCS.pay.haul); run.haul = null; f.held = false; f.gone = true; run.hauled++; nest.fragments++; store.set('oarfish.nest', nest); moment('cache'); run.kick = Math.max(run.kick, 0.5); flash.material.opacity = Math.max(flash.material.opacity, 0.25);
+      if (r && world.react?.earn('offer')) say('offer', 'The rift took your offering. It is carved on this band\u2019s mural now, and the toll is lighter for it.', 8, 'teach', { first: true }); } // an offering to the rift: the mural's third carving
   }
   // A cache has been opened by one of the body puzzles in the ruins (world.js, PUZZLE): what was put by in it comes to the mouth, as a
   // catch does, and from some a shell is left lying by it. What is opened is counted, band by band, for whatever keeps score later.
@@ -694,18 +698,24 @@ export async function start(saved = {}) {
       : '<li>None yet. They lie glowing about each band; swim your head over one to take it.</li>';
   }
   // ---- the rift's toll. What it would take from the fish as it is; nothing if the fish cannot spare it
-  const tollOf = (segs) => (segs - riftToll(segs) >= LENGTH.toll.keep ? riftToll(segs) : 0);
+  // The mural's carvings won in this band (earned counts, lit at the stele or not: the kinder reading) lighten it. A fish too short for the full toll
+  // pays the lighter one only where it would otherwise be turned back; where it would be let through for nothing it still is: a carving never costs.
+  const carvings = () => (world?.react?.mural ? world.react.mural.signs.filter((sg) => sg.earned).length : 0);
+  const tollOf = (segs, marks = carvings()) => { const full = riftToll(segs), cut = riftToll(segs, marks);
+    if (segs - full >= LENGTH.toll.keep) return cut;
+    return cut < full && segs - cut >= LENGTH.toll.keep && couldFeed() ? cut : 0; };
   const couldFeed = () => world.schools.some((sc) => sc.left > 0 && canWrap(bodyMetres() - 0.05, sc.least || sc.ball)); // is there still a swarm here this body could take
   const overRift = () => world.rift && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.rift.in(rig.pos.x, rig.pos.z) > 0 && rig.pos.y < world.rift.y + 6;
   const tollHere = () => (run.state === 'play' && overRift() ? tollOf(run.segs) : 0);
-  function payToll(n) { // the tail goes; the shells that rode on it move up the body to the rearmost places left
+  function payToll(n, spared = 0) { // the tail goes; the shells that rode on it move up the body to the rearmost places left. spared: what the mural took off it
     if (n <= 0) return;
     const riding = run.shells.filter((sh) => sh.seg > run.segs - n).sort((a, b) => b.seg - a.seg);
     run.segs -= n; debtSpend(run.debt, n); run.shells = run.shells.filter((sh) => sh.seg <= run.segs); // (the toll is a price: not owed back)
     let lost = 0;
     for (const sh of riding) { let seg = 0; for (let k = SLOT_EVERY; k <= run.segs; k += SLOT_EVERY) if (!run.shells.some((x) => x.seg === k)) seg = k; if (seg) run.shells.push({ type: sh.type, seg }); else lost++; }
     shellsChanged(); buildFish(run.segs);
-    tell(lost ? `The rift took ${n} segments, and ${lost === 1 ? 'a shell' : `${lost} shells`} with them: there was no room left to carry ${lost === 1 ? 'it' : 'them'}.` : `The rift took ${n} segments.`, 5, { kind: lost ? 'warn' : 'note', title: 'The toll' });
+    const segsN = `${n} ${n === 1 ? 'segment' : 'segments'}`, mild = spared ? ` The mural spared you ${spared}.` : '';
+    tell(lost ? `The rift took ${segsN}, and ${lost === 1 ? 'a shell' : `${lost} shells`} with them: there was no room left to carry ${lost === 1 ? 'it' : 'them'}.${mild}` : `The rift took ${segsN}.${mild}`, 5, { kind: lost ? 'warn' : 'note', title: 'The toll' });
   }
   function trimShells() { // shells whose segment is no longer there
     const gone = run.shells.filter((s) => s.seg > run.segs);
@@ -760,7 +770,7 @@ export async function start(saved = {}) {
       else if (kind === 'tooth') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.08); cam.shake = Math.max(cam.shake, 0.4); }
       else if (kind === 'snap') { cam.shake = Math.max(cam.shake, 0.6); moment('burst'); }
       else if (kind === 'down') {
-        moment('kill'); pulse('grow'); run.kick = 1; world.react?.earn('guard'); feat('guard');
+        moment('kill'); pulse('grow'); run.kick = 1; feat('guard'); // (its shell and its feat; the mural's third carving is the offering now)
         if (pos) discs.burst(pos.x, (pos.y ?? world.height(pos.x, pos.z)) + 1.2, pos.z, DISCS.pay.keeper); // the keeper's hoard bursts out of it
         const spare = run.pool.filter((t) => !run.shells.some((s) => s.type === t));
         if (field && spare.length) field.drop(pos.x, pos.z, spare[(run.seed + run.floor * 7) % spare.length], 1.1);
@@ -1631,6 +1641,17 @@ export async function start(saved = {}) {
     mk('dev-discsdrop', 'Drop 12 around me', () => { const a = rig.forward; discs.burst(rig.snout.x + a.x * 3, rig.snout.y + 0.5, rig.snout.z + a.z * 3, 12); });
     $('dev-msg').before(row);
   }
+  { // ---- testing tools for the mural and the rift's toll (world.js, MURAL; LENGTH.toll): go to the stele, win its next carving, a fragment in hand by the rift
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-mural';
+    const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
+    mk('dev-mural-go', 'Go to the mural', () => { const m = world.react?.mural; if (!m) return 'This band has no mural.'; const x = m.x + Math.sin(m.yaw) * 9, z = m.z + Math.cos(m.yaw) * 9;
+      rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), m.yaw + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.5; });
+    mk('dev-mural-win', 'Win the next carving', () => { const m = world.react?.mural; if (!m) return 'This band has no mural.'; const sg = m.signs.find((x) => !x.earned); if (!sg) return 'All three are won: the rift takes ' + tollOf(run.segs) + ' of ' + riftToll(run.segs) + '.';
+      world.react.earn(sg.kind); return `Won: ${{ swarm: 'the greatest swarm', cache: 'a cache', offer: 'the offering' }[sg.kind]}. It lights when you come up to the mural. The rift takes ${tollOf(run.segs)} of ${riftToll(run.segs)} now.`; });
+    mk('dev-mural-haul', 'A fragment, by the rift', () => { const F = world.react?.fragments?.find((f) => !f.gone && !f.held), r = world.rift; if (!F || !r) return 'No fragment left here, or no rift.'; if (run.haul) letGo('end');
+      const x = r.x - r.nx * (r.w(0) / 2 + 7), z = r.z - r.nz * (r.w(0) / 2 + 7); rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), Math.atan2(r.nx, r.nz)); focus.copy(rig.joints[0]); takeUp(F); run.safe = 3; });
+    $('dev-msg').before(row);
+  }
   { // ---- testing tools for the octopus's garden (garden.js): go there, and shells to have him move
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-garden';
     const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
@@ -2060,7 +2081,7 @@ export async function start(saved = {}) {
     } else if (run.state === 'descend') {
       scripted.dir.copy(rig.forward).setY(0).normalize(); scripted.vertical = -1; scripted.amount = 0.3;
       inp = scripted;
-      if (run.stateT > 0.8) { const owed = run.toll; run.toll = 0; enterFloor(run.floor + 1, true); $('fade').classList.remove('on'); payToll(owed); }
+      if (run.stateT > 0.8) { const owed = run.toll, spared = run.spared; run.toll = run.spared = 0; enterFloor(run.floor + 1, true); $('fade').classList.remove('on'); payToll(owed, spared); }
     } else if (run.state === 'refused') { // too short for the rift: it is carried back up out of it
       scripted.dir.copy(rig.forward).setY(0).normalize(); scripted.vertical = 1; scripted.amount = 0.5;
       inp = scripted;
@@ -2184,11 +2205,13 @@ export async function start(saved = {}) {
         }
       }
       if (guard && !guard.done && (Math.hypot(wrapD(world.goal.x - rig.pos.x), wrapD(world.goal.z - rig.pos.z)) < 20 || Math.hypot(wrapD(guard.pos.x - rig.pos.x), wrapD(guard.pos.z - rig.pos.z)) < 30)) say('guard', 'Something keeps this rift. Deal with it and the way down opens.', 7, 'teach', { first: true }); // (review polish) said as its ground is first met, before it takes up
-      if (overRift()) say('toll', 'A rift takes part of your tail as you go down it. The dark end of your scale is what this one will take.', 9);
+      if (overRift()) { say('toll', 'A rift takes part of your tail as you go down it. The dark end of your scale is what this one will take.', 9);
+        const owed = tollOf(run.segs), full = riftToll(run.segs); // the mural's carvings have made it lighter: said once, the first time it shows
+        if (owed && owed < full) say('lighter', `What you did in this band is carved on its mural, and each carving lightens the toll: this rift takes ${owed} where it would take ${full}.`, 9); }
       if (run.state === 'play' && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.atGoal(rig.pos)) { // the palace gate only leads into the hall
         const owed = tollOf(run.segs);
         if (!owed && couldFeed()) { run.state = 'refused'; run.stateT = 0; moment('burst'); pulse('hurt'); tell('Too short for the rift. Feed first.', 4, { kind: 'warn' }); } // it cannot spare the toll, and there is still food here
-        else { run.toll = owed; if (tail.cut(owed, tail.markOf('toll'))) buildFish(run.segs - owed); // what the rift takes is left behind in the cloud, one piece; the count goes when the band does (payToll)
+        else { run.toll = owed; run.spared = owed ? Math.max(0, riftToll(run.segs) - owed) : 0; if (tail.cut(owed, tail.markOf('toll'))) buildFish(run.segs - owed); // what the rift takes is left behind in the cloud, one piece; the count goes when the band does (payToll)
           run.state = 'descend'; run.stateT = 0; fade(true, `#${world.rift.murk.getHexString()}`); moment('descend'); know('down'); }
       }
     }
@@ -2329,7 +2352,7 @@ export async function start(saved = {}) {
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
-    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, activity, castNear, keeperAt, readInput, session, QUIET, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, bite: game.bite, STAMINA, giveShell, SHELLS,
+    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, activity, castNear, keeperAt, readInput, session, QUIET, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, STAMINA, giveShell, SHELLS,
     get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
