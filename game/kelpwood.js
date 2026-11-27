@@ -15,7 +15,11 @@
 //     sting here costs by how much of the body lies across its tentacles at once, and costs more than anything else in this band. It is bounded as the
 //     sea nettle's is (bloom.js): it goes through the game's own bite, so a dashing head is spared and the Cap takes it, and it never takes the body
 //     below `keep` segments, so it cannot end a dive.
-//   Not taken: the learning (that is Tripedalia's), and the night's rest on the sand (the dive has no night).
+//   - By night tagged animals lay still on the sea floor, the bell not beating and the tentacles slack on the sand, for long hours; a light or a
+//     vibration near by made them rise, swim briefly and settle again (Seymour, Carrette and Sutherland 2004). The dive has no night, so this is
+//     what a dive that RESTS the kelp forest shows (bloom.js, MIX): the box jelly lies motionless on the sand at the edge of its clearing. A dash
+//     near it, or a body brushing right by it, and it rises and keeps the clearing for a little while, as by day, and then settles again where it is.
+//   Not taken: the learning (that is Tripedalia's).
 // The shell it keeps is one of the game's ten, chosen as a cache's prize is (the first kind in this dive's pool that is neither worn nor lying about).
 // The nook's find is a fragment of the ruins, a fallen column top like the two each band has, to be hauled to the rift for the nest. Nothing here pays
 // in fish: the report's rule for the new places (sections 7 and 8) is that they pay in options and records, never in food.
@@ -45,6 +49,12 @@ export const KELPWOOD = {
   // is taken. A clean take is one with no sting in it. The best is kept in the nest: the fewest stings, and then the quickest
   try: { near: 3 },
   find: { lie: 0.45 }, // the fragment in the nook: how far off the bed the middle of it is, lying on its side (as world.js lays the band's own)
+  // resting (the dive rests the kelp forest): where it lies, `edge` metres in from the clearing's rim on the far side (turned `turn` radians off the
+  // forest's way), its bell `lie` metres over the bed, lying over by `tilt` radians, still. Roused by a dash within `dash` metres or any part of the
+  // body within `near` metres of its bell: up for `up` seconds, then it sinks (`sink` m/s) and lies where it is. A shell taken while it rests is a
+  // shell, but not a try: no best is kept from it (the box jelly was not keeping it)
+  rest: { edge: 1.6, turn: 0.9, lie: 0.32, tilt: 1.45, dash: 7, near: 2.6, up: 9, sink: 0.6 },
+  current: { ease: 0.5 }, // how fast the water the plants read (world.water.current, 0 still, 1 running) comes round to the dive's (bloom.js, MIX)
   wake: 70, // nothing here is worked out while the fish is further than this from the clearing (it cannot be seen, and nothing can touch it)
 };
 
@@ -64,7 +74,7 @@ export function createKelpwood(scene, world, hooks) {
   const K = world.quiet.kelpwood, C = K.clearing, T = world.size, wrap = world.wrap, rig = hooks.rig, J = KELPWOOD.jelly, P = J.patrol, ST = J.sting;
   const owned = [], add = (o) => { scene.add(o); owned.push(o); return o; };
   const off = { x: 0, z: 0 }; // which copy of the band the fish is in: everything here is kept in the first copy and drawn in the fish's
-  const state = { t: 0, stings: 0, best: hooks.best ? { ...hooks.best } : null, taken: false, said: false };
+  const state = { t: 0, stings: 0, best: hooks.best ? { ...hooks.best } : null, taken: false, said: false, resting: false, restedTake: false, roused: 0 };
 
   // ---- the box jelly
   const a = make('boxjelly'); a.object.scale.multiplyScalar(J.scale); scene.add(a.object);
@@ -74,6 +84,12 @@ export function createKelpwood(scene, world, hooks) {
   const bed = (x, z) => world.height(x, z);
   const box = { pos: new THREE.Vector3(route[0].x, bed(route[0].x, route[0].z) + J.high, route[0].z), yaw: Math.atan2(route[1].x - route[0].x, route[1].z - route[0].z), speed: 0, tilt: 1.2,
     mode: 'patrol', held: null, leg: 1, quiet: 99, rest: 0, weight: 0, push: { x: 0, z: 0 }, touch: null, mood: 'pulse', strands: a.rig.strands };
+
+  // where it lies when the forest rests: on the sand at the far edge of the clearing
+  const RS = KELPWOOD.rest, la = Math.atan2(ux, uz) + RS.turn, lieAt = { x: C.x + Math.sin(la) * (C.r - RS.edge), z: C.z + Math.cos(la) * (C.r - RS.edge), yaw: la + 1.2 };
+  const lie = () => { box.sleep = 'lying'; box.pos.set(lieAt.x, bed(lieAt.x, lieAt.z) + RS.lie, lieAt.z); box.yaw = lieAt.yaw; box.tilt = RS.tilt; box.speed = 0; for (const s of box.strands) s.st.fresh = true; };
+  box.sleep = null; if (hooks.mix?.().rest === 'kelpwood') { state.resting = true; lie(); }
+  if (world.water) (world.water.way ??= {}).kelpwood = [ux, uz]; // the forest's water goes along it, toward the clearing: the way its blades already lie
 
   // ---- the shell it keeps, in the middle of the clearing: laid by main.js, so that it is one of the shells lying in this band and is taken as any is
   const shell = hooks.prize(C.x, C.z, KELPWOOD.shell.lift); if (shell) shell.kelp = true;
@@ -110,6 +126,9 @@ export function createKelpwood(scene, world, hooks) {
   const head = new THREE.Vector3(), jt = [], want = new THREE.Vector2();
   function update(dt, camera) {
     state.t += dt;
+    { const mx = hooks.mix?.() || {}, resting = mx.rest === 'kelpwood'; // the mix (bloom.js, MIX)
+      if (resting !== state.resting) { state.resting = resting; if (resting) { if (box.sleep !== 'lying') box.sleep = 'sinking'; } else { box.sleep = null; box.quiet = 99; } }
+      if (world.water) world.water.current.value = damp(world.water.current.value, mx.current ? 1 : 0, KELPWOOD.current.ease, dt); } // the plants' current, eased
     off.x = T * Math.round((rig.pos.x - C.x) / T); off.z = T * Math.round((rig.pos.z - C.z) / T);
     head.set(rig.snout.x - off.x, rig.snout.y, rig.snout.z - off.z);
     const far = Math.hypot(head.x - C.x, head.z - C.z), playing = hooks.playing();
@@ -118,6 +137,17 @@ export function createKelpwood(scene, world, hooks) {
     if (far > KELPWOOD.wake) { a.object.visible = false; return; }
     a.object.visible = true;
     jt.length = 0; for (const j of rig.joints) jt.push({ x: j.x - off.x, y: j.y, z: j.z - off.z });
+    if (!state.resting && far < C.r + 2) hooks.been?.('kelpwood'); // the player has been here, awake (kept in the nest)
+    // resting: it lies still on the sand; a dash near it, or a body brushing by, and it rises for a while
+    if (box.sleep === 'lying' && playing) { const rx = box.pos.x, rz = box.pos.z; let dmin = 99; for (const p of jt) dmin = Math.min(dmin, Math.hypot(p.x - rx, p.y - box.pos.y, p.z - rz));
+      if ((rig.dashT > 0 && Math.hypot(head.x - rx, head.z - rz) < RS.dash) || dmin < RS.near) { box.sleep = 'up'; box.up = RS.up; box.mode = 'wait'; box.quiet = 0; state.roused++; } }
+    if (box.sleep === 'up' && (box.up -= dt) <= 0 && box.rest <= 0) box.sleep = 'sinking';
+    if (box.sleep === 'lying' || box.sleep === 'sinking') {
+      if (box.sleep === 'sinking') { box.speed = damp(box.speed, 0, 2, dt); box.pos.x += Math.sin(box.yaw) * box.speed * dt; box.pos.z += Math.cos(box.yaw) * box.speed * dt; const floor = bed(box.pos.x, box.pos.z) + RS.lie;
+        box.pos.y = Math.max(floor, box.pos.y - RS.sink * dt); box.tilt = damp(box.tilt, RS.tilt, 1.2, dt); if (box.pos.y <= floor + 0.01 && Math.abs(box.tilt - RS.tilt) < 0.05) box.sleep = 'lying'; }
+      box.mode = 'rest'; box.mood = 'drift'; box.weight = 0;
+      a.rig.update(dt, { x: box.pos.x + off.x, y: box.pos.y, z: box.pos.z + off.z, yaw: box.yaw, tilt: box.tilt, mood: 'drift', rate: box.sleep === 'lying' ? 0 : 0.4 });
+      stingStep(dt, playing); tryStep(dt, far, playing); return; }
 
     // ---- what it sees: the body near it, weighed by how near each part is. The sum says which way the body is; what is left of it, against the whole,
     // says whether the body is on one side of it (it turns away) or all round it (it is fenced in, and holds)
@@ -149,7 +179,10 @@ export function createKelpwood(scene, world, hooks) {
     box.tilt = damp(box.tilt, box.speed > 0.3 ? 1.25 : 0.2, 2.2, dt);
     a.rig.update(dt, { x: box.pos.x + off.x, y: box.pos.y, z: box.pos.z + off.z, yaw: box.yaw, tilt: box.tilt, mood: box.mood, rate });
 
-    // ---- the sting: any part of the body within reach of a tentacle as it is drawn now (the strands' own joints, in the fish's copy of the band)
+    stingStep(dt, playing); tryStep(dt, far, playing);
+  }
+  // ---- the sting: any part of the body within reach of a tentacle as it is drawn now (the strands' own joints, in the fish's copy of the band)
+  function stingStep(dt, playing) {
     let count = 0, last = -1;
     if (box.rest <= 0 && playing && !hooks.safe()) {
       const R = 1.25 * J.scale * 1.1 + 0.5, bx = box.pos.x + off.x, bz = box.pos.z + off.z;
@@ -164,8 +197,9 @@ export function createKelpwood(scene, world, hooks) {
           const at = new THREE.Vector3(box.pos.x + off.x, box.pos.y, box.pos.z + off.z);
           if (!(can > 0 && hooks.bite(can, tc.last, at))) hooks.hurt();
           if (!state.said) { state.said = true; hooks.say('boxjelly', 'A box jelly stings by how much of you its threads touch. It shies from your body: herd it.'); } } } }
-
-    // ---- the try for the shell
+  }
+  // ---- the try for the shell
+  function tryStep(dt, far, playing) {
     if (!tryNow.on && !state.taken && far < C.r + KELPWOOD.try.near && playing) Object.assign(tryNow, { on: true, t: 0, stings: 0 });
     if (tryNow.on) tryNow.t += dt;
     if (shell && shell.taken && !state.taken) taken();
@@ -175,7 +209,8 @@ export function createKelpwood(scene, world, hooks) {
   function taken() {
     state.taken = true;
     const time = +(tryNow.on ? tryNow.t : 0).toFixed(1), stings = tryNow.on ? tryNow.stings : state.stings; tryNow.on = false;
-    const b = state.best, best = !b || stings < b.stings || (stings === b.stings && time < b.time);
+    const b = state.best, best = !state.resting && (!b || stings < b.stings || (stings === b.stings && time < b.time)); // taken while it rests: a shell, not a try
+    if (state.resting) state.restedTake = true;
     if (best) { state.best = { stings, time }; nestMark(); }
     hooks.took({ time, stings, best, kept: state.best });
   }

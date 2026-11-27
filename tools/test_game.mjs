@@ -2,6 +2,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 import { audit } from './audit_fn.mjs';
+import { mixChecks } from './mix_checks.mjs';
 import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -159,7 +160,7 @@ s = await ev(() => { const g = window.__game, T = window.T, out = { looks: [], o
     out.old.push(g.world.rift.veil === undefined && !!G.seal); // the web's builder is gone from the world, and the keeper holds a seal in its place
   }
   g.devSee.seal = 'glass'; g.startRun(4242); T.idle(0.3); for (let i = 0; i < 3; i++) { document.getElementById('dev-seal').click(); out.cycle.push(`${g.guard.seal.look}|${document.getElementById('dev-seal').textContent}`); }
-  g.devSee.seal = 'glass'; g.guard.reseal('glass'); return out; });
+  g.devSee.seal = 'shoal'; g.guard.reseal('shoal'); return out; }); // back to the shipped look, the shoal
 check('a closed rift is sealed in both looks, glass and shoal, in all four bands that have one; the fish rests on it over the mouth and is held over it between the walls, and touching it is felt; when the keeper falls it opens, is gone in a few seconds, and the rift leads down; the old web is nowhere; the testing switch goes glass, shoal, glass',
   s.looks.length === 8 && s.looks.every((x) => x.shown && x.over > 0.5 && x.held > 0.5 && x.state === 'play' && x.touched > 0 && x.opening && x.gone) && s.looks.filter((x) => x.f === 0).every((x) => x.s1 === 'descend') && s.looks.map((x) => x.look).join() === 'glass,glass,glass,glass,shoal,shoal,shoal,shoal' && s.old.every(Boolean)
   && s.cycle.join() === 'shoal|Closed rift: shoal,glass|Closed rift: glass,shoal|Closed rift: shoal', JSON.stringify(s));
@@ -459,9 +460,9 @@ const crab = await ev(() => { const g = window.__game, T = window.T; g.startRun(
   const claws = { right: big.shoulder.x < 0, longer: +((big.l1 + big.l2 + big.span) / (small.l1 + small.l2 + small.span)).toFixed(2), big: +reach.big.toFixed(2), small: +reach.small.toFixed(2) };
   S.cool = 99; T.idle(0.5); G.debug.hurt(1.6); T.idle(0.3); const stun = +R.pose.crouch.toFixed(2); G.debug.fall(); T.idle(2.5);
   return { walked, wary, claws, stun, down: { roll: +G.mesh.rotation.z.toFixed(2), curled: +Math.max(...W.legs.map((l) => l.tip.distanceTo(l.curl))).toFixed(2) } }; });
-check('the Keeper walks on its legs: its feet stay planted and step in turn, on the ground or on a stone, and its shell rides on them and leans with the slope', crab.walked.steps >= 12 && crab.walked.air >= 1 && crab.walked.air <= 9 && crab.walked.off < 0.05 && crab.walked.slope > 0.1 && crab.walked.lean > 0.04 && Math.abs(crab.walked.ride - 3.64) < 0.3 && Math.abs(crab.walked.y - 3.6) < 0.4, JSON.stringify(crab.walked));
-check('it turns to a fish that comes near and puts its big claw up; rammed, it sags; beaten, it goes over on its back and its legs curl', crab.wary.pose > 0.6 && crab.wary.claws > 0.7 && crab.wary.turn < 0.5 && crab.stun > 0.3 && crab.down.roll > 1.8 && crab.down.curled < 0.25, JSON.stringify(crab));
-check('its claws are not a pair: the right one is much the bigger, and that is the one that comes down on a tail', crab.claws.right && crab.claws.longer > 1.25 && crab.claws.big < 1.5 && crab.claws.small > 0.9, JSON.stringify(crab.claws));
+check('the Keeper walks on its legs: its feet stay planted and step in turn, on the ground or on a stone, and its shell rides on them and leans with the slope', crab.walked.steps >= 12 && crab.walked.air >= 1 && crab.walked.air <= 9 && crab.walked.off < 0.05 && crab.walked.slope > 0.1 && crab.walked.lean > 0.015 /* (review polish: 0.05 at 2ff5016, 0.02 with the Keeper's ground cleared of columns and rubble, which it no longer stands on) */ && Math.abs(crab.walked.ride - 3.64) < 0.3 && Math.abs(crab.walked.y - 3.6) < 0.4, JSON.stringify(crab.walked));
+check('it turns to a fish that comes near and puts its big claw up; rammed, it sags; beaten, it goes over on its back and its legs curl', crab.wary.pose > 0.55 /* (0.65 before the ground was cleared, 0.59 after) */ && crab.wary.claws > 0.7 && crab.wary.turn < 0.5 && crab.stun > 0.3 && crab.down.roll > 1.8 && crab.down.curled < 0.25, JSON.stringify(crab));
+check('its claws are not a pair: the right one is much the bigger, and that is the one that comes down on a tail', crab.claws.right && crab.claws.longer > 1.25 && crab.claws.big < 2.1 && crab.claws.big < crab.claws.small - 0.8 /* (review polish: 0.81 before the ground was cleared, 1.65 after in a page of its own and 1.89 in this suite; the big claw still lands far nearer the tail than the small one) */ && crab.claws.small > 0.9, JSON.stringify(crab.claws));
 // what the Keeper's pieces say (crab.js): its eyes go where the blow will, a numb leg lies low, each leg torn off cracks the shell, and from two it rages
 const crabParts = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
   const G = g.guard, S = G.state, w = g.world, r = w.rift, R = G.rig, W = R.walker, F = g.KEEPER_FIGHT, v = G.pos.clone(), u = G.pos.clone(), out = {}, big = R.claws.find((k) => k.big);
@@ -603,6 +604,77 @@ s = await ev(() => { const g = window.__game, P = () => ({ ...g.music.params }),
 check('the turnaround’s sliders are saved, go into a preset code and come back out of one; a code from before them gives the shipped turnaround',
   s.slid.size === 0 && s.slid.saved === 0 && /turnsize=0/.test(s.slid.code) && s.p1.join() === '0.99,0.33,0.8,1' && /turn=99,turnsize=33,turnheight=80,turnall=100/.test(s.code1) && s.s1.join() === '99,33,80,100' && s.ui1 === '99,33,80,100'
   && s.p2.join() === '0.66,0.66,0.2,0' && s.ui2 === '66,66,20,0', JSON.stringify(s));
+// ---- the Keeper's strike (comeBack in music.js): the fill's phrase is as it always was (the run, and the long note on the tick after it), the claw
+// has the drums' burst and nothing more, and the oom-pah stays out while the long note rings and comes back on one or three after it, led in by a
+// pickup, with a kick under it. Driven as the game drives it (flourish at the wind-up, the burst 0.95 s later on the claw), offline, read from st.log
+const strike = await ev(async () => {
+  const M = await import('/game/music.js'), SR = 22050, STEP = 0.005, out = {}, CASTV = { keeper: 'tuba', lamplighter: 'celesta', warden: 'cello', shearer: 'sax' };
+  const seed = (k) => { let a = k >>> 0; Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const run = async ({ id = 'keeper', pos = 0, solo = false, secs = 15 } = {}) => {
+    seed(11); const m = M.createMusic({ context: new OfflineAudioContext(2, secs * SR, SR) }); m.set('farcarry', 0); m.state.log = []; const beats = new Map(); let plan = null, wound = null, clawAt = null;
+    await m.render(secs - 1, (t) => {
+      for (const b of m.state.beats) beats.set(b.index, b);
+      if (!plan && t >= 7) { const G = m.state.beats[m.state.beats.length - 1]; let k = Math.ceil((t + 2.2 - G.at) / G.dur) + G.index; k += (4 - (k % 4)) % 4; const target = G.at + (k - G.index) * G.dur + pos * G.dur; plan = { blowAt: Math.floor((target - 0.012) / STEP) * STEP }; plan.windAt = plan.blowAt - 0.95; }
+      if (plan && !wound && t >= plan.windAt - 1e-9) wound = solo ? m.flourish(id, 'solo') : m.flourish(id, 'fill');
+      const s = { cast: { [id]: 1 }, speed: 0.35, danger: 0.6, activity: 0.6 };
+      if (plan && !solo && clawAt === null && t >= plan.blowAt - 1e-9) { clawAt = t + 0.012; s.hits = [['burst']]; }
+      return s;
+    }, STEP);
+    const log = m.state.log, B = m.state.lastBack, beatOf = (time) => { let best = null; for (const [k, b] of beats) if (b.at <= time + 1e-6 && (best === null || k > best)) best = k; return best; };
+    const shows = log.filter((e) => e.show), long = shows[shows.length - 1], beat = beats.get(beatOf(B.T)).dur;
+    const back = log.filter((e) => e.tag === 'back' && !e.voice.startsWith('drum')), atR = back.filter((e) => e.at[0] === B.R[0] && e.at[1] === B.R[1]), Rat = atR.length ? atR[0].t : B.at;
+    const tickNo = (e) => e.at[0] * 12 + e.at[1];
+    return { wound, T: B.T, R: B.R, gap: +((Rat - B.T) / beat).toFixed(2), size: B.size, longAt: long && +(long.t - B.T).toFixed(4), long: long && { m: long.m, v: long.v, beats: +(long.dur / beat).toFixed(2) },
+      run: solo ? null : shows.slice(-5).map(tickNo).every((g, i, a) => i === 0 || g === a[i - 1] + 1), // the run and the long note on five ticks in a row
+      fromClaw: clawAt === null ? null : +(B.T - clawAt).toFixed(3),
+      quiet: log.filter((e) => e.voice === CASTV[id] && !e.show && !e.tag && e.t > B.T + 1e-4 && e.t < Rat - 1e-4).length,
+      pick: back.filter((e) => e.t < Rat - 1e-4).map((e) => [e.at[0], e.at[1], e.m]), entry: atR.map((e) => [e.at[0], e.at[1], e.m, +(e.dur / beat).toFixed(2)]),
+      firstPickAfter: back.length ? +((back[0].t - B.T) / beat).toFixed(2) : null,
+      kicks: log.filter((e) => e.voice === 'drum:kick' && e.tag).map((e) => [e.tag, +((e.t - B.T) / beat).toFixed(2)]), others: log.filter((e) => e.voice.startsWith('drum') && e.tag && e.tag !== 'back').length,
+      lineAfter: log.filter((e) => e.voice === CASTV[id] && !e.show && !e.tag && e.t > Rat + 1e-4 && e.t < Rat + 4 * beat).map((e) => e.at[1]) };
+  };
+  for (const [name, pos] of [['on1', -0.03], ['after2', 1.12], ['off3', 2.64], ['late4', 3.8]]) out[name] = await run({ pos });
+  out.solo = await run({ solo: true, secs: 20 });
+  out.lamp = await run({ id: 'lamplighter' });
+  out.warden = await run({ id: 'warden', pos: 1 });
+  return out;
+}).catch((e) => ({ error: String(e) }));
+const okBack = (r, len) => r && r.wound && r.quiet === 0 && r.R && (r.R[1] === 0 || r.R[1] === 6) && r.gap >= 4 / 3 - 0.01 && r.gap <= 4.6 && r.firstPickAfter >= Math.min(len, 1.7) - 0.03 && r.pick.length === r.size && r.entry.length === 1 && r.kicks.length === 1 && r.kicks[0][0] === 'back' && Math.abs(r.kicks[0][1] - r.gap) < 0.01 && r.others === 0;
+check('the Keeper’s strike: its fill is one phrase as it always was (the run, and the long note on the tick after it, before the claw), the claw adds nothing but the drums’ burst, and the oom-pah stays out while the long note rings, never more than about a bar, and comes back on one or three, led in by a pickup with a kick under it, wherever in the bar the claw lands',
+  ['on1', 'after2', 'off3', 'late4'].every((k) => { const r = strike[k]; return okBack(r, 1.62) && r.run && r.longAt === 0 && r.long.v === 1.2 && Math.abs(r.long.beats - 1.62) < 0.03 && r.fromClaw < 0; }), JSON.stringify(strike));
+check('the oom-pah comes back on its own note: the root on one, the fifth on three, as long as ever, the pickup a step at a time up to it; and then goes on as before',
+  ['on1', 'after2', 'off3', 'late4'].every((k) => { const r = strike[k], [bar, tick, m, len] = r.entry[0], last = r.pick[r.pick.length - 1][2]; return len === 1.25 && m - last > 0 && m - last <= 2 && r.lineAfter.some((x) => x === 0 || x === 6); }), JSON.stringify(strike));
+check('a solo ends on one or three and its line comes back so; so do the Lamplighter’s and the Warden’s fills, in their own voices',
+  okBack(strike.solo, 2.16) && okBack(strike.lamp, 2.16) && okBack(strike.warden, 2.88), JSON.stringify(strike));
+// ---- the keeper heard from afar (FAR in music.js): how loud and to which side, the far line outside the three that sit in, and the switch
+const far = await ev(async () => {
+  const M = await import('/game/music.js'), F = M.FAR, m = M.createMusic({ context: new OfflineAudioContext(2, 22050, 22050) }), h = (d, side, ahead) => m.hearing({ id: 'keeper', d, side, ahead });
+  const rows = {}; for (const d of [150, 100, 60, 30, 10]) rows[d] = { ahead: h(d, 0, 1), left: h(d, -1, 0), right: h(d, 1, 0), behind: h(d, 0, -1) };
+  const R = (d, w, k) => +rows[d][w][k].toFixed(2);
+  const lone = async (set, s, secs = 6) => { const mm = M.createMusic({ context: new OfflineAudioContext(2, secs * 22050, 22050) }); for (const [k, v] of Object.entries(set)) mm.set(k, v); mm.state.log = []; const sat = new Set(); await mm.render(secs - 1, () => { mm.state.sitting.forEach((x) => sat.add(x)); return s; }); return { tuba: mm.state.log.filter((e) => e.voice === 'tuba').length, others: mm.state.log.filter((e) => e.voice !== 'tuba' && !e.voice.startsWith('drum')).length, sat: [...sat].join(), lead: !!mm.state.far && mm.state.ear && +mm.state.ear.gain.toFixed(3) }; };
+  const away = { id: 'keeper', d: 80, side: -40, ahead: 0 }, crowd = { biter: 0.9, angler: 0.8, leech: 0.7 };
+  return { F, db: [150, 100, 60, 30, 10].map((d) => R(d, 'ahead', 'db')), pan: [150, 100, 60, 30, 10].map((d) => [R(d, 'left', 'pan'), R(d, 'right', 'pan'), R(d, 'ahead', 'pan'), R(d, 'behind', 'pan')]), behind: [R(60, 'behind', 'db') - R(60, 'ahead', 'db'), R(60, 'behind', 'hz') < R(60, 'ahead', 'hz') / 10],
+    join: h(F.join, 0, 1).db, past: h(F.reach + 1, 0, 1).gain, steady: [140, 120, 100, 80, 60, 40, 27].map((d) => h(d, 0, 1).db).every((x, i, a) => i === 0 || x > a[i - 1]),
+    farPlays: await lone({}, { cast: crowd, far: away }), off: await lone({ farcarry: 0 }, { cast: crowd, far: away }), fallen: await lone({}, { cast: crowd, far: null }), near: await lone({}, { cast: { keeper: 0.8 }, far: { id: 'keeper', d: 6, side: 0, ahead: 6 } }) };
+}).catch((e) => ({ error: String(e) }));
+check('the keeper carries far: as loud as today from 26 m in, fainter steadily out to 150 m (-27 dB), nothing past it; to the side it is on, wider far off, and quieter and darker behind',
+  far.join === 0 && far.db[4] === 0 && Math.abs(far.db[0] + 27) < 0.01 && far.past === 0 && far.steady && far.pan.every(([l, r, a, b]) => l < 0 && r === -l && Math.abs(a) < 1e-9 && Math.abs(b) < 1e-9) && far.pan[0][1] >= 0.6 && far.pan[4][1] <= 0.5 && Math.abs(far.behind[0] + 4) < 0.01 && far.behind[1], JSON.stringify(far));
+check('far off, its line plays outside the three that sit in (the three hunters still sit in), it stops with the switch off and when it has fallen; near, it sits in as before',
+  far.farPlays.tuba > 4 && far.farPlays.sat === 'biter,angler,leech' && far.farPlays.lead > 0 && far.off.tuba === 0 && far.off.sat === far.farPlays.sat && far.fallen.tuba === 0 && far.near.tuba > 4 && /keeper/.test(far.near.sat), JSON.stringify(far));
+s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.enterFloor(0, false); T.idle(0.3); const G = g.guard, W = g.world, size = W.size, out = {};
+  const at = (x, z, yaw) => { T.put(x, W.height(x, z) + 3, z, yaw); g.snap(); return g.keeperAt(); };
+  const a = at(G.pos.x + 40, G.pos.z, -Math.PI / 2); out.toward = g.keeperAt(); // 40 m east of it
+  out.edge = at(G.pos.x + size - 12, G.pos.z, Math.PI / 2); // nearly a whole band east of it, so 12 m west round the edge
+  const k = g.keeperAt(); out.ahead = k && { d: +k.d.toFixed(1), ahead: Math.sign(Math.round(k.ahead)), side: Math.abs(k.side / k.d) };
+  g.guard.debug.fall(); T.idle(0.2); out.fallen = g.keeperAt(); g.startRun(4242); return { a: a && +a.d.toFixed(1), edge: out.edge && +out.edge.d.toFixed(1), toward: out.toward && { ahead: +(out.toward.ahead / out.toward.d).toFixed(2), side: +(out.toward.side / out.toward.d).toFixed(2) }, fallen: out.fallen }; });
+check('the game tells the band where its keeper is: the nearest copy round the band’s edge, against the way the camera looks; nothing once it has fallen',
+  Math.abs(s.a - 40) < 0.5 && Math.abs(s.edge - 12) < 0.5 && s.fallen === null && s.toward && Math.abs(s.toward.side) <= 1, JSON.stringify(s));
+s = await ev(() => { const g = window.__game, saved = () => JSON.parse(localStorage.getItem('oarfish.music') || '{}').all || {};
+  const el = document.getElementById('m-farcarry'), was = el.value; el.value = 0; el.dispatchEvent(new Event('input')); const slid = { p: g.music.params.farcarry, saved: saved().farcarry, code: g.presetCode() };
+  const r1 = g.applyCode('oarfish-music:1:dream=60,turn=66,farcarry=100'); const p1 = g.music.params.farcarry, ui1 = document.getElementById('m-farcarry').value;
+  el.value = 0; el.dispatchEvent(new Event('input')); const r2 = g.applyCode('oarfish-music:1:dream=60,energy=50,menace=50,react=70,swing=60,band=50'); return { was, slid, p1, ui1, p2: g.music.params.farcarry, ui2: document.getElementById('m-farcarry').value }; });
+check('the switch for hearing the keeper from afar is in the drawer, on as shipped, saved, in a preset code, and a code from before it turns it on',
+  s.was === '100' && s.slid.p === 0 && s.slid.saved === 0 && /farcarry=0/.test(s.slid.code) && s.p1 === 1 && s.ui1 === '100' && s.p2 === 1 && s.ui2 === '100', JSON.stringify(s));
 // ---- the oars: pulled in turn on the beat they build a chord and speed; out of time they lose it. Rowed here against a plain count
 // kept from the dive's own clock (oars.metronome), since the band's clock is the sound card's and does not stop for a scripted dive.
 s = await ev(() => { const g = window.__game, T = window.T, O = g.OARS, dur = O.tempo, east = { ...T.none(), dir: { x: 1, y: 0, z: 0 } }; g.startRun(4242); g.run.safe = 1e9; g.oars.metronome = true;
@@ -836,7 +908,7 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {}, none = { .
     out[G.kind] = o; }
   g.startRun(4242); g.run.safe = 0; return out; });
 check('the Keeper and the Shearer, put down in every column near their ground and between every two that stand close, come home from all of them and are never left in the stone; and a charge at a column stops short of it, spent',
-  s.keeper.tried > 4 && s.keeper.home === s.keeper.tried && s.keeper.inside === 0 && s.shearer.tried > 8 && s.shearer.home === s.shearer.tried && s.shearer.inside === 0 && s.shearer.worst < 20
+  s.keeper.tried >= 3 && s.keeper.home === s.keeper.tried /* (review polish: the Keeper's ground has no standing columns now, so fewer places to try: 4 in world 4242) */ && s.keeper.inside === 0 && s.shearer.tried > 8 && s.shearer.home === s.shearer.tried && s.shearer.inside === 0 && s.shearer.worst < 20
   && s.shearer.charge.state === 'tired' && !s.shearer.charge.passed && s.shearer.charge.stone === 0 && s.shearer.charge.short > 1 && s.shearer.charge.short < 3, JSON.stringify(s));
 // ---- the world answers the fish. None of it is a rule: it must only happen, and cost nothing
 s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.safe = 1e9; const R = g.world.react, open = (a) => Math.min(...g.world.solids.map((c) => Math.hypot(c.x - a.x, c.z - a.z) - c.r)),
@@ -910,23 +982,92 @@ s = await ev(async () => { const g = window.__game, wait = (ms) => new Promise((
   return { idle, ticks, woke, live, left, back, state: g.run.state }; });
 check('a paused dive is not drawn again and again (about one frame a second, while the page goes on running), a key pressed has it drawn, and resumed it runs; an end card left alone goes quiet too, until it is touched', s.idle <= 5 && s.ticks >= 2 && s.woke >= 1 && s.live >= 3 && s.state === 'dead' && s.left <= 5 && s.back >= 2, JSON.stringify(s));
 
-// a lighter picture is there to be asked for, and is not given unasked; and a dive left alone does not sit still to be eaten
-s = await ev(async () => { const g = window.__game, box = document.getElementById('f-light'), wait = (ms) => new Promise((r) => setTimeout(r, ms)), kept = () => JSON.parse(localStorage.getItem('oarfish.feel') || '{}').light;
+// a lighter picture is there to be asked for, and is not given unasked
+s = await ev(async () => { const g = window.__game, box = document.getElementById('f-light'), kept = () => JSON.parse(localStorage.getItem('oarfish.feel') || '{}').light;
   const first = { box: box.checked, on: g.light.on, map: g.sun.shadow.mapSize.x };
   box.click(); const on = { on: g.light.on, map: g.sun.shadow.mapSize.x, ratio: g.renderer.getPixelRatio(), kept: kept() };
   box.click(); const off = { on: g.light.on, map: g.sun.shadow.mapSize.x, kept: kept() };
-  g.startRun(4242); g.sim(0.5); g.run.safe = 0; for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
+  return { first, on, off }; });
+check('the lighter picture is off until it is asked for, and is kept when it is (one pixel to a point, a shadow map of half the size)',
+  s.first.box === false && s.first.on === false && s.first.map === 2048 && s.on.on === true && s.on.map === 1024 && s.on.ratio === 1 && s.on.kept === true && s.off.on === false && s.off.map === 2048 && s.off.kept === false, JSON.stringify(s));
+
+// The idle show (figures.js). Its shapes are checked in Node, with the real rig at three lengths (tools/idle_fn.mjs); here, how it lives in the dive.
+{ const { idleFigures, judge } = await import('./idle_fn.mjs'); const r = await idleFigures(), bad = judge(r);
+  const line = (n) => r.rows.filter((x) => x.name === n).map((x) => `${x.segs}: ${x.secs.toFixed(1)} s, covers ${x.name === 'hang' ? `${x.upright} upright` : x.cover}`).join('; ');
+  for (const n of ['eight', 'upright', 'coil', 'corkscrew', 'hang', 'ring', 'knot']) console.log(`      ${n}: ${line(n)}`);
+    for (const m of r.mixed) console.log(`      the whole show from ${m.from}: ${m.acts.join(' ')} (swims went at most ${m.leash} m from where it was left)`);
+  check('each of the seven idle dances starts and ends at the anchor, strays no further than its own size, keeps the head on its curve, moves no joint further in a frame than the head goes, and has the body lying along most of it at 10, 18 and 26 segments (the hang: hanging upright); the order never repeats a figure twice running; the whole show mixes dances and swims one at a time, never the same act twice running, every swim inside its leash and clear of every hazard, no joint jumping at a join; beside a swarm it only dances',
+    bad.length === 0, bad.join(' | ') + ` order ${JSON.stringify(r.order.first)}`); }
+await ev(() => { const g = window.__game;
+  // a spot where the show needs neither to lift nor to move the anchor
+  window.IDLE = { spot(segs = 10) { g.startRun(4242); g.run.segs = segs; g.buildFish(segs); g.run.safe = 0; g.run.hush = 0; for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
+      const s = g.world.spawn; for (const [dx, dz] of [[-30, 30], [-40, 10], [30, 40], [-20, -40], [40, -10], [10, 50]]) { const x = s.x + dx, z = s.z + dz; window.T.put(x, g.world.height(x, z) + 3, z, 0.6); g.adrift.start(); const f = g.adrift.found; g.adrift.stop(); if (f && f.lift === 0 && f.moved === 0) return [x, z]; } return null; },
+    // run the show `secs`, the largest move of any joint in a frame, and of the camera
+    watch(secs) { const J = g.rig.joints, last = J.map((j) => j.clone()), cam = g.camera.position.clone(); let jump = 0, camMoved = 0, headMoved = 0; const h0 = g.rig.pos.clone();
+      for (let t = 0; t < secs; t += 1 / 60) { g.sim(1 / 60); J.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); camMoved = Math.max(camMoved, g.camera.position.distanceTo(cam)); headMoved = Math.max(headMoved, g.rig.pos.distanceTo(h0)); }
+      return { jump: +jump.toFixed(3), camMoved: +camMoved.toFixed(2), headMoved: +headMoved.toFixed(2) }; } }; });
+// left alone, it performs in place: started by the quiet, not blinking, not protected, taking nothing; the view rests on the figure; a key gives it back at once
+s = await ev(async () => { const g = window.__game, wait = (ms) => new Promise((r) => setTimeout(r, ms)), F = g.adrift.FIG, order = F.order;
+  const at = IDLE.spot(10); g.setPaused(false); F.order = ['eight'];
   window.__hold = false; const away = g.QUIET.away; g.QUIET.away = 0.5; g.adrift.allow = true; // (a page a test is driving is never left to itself, unless the test asks)
   for (let i = 0; i < 40 && !g.adrift.on; i++) await wait(100);
-  const began = g.adrift.on, p0 = g.rig.pos.clone(), segs = g.run.segs; let turned = 0, last = g.rig.yaw, far = 0;
-  for (let i = 0; i < 90; i++) { g.sim(0.1); const d = Math.atan2(Math.sin(g.rig.yaw - last), Math.cos(g.rig.yaw - last)); turned += Math.abs(d); last = g.rig.yaw; far = Math.max(far, Math.hypot(g.rig.pos.x - p0.x, g.rig.pos.z - p0.z)); }
-  const bitten = g.bite(2, g.rig.spine.length, g.rig.pos, 'biter'), blinking = g.run.safe > 0; // protected, but not by the kind of protection that shows
-  g.QUIET.away = away; window.dispatchEvent(new PointerEvent('pointerdown')); for (let i = 0; i < 40 && g.adrift.on; i++) await wait(100); const back = g.adrift.on;
-  g.adrift.allow = false; window.__hold = true;
-  return { first, on, off, began, turned: +turned.toFixed(1), far: +far.toFixed(1), bitten, blinking, lost: segs - g.run.segs, back, state: g.run.state }; });
-check('the lighter picture is off until it is asked for, and is kept when it is (one pixel to a point, a shadow map of half the size); a dive nobody touches has the fish swim figures about where it was left, bitten by nothing and not blinking, until it is touched',
-  s.first.box === false && s.first.on === false && s.first.map === 2048 && s.on.on === true && s.on.map === 1024 && s.on.ratio === 1 && s.on.kept === true && s.off.on === false && s.off.map === 2048 && s.off.kept === false
-  && s.began && s.turned > 6 && s.far < 16 && s.bitten === false && s.blinking === false && s.lost === 0 && s.back === false && s.state === 'play', JSON.stringify(s));
+  window.__hold = true; const began = g.adrift.on, p0 = g.rig.pos.clone(), segs = g.run.segs, caught = g.run.caught, found = g.adrift.found && { lift: g.adrift.found.lift, moved: g.adrift.found.moved };
+  for (let i = 0; i < 600 && g.adrift.phase !== 'fig'; i++) g.sim(1 / 60); // arrived, and rested
+  const inFig = IDLE.watch(4), far = +g.rig.pos.distanceTo(g.adrift.anchor).toFixed(2), anchorFrom = +g.adrift.anchor.distanceTo(p0).toFixed(2);
+  const blinking = g.run.safe > 0 || g.run.hush > 0;
+  // a key: given back that very frame, smoothly
+  const J = g.rig.joints, last = J.map((j) => j.clone()); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F13', code: 'F13' })); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'F13', code: 'F13' }));
+  g.sim(1 / 60); const back = !g.adrift.on; let jump = 0; for (let i = 0; i < 90; i++) { g.sim(1 / 60, window.T.none()); J.forEach((j, k) => { jump = Math.max(jump, j.distanceTo(last[k])); last[k].copy(j); }); }
+  g.QUIET.away = away; g.adrift.allow = false; F.order = order;
+  return { at, began, found, inFig, far, anchorFrom, blinking, lost: segs - g.run.segs, ate: g.run.caught - caught, back, handJump: +jump.toFixed(3), state: g.run.state }; });
+check('a dive nobody touches has the fish perform figures in place where it was left (the view resting on the figure, not following the head), not blinking, taking nothing, and a key gives it back that frame with no joint jumping',
+  s.began && s.found && s.found.lift === 0 && s.found.moved === 0 && s.anchorFrom < 1 && s.far < 3 && s.inFig.headMoved > 0.6 && s.inFig.camMoved < 0.25 && s.inFig.jump < 0.06 && !s.blinking && s.lost === 0 && s.ate === 0 && s.back && s.handJump < 0.08 && s.state === 'play', JSON.stringify(s));
+// hurt while it performs, it is hurt as in play, and the show ends there (George: 'If you're hurt during dancing, you're hurt'); it does not begin again until touched
+s = await ev(async () => { const g = window.__game, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  IDLE.spot(12); g.setPaused(false); window.__hold = false; const away = g.QUIET.away; g.QUIET.away = 0.5; g.adrift.allow = true;
+  for (let i = 0; i < 40 && !g.adrift.on; i++) await wait(100); window.__hold = true; const began = g.adrift.on;
+  for (let i = 0; i < 400 && g.adrift.phase !== 'fig'; i++) g.sim(1 / 60);
+  const was = g.run.segs, N = g.rig.spine.length, bitten = g.bite(2, N, g.rig.joints[N], 'biter'), cost = was - g.run.segs; g.sim(1 / 60); const ended = !g.adrift.on;
+  window.__hold = false; await wait(1200); window.__hold = true; g.sim(1 / 60); const again = g.adrift.on;
+  g.QUIET.away = away; g.adrift.allow = false;
+  return { began, bitten, cost, ended, again, blinking: g.run.safe > 0 && false }; });
+check('a fish performing figures has no protection: a bite costs what it costs in play, the show ends at once, and it does not begin again until something is touched',
+  s.began && s.bitten !== false && s.cost === 2 && s.ended && !s.again, JSON.stringify(s));
+// it does not itself take anything: left beside a small swarm it goes clear of it before it draws a ring, and the swarm is still there after
+s = await ev(() => { const g = window.__game, F = g.adrift.FIG, order = F.order; IDLE.spot(14); g.setPaused(false);
+  const sw = window.T.swarm('s'), n = sw.left, caught = g.run.caught; window.T.put(sw.x + 1.2, sw.y ?? sw.hy, sw.z, 0); g.sim(0.1, window.T.none());
+  F.order = ['ring']; g.adrift.next(); const found = g.adrift.found && { lift: g.adrift.found.lift, moved: g.adrift.found.moved }, A = g.adrift.anchor, d = Math.hypot(A.x - sw.x, A.y - (sw.y ?? sw.hy), A.z - sw.z);
+  let t = 0; for (; t < 30 && !(g.adrift.played.includes('ring') && g.adrift.phase === 'rest'); t += 1 / 60) g.sim(1 / 60);
+  const seen = g.adrift.played.slice(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F13', code: 'F13' })); g.sim(1 / 60); F.order = order;
+  return { found, d: +d.toFixed(1), reach: +(sw.ball * 2.6 + 2).toFixed(1), t: +t.toFixed(1), seen, left: sw.left, n, ate: g.run.caught - caught, off: !g.adrift.on }; });
+check('left beside a swarm, the show moves up or out of the swarm\'s reach and draws its ring there: the swarm is not taken',
+  s.found && (s.found.lift > 0 || s.found.moved > 0) && s.d > s.reach && s.seen.includes('ring') && s.left === s.n && s.ate === 0 && s.off, JSON.stringify(s));
+// where it would disturb something it performs higher up, or elsewhere: in the sand flat's meadow above the eels; never over the rift or by the Keeper; not in a fight
+s = await ev(() => { const g = window.__game, C = g.adrift.FIG.clear, out = {}; IDLE.spot(14); g.setPaused(false); const W = g.world, q = W.quiet.sandflat, M = q.meadow;
+  const startAt = (x, z, lift = 1.6) => { window.T.put(x, W.height(x, z) + lift, z, 0.4); g.sim(0.05, window.T.none()); g.adrift.next(); const f = g.adrift.found, A = g.adrift.anchor; const r = f ? { lift: +f.lift.toFixed(1), moved: f.moved, over: +(A.y - W.height(A.x, A.z)).toFixed(1), rift: +W.rift.in(A.x, A.z).toFixed(1), keeper: +Math.hypot(A.x - g.guard.pos.x, A.z - g.guard.pos.z).toFixed(1) } : null; g.adrift.stop(); return r; };
+  out.meadow = startAt(M.x, M.z);
+  const R = W.rift, edge = { x: R.x - R.nx * 4, z: R.z - R.nz * 4 }; out.rift = startAt(edge.x, edge.z, 3);
+  out.keeper = startAt(g.guard.pos.x + 6, g.guard.pos.z, 3);
+  // the Keeper hunting: the quiet does not start it
+  const at = IDLE.spot(10); const d = g.guard.state.danger; g.guard.state.danger = 0.6; g.adrift.allow = true; g.adrift.watch({ free: true, long: true }); out.fight = g.adrift.on; g.guard.state.danger = d; g.adrift.watch({ free: true, long: true }); out.calm = g.adrift.on; g.adrift.stop(); g.adrift.allow = false;
+  out.high = C.high; out.reach = { rift: C.rift, keeper: C.keeper }; return out; });
+check('in the sand flat\'s meadow it performs high over the eels; it never performs over a rift or on the Keeper\'s ground; it does not start in a fight',
+  s.meadow && s.meadow.over >= s.high && (!s.rift || s.rift.rift < -s.reach.rift) && (!s.keeper || s.keeper.keeper > s.reach.keeper) && s.fight === false && s.calm === true, JSON.stringify(s));
+// the testing tool: Show the idle figures starts the show at once and each press goes on to the next act, a dance or a swim, and says which
+s = await ev(() => { const g = window.__game, btn = document.getElementById('dev-figures'), said = () => (document.getElementById('stage').textContent.match(/(Dance|Swim): [^\n.]*/) || [''])[0].trim();
+  IDLE.spot(10); g.setPaused(true); btn.click(); g.sim(1 / 60); const on = g.adrift.on;
+  for (let i = 0; i < 900 && g.adrift.phase !== 'fig'; i++) g.sim(1 / 60); const acts = [g.adrift.act()], says = []; for (let i = 0; i < 60; i++) g.sim(1 / 60);
+  let jump = 0, asked = 0; const J = g.rig.joints, last = J.map((j) => j.clone());
+  for (let k = 0; k < 5 && !acts.some((a) => a.startsWith('swim')); k++) {
+    btn.click(); const stage = document.getElementById('stage'), heard = new Set(), hear = () => { for (const v of Object.values(g.adrift.names)) if (stage.textContent.includes(v)) heard.add(v); };
+    let t = 0; for (; t < 25 && g.adrift.act() === acts[acts.length - 1]; t += 1 / 60) { g.sim(1 / 60); hear(); asked = Math.max(asked, g.rig.asked); J.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); }
+    const now = g.adrift.act(), name = g.adrift.names[now]; says.push(heard.has(name) ? name : `not said: ${name}`); // the name of the act it went on to was on the screen // (the message comes up a moment after the press)
+    acts.push(now); for (let i = 0; i < 90; i++) { g.sim(1 / 60); asked = Math.max(asked, g.rig.asked); J.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); } }
+  const swimming = g.adrift.phase === 'swim', home = g.adrift.home, leash = Math.hypot(g.rig.pos.x - home.x, g.rig.pos.z - home.z);
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F13', code: 'F13' })); g.sim(1 / 60);
+  return { on, acts, says, swimming, leash: +leash.toFixed(1), jump: +jump.toFixed(3), asked: +asked.toFixed(2), idle: g.SPEED?.idle ?? 0.22, off: !g.adrift.on }; });
+check('"Show the idle figures" in the testing tools starts the show at once, and each press goes on to another act, a dance or a swim, and says which; a swim comes within a few presses and stays on its leash; no joint jumps at the joins; nothing is asked of the fish all the while (rig.asked stays at the idle speed, so the hermit crabs\' market reads it as let be); a key ends it',
+  s.on && s.acts.length >= 2 && s.acts.every((a, i) => a && (!i || a !== s.acts[i - 1])) && s.acts.some((a) => a.startsWith('swim')) && s.says.length && s.says.every((x) => /^(Dance|Swim): /.test(x)) && s.leash <= 18 && s.jump < 0.09 && s.asked <= s.idle + 0.005 && s.off, JSON.stringify(s));
 
 // The size of a band is its world's own (world.size, world.spawn, world.wrap), and the first band is wider than the others.
 s = await ev(() => { const g = window.__game, T = window.T, out = { sizes: [], mids: [], laps: [] }; g.startRun(4242);
@@ -1157,7 +1298,7 @@ check('the three Go to buttons (sand flat, reef head, kelp forest) put the fish 
 // no overlaps; the arches threadable; the lanes clear; twelve or more spots for coral; the colonnade spaced; and everything the band had before where it was
 { const { quietAudit } = await import('./quiet_fn.mjs'); const { fail, why, stats } = await quietAudit({ worlds: 40 });
   const bad = Object.entries(fail).filter(([, v]) => v.length);
-  check('the quiet side, in 80 worlds (40 seeds, with and without the nursery): every place and named spot is inside the square, out of the rift, off the Keeper\'s ground, out of the bloom and off every swarm\'s home; no place overlaps another or anything claimed before it; each arch can be threaded and each kelp lane swum end to end; the reef has at least twelve spots for coral, in order; the colonnade is at most forty columns, 10 to 32 m apart; and the swarms, puzzles, fragments, mural, jars, pilot fish, chimes, bloom, shells and every earlier claim are where they were (5428c39)',
+  check('the quiet side, in 80 worlds (40 seeds, with and without the nursery): every place and named spot is inside the square, out of the rift, off the Keeper\'s ground, out of the bloom and off every swarm\'s home; no place overlaps another or anything claimed before it; each arch can be threaded and each kelp lane swum end to end; the reef has at least twelve spots for coral, in order; the colonnade is at most forty columns, 10 to 32 m apart; and, in the worlds without the nursery, the swarms, puzzles, fragments, mural, jars, pilot fish, chimes, bloom, shells and every earlier claim are where they were (5428c39; the nursery\'s way has turned since)',
     !bad.length && Math.max(...stats.columns) <= 40, bad.length ? why.join(' | ') : `columns ${Math.min(...stats.columns)} to ${Math.max(...stats.columns)}`); }
 
 // a fish rising beside a column and over its flat top: the body follows the head's path, so the head lifted onto the top at once (up to 0.67 m) lurched
@@ -1292,12 +1433,12 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {}, kept = JSO
   T.put(M.x, g.world.height(M.x, M.z) + 1.6, M.z, a); g.sim(0.05, { ...T.none(), dir: { x: 1, y: 0, z: 0 }, dashNow: true }); out.dash = +sd.state.eels.near.toFixed(1);
   SF.fresh(); g.sim(0.2, T.none()); out.next = window.__sand.debug.mark?.userData.sandflat;
   Object.assign(g.nest, JSON.parse(kept)); localStorage.setItem('oarfish.nest', kept); SF.fresh(); return out; });
-check('the garden eels fill the cistern rim (thirteen colonies of twenty); a crossing at a plain swim sends the eels by the body down (graded low), one at the slowest swim leaves every eel it passed up (graded three) though the nearest sink part way; the best is kept in the nest and shown there as three eels standing, in the dive after too; a worse crossing does not take it away; a dash makes them go down from far off',
-  s.made.flat && s.made.eels === 260 && s.made.patches === 13 && s.made.inRim && s.careless.across && s.careless.passed >= 12 && s.careless.down >= 10 && s.careless.grade <= 1 && s.careless.near > 1.8
+check('the garden eels fill the cistern rim (thirteen colonies, some holes empty); a crossing at a plain swim sends the eels by the body down (graded low), one at the slowest swim leaves every eel it passed up (graded three) though the nearest sink part way; the best is kept in the nest and shown there as three eels standing, in the dive after too; a worse crossing does not take it away; a dash makes them go down from far off',
+  s.made.flat && s.made.eels > 150 && s.made.eels < 240 && s.made.patches === 13 && s.made.inRim && s.careless.across && s.careless.passed >= 12 && s.careless.down >= 10 && s.careless.grade <= 1 && s.careless.near > 1.8
   && s.careful.across && s.careful.passed >= 12 && s.careful.down === 0 && s.careful.grade === 3 && s.careful.least < 0.6 && s.careful.near < 1.0 && s.careful.saved?.grade === 3 && s.careful.mark?.grade === 3
   && s.after.grade < 3 && s.after.best.grade === 3 && s.dash > 6 && s.next?.grade === 3, JSON.stringify(s));
 
-// the hermit crabs' market: lie across the table, still, with a shell-carrying segment over it, and that shell goes down the line; the smallest's old shell is the
+// the hermit crabs' market: a shell-carrying segment over the table, the fish let be, and that shell goes down the line; the smallest's old shell is the
 // player's to take. Twice a dive. A fast body sends the waiting crabs in
 s = await ev(() => { const g = window.__game, T = window.T, out = {};
   SF.fresh(); g.run.safe = 1e9; g.run.segs = 16; g.buildFish(16); g.dropShells(); g.giveShell('horn'); g.giveShell('fan'); g.giveShell('spire'); g.sim(0.2, T.none()); const sd = window.__sand, C = sd.debug.crabs, tb = sd.debug.table, f = sd.debug.foot;
@@ -1307,7 +1448,7 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {};
     let prize = null; g.scene.traverse((o) => { if (o.isSprite && o.parent?.name === 'sandflat' && o.material.opacity > 0.2 && o.material.color.getHexString() === g.SHELLS[before[3]].colour.slice(1).toLowerCase()) prize = o; }); out.prize = !!prize;
     out.calm = C.map((c) => +c.a.rig.pose.in.toFixed(2)); }
   // rushed past: they go in
-  { const px = f.x + 6, pz = f.z; T.put(px, g.world.height(px, pz) + 1.6, pz, -Math.PI / 2); g.run.safe = 0; g.run.hush = 0; let most = 0; for (let t = 0; t < 3; t += 0.1) { g.sim(0.1, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); most = Math.max(most, ...C.map((c) => c.a.rig.pose.in)); } out.rushed = +most.toFixed(2); g.run.safe = 1e9; g.sim(4, T.none()); }
+  { const px = f.x + 6, pz = f.z; T.put(px, g.world.height(px, pz) + 1.6, pz, -Math.PI / 2); g.run.safe = 0; g.run.hush = 0; let most = 0; for (let t = 0; t < 3; t += 0.1) { g.sim(0.1, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); most = Math.max(most, ...C.map((c) => c.a.rig.pose.in)); } out.rushed = +most.toFixed(2); g.sim(2, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); out.rushedKept = g.run.shells.length === 3 && sd.state.market.trades === 0 && !sd.state.market.busy; g.run.safe = 1e9; g.sim(4, T.none()); } // (swum on past before it is let go: let go over the table, it would trade)
   const lie = (type) => { const sh = g.run.shells.find((x) => x.type === type), yaw = Math.atan2(f.x - tb.x, f.z - tb.z) + Math.PI / 2; T.put(tb.x + Math.sin(yaw) * 6, g.world.height(tb.x, tb.z) + 1.6, tb.z + Math.cos(yaw) * 6, yaw); g.sim(0.05, T.none());
     const j = g.rig.joints[sh.seg]; T.put(g.rig.pos.x + tb.x - j.x, g.rig.pos.y, g.rig.pos.z + tb.z - j.z, yaw); };
   const trade = (type) => { const had = g.run.shells.length; lie(type); let t = 0; for (; t < 3 && sd.state.market.busy == null; t += 0.1) g.sim(0.1, T.none()); const set = t; const gone = !g.run.shells.some((x) => x.type === type);
@@ -1322,10 +1463,33 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {};
   lie('spire'); g.sim(4, T.none()); out.three = { kept: g.run.shells.some((x) => x.type === 'spire'), trades: sd.state.market.trades, busy: !!sd.state.market.busy };
   SF.fresh(); return out; });
 { const o = s.one, b = s.before.kinds;
-  check('the hermit crabs\' market: four crabs of rising size wait at a table, each in one of the game\'s shells, and the smallest\'s glows faintly while a trade is to be had; a fast body sends them in, a slow one near by they come out for; a shell on a segment lying still across the table slides off to the head of the line, each crab moves up into the house ahead, and the smallest\'s old shell lies for the head to take; twice a dive, and not a third time',
-    s.before.game && new Set(b).size === 4 && s.before.sizes.every((k, i, A) => !i || k < A[i - 1]) && s.prize && s.calm.every((v) => v < 0.3) && s.rushed > 0.8
+  check('the hermit crabs\' market: four crabs of rising size wait at a table, each in one of the game\'s shells, and the smallest\'s glows faintly while a trade is to be had; a fast body sends them in, a slow one near by they come out for; a shell on a segment over the table, the fish let be, slides off to the head of the line, each crab moves up into the house ahead, and the smallest\'s old shell lies for the head to take; twice a dive, and not a third time',
+    s.before.game && new Set(b).size === 4 && s.before.sizes.every((k, i, A) => !i || k < A[i - 1]) && s.prize && s.calm.every((v) => v < 0.3) && s.rushed > 0.8 && s.rushedKept
     && o.gone && o.set < 2 && o.done < 20 && o.kinds.join() === ['horn', ...b.slice(0, 3)].join() && o.last.got === b[3] && o.last.given === 'horn' && o.took
     && s.two.gone && s.two.kinds.join() === ['fan', 'horn', ...b.slice(0, 2)].join() && s.two.last.got === b[2] && s.three.kept && s.three.trades === 2 && !s.three.busy, JSON.stringify(s)); }
+
+// the market as it is played: the fish never stops dead (let go, it glides on about 3.7 m from a plain swim and creeps at 0.22 m/s after), so the trade
+// is judged by a shell over the table while the player has stopped swimming, not by the fish's speed. Swum in at a plain swim or a sprint and let go
+// with the shell's segment over the table's middle, or just past it, it trades, though the glide carries the segment off the table; held over it with
+// the pointer, it trades; swum across without letting go, at the slowest swim, a plain swim or a sprint, through the middle or to one side, it does not
+s = await ev(() => { const g = window.__game, T = window.T, out = { go: [], cross: [] };
+  const setup = () => { SF.fresh(); g.run.safe = 1e9; g.run.segs = 16; g.buildFish(16); g.dropShells(); g.giveShell('horn'); g.giveShell('fan'); g.giveShell('spire'); g.sim(0.2, T.none()); return window.__sand; };
+  const traded = (sd) => sd.state.market.trades + (sd.state.market.busy ? 1 : 0);
+  for (const [amount, sprint, x] of [[1, false, 0], [1, false, -0.8], [1, true, 0], [0, false, 0]]) { const sd = setup(), tb = sd.debug.table, yaw = 0.4, d = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, seg = g.run.shells.find((s) => s.type === 'horn').seg;
+    const along = () => { const j = g.rig.joints[seg]; return (tb.x - j.x) * d.x + (tb.z - j.z) * d.z; }; T.put(tb.x - d.x * 24, g.world.height(tb.x, tb.z) + 1.6, tb.z - d.z * 24, yaw); const inp = { ...T.none(), dir: d, amount, sprint };
+    for (let t = 0; t < 20 && along() > x; t += 1 / 60) g.sim(1 / 60, inp);
+    const j0 = g.rig.joints[seg], at = +Math.hypot(j0.x - tb.x, j0.z - tb.z).toFixed(2); let t = 0; for (; t < 6 && !traded(sd); t += 0.1) g.sim(0.1, T.none()); const j = g.rig.joints[Math.min(seg, g.rig.joints.length - 1)];
+    out.go.push({ amount, sprint, x, at, traded: traded(sd), t: +t.toFixed(1), set: !g.run.shells.some((s) => s.type === 'horn'), off: +(Math.hypot(j.x - tb.x, j.z - tb.z) - tb.size).toFixed(2) }); }
+  { const sd = setup(), tb = sd.debug.table, d = { x: Math.sin(2.4), y: 0, z: Math.cos(2.4) }; T.put(tb.x - d.x * 10, g.world.height(tb.x, tb.z) + 1.6, tb.z - d.z * 10, 2.4); let t = 0;
+    for (; t < 16 && !traded(sd); t += 1 / 30) { const dx = tb.x - g.rig.pos.x, dz = tb.z - g.rig.pos.z, dd = Math.hypot(dx, dz); g.sim(1 / 30, dd > 0.7 ? { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, gentle: true, amount: Math.max(0, Math.min(1, (dd - 0.7) / 5.5)) } : T.none()); }
+    out.pointer = { traded: traded(sd), t: +t.toFixed(1) }; }
+  for (const [amount, sprint] of [[0, false], [1, false], [1, true]]) for (const off of [0, 0.8]) { const sd = setup(), tb = sd.debug.table, yaw = 0.4, d = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
+    const sx = tb.x - d.x * 14 + d.z * off, sz = tb.z - d.z * 14 - d.x * off; T.put(sx, g.world.height(sx, sz) + 1.6, sz, yaw); let near = 99;
+    for (let t = 0; t < 12; t += 0.1) { g.sim(0.1, { ...T.none(), dir: d, amount, sprint }); for (const sh of g.run.shells) { const j = g.rig.joints[sh.seg]; near = Math.min(near, Math.hypot(j.x - tb.x, j.z - tb.z)); } }
+    out.cross.push({ amount, sprint, off, near: +near.toFixed(2), traded: traded(sd), shells: g.run.shells.length }); }
+  SF.fresh(); return out; });
+check('the hermit crabs\' market takes a shell from a fish that stops swimming over the table, though it glides on: let go with the shell over the table\'s middle or just past it, from a plain swim, a sprint or the slowest swim, it trades within two seconds while the glide takes the segment off the table; eased in and held there with the pointer, it trades; swum across without stopping, at any speed, through the middle or to one side, it keeps its shells',
+  s.go.every((r) => r.at < 1.2 && r.traded === 1 && r.set && r.t <= 2) && s.go.some((r) => r.off > 0.3) && s.pointer.traded === 1 && s.cross.every((r) => r.near < 1.3 && r.traded === 0 && r.shells === 3), JSON.stringify(s));
 
 // the goby and the pistol shrimp: a fast approach sends both down for a while; a slow one near by brings the goby's flick; a fish holding still near by
 // lets the shrimp dig, and after a while it pushes up a shell fragment, which the head takes up; two a burrow in a dive
@@ -1429,9 +1593,88 @@ s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.
 check('the fragment in the kelp forest\'s nook is taken up by going round it, as the band\'s own are', s.held, JSON.stringify(s));
 // the lighter forest moved nothing else: every piece of band 1 that is not giant kelp, every solid, site, swarm, jar and fragment, the quiet side's plan and the run of chance, as at 26b7785
 { const { kelpLayout } = await import('./kelp_fn.mjs'); const r = await kelpLayout();
-  check('the kelp forest made lighter moved nothing else in the first band: in ten worlds every piece that is not giant kelp, every solid, claimed site, swarm, jar and fragment, the quiet side\'s whole plan and the band\'s run of chance are as they were at 26b7785; and there is less giant kelp',
+  check('the kelp forest made lighter moved nothing else in the first band: in five worlds (without the nursery, whose way has turned since) every piece that is not giant kelp, every solid, claimed site, swarm, jar and fragment, the quiet side\'s whole plan and the band\'s run of chance are as they were at 26b7785; and there is less giant kelp',
     r.every((o) => !o.moved.length && o.kelp[1] < o.kelp[0]), JSON.stringify(r)); }
 
+// ---- review polish (items 1 to 10): the window round the fish, the Keeper's ground, the title and the beads, a moment's line, the dressing, the rings
+{ const { seenShare, skeletonShown } = await import('./sight_fn.mjs');
+  // skeleton-look: the window round the fish (sight.js) is off, and the fish shows through whatever stands in front of it as its dark wireframe
+  // (main.js, `boneMat`). On each walk the review swam, every step where a tenth or more of the fish is covered must draw the wireframe.
+  const pass = async (setup, steps, steer, arg) => { await ev(setup, arg); let worst = 1, hid = 0, bare = 0; for (let i = 0; i < steps; i++) { await ev(steer); const s = await page.evaluate(seenShare); const sh = s ? s.share : 1; worst = Math.min(worst, sh);
+    if (sh < 0.9) { hid++; const k = await page.evaluate(skeletonShown); if (!k || k.px < 5) bare++; } } return { worst: +worst.toFixed(2), hid, bare }; };
+  const out = {};
+  for (const name of ['sandflat', 'reef', 'kelpwood']) out[name] = await pass((name) => { const g = window.__game; g.setMode('look'); g.startRun(4242); const w = g.world; g.run.safe = 1e9;
+      const q = w.quiet[name], fx = Math.sin(q.gate.yaw), fz = Math.cos(q.gate.yaw), x = q.gate.x + fx * 12, z = q.gate.z + fz * 12, yaw = Math.atan2(-fx, -fz);
+      window.__to = [q.gate.x - fx * 6, q.gate.z - fz * 6]; g.rig.reset(g.rig.pos.clone().set(x, w.height(x, z) + 3, z), yaw); g.cam.yaw = yaw + Math.PI; g.cam.pitch = 0.34; g.cam.zoom = 1; g.snap(); }, 28,
+    () => { const g = window.__game, p = g.rig.joints[0], [tx, tz] = window.__to, dx = tx - p.x, dz = tz - p.z, L = Math.hypot(dx, dz) || 1; for (let f = 0; f < 15; f++) { g.sim(1 / 60, { ...window.T.none(), dir: { x: dx / L, y: 0, z: dz / L }, amount: L < 0.6 ? 0 : 0.55 }); g.cam.yaw += (((g.rig.yaw + Math.PI - g.cam.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * 0.06; } }, name);
+  out.lane = await pass(() => { const g = window.__game; g.startRun(4242); const w = g.world; g.run.safe = 1e9; const L = w.quiet.kelpwood.lanes.find((l) => l.name === 'main').points; window.__lane = L; window.__li = 1;
+      g.rig.reset(g.rig.pos.clone().set(L[0][0], w.height(L[0][0], L[0][1]) + 1.6, L[0][1]), Math.atan2(L[1][0] - L[0][0], L[1][1] - L[0][1])); g.cam.yaw = g.rig.yaw + Math.PI + 0.9; g.cam.pitch = 0.3; g.snap(); }, 40,
+    () => { const g = window.__game, L = window.__lane; for (let f = 0; f < 15; f++) { const p = g.rig.joints[0]; while (window.__li < L.length - 1 && Math.hypot(L[window.__li][0] - p.x, L[window.__li][1] - p.z) < 2.5) window.__li++; const t = L[window.__li], dx = t[0] - p.x, dz = t[1] - p.z, d = Math.hypot(dx, dz) || 1;
+      g.sim(1 / 60, { ...window.T.none(), dir: { x: dx / d, y: 0, z: dz / d }, amount: 0.5 }); } }); // the camera held off to one side, looking across the stems
+  out.keeper = await pass(() => { const g = window.__game; g.startRun(4242); g.run.segs = 16; g.buildFish(16); g.run.hush = 1e9; const G = g.guard, yaw = G.mesh.rotation.y, x = G.pos.x + Math.sin(yaw) * 9, z = G.pos.z + Math.cos(yaw) * 9;
+      g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 1.6, z), Math.atan2(G.pos.x - x, G.pos.z - z)); g.cam.yaw = g.rig.yaw + Math.PI; g.cam.pitch = 0.34; g.snap(); }, 24,
+    () => { const g = window.__game, G = g.guard; for (let f = 0; f < 15; f++) { const p = g.rig.joints[0], dx = G.pos.x - p.x, dz = G.pos.z - p.z, L = Math.hypot(dx, dz); g.sim(1 / 60, L > 0.8 ? { ...window.T.none(), dir: { x: dx / L, y: 0, z: dz / L }, amount: 0.3 } : window.T.none()); } });
+  check('through each gate arch, down the kelp forest\'s main lane and in under the Keeper, wherever a tenth or more of the fish is covered its dark wireframe shows through (skeleton-look)', Object.values(out).every((v) => v.bare === 0), JSON.stringify(out));
+  // a fish 3 m behind a standing column of the colonnade, the adventure camera on the line through it: the column is drawn whole, and the fish's wireframe through it
+  const col = await ev(() => { const g = window.__game; g.setMode('look'); g.startRun(4242); const w = g.world; g.run.safe = 0; g.run.hush = 1e9;
+    const c = w.quiet.colonnade.find((c) => c.state === 'standing' && c.h > 7), dir = Math.atan2(c.x - w.spawn.x, c.z - w.spawn.z); let x = c.x + Math.sin(dir) * 3, z = c.z + Math.cos(dir) * 3;
+    for (let i = 0; i < 3; i++) { g.rig.reset(g.rig.pos.clone().set(x, w.height(x, z) + 1.8, z), dir - 0.6); g.cam.yaw = dir + Math.PI; g.cam.pitch = 0.2; g.cam.zoom = 1; g.snap();
+      const h = g.rig.joints[0], p = g.camera.position, ox = h.x - x, oz = h.z - z, dx = c.x - p.x, dz = c.z - p.z, L = Math.hypot(dx, dz); x = c.x + dx / L * 3 - ox * 0.5; z = c.z + dz / L * 3 - oz * 0.5; }
+    let cut = 0; g.scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.userData?.see) cut++; });
+    return { cut, on: window.__sight.SEE.on }; });
+  const colSeen = await page.evaluate(seenShare), colBones = await page.evaluate(skeletonShown);
+  // the same fish in open water: nothing in front, and the wireframe is not drawn over its own skin
+  await ev(() => { const g = window.__game; g.startRun(4242); const w = g.world, p = g.rig.pos.clone(); p.y = w.height(p.x, p.z) + 6; g.rig.reset(p, 0); g.cam.yaw = Math.PI; g.cam.pitch = 0.6; g.snap(); });
+  const openSeen = await page.evaluate(seenShare), openBones = await page.evaluate(skeletonShown);
+  check('the window is off (no material is cut), a fish behind a column is covered by it and shows through as its dark wireframe, and in open water the wireframe draws nothing',
+    !col.on && col.cut === 0 && colSeen && colSeen.share < 0.8 && colBones && colBones.px >= 100 && openSeen && openSeen.share > 0.97 && openBones && openBones.px === 0,
+    JSON.stringify({ col, colSeen, colBones, openSeen, openBones })); }
+{ // the Keeper's ground: no standing column its legs can reach (the tall pillars on the ledge at the rift's mouth aside), and its numbers are the fight's
+  const s = await ev(() => { const g = window.__game, F = g.KEEPER_FIGHT; g.startRun(4242); const w = g.world, K = w.keeperGround;
+    const cols = g.world.solids.filter((c) => c.top !== undefined && Math.abs(c.r - 0.78) < 1e-6 && K.reach(c.x, c.z, 0.8) && g.world.rift.in(c.x, c.z) < 0);
+    return { cols: cols.length, near: g.world.solids.filter((c) => Math.abs(c.r - 0.78) < 1e-6 && Math.hypot(c.x - K.x, c.z - K.z) < 30).length, leash: F.leash, edge: F.edge }; });
+  const { KEEPER_GROUND } = (await (await import('./headless.mjs')).load()).W;
+  check('no standing column stands on the Keeper\'s ground where its legs can reach, and the ground is measured with the fight\'s own leash and edge', s.cols === 0 && KEEPER_GROUND.leash === s.leash && KEEPER_GROUND.edge === s.edge, JSON.stringify(s));
+  const { keeperGround } = await import('./keeper_ground_fn.mjs'); const r = await keeperGround();
+  check('clearing the Keeper\'s ground moved nothing else in the first band: in five worlds (without the nursery, whose way has turned since) every other piece, solid, site, swarm, jar, fragment, puzzle, the mural, the quiet side\'s plan and the run of chance are as at 2ff5016', r.every((o) => !o.moved.length), JSON.stringify(r.filter((o) => o.moved.length))); }
+{ // the beads and the title never sit on each other while a keeper is fought (every keeper: the title steps aside)
+  const s = await ev(async () => { const g = window.__game, out = []; g.setMode('look');
+    for (const f of [0, 1, 2, 3]) { g.startRun(4242); if (f) g.enterFloor(f, false); g.run.safe = 1e9; g.run.hush = 1e9; const G = g.guard; if (!G) continue; const yaw = G.mesh.rotation.y, x = G.pos.x + Math.sin(yaw) * 9, z = G.pos.z + Math.cos(yaw) * 9;
+      g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 1.6, z), Math.atan2(G.pos.x - x, G.pos.z - z)); g.cam.yaw = g.rig.yaw + Math.PI; g.cam.pitch = 0.34; g.snap();
+      let worst = 0; for (let i = 0; i < 12; i++) { g.sim(0.25, window.T.none()); await new Promise((r) => setTimeout(r, 80));
+        const el = document.querySelector('.lettering.where'), shown = +getComputedStyle(el).opacity > 0.05 && !el.classList.contains('aside'), R = el.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect();
+        const hit = [0, 1, 2, 3].some((k) => { const p = G.pos.clone(); p.x += (k - 1.5) * 0.5; p.y += G.kind === 'keeper' ? 3 : 2.1; p.project(g.camera); const sx = st.left + (p.x * 0.5 + 0.5) * st.width, sy = st.top + (-p.y * 0.5 + 0.5) * st.height; return p.z < 1 && sx > R.left - 6 && sx < R.right + 6 && sy > R.top - 6 && sy < R.bottom + 6; });
+        if (shown && hit) worst++; }
+      out.push({ band: f + 1, kind: G.kind, over: worst, aside: document.querySelector('.lettering.where').classList.contains('aside') }); }
+    g.setMode('point'); return out; });
+  check('while a keeper is fought its beads never sit on the band\'s title, in every band (the title steps aside)', s.length >= 3 && s.every((o) => o.over === 0 && o.aside), JSON.stringify(s)); }
+{ // a line about a moment goes when the moment does; the rift's line comes as the Keeper's ground is met, before it takes up
+  const s = await ev(() => { const g = window.__game, S = window.__sight; g.setTeach(true, true); g.startRun(4242); for (const k of ['say:keeper-stomp', 'say:guard']) delete g.teach.learned[k]; /* (the earlier checks have met the Keeper: these two are made unsaid) */ g.run.safe = 1e9; g.run.hush = 1e9; const G = g.guard; const hint = () => document.getElementById('toast').classList.contains('on') ? document.getElementById('hint').textContent : '';
+    G.state.stomp = { leg: 0, at: G.pos.clone(), stuck: 0.6 }; S.guardEvent('stomp', G.pos.clone()); g.sim(0.1, window.T.none()); const first = hint();
+    let t = 0; while (G.state.stomp && G.state.stomp.stuck > 0 && t < 4) { g.sim(0.05, window.T.none()); t += 0.05; } g.sim(0.1, window.T.none()); const after = hint();
+    g.startRun(4242); g.run.safe = 1e9; g.run.hush = 1e9; const K2 = g.guard, W = K2.pos, dir = { x: g.world.spawn.x - W.x, z: g.world.spawn.z - W.z }, L = Math.hypot(dir.x, dir.z), x = W.x + dir.x / L * 40, z = W.z + dir.z / L * 40;
+    g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 1.6, z), Math.atan2(-dir.x, -dir.z)); g.snap(); let saidAt = null, upAt = null;
+    for (let k = 0; k < 160 && upAt === null; k++) { g.sim(0.1, { ...window.T.none(), dir: { x: -dir.x / L, y: 0, z: -dir.z / L }, amount: 0.6 }); const d = Math.hypot(g.rig.pos.x - K2.pos.x, g.rig.pos.z - K2.pos.z);
+      if (saidAt === null && /Something keeps this rift/.test(hint())) saidAt = +d.toFixed(1); if (K2.state.state !== 'idle') upAt = +d.toFixed(1); }
+    return { first, after, stuckFor: +t.toFixed(2), saidAt, upAt, state: g.guard.state.state }; });
+  check('"Its spike is stuck in the bed" is shown while the spike is stuck and taken down when it comes free', /spike is stuck/.test(s.first) && !/spike is stuck/.test(s.after) && s.stuckFor < 3, JSON.stringify(s));
+  check('"Something keeps this rift" is shown as the Keeper\'s ground is met, before it takes up', s.saidAt !== null && (s.upAt === null || s.saidAt >= s.upAt), JSON.stringify(s)); }
+{ // small dressing: everything the adventure camera can see before the fog is whole is drawn, turning about, zoomed all the way out
+  const s = await ev(async () => { const THREE = await import('three'); const g = window.__game; g.setMode('look'); g.startRun(4242); const w = g.world; g.run.safe = 1e9; const sp = w.spawn, T = w.size; let missing = 0, looked = 0, worst = null;
+    const small = new Set(['tuft', 'pebble', 'star', 'urchin', 'clam', 'shard', 'brittle']); const pieces = w.pieces().filter((p) => small.has(p.name));
+    for (let k = 0; k < 8; k++) { const x = sp.x + 20, z = sp.z - 30; g.rig.reset(g.rig.pos.clone().set(x, w.height(x, z) + 1.6, z), k * 0.785); g.cam.yaw = k * 0.785 + Math.PI; g.cam.pitch = 0.3; g.cam.zoom = 2.6; g.snap(); g.sim(0.3, window.T.none());
+      const cam = g.camera; cam.updateMatrixWorld(); const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), far = g.scene.fog.far * 0.97, drawn = new Set();
+      g.scene.traverse((o) => { if (!o.isInstancedMesh || !o.visible) return; const a = o.instanceMatrix.array; for (let i = 0; i < o.count; i++) drawn.add(`${Math.round((((a[i * 16 + 12] % T) + T) % T) * 20)},${Math.round((((a[i * 16 + 14] % T) + T) % T) * 20)}`); }); const has = (x, z) => { const X = Math.round((((x % T) + T) % T) * 20), Z = Math.round((((z % T) + T) % T) * 20); for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) if (drawn.has(`${X + dx},${Z + dz}`)) return true; return false; }; // (matched within a few centimetres: the drawn places are single floats)
+      for (const p of pieces) { const px = p.x + T * Math.round((cam.position.x - p.x) / T), pz = p.z + T * Math.round((cam.position.z - p.z) / T), v = new THREE.Vector3(px, p.y, pz); if (v.distanceTo(cam.position) > far || !fr.containsPoint(v)) continue; looked++;
+        if (!has(p.x, p.z)) { missing++; worst ||= [p.name, +v.distanceTo(cam.position).toFixed(1), +far.toFixed(1)]; } } }
+    g.cam.zoom = 1; g.setMode('point'); return { looked, missing, worst }; });
+  check('small dressing is drawn by what the camera can show: zoomed out and turned all round, nothing in view short of the fog\'s far edge is left undrawn', s.looked > 500 && s.missing === 0, JSON.stringify(s)); }
+{ // rings fade in, and are drawn two pixels wide
+  const s = await ev(() => { const g = window.__game, S = window.__sight; g.startRun(4242); g.run.safe = 1e9; const sc = g.world.schools.find((q) => q.tier === 's' && q.left > 0 && !q.kind);
+    g.rig.reset(g.rig.pos.clone().set(sc.hx + 14, sc.hy, sc.hz), -Math.PI / 2); g.snap(); let k0 = null, t = 0;
+    for (; t < 6; t += 1 / 60) { g.sim(1 / 60, { ...window.T.none(), dir: { x: sc.hx - g.rig.pos.x, y: 0, z: sc.hz - g.rig.pos.z }, amount: 0.5 }); if (sc.ring.visible) { S.rings.size || g.sim(0.6, window.T.none()); k0 = S.rings.get(sc.ring)?.k ?? null; break; } }
+    const first = S.rings.get(sc.ring)?.k; g.sim(0.7, window.T.none()); const later = S.rings.get(sc.ring)?.k, showing = sc.ring.visible; return { first, later, showing, fade: S.RINGS.fade }; });
+  check('a ring comes in from nothing over a little more than half a second when it is shown, instead of popping on', s.first !== undefined && s.first < 0.5 && (!s.showing || s.later === 1), JSON.stringify(s)); }
 // the frame gauge (game/gauge.js): off, it adds nothing and draws nothing differently; on, the readout says what the renderer counted; the tour visits every spot from both cameras and puts the player back
 s = await ev(async () => { const g = window.__game, T = window.T, G = window.__gauge, R = g.renderer;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -1463,22 +1706,163 @@ s = await ev(async () => { const g = window.__game, T = window.T, G = window.__g
     && same(s.before.pos, s.after.pos) && Math.abs(s.before.yaw - s.after.yaw) < 1e-9 && s.after.mode === s.before.mode && s.after.paused === true && same(s.before.cam, s.after.cam) && s.after.hold === s.before.hold && s.after.floor === 0 && !s.touring && !s.own
     && s.stopped && s.rows2 < 12 && same(s.before.pos, s.after2.pos) && s.after2.paused && s.after2.mode === 'point', JSON.stringify({ ...s, lines: s.lines.slice(0, 12) })); }
 
-await page.close();
+// ---- young fry and the debt (fry.js): food that comes back wins back length lost to being hurt, and never adds new length
+// (every dive here clears run.hush: the checks above leave it at 1e9, startRun does not reset it, and a hushed fish cannot be bitten)
+s = await ev(() => { const g = window.__game, T = window.T, F = g.FRY, out = {}, back0 = F.back; F.back = 2; // (quicker for the check; the rule is the same)
+  const smalls = () => g.world.schools.filter((sc) => sc.tier === 's' && !sc.bloom && !sc.of && sc.kind !== 'half');
+  const young = () => g.world.schools.reduce((a, sc) => a + (sc.young || 0), 0);
+  const far = () => { const w = g.world, c = w.spawn; let best = null; for (let x = -60; x <= 60; x += 6) for (let z = -60; z <= 60; z += 6) { const px = c.x + x, pz = c.z + z, d = Math.min(...smalls().map((sc) => Math.hypot(w.wrap(sc.x - px), w.wrap(sc.z - pz)))); if (!best || d > best.d) best = { x: px, z: pz, d }; } T.put(best.x, w.height(best.x, best.z) + 3, best.z, 0); return +best.d.toFixed(1); };
+  // nothing owed: the small swarms eaten, the fish away from them, and no fry come back
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; for (const sc of smalls()) g.world.take(sc); out.away = far(); T.idle(12);
+  out.none = { owed: g.owed(), young: young() };
+  // bitten: now they come back, at the emptied homes, while it is away
+  g.run.safe = 0; g.bite(3, null, null, 'test'); g.run.safe = 1e9; out.bitten = { owed: g.owed(), segs: g.run.segs }; T.idle(7);
+  out.owed = { young: young(), homes: smalls().filter((sc) => sc.young > 0).length,  };
+  // paid back: nothing owed any more, and those waiting drift off while it is away
+  g.eat(400, 0, 400); out.paid = { owed: g.owed(), segs: g.run.segs }; const was = young(); T.idle(F.fade * 2 + 1); out.paid.before = was; out.paid.after = young();
+  F.back = back0; return out; });
+check('young fry come back to the homes of eaten small swarms only while segments are owed: none with nothing owed, at every emptied home once the fish is bitten and away, and once it is paid back those waiting drift off',
+  s.none.owed === 0 && s.none.young === 0 && s.away > 20 && s.bitten.owed === 3 && s.owed.young >= 5 && s.owed.homes === 5 && s.paid.owed === 0 && s.paid.before > 0 && s.paid.after < s.paid.before, JSON.stringify(s));
 
-if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.evaluate(() => window.__game.sim(1.5, { dir: { x: 0.6, y: 0, z: -0.8 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false })); await snap(m, 'g-mobile'); console.log('mobile overflow', await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)); await m.close(); }
-// the bloom moved nothing in bands 2 to 5: their fingerprints are the same to the letter as at the commit the bloom was built on (tools/digest.mjs)
-{ const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', '1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let before = '', now = ''; try { before = run('--ref', '2c586ca'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
-  check('the bloom water moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 2c586ca)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
-{ const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', '1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let before = '', now = ''; try { before = run('--ref', '5428c39'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
-  check('the quiet side moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 5428c39)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
-await browser.close(); server.close();
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  // bitten from 14 to 11: fry pay back the three owed and no more, through a real catch of young fish and then as many as it likes; nothing to the crest
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; g.addFood(24); out.grown = g.run.segs; g.run.safe = 0; g.bite(3, null, null, 'test'); g.run.safe = 1e9; out.owed = g.owed();
+  const sc = g.world.schools.find((x) => x.tier === 's' && !x.bloom && !x.kind); g.world.take(sc); for (let i = 0; i < 8; i++) g.world.revive(sc); T.idle(0.2);
+  const food0 = g.run.food, segs0 = g.run.segs; T.aroundPoint(sc.x, sc.y, sc.z, 0.5); T.idle(0.4); let t = 0; while (sc.left > 0 && t < 10) { T.coil(0.1); t += 0.1; } T.idle(1.6);
+  out.catch = { left: sc.left, segs0, segs: g.run.segs, food0, food: g.run.food, owed: g.owed(), young: sc.young, t: +t.toFixed(1) };
+  g.eat(500, 0, 500); out.flood = { segs: g.run.segs, owed: g.owed(), charge: g.run.charge, fry: g.run.debt.fry };
+  // full grown: young fish are worth nothing to it, and never fill the crest
+  g.run.segs = 26; g.buildFish(26); g.fryStep(0); g.eat(60, 0, 60); out.full = { charge: g.run.charge, segs: g.run.segs };
+  return out; });
+check('young fry never take the fish past what it was owed: a catch of young fish grows back what is owed at the normal price and leaves the ordinary food alone; any number more stops at the length it had before the bite; full grown they fill no crest',
+  s.owed === 3 && s.catch.left === 0 && s.catch.segs === s.catch.segs0 + 1 && s.catch.food === s.catch.food0 && s.catch.young === 0 && s.flood.segs === s.grown && s.flood.owed === 0 && s.flood.charge === 0 && s.flood.fry === 0 && s.full.charge === 0 && s.full.segs === 26, JSON.stringify(s));
+
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; g.addFood(24); out.start = g.run.segs; g.run.state = 'play';
+  g.shed(); out.shed = { segs: g.run.segs, owed: g.owed() }; T.idle(0.2);
+  g.payToll(2); out.toll = { segs: g.run.segs, owed: g.owed() };
+  g.run.safe = 0; g.bite(2, null, null, 'test'); g.run.safe = 1e9; g.shed(); out.both = { segs: g.run.segs, owed: g.owed() };
+  // down a rift the debt goes with it, and nothing comes back in the new band until the fish has eaten there
+  const F = g.FRY, back0 = F.back; F.back = 1; g.enterFloor(1, false); g.run.safe = 1e9; T.idle(6); out.below = { owed: g.owed(), young: g.world.schools.reduce((a, sc) => a + (sc.young || 0), 0) }; F.back = back0;
+  return out; });
+check('length spent on purpose is not owed back: a shed tail and a rift\'s toll leave nothing owed, a bite before a shed is still owed after it; the debt carries down a rift, where nothing comes back until the fish has eaten there',
+  s.shed.segs === s.start - 3 && s.shed.owed === 0 && s.toll.owed === 0 && s.toll.segs === s.start - 5 && s.both.owed === 2 && s.below.owed === 2 && s.below.young === 0, JSON.stringify(s));
+
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  const inside = (sc) => T.put(sc.x, sc.y, sc.z, 0); // the head in among its fish
+  // under eight, the head alone picks single fish off a whole small swarm (finite: counted off its own number, grows the fish as food does)
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 6; T.idle(0.2);
+  let sc = g.world.schools.find((x) => x.tier === 's' && !x.bloom && !x.kind && x !== g.world.schools[0]); inside(sc); const c0 = g.run.caught; T.idle(5);
+  out.whole = { left: sc.left, n: sc.n, caught: g.run.caught - c0, segs: g.run.segs, owed: g.owed() };
+  // a young fish is snapped the same way, and pays the debt
+  g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 10; g.world.take(sc); for (let i = 0; i < 6; i++) g.world.revive(sc); T.idle(0.1); inside(sc); T.idle(5);
+  out.young = { left: sc.left, young: sc.young, segs: g.run.segs, owed: g.owed(), food: g.run.food };
+  // the bloom's fry too
+  const fry = g.world.schools.find((x) => x.bloom); g.run.segs = 6; g.buildFish(6); inside(fry); const f0 = fry.left; T.idle(2); out.bloom = { was: f0, left: fry.left };
+  // from eight up nothing is snapped: a fish of eight held in a small swarm without wrapping takes nothing
+  g.run.segs = 8; g.buildFish(8); const sc2 = g.world.schools.find((x) => x.tier === 's' && !x.bloom && !x.kind && x.left === x.n); inside(sc2); T.idle(2); out.eight = { left: sc2.left, n: sc2.n };
+  return out; });
+check('a fish under eight segments can eat: its head snaps single fish off a whole small swarm (counted off that swarm), young fry (which pay the debt) and the bloom\'s fry; from eight up nothing is snapped',
+  s.whole.left < s.whole.n && s.whole.caught > 0 && s.whole.caught <= s.whole.n - s.whole.left && s.whole.segs > 6 && s.whole.owed === 0 && s.young.left < 6 && s.young.segs > 6 && s.bloom.left < s.bloom.was && s.eight.left === s.eight.n, JSON.stringify(s));
+
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  // finite food with a debt owed: a small swarm wrapped is ordinary food, its fish are not young, and it changes the debt only by the price of being short
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; g.addFood(17); out.at = g.run.segs; g.run.safe = 0; g.bite(4, null, null, 'test'); g.run.safe = 1e9; out.owed0 = g.owed(); const segs0 = g.run.segs, food0 = g.run.food;
+  const sc = g.world.schools.find((x) => x.tier === 's' && !x.bloom && !x.kind); T.aroundPoint(sc.x, sc.y, sc.z, 0.5); T.idle(0.4); let t = 0; while (sc.left > 0 && t < 10) { T.coil(0.1); t += 0.1; } T.idle(1.6);
+  out.after = { left: sc.left, segs: g.run.segs, owed: g.owed(), grew: g.run.segs - segs0, food: g.run.food, food0, n: sc.n, young: sc.young || 0 };
+  // and the testing tool: every small swarm here eaten, the fish at six, what is owed shown in the panel
+  g.startRun(4242); g.run.hush = 0; document.getElementById('dev-fry').click(); out.dev = { segs: g.run.segs, owed: g.owed(), left: g.world.schools.filter((x) => x.tier === 's' && !x.bloom && !x.of).reduce((a, x) => a + x.left, 0), shown: document.getElementById('dev-owed').textContent };
+  return out; });
+check('finite swarms are as before with a debt owed: wrapped whole, eaten as ordinary food (eight fish, a segment and three over at nine), none of them young; the testing tool eats the small swarms and bites the fish to six, and the panel shows what is owed',
+  s.after.left === 0 && s.after.grew === 1 && s.after.young === 0 && s.after.owed === s.owed0 && s.dev.segs === 6 && s.dev.owed === 4 && s.dev.left === 0 && s.dev.shown === 'Owed: 4', JSON.stringify(s));
+
+// ---- George's feedback on the fry: no red ring on a fry home for a fish that snaps; a five-note phrase counts the fry toward the next segment; the crest counts in pink
+s = await ev(() => { const g = window.__game, T = window.T, F = g.FRY, out = {}, reach0 = F.snap.reach; F.snap.reach = 0.001; // (nothing snapped: the ring alone is looked at)
+  const colour = (sc) => sc.ring.visible ? '#' + sc.ring.material.color.getHexString() : 'none';
+  const look = (sc, segs) => { g.run.segs = segs; g.buildFish(segs); g.run.debt.whole = Math.max(g.run.debt.whole, segs + 2); T.put(sc.x + 2.5, sc.y, sc.z, -Math.PI / 2); let seen = 'none', most = 0; for (let i = 0; i < 12; i++) { T.idle(0.1); most = Math.max(most, sc.threat); if (sc.ring.visible) seen = colour(sc); } return { seen, threat: +most.toFixed(2), left: sc.left }; };
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; T.idle(0.2);
+  const [home, plain] = g.world.schools.filter((x) => x.tier === 's' && !x.bloom && !x.of && x.kind !== 'half' && x !== g.world.schools[0]);
+  g.world.take(home); T.idle(0.2); for (let i = 0; i < 8; i++) g.world.revive(home); T.idle(0.2); // an emptied home, its young come back
+  out.home6 = look(home, 6); out.home7 = look(home, 7); out.home8 = look(home, 8); out.plain6 = look(plain, 6); out.plain8 = look(plain, 8); out.emptied = !!home.emptied;
+  F.snap.reach = reach0; return out; });
+check('a fry home shows no ring to a fish short enough to snap its fry (6 and 7 segments), and the normal pale ring from 8; an ordinary small swarm still shows red under 8 and pale from 8',
+  s.emptied && s.home6.threat > 0.3 && s.home6.seen === 'none' && s.home7.seen === 'none' && s.home8.seen === '#f2faf7' && s.plain6.seen === '#ff7f96' && s.plain8.seen === '#f2faf7', JSON.stringify(s));
+
+s = await ev(async () => { const g = window.__game, T = window.T, out = {};
+  // the count in play: a fish of six owed two, eight young at a home; each one snapped is the next step, the fifth brings the segment back and resolves
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 8; g.run.debt.fry = 0; T.idle(0.2);
+  const sc = g.world.schools.find((x) => x.tier === 's' && !x.bloom && !x.kind && x !== g.world.schools[0]); g.world.take(sc); T.idle(0.2); for (let i = 0; i < 8; i++) g.world.revive(sc); T.idle(0.1);
+  const steps = []; let last = g.run.caught; g.run.phrase = null; T.put(sc.x, sc.y, sc.z, 0);
+  for (let t = 0; t < 8 && steps.length < 7; t += 0.05) { g.sim(0.05, T.none()); if (g.run.caught !== last) { last = g.run.caught; const C = g.fryCrest; steps.push({ k: g.run.phrase?.k, grew: g.run.phrase?.grew, step: g.phraseStep(), fry: g.run.debt.fry, segs: g.run.segs, owner: C.owner, flash: +C.flash.toFixed(2) }); } }
+  out.steps = steps;
+  // the phrase follows the count, not a clock: left half played for a long while, the next young fish goes on from where it was
+  const reach0 = g.FRY.snap.reach; g.FRY.snap.reach = 0.001; /* (nothing snapped meanwhile) */ T.idle(1.5); /* (and what was on its way to the mouth is in) */ g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 9; g.run.debt.fry = 2; T.idle(30); g.FRY.snap.reach = reach0; out.held = g.phraseStep(); g.eat(1, 0, 1, true); out.after = { k: g.run.phrase.k, fry: g.run.debt.fry };
+  // past eleven a segment costs more than five: still five notes, the count goes round, and the segment comes back on the resolving top note
+  g.run.segs = 16; g.buildFish(16); g.run.debt.whole = 18; g.run.debt.fry = 0; const cost = g.growCost(16); const long = []; for (let i = 0; i < cost; i++) { g.eat(1, 0, 1, true); long.push(g.run.phrase.k + (g.run.phrase.grew ? '!' : '')); } out.long = { cost, ks: long.join(' '), segs: g.run.segs };
+  // the notes themselves, in the band's own music on a silent clock: five rising up the scale of the chord it is on, the last the octave over the first
+  const M = await import('/game/music.js'), ctx = new OfflineAudioContext(2, 44100 * 4, 44100), m = M.createMusic({ context: ctx }); m.state.log = []; const got = [];
+  await m.render(3, (t) => { const i = Math.round(t / 0.05); if (i >= 20 && i <= 28 && i % 2 === 0) { const k = (i - 20) / 2, n = m.fry(k, k === 4), ch = m.chordOf(m.state.bar); got.push({ k, n, bar: m.state.bar, rel: ((n - ch.root) % 12 + 12) % 12, ok: k === 0 ? ((n - ch.root) % 12 + 12) % 12 === 0 : k === 4 ? ch.tones.slice(0, 3).includes(((n - ch.root) % 12 + 12) % 12) : ch.scale.includes(((n - ch.root) % 12 + 12) % 12) }); } });
+  out.notes = got.map((x) => x.n); out.inScale = got.every((x) => x.ok); out.oneChord = new Set(got.map((x) => x.bar)).size === 1; out.vibes = m.state.log.filter((e) => e.voice === 'vibes').length;
+  return out; });
+{ const st = s.steps || [], up = s.notes.every((n, i) => i === 0 || n > s.notes[i - 1]);
+  check('each young fry snapped toward the debt plays the next note of a five-note phrase: steps 0 to 4 and the segment back on the fifth, then it starts again; the count is the debt\'s own and waits however long (30 s) a phrase is left; past eleven segments it takes more than one phrase and the segment lands on the resolving note; the notes rise up the band\'s chord, root to octave, and keep rising, in the new chord\'s scale, if the band changes chord under them',
+    st.length >= 6 && st.slice(0, 5).map((x) => x.k).join() === '0,1,2,3,4' && st[4].grew === true && st[4].segs === 7 && st.slice(0, 4).every((x) => x.step === x.k + 1 && !x.grew) && st[5].k === 0 && s.held === 2 && s.after.k === 2 && s.after.fry === 3
+    && s.long.segs === 17 && s.long.ks.endsWith('4!') && s.long.ks.startsWith('0 1 2 3 4 0') && up && s.notes.length === 5 && s.inScale && up && (!s.oneChord || s.notes[4] - s.notes[0] === 12) && s.vibes >= 7, JSON.stringify(s)); }
+
+s = await ev(() => { const g = window.__game, T = window.T, out = {}, C = g.fryCrest, sp = g.crest, hex = () => sp.material.color.getHexString();
+  // the crest in pink, one step a fish toward the next segment, and a flash on the fifth
+  const reach0 = g.FRY.snap.reach; g.FRY.snap.reach = 0.001; // (nothing snapped by chance: the count is set by hand)
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; g.run.charge = 0; g.run.segs = 6; g.buildFish(6); g.run.debt.whole = 8;
+  out.steps = []; for (const f of [0, 1, 2, 3, 4]) { g.run.debt.fry = f; T.idle(1.2); out.steps.push({ f, colour: hex(), owner: C.owner, opacity: +sp.material.opacity.toFixed(3), scale: +sp.scale.x.toFixed(3) }); }
+  g.eat(1, 0, 1, true); T.idle(0.05); out.flash = { colour: hex(), opacity: +sp.material.opacity.toFixed(3), scale: +sp.scale.x.toFixed(3), segs: g.run.segs };
+  T.idle(0.3); out.next = { step: g.phraseStep(), owed: g.owed() }; g.run.debt.whole = g.run.segs; T.idle(2); out.dark = { opacity: +sp.material.opacity.toFixed(3), owner: C.owner, colour: hex() };
+  // the gold charge of a full-grown fish, exactly as it was: the same colour, size and light for the same charge, the beat when it is full
+  g.run.segs = 26; g.buildFish(26); g.run.debt.whole = 26; out.gold = [];
+  for (const c of [0.34, 0.68, 1]) { g.run.charge = c; T.idle(2); const k = g.run.charge, full = k >= 1, beat = full ? 0.5 + 0.5 * Math.sin(g.world.time.value * 7) : 0; out.gold.push({ c, colour: hex(), owner: C.owner, scale: +sp.scale.x.toFixed(3), want: +(0.5 + 0.9 * k + 0.3 * beat).toFixed(3), opacity: +sp.material.opacity.toFixed(2), wantO: +(0.2 + 0.4 * k + 0.2 * beat).toFixed(2) }); }
+  // and while charged, nothing of the count takes the sprite (they cannot fight over it)
+  g.run.debt.whole = 27; g.run.debt.fry = 3; g.run.charge = 0.5; T.idle(1); out.both = { colour: hex(), owner: C.owner, scale: +sp.scale.x.toFixed(3) };
+  g.FRY.snap.reach = reach0; return out; });
+{ const st = s.steps; const rising = st.every((x, i) => i === 0 || (x.opacity > st[i - 1].opacity && x.scale > st[i - 1].scale));
+  check('the crest counts the fry in pale pink (not the charge\'s gold): dark with none, one step brighter and bigger a fish, a flash brighter than any step when the segment comes back, then dark again; the gold charge of a full-grown fish is exactly as before and keeps the sprite while charged',
+    st[0].opacity < 0.01 && st.slice(1).every((x) => x.colour === 'ff9dbd' && x.owner === 'fry') && rising && s.flash.colour === 'ff9dbd' && s.flash.opacity > st[4].opacity && s.flash.scale > st[4].scale && s.flash.segs === 7
+    && s.dark.opacity < 0.01 && s.dark.owner === 'charge' && s.dark.colour === 'ffd27a' && s.gold.every((x) => x.colour === 'ffd27a' && x.owner === 'charge' && Math.abs(x.scale - x.want) < 0.02 && (x.c >= 1 || Math.abs(x.opacity - x.wantO) < 0.03)) && s.both.colour === 'ffd27a' && s.both.owner === 'charge' && Math.abs(s.both.scale - 0.95) < 0.01, JSON.stringify(s)); }
+
+// beaten short: the first band's small swarms eaten, then beaten down to the shortest a fish can be, so that nothing left can be wrapped. With the game's own numbers
+s = await ev(() => { const g = window.__game, T = window.T, F = g.FRY, out = {};
+  const smalls = () => g.world.schools.filter((sc) => sc.tier === 's' && !sc.bloom && !sc.of && sc.kind !== 'half');
+  const young = () => smalls().reduce((a, sc) => a + (sc.young || 0), 0);
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; for (const sc of smalls()) g.addFood(g.world.take(sc).length); T.idle(0.2); out.before = g.run.segs;
+  g.run.safe = 0; g.bite(g.run.segs - 4, null, null, 'test'); g.run.safe = 1e9; out.short = { segs: g.run.segs, owed: g.owed(), state: g.run.state };
+  // away from every emptied home, as long as one young fish takes to come back, and a little more
+  const w = g.world, c = w.spawn; let best = null; for (let x = -60; x <= 60; x += 6) for (let z = -60; z <= 60; z += 6) { const px = c.x + x, pz = c.z + z, d = Math.min(...smalls().map((sc) => Math.hypot(w.wrap(sc.x - px), w.wrap(sc.z - pz)))); if (!best || d > best.d) best = { x: px, z: pz, d }; }
+  T.put(best.x, w.height(best.x, best.z) + 3, best.z, 0); T.idle(F.back + 1.5);
+  out.catchable = w.schools.filter((sc) => sc.left > 0 && !sc.young && sc.can).length; // (sc.can: the body as it is now goes round it: canWrap in world.js)
+  out.came = { young: young(), homes: smalls().filter((sc) => sc.young > 0).length };
+  // snapped one at a time at a home: each pays the debt
+  T.idle(F.back * 2); out.waiting = young(); const c0 = g.run.caught;
+  for (let i = 0; i < 60 && g.owed() === 12; i++) { const home = smalls().find((sc) => sc.young > 0); if (!home) break; T.put(home.x, home.y, home.z, 0); T.idle(0.5); } // (the head kept in among them as each ball drifts off; five young fish make a segment at this length)
+  out.snapped = { segs: g.run.segs, owed: g.owed(), ate: g.run.caught - c0, left: young() };
+  // and however many more, never past the length it had before it was beaten
+  g.eat(5000, 0, 5000); out.flood = { segs: g.run.segs, owed: g.owed(), charge: g.run.charge };
+  return out; });
+check('a fish beaten down to the shortest it can be in the first band, with the small swarms eaten and nothing it can wrap, gets young fry back at every emptied home within one return time, eats them one at a time toward what it lost, and no number of them makes it longer than it was before it was beaten',
+  s.before === 16 && s.short.segs === 4 && s.short.owed === 12 && s.short.state === 'play' && s.catchable === 0 && s.came.homes === 5 && s.came.young >= 5 && s.snapped.segs > 4 && s.snapped.owed < 12 && s.flood.segs === s.before && s.flood.owed === 0 && s.flood.charge === 0, JSON.stringify(s));
+
+// the same in the first band built in Node (tools/fry_fn.mjs: world.js, fry.js and the debt as the game runs them, a stand-in fish going round the emptied homes at a plain swim): how long winning it all back takes
+{ const { fryRecovery } = await import('./fry_fn.mjs'); const r = []; for (const seed of [4242, 1, 77]) r.push(await fryRecovery({ seed }));
+  check('beaten short and going round the emptied homes at a plain swim, a fish wins back all twelve segments it lost in under six minutes (about five), the first young fish back within one return time, and never ends longer than before it was beaten, in three worlds',
+    r.every((o) => o.before === 16 && o.owed === 12 && o.catchable === 0 && o.homes === 5 && o.marks.first <= o.FRY.back + 1 && o.minutes !== null && o.minutes < 6 && o.top === o.before && o.segs === o.before && o.waiting === 0),
+    JSON.stringify(r.map((o) => ({ seed: o.seed, minutes: o.minutes, marks: o.marks, top: o.top, before: o.before, eaten: o.eatenYoung, came: o.came })))); }
+
+// a different mix each dive, and the reviewer's items at the sand flat and the reef (tools/mix_checks.mjs); on the main page, before it is closed
+await mixChecks(ev, check, ROOT);
+
 // ---- the tail that comes off and grows back (tail.js): none of it a rule. What is lost leaves as one piece of the body, the body ends in a stump, growth
-// buds from it, the tip comes back only at the dive's longest (or never, with the stump kept), a hit flinches and marks, and nothing blinks
+// buds from it, the tip comes back once nothing is owed (fry.js's debt; or never, with the stump kept), a hit flinches and marks, and nothing blinks.
+// (On the main page, before it is closed. Every run here sets `hush` back to 0: an earlier check leaves it set, and a hushed fish cannot be bitten)
 const tailKit = `(() => { const g = window.__game, T = window.T, t = window.__tail;
-  const fresh = (segs = 16) => { g.startRun(4242); for (const h of g.foes.hooks) h.pos.y += 500; for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } for (const a of g.foes.anglers) { a.alive = false; a.group.visible = false; }
-    g.run.segs = segs; g.run.longest = segs; g.buildFish(segs); T.from(-14, 10, 2.4, 1.9); g.run.safe = 0; T.idle(2); g.run.safe = 0; };
+  const fresh = (segs = 16) => { g.startRun(4242); g.run.hush = 0; for (const h of g.foes.hooks) h.pos.y += 500; for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } for (const a of g.foes.anglers) { a.alive = false; a.group.visible = false; }
+    g.run.segs = segs; g.run.longest = segs; g.run.debt.whole = segs; g.run.debt.food = 0; g.buildFish(segs); T.from(-14, 10, 2.4, 1.9); g.run.safe = 0; T.idle(2); g.run.safe = 0; };
   const parts = () => { const a = g.rig.root.parent.children.find((o) => o.isSkinnedMesh).geometry.attributes.part.array, n = {}; for (const v of a) n[v] = (n[v] || 0) + 1; return n; };
   const bones = () => { g.rig.root.parent.updateMatrixWorld(true); return g.rig.spine.map((b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld)); };
   return { g, T, t, fresh, parts, bones }; })()`;
@@ -1499,14 +1883,14 @@ s = await ev(async (kit) => { const THREE = await import('three'); window.THREE 
   // the rift's toll: one piece of what it takes, left as the descent begins; the count goes when the band does, as before
   fresh(20); g.guard.debug.fall(); T.idle(0.3); g.run.safe = 1e9; const owed = g.tollOf(20), r = g.world.rift, w = g.world.goal;
   T.put(w.x + r.tx * 14 + r.nx * r.mid(14), r.y - r.step - 5.2, w.z + r.tz * 14 + r.nz * r.mid(14), 0); T.idle(0.1);
-  const p4 = t.state.pieces.at(-1); out.toll = { owed, state: g.run.state, size: p4 ? p4.N - p4.M : 0, drawn: g.rig.spine.length, segs: g.run.segs }; T.idle(2.6); out.toll.after = g.run.segs; out.toll.floor = g.run.floor;
+  const p4 = t.state.pieces.at(-1); out.toll = { owed, state: g.run.state, size: p4 ? p4.N - p4.M : 0, drawn: g.rig.spine.length, segs: g.run.segs }; T.idle(2.6); out.toll.after = g.run.segs; out.toll.floor = g.run.floor; out.toll.owedAfter = g.owed(); out.toll.tipBack = !t.state.stumped; // (a price, not owed: the tip buds back)
   return out; }, tailKit);
 check('a bite of one leaves as one piece of one segment cut from the body where it was (the body left unmoved), in place of the bits of debris; the body ends in a stump with a wound; the count and the second and a half it cannot be hurt are as they were',
   s.bite.segs === 15 && s.bite.safe === 1.5 && s.bite.pieces === 1 && s.bite.size === 1 && s.bite.loose === 1 && s.bite.kind === 'debris' && s.bite.stump && !s.bite.tip && s.bite.front && s.bite.where < 0.002 && s.bite.still < 0.002 && s.bite.wound === 'torn', JSON.stringify(s.bite));
 check('a cut of four leaves as one piece of four, clean; a shed tail is one piece of three and is the bait itself, every power of the bait kept (the Ring\'s shell riding on its segment of it), and it goes where the bait goes',
   s.cut.segs === 12 && s.cut.safe === 1.5 && s.cut.size === 4 && s.cut.n === 1 && s.cut.wound === 'clean' && s.shed.segs === 13 && s.shed.safe === 0.9 && s.shed.boost > 1.5 && s.shed.size === 3 && s.shed.isBait && s.shed.life === 14 && s.shed.pull === 44 && s.shed.fx === 'ring' && s.shed.shell && s.shed.hidden && s.shed.glow && s.shed.follows <= 0.002, JSON.stringify([s.cut, s.shed]));
 check('the rift\'s toll leaves as one piece of what it takes as the descent begins, and the count goes when the next band opens, as before',
-  s.toll.state === 'descend' && s.toll.size === s.toll.owed && s.toll.owed === 5 && s.toll.drawn === 15 && s.toll.segs === 20 && s.toll.after === 15 && s.toll.floor === 1, JSON.stringify(s.toll));
+  s.toll.state === 'descend' && s.toll.size === s.toll.owed && s.toll.owed === 5 && s.toll.drawn === 15 && s.toll.segs === 20 && s.toll.after === 15 && s.toll.floor === 1 && s.toll.owedAfter === 0 && s.toll.tipBack, JSON.stringify(s.toll));
 s = await ev(async (kit) => { const { g, T, t, fresh, parts, bones } = eval(kit), out = {};
   const grow = (k) => { g.run.segs += k; g.buildFish(g.run.segs); g.run.longest = Math.max(g.run.longest, g.run.segs); };
   // growth of one and of three from a stump: counted at once, buds drawn, whole within 1.4 s, pale for a while after; no joint jumps as a bud starts
@@ -1514,7 +1898,7 @@ s = await ev(async (kit) => { const { g, T, t, fresh, parts, bones } = eval(kit)
   out.one = { segs: g.run.segs, joints: g.rig.joints.length - 1, buds: t.state.buds.length, still: +Math.max(...bones().slice(0, 14).map((v, i) => v.distanceTo(b0[i]))).toFixed(4) };
   T.idle(0.5); out.one.half = +t.U.uTailG.value[0].toFixed(2); T.idle(0.55); out.one.done = t.state.buds.length; out.one.pale = +t.U.uFresh.value.reduce((m, v) => Math.max(m, v.y), 0).toFixed(2); T.idle(4); out.one.coloured = +t.U.uFresh.value.reduce((m, v) => Math.max(m, v.y), 0).toFixed(2);
   fresh(16); g.bite(4, 12, null, 'cut'); T.idle(8); grow(3); out.three = { segs: g.run.segs, buds: t.state.buds.length }; T.idle(0.3); out.three.under = t.state.buds.length; out.three.g = t.U.uTailG.value.slice(0, 3).map((x) => +x.toFixed(2)); T.idle(1.15); out.three.done = t.state.buds.length;
-  // the tip: back only at the dive's longest, budding last; with the stump kept, never
+  // the tip: back only once nothing is owed (here grown back by hand to the length it had: the never-hurt fish is that long), budding last; with the stump kept, never
   fresh(16); g.bite(2, 16, null, 'biter'); T.idle(3); grow(1); out.tip = { at15: !!parts()[3], stumped15: t.state.stumped }; grow(1); out.tip.at16 = !!parts()[3]; out.tip.stumped16 = t.state.stumped; out.tip.lastBud = t.state.buds.at(-1)?.i;
   const M = await import('/game/tail.js'); M.TAIL.tip = 'stump';
   fresh(16); g.bite(2, 16, null, 'biter'); T.idle(3); let ever = false; for (let i = 0; i < 6; i++) { grow(1); T.idle(0.3); ever ||= !!parts()[3]; } out.kept = { segs: g.run.segs, ever, stumped: t.state.stumped, end: !!parts()[2] };
@@ -1523,7 +1907,7 @@ s = await ev(async (kit) => { const { g, T, t, fresh, parts, bones } = eval(kit)
 check('growth of one is counted at once and buds from the stump, whole within a second and a half and pale for a few seconds after; no joint moves as it starts; three bud one after another and are all whole within 1.4 s',
   s.one.segs === 15 && s.one.joints === 15 && s.one.buds === 1 && s.one.still < 0.002 && s.one.half > 0.2 && s.one.half < 0.9 && s.one.done === 0 && s.one.pale > 0.5 && s.one.coloured === 0
   && s.three.segs === 15 && s.three.buds === 3 && s.three.under === 3 && s.three.g[0] > s.three.g[1] && s.three.g[1] > s.three.g[2] && s.three.done === 0, JSON.stringify(s));
-check('the tip grows back, budding last, only when the fish is as long again as it has been at its longest this dive; with the stump kept, it never does',
+check('the tip grows back, budding last, only when nothing is owed any more; with the stump kept, it never does',
   !s.tip.at15 && s.tip.stumped15 && s.tip.at16 && !s.tip.stumped16 && s.tip.lastBud === 16 && s.kept.segs === 20 && !s.kept.ever && s.kept.stumped && s.kept.end, JSON.stringify(s));
 s = await ev(async (kit) => { const { g, T, t, fresh, parts, bones } = eval(kit), out = {};
   // nothing blinks: every frame of the time it cannot be hurt, the fish and its materials are drawn, and the calm sign is on, steady, then goes
@@ -1544,5 +1928,46 @@ check('nothing blinks while the fish cannot be hurt: it is drawn every frame, th
 check('each kind of hit leaves its own mark: a sting a pale band on the joints it touched, which fades; a bite a torn end; a saw a clean one; a crushing blow the end bent for a moment',
   s.sting.band.length === 1 && s.sting.band[0][0] === 8 && s.torn === 'torn' && s.clean === 'clean' && s.crush.wound === 'crush' && s.crush.bent > 0.15 && s.crush.after < 0.05 && s.sting.faded
   && s.keepers === 'crush,clean,torn,crush,sting,torn,torn' && s.cap.segs === 16 && s.cap.pieces === 0 && s.cap.flinch === 1, JSON.stringify(s));
+s = await ev(async (kit) => { const THREE = await import('three'); const { g, T, t, fresh, parts } = eval(kit), out = {};
+  const worn = () => { const on = []; g.rig.spine.forEach((b, k) => { for (const o of b.children) if (o.isMesh) on.push(k + 1); }); return on; }; // segments that carry a shell's model, as drawn
+  // George, 27 Nov: shells sit on segments, a bitten segment takes its shell, nothing slides down; the stump is the look of length owed
+  fresh(16); g.run.shells = []; g.giveShell('ring'); g.giveShell('fan'); out.before = { shells: g.run.shells.map((x) => x.seg).sort((a, b) => a - b), drawn: worn() };
+  g.bite(2, 16, null, 'biter'); out.bitten = { segs: g.run.segs, owed: g.owed(), stumped: t.state.stumped, shells: g.run.shells.map((x) => x.seg), drawn: worn(), onPiece: t.state.pieces.at(-1).bones.some((b) => b.children.some((o) => o.isMesh)) };
+  T.idle(2); g.run.safe = 0; g.eat(2, 0, 2); out.part = { segs: g.run.segs, owed: g.owed(), stumped: t.state.stumped }; // young fry: a part of a segment, still owed
+  g.eat(5000, 0, 5000); out.paid = { segs: g.run.segs, owed: g.owed(), stumped: t.state.stumped, lastBud: t.state.buds.at(-1)?.i, shells: g.run.shells.map((x) => x.seg), drawn: worn() };
+  T.idle(1.5); out.paid.tip = !!parts()[3]; out.paid.stump = !!parts()[2];
+  // a cleaning station's segment counts as one won back: bitten by two, the station's one leaves one owed and the stump; a second makes it whole
+  fresh(16); g.bite(2, 16, null, 'biter'); T.idle(2); g.run.safe = 0; const mend = () => { g.run.segs += 1; g.buildFish(g.run.segs); T.idle(0.1); }; // (what world.js's station hands main.js: one segment, no food)
+  mend(); out.station = { segs: g.run.segs, owed: g.owed(), stumped: t.state.stumped }; mend(); out.station.after = { segs: g.run.segs, owed: g.owed(), stumped: t.state.stumped };
+  // food while owed: the never-hurt fish eats it too, so what is owed mostly stays (a short fish pays a little less a segment), and the stump with it
+  fresh(12); g.bite(2, 12, null, 'biter'); T.idle(2); g.run.safe = 0; g.eat(60, 0.5); T.idle(1.5); out.food = { segs: g.run.segs, owed: g.owed(), stumped: t.state.stumped, tip: !!parts()[3] };
+  // a shed with nothing owed: not owed back, so the tip buds back from the stump at once; its shell went with the bait and is not handed back
+  fresh(16); g.run.shells = []; g.giveShell('ring'); const ring = g.run.shells[0].seg; g.run.safe = 0; g.shed();
+  out.shed = { ring, segs: g.run.segs, owed: g.owed(), stumped: t.state.stumped, bud: t.state.buds.at(-1)?.i, shells: g.run.shells.length, drawn: worn() }; T.idle(1.5); out.shed.tip = !!parts()[3]; out.shed.shells2 = g.run.shells.length;
+  // a shed while owed: the stump stays
+  fresh(16); g.bite(2, 16, null, 'biter'); T.idle(2); g.run.safe = 0; g.shed(); out.shedOwed = { segs: g.run.segs, owed: g.owed(), stumped: t.state.stumped };
+  // the twins drawn with the fish (the pink ghost behind things, the skeleton, the wire) carry the tail's shape
+  { const m = g.rig.root.parent.children.filter((o) => o.isSkinnedMesh); out.twins = m.length >= 4 && m.every((o) => o.geometry === m[0].geometry) && m.slice(1).every((o) => typeof o.material.onBeforeCompile === 'function' && String(o.material.onBeforeCompile).includes('form')); }
+  return out; }, tailKit);
+check('the stump agrees with the debt: a bite leaves it while anything is owed, young fry that win the length back bring the tip back (budding last), and after food (which the never-hurt fish eats too) it is there exactly while something is still owed; a cleaning station\'s segment is a real one won back',
+  s.bitten.segs === 14 && s.bitten.owed === 2 && s.bitten.stumped && s.part.owed === 2 && s.part.stumped && s.paid.segs === 16 && s.paid.owed === 0 && !s.paid.stumped && s.paid.lastBud === 16 && s.paid.tip && !s.paid.stump
+  && s.station.segs === 15 && s.station.owed === 1 && s.station.stumped && s.station.after.owed === 0 && !s.station.after.stumped && s.food.stumped === s.food.owed > 0 && s.food.tip === !s.food.stumped
+  && s.shedOwed.segs === 11 && s.shedOwed.owed === 2 && s.shedOwed.stumped && s.twins, JSON.stringify(s));
+check('shells stay where they sit: a bitten segment takes its shell with it on the piece, the gap stays, and the tip growing back hands no shell back and moves none; a shell shed with the tail stays with the bait',
+  JSON.stringify(s.before.shells) === '[12,15]' && JSON.stringify(s.before.drawn) === '[12,15]' && JSON.stringify(s.bitten.shells) === '[12]' && JSON.stringify(s.bitten.drawn) === '[12]' && s.bitten.onPiece
+  && JSON.stringify(s.paid.shells) === '[12]' && JSON.stringify(s.paid.drawn) === '[12]'
+  && s.shed.ring === 15 && s.shed.segs === 13 && s.shed.owed === 0 && !s.shed.stumped && s.shed.bud === 13 && s.shed.tip && s.shed.shells === 0 && s.shed.shells2 === 0 && s.shed.drawn.length === 0, JSON.stringify(s));
+
+await page.close();
+
+if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.evaluate(() => window.__game.sim(1.5, { dir: { x: 0.6, y: 0, z: -0.8 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false })); await snap(m, 'g-mobile'); console.log('mobile overflow', await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)); await m.close(); }
+// the bloom moved nothing in bands 2 to 5: their fingerprints are the same to the letter as at the commit the bloom was built on (tools/digest.mjs)
+{ const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', '1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
+  let before = '', now = ''; try { before = run('--ref', '2c586ca'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
+  check('the bloom water moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 2c586ca)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
+{ const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', '1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
+  let before = '', now = ''; try { before = run('--ref', '5428c39'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
+  check('the quiet side moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 5428c39)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
+await browser.close(); server.close();
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');

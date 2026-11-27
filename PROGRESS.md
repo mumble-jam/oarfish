@@ -10,7 +10,10 @@ Brief: the tail really comes off as one piece; growth buds from the stump; hit r
 - [x] Testing tools (built from main.js, row `dev-tail`). [x] CLAUDE.md, README. [x] merged squid-play (b2c03f3) into tail-sheds, no conflicts.
 - [x] Pictures looked at three times (sheet1 in kelp; sheet2 open ground; t3 close-ups): the piece is plainly the fish's own tail, the bud plainly grows (pale), the tip buds last, the crush bend was too sharp (0.55 -> 0.32 rad a bone), the wound tone too close to the calm pale (now #ea7f91), the bitten end made more ragged.
 - [x] Tail checks on their own (tools/_tailonly.mjs, not committed): 4 of 7 passed first time; the 3 failures were a piece's bones not placed until the next frame (fixed in tail.js) and two thresholds measured too tight (rounding). That run then hung at its end (the copy lacks the suite's ending) and holds the lock until its 30-min limit: a stop was refused, so it is left to time out.
-- [ ] Five suites under the lock (runall.sh, logs tail-work/r-*.log); final sheet; ff-merge into squid-play; pub-copy.
+- [x] (27 Nov, a second agent, the first could not be resumed) merged squid-play (fec432f, 72 commits) into tail-sheds; conflicts in main.js, test_game.mjs, README, PROGRESS resolved keeping both. The tail's checks had been placed after the browser closed: moved onto the main page before it closes, each run sets `hush` back to 0.
+- [x] George, 27 Nov: the stump is how the fish looks while it is owed length. `TAIL.tip` 'regrow' now reads `run.debt.whole` (fry.js) and not `run.longest`: the tip buds back once nothing is owed (young fry, a cleaning station, food that happens to close the gap); a shed or the toll is not owed, so its tip buds back from the stump at once (the last segment buds again, as the tip). Shells are untouched: one goes with its piece, the gap stays, nothing is handed back. The pink ghost twin, the switched-off skeleton and the wire carry the tail's shape (`tail.form`). Two checks for it.
+- [x] Checks under the lock: test_game 176 passed (the nine tail checks among them), test_boss 30 passed, test_title 59 passed. Sheet `/home/claude/tail-sheet.jpg` (shot_tail.mjs `fin`, cropped close-ups) looked at: the piece reads as the fish's own tail, the ragged end shows its pink wound tone, the tip buds pale and takes its colour, the crushed end bends up under the calm sign.
+- [x] ff-merged into squid-play; game files copied to pub-copy.
 - Note: the four steps share one file and one shader, so they were built together and committed as one; first pictures (sheet1) showed the piece reads as the fish's own tail, the stump blunt, the crush bend and the sting band plain; the first spot was in kelp and is replaced by an open one.
 
 ## Decisions (and why)
@@ -20,6 +23,99 @@ Brief: the tail really comes off as one piece; growth buds from the stump; hit r
 - Marks: biter, angler, leech, hook, the Sum and the Lamplighter tear (torn end); jellyfish and the spined drifters sting (pale band); the Shearer cuts (clean flat end); the Keeper and the Warden crush (end bent); a shed and the rift's toll leave a clean end.
 - A shed's shell rides on the piece where it was worn, at its worn size, instead of the big shell spun on the old bait.
 - The toll's piece leaves when the descent starts, and the body is drawn without it from then; the count still changes when the next band opens, as before (0.8 s, under the fade).
+
+# A different mix each dive (branch dive-mix): progress
+
+Brief: phase 3 of the first-band plan (each dive rests one quiet-side place and draws still water or a current) and the reviewer's items 4-7. Worktree `/home/claude/oarfish-mix`; scratch `/home/claude/mix-work/`; sheet `/home/claude/mix-sheet.jpg`.
+
+## Steps
+- [x] bloom.js: MIX + diveMix (own stream seed*977+60607), current visuals (bells pack, lean, nettle trains stream, sting line follows)
+- [x] main.js mix block (hooks.mix, hooks.been, nest.places, testing switches, window.__mix); index.html row
+- [x] sandflat.js: meadow as colonies + bare lane, height cap, rest, current, carried fragment shown
+- [x] reef.js: rest (trumpetfish away, cleaners in), no teleport home, join 6 m, hanging tells
+- [x] kelpwood.js: box jelly resting on the sand, wakes on a dash or a body near; world.water eased
+- [x] keyboard ramp (George, mid-task): slow on first press, full in 1 s, own block in main.js input; control checks
+- [x] checks (tools/mix_checks.mjs, run by the game suite: all passed once alone), pictures (tools/shot_mix.mjs), CLAUDE.md
+- [x] merged squid-play (b767049, the leaf, the market's stop-swimming rule): the mix's switches in the Workbench; rig.asked floored at the slowest swim while a key or the stick is held, so the ramp's slow start still reads as swimming to the market
+- [x] game (158 pass), controls and leaf suites pass on the merge; the mix checks had run after test_game closed its page, and now run before; their fingerprint reference is b767049
+- [ ] the sheet, the boss / teach / library suites (not run this round)
+
+## Decisions (and why)
+- Nothing rests until the player has been to two of the three (else the one place a new player knows rests every dive).
+- Each place keeps its own water's way (bloom: its `cur`; sand flat: the eels' facing; kelp: its axis): a current is the same water going harder. Changing the bloom's way would move the nettles' sting line and the squid's home.
+- Pages driven by a test draw nothing (all awake, still) unless `__mix.allow` is set, as with adrift.
+- The mix lives in bloom.js (the brief kept the work to the four places' files plus one block of main.js).
+- The deliberate bare lane through the meadow (a keyboard route) was taken out once George chose the keyboard ramp.
+- Bells crowd with pack 0.6 (0.42 read too faintly in the pictures).
+- Trumpetfish join widened 3 -> 6 m (nearest hang spot is a median 5.2 m from the arch-to-station line over 40 worlds).
+
+# Skeleton look (branch skeleton-look)
+
+- [x] The window round the fish off (`SEE.on: false` in sight.js; lens part off too). The fish shows through whatever stands in front of it as a dark wireframe (`boneMat`, main.js). Found: before d4ead03 only the pink ghost showed through things; the dark `wireMat` was the model tools' Show wire, on the fish's surface. The see-through wireframe is new, drawn as George remembers it.
+- [x] `skeletonShown` in tools/sight_fn.mjs; the game suite's window checks are now skeleton checks (covered steps draw the wire; a colonnade column hides the fish and shows the wire; open water draws none).
+
+# Review polish (branch review-polish): progress
+
+Brief: the reviewer's ranked visual faults (/home/claude/review-findings.md), items 1 to 11. Worktree `/home/claude/oarfish-polish`; logs `/home/claude/polish-logs/`; scratch scripts `/home/claude/polish-work/`; pictures `/home/claude/polish-shots/`; sheet `/home/claude/polish-sheet.jpg`. Hands off sandflat.js, reef.js, kelpwood.js, bloom.js, music.js, and main.js's input and loudness lines.
+
+## Done
+- [x] Cost before (perf-before.log): start, kelp lane, kelp clearing, Keeper's ground, both cameras.
+- [x] (1-3, general) `game/sight.js`: a stippled window round the fish cuts whatever stands nearer the camera than the fish, and whatever is right at the lens. world.js hands it every opaque Lambert material it makes except the bed; main.js sets it after the camera is placed (`seeFish`, own block). `tools/sight_fn.mjs` measures the share of the fish seen.
+- [x] (2-3, ground) Keeper's ground: `KEEPER_GROUND`, `keeperReach`, `leaveOut` in world.js. Columns (and lintels on them, and their chimes) in reach are built and then dropped; their solids are removed only when the band is built; what grew on them is still tinted (one draw each) and then dropped. Tall sea grass there kept to 1.1 m. `tools/keeper_ground_fn.mjs`: nothing else moved in 5 worlds x nursery; bands 2-5 digest identical to 2ff5016.
+
+- [x] 4 title steps aside; 5 `say(..., { while, first })`; 6 pillar-coral heads; 7 kelp varied by index + chequer shadow + per-plant sway tempo; 8 capCoral; 9 VIEW_REACH; 10 rings fade + 2 px halo (main.js only); 11 crown on gate arches. First-pass commit d4ead03 (one commit: the items share hunks).
+- [x] Window tuned after the first pictures (wider, lens 4.5 m or 0.3 of the way to the fish).
+- [x] Checks added to test_game.mjs (arches/lane/keeper seen share, Keeper's ground, title vs beads in 4 bands, moment lines, dressing by view, ring fade).
+- [x] CLAUDE.md written (costs to fill).
+
+- [x] After-runs: pass (seen share), stills both cameras, perf both cameras. Sheet /home/claude/polish-sheet.jpg.
+- [x] First suite round: boss, teach, library, controls passed; game failed 4 Keeper checks + crashed in my new block (world read before startRun). Measured the walk/claw scenario at 2ff5016 and now (lean 0.05/0.02, wary 0.65/0.59, big claw 0.81/1.65): thresholds moved with the numbers in the check; column-spot count >= 3.
+- [x] Merged squid-play (frame gauge) into review-polish: 55b6965 (test_game.mjs conflict: both blocks kept).
+
+- [x] Merged squid-play again (DualSense buttons): 156ab26. Boss, teach, library, controls passed on the merged tree (final2-*.log). Game suite: two crashes in my own checks fixed (a name not passed; a // comment cutting a line).
+
+- [x] More fixes found by the suite: moment lines jump the queue (place lines go next without interrupting); world.update() was re-seating small things round the fish every frame (dress keeps the last view); costs measured again (perf-after3.log).
+- [x] Merged squid-play at 6e2eee4 (front page, Keeper strike): 6f8c644. On it: game, boss, teaching suites passed (final8-*.log). Library and controls last passed on 156ab26 (final2-*.log); nothing of mine since touches them.
+- [x] Fast-forward squid-play; pub-copy.
+
+## Decisions (and why)
+- One general answer for 1-3 and the kelp: a screen-space stipple (4x4 ordered dither) in the materials, not smooth transparency (no sorting, flat look). Cuts only fragments at least 0.7 m nearer than the fish (full by 2.2 m), inside a capsule from the head to 2.6 m down the body; anything nearer the lens than 3.2 m is stippled out. Shadows untouched.
+- The tall pillars on the ledge at the rift's mouth are kept even when in reach (landmark; 1 world in 300).
+- Puzzles and fragments on the Keeper's ground are left: windows in 4242; capstan/vent/fragment in others (see keeper_ground_fn output).
+- Rubble round a dropped broken column goes with it.
+- Not done: rings still go off at once (fade-out would change `.visible`, which owners and checks read). The reef station's brain coral can still hide the fish (reef.js's material; not my file). The Keeper's own body lying on the fish hides it (creature, not stonework).
+- The keeper/kelp/quiet layout tools leave out what the polish changed on purpose (`polished()`): giant kelp, coral on capitals, the arch crowns.
+
+
+---
+
+(The note squid-play carried at the merge, kept as it was:)
+
+# The front page (branch title-plate): progress
+
+Brief: a front page made from the old plate, with music cut only from George's bass track. Worktree `/home/claude/oarfish-title`; logs `/home/claude/title-logs/`; music work `/home/claude/title-work/`; sheet `/home/claude/title-sheet.jpg`; map `/home/claude/title-music-map.md`.
+
+## Done
+- [x] Music studied (161.9 bpm, 14 bars, phrases, quiet points) and built: the loop (14 bars) and the long version (82 bars, 2:01.5), only slices of the track; joins measured; AAC files in `title/music/`.
+- [x] `game/title.js` (the page, its print look, menu, input, music, diving in, coming back); hooks: one block in `main.js` (the hold), one in `index.html` (the decision and the boot); local Fell faces in `title/fonts/`.
+- [x] `tools/test_title.mjs` (its own checks, forced on), `tools/shot_title.mjs` (pictures).
+
+- [x] Pictures looked at against the plate, three rounds (fins flat pink with hatched rays and four deeper bands; runs stacked tight as on the plate; finer stipple; the model's spots lightened; the water soaks in under the fish from the edges).
+- [x] `tools/test_title.mjs`: all 28 checks pass. Sheet: `/home/claude/title-sheet.jpg`.
+- [x] CLAUDE.md, README; squid-play merged in (clean).
+
+## To do
+- [ ] The game suite after the merge (the coordinator asked for the game suite only, plus the page's own checks), then fast-forward squid-play, copy to pub-copy.
+
+## Notes
+- The machine restarted twice mid-run; one check run of mine looped for ever on a test bug (a getter copied once by Object.assign) and I ended it myself.
+
+## Decisions (and why)
+- The dive is built behind the page as soon as the page has drawn its first picture, and held: nothing stepped, nothing drawn, its band silent, until Dive. Building is not running; it is what makes Dive instant.
+- The game's name is the plate's running head, centred on the top line between "Règne animal." and "Poissons.", in letterspaced small capitals with a rule either side. The caption keeps its place and size. Rejected: the name large in italic across the paper (one frame on the sheet).
+- The plate's left credit is not copied as "Acarie Baron del.": the picture is not his drawing. It reads "after the plate drawn by Acarie Baron for Cuvier's Règne animal". The right-hand credit (the engraver) is not legible in the copy we have, so it is left out rather than guessed.
+- Settings and key bindings open the pause menu, where they live today; the band opens the pause menu with the Tuning drawer beside it. Their Resume reads "Back to the front page" while opened from the page.
+- No third (filtered) music version: the bass is almost all under 300 Hz, a low-pass would hardly be heard.
 
 ---
 

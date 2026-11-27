@@ -93,7 +93,28 @@ export const BLOOM = {
   // hold: seconds it has to stay there with the shoal calm (every squid's fright under `calm`) and the fish slower than `slow`; limit: seconds a try
   // may take before the shoal goes off hunting. grades: under each of these many seconds is a step up (1, 2, 3); 4 is the third done without a bluff
   settle: { see: 10, near: 3.2, hold: 2.5, calm: 0.2, slow: 1.3, limit: 60, grades: [45, 25, 14] },
+  // A current running (one of the two states of the water a dive can draw: see MIX, below). The bloom keeps its own current's way (`cur`, laid with the
+  // place); a current is the same water going harder. ease: how fast the bloom comes round to it (a second or so is a few strokes). Only what is
+  // seen changes: pack: how far the bells crowd toward the down-current side (of how far they are from a line `edge` of R out on that side);
+  // lean: how much further each lies over into it (radians); stream: the nettles' trains drawn out by this much more water. The trains' sting
+  // follows what is drawn (sag: radians less sag, so that the drawn threads and the line that stings stay one), and nothing else here changes.
+  flow: { ease: 0.6, pack: 0.6, edge: 0.78, lean: 0.4, stream: 1.3, sag: 0.25 },
 };
+
+// ---------------------------------------------------------------- the mix: what each dive draws (the report "Oarfish first level expansion", section 4)
+// Hours of play come from what changes between dives, not from area. So each dive draws, from its own seed and a run of numbers of its own (no other
+// stream moves), two things. (1) Which of the three places of the quiet side rests: two are awake and one rests, as the real animals do (each file
+// says what its resting is: sandflat.js, reef.js, kelpwood.js). The bloom water is always awake. A place the player has never been to is never
+// rested, so that everyone meets each place awake first; and nothing rests until the player has been to `know` of them, or the one place a new player
+// knew would rest on every dive until they found another. (2) One state of the water: still, or a current running (`current`: the share of dives).
+// Where the player has been is kept in the nest (localStorage['oarfish.nest'].places, written by main.js when the head comes into a place awake).
+// It is kept here, with the one place that is always awake, and not in a file of its own, because this work was kept to the places' own files.
+export const MIX = { places: ['sandflat', 'reef', 'kelpwood'], know: 2, current: 0.4, salt: 60607 };
+export function diveMix(seed, been = {}) {
+  const r = rng((seed | 0) * 977 + MIX.salt), u = r(), c = r(); // the first number is the rest, the second the water: always these two, in this order
+  const known = MIX.places.filter((p) => been && been[p]);
+  return { rest: known.length >= MIX.know ? known[Math.floor(u * known.length)] : null, current: c < MIX.current, u: +u.toFixed(4), c: +c.toFixed(4), known: known.length };
+}
 
 const TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0);
 // the distance from p to the segment a-b, all { x, y, z }
@@ -177,7 +198,7 @@ export function createBloom(scene, world, hooks) {
   const NT = BLOOM.nettle;
   const nettles = plan.nettles.map((n, i) => { const a = make('nettle'); a.object.scale.multiplyScalar(NT.scale); scene.add(a.object);
     return { ...n, a, pos: new THREE.Vector3(n.x, n.y, n.z), ax: n.x, az: n.z, mood: 'pulse', moodT: 6 + i * 3, A: new THREE.Vector3(), B: new THREE.Vector3(), took: 0, i }; });
-  const sag = NT.sag, trainDir = new THREE.Vector3(cur.x * Math.cos(sag), -Math.sin(sag), cur.z * Math.cos(sag)).normalize();
+  const trainDir = new THREE.Vector3(), trainFor = (flow) => { const sag = NT.sag - BLOOM.flow.sag * flow; return trainDir.set(cur.x * Math.cos(sag), -Math.sin(sag), cur.z * Math.cos(sag)).normalize(); }; trainFor(0);
 
   // ---- the squid
   const SQ = BLOOM.squid, FR = SQ.fright;
@@ -233,6 +254,7 @@ export function createBloom(scene, world, hooks) {
     head.set(rig.snout.x - off.x, rig.snout.y, rig.snout.z - off.z);
     jt.length = 0; for (const j of rig.joints) jt.push({ x: j.x - off.x, y: j.y, z: j.z - off.z });
     const fishFar = Math.hypot(head.x - C.x, head.z - C.z), playing = hooks.playing(), speed = rig.speed;
+    const FL = BLOOM.flow, flow = state.flow = damp(state.flow ?? (hooks.mix?.().current ? 1 : 0), hooks.mix?.().current ? 1 : 0, FL.ease, dt); // the current: 0 still, 1 running
 
     // the sun
     for (const m of shafts) { const u = m.userData; m.position.set(u.x + off.x + Math.sin(t * 0.05 + u.ph) * 1.2, world.drawn(u.x, u.z) + BLOOM.shafts.tall * 0.5 - 1, u.z + off.z);
@@ -247,22 +269,24 @@ export function createBloom(scene, world, hooks) {
     // each bell: where it is, how it lies, where it is in its stroke (a touched one beats quicker for a moment). They are drawn farthest from the camera
     // first, so that a near one is laid over a far one; every one is the same model in the same piece, whatever the distance
     plan.bells.forEach((b, i) => { const rate = M.beat * (b.touched && t - b.touched < 1.2 ? 1.8 : 1); b.q = (b.q + dt * rate) % 1; b.sway += dt; b.rate = rate;
-      b.at = b.at || new THREE.Vector3(); b.at.set(b.x + b.ox + off.x, b.y + b.oy + 0.18 * Math.sin(t * 0.4 + b.ph), b.z + b.oz + off.z);
+      const pk = flow * FL.pack * (R * FL.edge - ((b.x - C.x) * cur.x + (b.z - C.z) * cur.z)); // in a current they crowd toward the down-current side, as the real ones pack along one shore
+      b.at = b.at || new THREE.Vector3(); b.at.set(b.x + b.ox + cur.x * pk + off.x, b.y + b.oy + 0.18 * Math.sin(t * 0.4 + b.ph), b.z + b.oz + cur.z * pk + off.z);
       dist[i] = camera ? b.at.distanceToSquared(camera.position) : 0; });
     if (camera) order.sort((i, j) => dist[j] - dist[i]);
     order.forEach((i, k) => { const b = plan.bells[i];
-      q.setFromEuler(e.set(M.lean + 0.1 * Math.sin(t * 0.3 + b.ph), leanYaw, 0)); s3.setScalar(b.s);
+      q.setFromEuler(e.set(M.lean + FL.lean * flow + 0.1 * Math.sin(t * 0.3 + b.ph), leanYaw, 0)); s3.setScalar(b.s);
       crowd.set(k, m4.compose(v3.copy(b.at), q, s3), b.q, b.rate / crowd.stroke.late, b.sway); b.slot = k; });
     crowd.done();
 
     // the nettles: each holds its place against the current, drifting a little along the edge; it never comes after anything
+    trainFor(flow); const stream = NT.stream * (1 + FL.stream * flow);
     for (const n of nettles) {
       const want = Math.sin(t * 0.09 + n.ph) * NT.wander; n.ax = damp(n.ax, n.x + n.tx * want, 0.4, dt); n.az = damp(n.az, n.z + n.tz * want, 0.4, dt);
       n.pos.set(n.ax, n.y + 0.25 * Math.sin(t * 0.3 + n.ph), n.az);
       if ((n.moodT -= dt) <= 0) { n.mood = n.mood === 'pulse' ? 'drift' : 'pulse'; n.moodT = n.mood === 'pulse' ? 9 + 3 * Math.sin(n.ph + t) : 4; }
       n.A.copy(n.pos).addScaledVector(UP, -0.15 * NT.scale); n.B.copy(n.A).addScaledVector(trainDir, NT.train); // the train, as what it touches: a thick line from under the bell, streaming down-current and sagging
       const far = unseen(n.pos, 4); n.a.object.visible = !far;
-      if (!far) n.a.rig.update(dt, { x: n.pos.x + off.x, y: n.pos.y, z: n.pos.z + off.z, yaw: leanYaw, tilt: 0.9, mood: n.mood, treadmill: true, vx: -cur.x * NT.stream, vy: 0, vz: -cur.z * NT.stream });
+      if (!far) n.a.rig.update(dt, { x: n.pos.x + off.x, y: n.pos.y, z: n.pos.z + off.z, yaw: leanYaw, tilt: 0.9, mood: n.mood, treadmill: true, vx: -cur.x * stream, vy: 0, vz: -cur.z * stream });
     }
     // a sting: any part of the body in a train, and not by the bell. It is counted by how much of the body lies across the train at once, over the
     // moment after the first touch (`look` seconds): a body that crosses it pays one segment, a body lying along it or wrapped through it pays two

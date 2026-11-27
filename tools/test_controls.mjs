@@ -202,7 +202,7 @@ check('a dive opens on the plain view: no key list or tools, but a pause button,
 await ev(() => window.__game.sim(0.3)); await snap('c-plain');
 await page.keyboard.press('KeyP'); await page.waitForTimeout(100);
 s = await view();
-check('...and the other corner buttons come back while paused', s.tuning !== 'none' && s.fs !== 'none', JSON.stringify(s));
+check('...and Full screen comes back to the corner while paused (Tuning does not: its dials are on the leaf\'s page then)', s.tuning === 'none' && s.fs !== 'none', JSON.stringify(s));
 await page.waitForTimeout(450); await page.keyboard.press('KeyP');
 await page.keyboard.press('KeyH');
 s = await view();
@@ -267,7 +267,7 @@ s = await ev(() => { const g = window.__game, h = g.hap, sw = g.world.schools.fi
   const hum = h.log.map((r) => r[1]), clicks = hum.filter((v, i) => v > 0.33 && !(hum[i - 1] > 0.33)).length; h.log = null; g.sim(1); return { left: sw.left, hum: Math.max(...hum), clicks, sent: window.rumbles.length }; });
 check('a loop closing hums and clicks its way round', s.left === 0 && s.hum > 0.15 && s.clicks >= 4 && s.sent > 5, JSON.stringify(s));
 await page.keyboard.press('KeyP'); await page.waitForTimeout(150);
-await page.click('#btn-rumble'); await page.waitForFunction(() => /played|answered/.test(document.getElementById('rumble-msg').textContent), null, { timeout: 20000 }).catch(() => {}); // timers run slowly in a window nobody is looking at
+await ev(() => window.__leaf.show('work')); await page.click('#btn-rumble'); await page.waitForFunction(() => /played|answered/.test(document.getElementById('rumble-msg').textContent), null, { timeout: 20000 }).catch(() => {}); // timers run slowly in a window nobody is looking at
 s = await ev(() => ({ msg: document.getElementById('rumble-msg').textContent, note: document.getElementById('pad-note').textContent, n: window.rumbles.filter((r) => r.duration === 350).length }));
 check('the pause menu tests the vibration and says what the browser reports for the controller', /motors \(dual-rumble\)/.test(s.msg) && /played all three/.test(s.msg) && /can vibrate/.test(s.note) && s.n === 2, JSON.stringify(s));
 // a DualSense's motors, which no browser drives on Windows: the page asks for the controller and sends it Sony's own command
@@ -326,7 +326,7 @@ s = await ev(async () => { const g = window.__game, pad = g.pad, wait = (ms) => 
 await page.waitForTimeout(350); await page.keyboard.press('KeyP');
 s = await ev(() => { const g = window.__game; window.tap(9); const p1 = g.paused; const f0 = document.activeElement?.id; window.tap(13); const f1 = document.activeElement?.id; window.tap(12); const f2 = document.activeElement?.id; window.tap(0); const p2 = g.paused;
   window.tap(8); const full1 = g.ui.full; window.tap(8); return { p1, f0, f1, f2, p2, full1, full2: g.ui.full }; });
-check('Options pauses, the D-pad walks the menu, Cross resumes, Create hides and shows the keys and tools', s.p1 && s.f0 === 'btn-resume' && s.f1 === 'btn-full' && s.f2 === 'btn-resume' && !s.p2 && !s.full1 && s.full2, JSON.stringify(s));
+check('Options pauses, the D-pad walks the menu, Cross resumes, Create hides and shows the keys and tools', s.p1 && s.f0 === 'btn-resume' && s.f1 === 'ch-dive' /* the first chapter's line is what stands under Resume on the leaf */ && s.f2 === 'btn-resume' && !s.p2 && !s.full1 && s.full2, JSON.stringify(s));
 // ---- the key-binding menu: change keys and buttons, save the set under a name, get it back
 await page.keyboard.press('KeyP'); await page.waitForTimeout(150); await page.click('#btn-binds');
 s = await ev(() => ({ shown: getComputedStyle(document.querySelector('#pause .binds')).display, main: getComputedStyle(document.querySelector('#pause .in')).display, slots: document.querySelectorAll('#bind-grid button').length, w: document.querySelector('#bind-grid button[data-a="up"][data-k="0"]').textContent, pad: document.querySelector('#bind-grid button[data-a="sprint"][data-p]').textContent }));
@@ -381,14 +381,15 @@ if (shots) {
 }
 // ---- testing tools: in the pause menu, in either view
 await ev(() => { const g = window.__game; g.startRun(4242); g.sim(1); g.setFull(false, true); g.setPaused(true); }); await frame();
+await ev(() => window.__leaf.show('work')); await frame(); // the testing tools are the leaf's Workbench chapter
 const devPlain = await ev(() => document.querySelector('#pause .dev').getClientRects().length > 0);
 await ev(() => { window.__game.setFull(true, true); }); await frame();
 s = await ev(() => ({ shown: document.querySelector('#pause .dev').getClientRects().length > 0, bands: document.querySelectorAll('#dev-bands button').length, here: document.querySelector('#dev-bands [aria-pressed="true"]')?.textContent, segs: window.__game.run.segs }));
-await page.click('#dev-grow'); await page.click('#dev-bands button:nth-child(3)'); await frame();
+await ev(() => window.__leaf.show('work')); await page.click('#dev-grow'); await page.click('#dev-bands button:nth-child(3)'); await frame();
 const went = await ev(() => { const g = window.__game; return { floor: g.run.floor, paused: g.paused, state: g.run.state, segs: g.run.segs, keeper: g.guard?.kind }; });
-await ev(() => { window.__game.setPaused(true); }); await page.click('#dev-keeper'); await frame();
+await ev(() => { window.__game.setPaused(true); }); await frame(); await ev(() => window.__leaf.show('work')); await page.click('#dev-keeper'); await frame();
 const beat = await ev(() => { const g = window.__game, out = { done: g.guard.done, here: document.querySelector('#dev-bands [aria-pressed="true"]')?.textContent, off: document.getElementById('dev-keeper').disabled }; g.setFull(false, true); g.setPaused(false); return out; });
-check('the testing tools are in the pause menu, in the plain view too: any band, a longer body, the keeper beaten', devPlain && s.shown && s.bands === 5 && s.here === '1' && went.floor === 2 && !went.paused && went.state === 'play' && went.segs === s.segs + 4 && went.keeper === 'lamplighter' && beat.done && beat.here === '3', JSON.stringify({ devPlain, ...s, went, beat }));
+check('the testing tools are in the pause menu (its Workbench chapter), in the plain view too: any band, a longer body, the keeper beaten', devPlain && s.shown && s.bands === 5 && s.here === '1' && went.floor === 2 && !went.paused && went.state === 'play' && went.segs === s.segs + 4 && went.keeper === 'lamplighter' && beat.done && beat.here === '3', JSON.stringify({ devPlain, ...s, went, beat }));
 // ---- feedback: a sheet in the pause menu and at the end of a dive; the note is copied, never sent
 await ev(() => { const g = window.__game; g.startRun(4242); g.sim(3); g.setPaused(true); });
 await page.click('#btn-note'); await frame(page);
@@ -427,6 +428,42 @@ await ev(() => { try { localStorage.clear(); } catch {} });
   const kept = await p2.evaluate(() => ({ mode: window.__game.feel.mode, saved: JSON.parse(localStorage.getItem('oarfish.feel') || '{}').mode }));
   check('a first visit starts on the adventure camera, and a player who chose the plate camera finds it again on the next visit', fresh.mode === 'look' && fresh.pressed === 'true' && kept.mode === 'point' && kept.saved === 'point', JSON.stringify({ fresh, kept }));
   await p2.evaluate(() => { try { localStorage.clear(); } catch {} }); await p2.context().close(); }
+// ---- the keyboard's swim ramps up from slow (George: "swim ramping up from slow as you hold"; KEY_RAMP in main.js). A tap is a slow swim; held, the
+// fish reaches its full swim in about a second; turning while keys stay down keeps it; letting go starts it again; the sprint is as it was
+{ await ev(() => { const g = window.__game; if (g.paused) g.setPaused(false); if (g.feel.mode !== 'point') g.setMode('point'); g.startRun(4242); g.run.safe = 1e9; g.cam.ease = null; window.T.start(3); g.sim(1.5); });
+  const S = () => ev(() => ({ speed: +window.__game.rig.speed.toFixed(2), asked: +window.__game.rig.asked.toFixed(2), amount: +window.__keyRamp.amount.toFixed(3), t: +window.__keyRamp.t.toFixed(2) }));
+  const step = (t) => ev((t) => window.__game.sim(t), t);
+  const out = { full: await ev(() => window.__keyRamp.full) };
+  // a tap: a fifth of a second
+  await page.keyboard.down('KeyW'); await step(0.2); out.tap = await S(); await page.keyboard.up('KeyW'); await step(0.6); out.tapAfter = await S();
+  await step(2);
+  // a hold from rest: how fast it is asked to go, and goes, at 0.1, 0.3, 0.6, 1.0 and 1.5 s
+  await page.keyboard.down('KeyW'); out.hold = []; let was = 0; for (const at of [0.1, 0.3, 0.6, 1.0, 1.5]) { await step(at - was); was = at; out.hold.push({ at, ...(await S()) }); }
+  // turned, keys still down: D pressed, then W let go, and it does not drop back
+  await page.keyboard.down('KeyD'); await step(0.1); await page.keyboard.up('KeyW'); await step(0.5); out.turned = await S(); await page.keyboard.up('KeyD'); await step(0.05); out.let = await S();
+  await step(2);
+  // the sprint from rest, as it was: held with W, quick from the first moment
+  await page.keyboard.down('ShiftLeft'); await page.keyboard.down('KeyW'); await step(1.2); out.sprint = await S(); await page.keyboard.up('KeyW'); await page.keyboard.up('ShiftLeft'); await step(2);
+  const h = out.hold, at = (t) => h.find((x) => x.at === t);
+  check('a direction key tapped swims the fish slowly; held, it builds smoothly to the full swim in the stated time (1 s); turning while keys stay down keeps the pace, letting go starts again from slow; a sprint is quick from the first moment, as it was',
+    out.full === 1 && out.tap.amount < 0.15 && out.tap.speed < 1.6 && out.tapAfter.speed < 1.4 && at(0.1).amount < 0.05 && at(0.3).amount > 0.15 && at(0.3).amount < 0.3 && at(0.6).amount > 0.55 && at(0.6).amount < 0.75 && at(1).amount === 1 && at(1.5).speed > 2.9
+    && h.every((x, i) => !i || x.amount >= h[i - 1].amount) && out.turned.amount === 1 && out.turned.speed > 2.8 && out.let.amount === 0 && out.let.t === 0 && out.sprint.speed > 5.5, JSON.stringify(out));
+  // the hermit market reads rig.asked (sandflat.js): a key held, even just pressed, is a swim asked for; let go, it is not
+  check('with the ramp, rig.asked still says a swim is asked for from the first moment a key is held (at least the slowest swim, over the market\'s 1.4 m/s), and letting go reads as not swimming',
+    out.tap.asked >= 1.45 && h.every((x) => x.asked >= 1.45) && out.turned.asked >= 1.45 && out.let.asked < 1.4 && out.tapAfter.asked < 1.4, JSON.stringify({ tap: out.tap, tapAfter: out.tapAfter, hold: h.map((x) => x.asked), turned: out.turned, let: out.let }));
+  console.log('      the ramp on paper (seconds held: asked-for amount, speed from rest):', h.map((x) => `${x.at}s ${x.amount} ${x.speed} m/s`).join('; '));
+  // the eel meadow on keys: short holds of W, steered by the view, cross it and earn a grade (a held W does not)
+  const cross = async (hold, gap) => { await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.safe = 1e9; g.run.hush = 0; g.sim(0.2); const q = g.world.quiet.sandflat, M = q.meadow, a = Math.atan2(-q.fx, -q.fz) + 0.3, R = M.r + 4;
+      const px = M.x + Math.sin(a) * R, pz = M.z + Math.cos(a) * R; T.put(px, g.world.height(px, pz) + 1.6, pz, a + Math.PI); window.__cross = { M, a, R, h: a + Math.PI }; g.cam.ease = null; g.cam.yaw = a + Math.PI + Math.PI; g.sim(0.5); g.run.safe = 0; });
+    for (let t = 0; t < 60; t += hold + gap) {
+      await page.keyboard.down('KeyW'); await ev((d) => { const g = window.__game, c = window.__cross; for (let u = 0; u < d - 1e-6; u += 0.05) { g.cam.ease = null; g.cam.yaw = c.h + Math.PI; g.sim(0.05); } }, hold); await page.keyboard.up('KeyW');
+      if (gap) await ev((d) => { const g = window.__game, c = window.__cross; for (let u = 0; u < d - 1e-6; u += 0.05) { g.cam.ease = null; g.cam.yaw = c.h + Math.PI; g.sim(0.05); } }, gap);
+      const past = await ev(() => { const g = window.__game, c = window.__cross, h = g.rig.snout; return (h.x - c.M.x) * Math.sin(c.a) + (h.z - c.M.z) * Math.cos(c.a) < -c.R; }); if (past) break; }
+    return ev(() => ({ ...window.__sand.state.eels.last, speed: +window.__game.rig.speed.toFixed(2) })); };
+  out.taps = await cross(0.3, 0.3); out.held = await cross(30, 0);
+  check('on keys, short holds of W cross the garden eels\' meadow and earn a grade; W held down the whole way sends many down and earns none',
+    out.taps.across && out.taps.passed >= 12 && out.taps.grade >= 1 && out.held.across && out.held.down >= 10 && out.held.grade === 0, JSON.stringify({ taps: out.taps, held: out.held })); }
+
 await browser.close(); server.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nall control checks passed');
 process.exit(failures ? 1 : 0);

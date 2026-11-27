@@ -11,8 +11,10 @@
 //   - The body is left ending in a stump (`end: 'stump'`) shaped by what made it (`wound`), with a pale wound that closes into a smooth dome.
 //   - Growth buds from the end: each new segment swells out of it over `bud.time`, pale, and takes its colour (`fresh`). It is drawn in the
 //     shader of the fish's own materials, so the bones, the joints and everything the game judges by are the full length at once.
-//   - The tip: `TAIL.tip`. 'regrow': the tip grows back, budding last, once the fish is as long again as it has been at its longest this dive;
-//     until then the body ends in the stump. 'stump': the stump stays for the rest of the dive, and new segments grow behind it.
+//   - The tip: `TAIL.tip`. 'regrow': the stump is how the fish looks while it is owed length (fry.js: the gap between it and the fish it would be
+//     had it never been hurt, `run.debt.whole`). Once nothing is owed (young fry, a cleaning station, food) the tip grows back, budding last; a
+//     length spent on purpose (a shed tail, the rift's toll) is not owed, so there the tip buds back from the stump at once. Shells are not
+//     touched: one that went with a piece is gone, and the gap it left stays. 'stump': the stump stays for the dive, and new segments grow behind it.
 //   - A hit: a flinch runs both ways along the body from the joint, the crest flares, the head recoils, and the kind of hit leaves its mark.
 //   - The time after a hit in which nothing can hurt it (`run.safe`) is shown by the body gone a shade paler with a soft sheen and the fresh
 //     wound glowing, fading out with the last of that time. Nothing blinks.
@@ -21,7 +23,7 @@ import { buildOarfish, PALETTE } from './oarfish.js';
 import { clamp } from './geo.js';
 
 export const TAIL = {
-  tip: 'regrow', // 'regrow' (the tip buds back, last, once the body is as long as it has been at its longest this dive) or 'stump' (the stump stays for the dive)
+  tip: 'regrow', // 'regrow' (the tip buds back, last, once nothing is owed: run.debt in fry.js) or 'stump' (the stump stays for the dive)
   blunt: 0.9, // with the stump kept, the body's end is never further than this down the taper: it stays a stump however long the fish grows
   bud: { time: 1.0, gap: 0.2, span: 0.4, thin: 0.3 }, // each new segment swells over `time`; the next starts `gap` later, closer when there are many (all of them under way within `span`); `thin`: how thick a bud starts
   pale: { fade: 3.2 }, // a new segment is pale, and takes its colour over this many seconds after it has grown
@@ -42,10 +44,11 @@ const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
 const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), v1 = new THREE.Vector3();
 
-// api: { scene, rig, mats (the fish's materials), kit () => the shell kit, foes () => the band's foes, world () => the band's world, longest () => run.longest, safe () => seconds it cannot be hurt for, shown or not }
+// api: { scene, rig, mats (the fish's materials), kit () => the shell kit, foes () => the band's foes, world () => the band's world, whole () => the length the
+// fish would be had it never been hurt (run.debt.whole: what is owed is that less the length it is), safe () => seconds it cannot be hurt for, shown or not }
 export function createTail(api) {
   const { scene, rig, mats } = api;
-  const S = { t: 0, built: 0, need: 0, stumped: false, W: 0, wound: 'clean', heal: 1, buds: [], fresh: [], flinch: [], bands: [], crush: null, flare: 0, flareT: 9, recoil: 9, safe: 0, pieces: [] };
+  const S = { t: 0, built: 0, stumped: false, W: 0, wound: 'clean', heal: 1, buds: [], fresh: [], flinch: [], bands: [], crush: null, flare: 0, flareT: 9, recoil: 9, safe: 0, pieces: [] };
 
   // ---- the shader: buds, paleness, the stump healing, the sting's band, the crest's flare and the calm sign, laid over the fish's own materials
   const U = {
@@ -58,6 +61,20 @@ export function createTail(api) {
     uTailWound: { value: new THREE.Color(TAIL.tones.wound) }, uTailPaleC: { value: new THREE.Color(TAIL.tones.pale) }, uTailSheen: { value: new THREE.Color(TAIL.tones.sheen) },
   };
   function shade(sh) {
+    form(sh);
+    sh.fragmentShader = `uniform vec4 uTailK;\nuniform vec4 uTailF;\nuniform vec3 uBand[${BANDS}];\nuniform vec3 uTailWound;\nuniform vec3 uTailPaleC;\nuniform vec3 uTailSheen;\nvarying float vTailS;\nvarying float vTailPart;\nvarying float vTailPale;\n${sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  float tW = (vTailPart > 1.5 && vTailPart < 2.5) ? 1.0 - uTailK.x : 0.0; // the wound, until it heals
+  float tB = 0.0; for (int i = 0; i < ${BANDS}; i++) { vec3 b = uBand[i]; if (b.z > 0.0) tB = max(tB, b.z * (1.0 - smoothstep(b.y * 0.55, b.y, abs(vTailS - b.x)))); }
+  diffuseColor.rgb = mix(diffuseColor.rgb, uTailWound, tW * 0.85);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uTailPaleC, max(vTailPale * 0.75, tB * 0.72));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uTailPaleC, uTailF.x * ${TAIL.safe.pale.toFixed(2)});
+  float tRim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
+  totalEmissiveRadiance += uTailSheen * uTailF.x * ${TAIL.safe.sheen.toFixed(2)} * (0.25 + 0.75 * tRim * tRim);
+  totalEmissiveRadiance += uTailWound * tW * (0.15 + ${TAIL.safe.wound.toFixed(2)} * uTailF.x);
+  if (vTailPart > 0.5 && vTailPart < 1.5) totalEmissiveRadiance += vec3(1.0, 0.45, 0.55) * uTailK.y * 0.6;`)}`;
+  }
+  // the shape alone (buds, the stump closing, the crest's flare), for the twins drawn with the fish (the pink ghost behind things, the skeleton, the wire), so they keep its outline
+  function form(sh) {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = `attribute float part;\nattribute vec3 healTo;\nuniform vec4 uTailA;\nuniform float uTailG[${BUDS}];\nuniform vec2 uFresh[${FRESH}];\nuniform vec4 uTailK;\nvarying float vTailS;\nvarying float vTailPart;\nvarying float vTailPale;\n${sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   if (part > 1.5 && part < 2.5) transformed += healTo * uTailK.x; // a stump's cap closing into a dome
@@ -82,16 +99,6 @@ export function createTail(api) {
     transformed.xy *= mix(prev, mix(uTailA.z, 1.0, g), smoothstep(0.0, 0.45, fr));
   }
   if (part > 0.5 && part < 1.5) { vec3 o = vec3(0.0, 0.22, 0.05); transformed = o + (transformed - o) * vec3(1.0 + 0.2 * uTailK.y, 1.0 + 0.4 * uTailK.y, 1.0 + 0.25 * uTailK.y); } // the crest flares`)}`;
-    sh.fragmentShader = `uniform vec4 uTailK;\nuniform vec4 uTailF;\nuniform vec3 uBand[${BANDS}];\nuniform vec3 uTailWound;\nuniform vec3 uTailPaleC;\nuniform vec3 uTailSheen;\nvarying float vTailS;\nvarying float vTailPart;\nvarying float vTailPale;\n${sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  float tW = (vTailPart > 1.5 && vTailPart < 2.5) ? 1.0 - uTailK.x : 0.0; // the wound, until it heals
-  float tB = 0.0; for (int i = 0; i < ${BANDS}; i++) { vec3 b = uBand[i]; if (b.z > 0.0) tB = max(tB, b.z * (1.0 - smoothstep(b.y * 0.55, b.y, abs(vTailS - b.x)))); }
-  diffuseColor.rgb = mix(diffuseColor.rgb, uTailWound, tW * 0.85);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uTailPaleC, max(vTailPale * 0.75, tB * 0.72));
-  diffuseColor.rgb = mix(diffuseColor.rgb, uTailPaleC, uTailF.x * ${TAIL.safe.pale.toFixed(2)});
-  float tRim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
-  totalEmissiveRadiance += uTailSheen * uTailF.x * ${TAIL.safe.sheen.toFixed(2)} * (0.25 + 0.75 * tRim * tRim);
-  totalEmissiveRadiance += uTailWound * tW * (0.15 + ${TAIL.safe.wound.toFixed(2)} * uTailF.x);
-  if (vTailPart > 0.5 && vTailPart < 1.5) totalEmissiveRadiance += vec3(1.0, 0.45, 0.55) * uTailK.y * 0.6;`)}`;
   }
 
   // ---- the pieces' own materials: the fish's colours, and the cut at a piece's front pale. (Not the fish's: those carry the body's buds.)
@@ -112,7 +119,8 @@ export function createTail(api) {
   function build(n) {
     if (S.built && n > S.built) bud(S.built, n);
     else if (n < S.built) { S.buds = S.buds.filter((b) => b.i <= n); S.fresh = S.fresh.filter((b) => b.i <= n); }
-    if (S.stumped && TAIL.tip === 'regrow' && n >= Math.max(api.longest(), S.need)) S.stumped = false; // as long as it has ever been this dive: the tip, budding last
+    if (S.stumped && TAIL.tip === 'regrow' && n >= api.whole()) { // nothing owed: the tip, budding last (with no new length, the last segment buds again from the stump, as the tip)
+      S.stumped = false; if (n <= S.built && n > 1) bud(n - 1, n); }
     S.built = n;
     if (!S.stumped) { S.W = n; return { whole: n, end: 'tip' }; }
     S.W = TAIL.tip === 'regrow' ? Math.max(S.W, n) : Math.max(S.W, Math.ceil(n / TAIL.blunt));
@@ -149,8 +157,7 @@ export function createTail(api) {
     if (entry) entry.model = p;
     holder.updateMatrixWorld(true); // drawn where the tail was from this very frame
     S.pieces.push(p);
-    // the body: a stump, shaped by what made it, and no bud past it
-    S.need = Math.max(S.stumped ? S.need : 0, N, api.longest()); // the length the tip waits for (run.longest, and the body as it was, whichever is more)
+    // the body: a stump, shaped by what made it, and no bud past it (it stays a stump while length is owed: `build`)
     S.W = whole; S.stumped = true; S.wound = how; S.heal = 0; S.built = M;
     S.buds = S.buds.filter((b) => b.i <= M); S.fresh = S.fresh.filter((b) => b.i <= M);
     return p;
@@ -223,8 +230,8 @@ export function createTail(api) {
     S.pieces = S.pieces.filter((p) => { if (movePiece(p, dt, w)) return true; dropPiece(p); return false; });
   }
   // a new dive: whole again
-  function dive() { Object.assign(S, { built: 0, need: 0, stumped: false, W: 0, wound: 'clean', heal: 1, buds: [], fresh: [], flinch: [], bands: [], crush: null }); }
+  function dive() { Object.assign(S, { built: 0, stumped: false, W: 0, wound: 'clean', heal: 1, buds: [], fresh: [], flinch: [], bands: [], crush: null }); }
   const markOf = (kind) => TAIL.marks[kind] || 'torn';
 
-  return { shade, build, cut, hit, step, dive, markOf, get state() { return S; }, U, pieceMats };
+  return { shade, form, build, cut, hit, step, dive, markOf, get state() { return S; }, U, pieceMats };
 }

@@ -30,7 +30,7 @@ await page.evaluate(() => { window.__hold = true; const g = window.__game;
   window.S = {
     none,
     // a fish of `segs` lying still in open water near the start, nothing about to hunt it
-    fresh(segs = 16) { g.setMode('look'); g.startRun(4242); g.run.segs = segs; g.run.longest = segs; g.buildFish(segs);
+    fresh(segs = 16) { g.setMode('look'); g.startRun(4242); g.run.hush = 0; g.run.segs = segs; g.run.debt.whole = segs; g.run.debt.food = 0; g.run.longest = segs; g.buildFish(segs);
       for (const list of [g.foes.biters, g.foes.anglers || []]) for (const b of list) { b.alive = false; (b.mesh || b.group).visible = false; }
       if (!this.spot) { // open water: the spot near the start whose body's line, and the camera's side of it, are furthest from anything standing or growing
         const P = g.world.pieces().filter((p) => !/pebble|grass|shell/i.test(p.name)), s = g.world.spawn, yaw = 1.9, fx = Math.sin(yaw), fz = Math.cos(yaw); let best = -1;
