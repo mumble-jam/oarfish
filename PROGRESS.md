@@ -23,6 +23,24 @@ Chosen: 1, because it uses only a gesture every input already has and the game a
 5. The coat styles if cheap: `discs.restyle(name)`, his hoard stone as the gesture.
 6. Words (three lines), the library (the neighbour to Company, first band), Workbench (go to the garden, give me three shells), CLAUDE.md, checks, sheet and strip.
 
+## Done
+- [x] 1. The garden in the world (`layGarden`; nothing in world.js touched: the digest check against 09401c4, all five bands of 4242, 7 and 99).
+- [x] 2. He lives there (den, tidying his ring, watching, blanching at a fast fish; harmless).
+- [x] 3. The rearranging (ask, dishes, take, put, swap, done, cancel by leaving; body shells hidden while out).
+- [x] 4. The fee (5 discs, `discs.take`, flying to his hoard; refused as the crabs refuse).
+- [x] 5. Coat styles (cheap: `discs.restyle`, `STYLES`; his hoard stone is the gesture).
+- [x] 6. Words, library (the neighbour under Company), Workbench, CLAUDE.md, README, checks, strip and sheet.
+
+## Decisions (choices George has not made; each is one line in OCTOGARDEN, STYLES or WORDS)
+- Interface: dishes in his garden chosen by stopping over them (candidate 1 above).
+- Fee: 5 discs a visit in which something moved; a visit that moved nothing is free; refused at the ask (and at the end) with fewer than 5.
+- Where: outer ring of the first band, 72 to 100 m from the start, three sectors that leave out the way to the rift and the nursery's way, the clearest of the first eight free spots. One garden; only band 0 built; `per(d) = exp(-(d - 1) / 3.3)` with difficulties [1, 3, 5, 7, 9] is the rarity rule, kept for later.
+- The stop: as the market (ease 1.4 m/s, 1 s held, 3 m of glide), the den 1.5 s; reach 0.72 m; judged 0.35 s of glide ahead of the head.
+- Leaving: more than 4 m past the garden's edge, or anything about the body changing, puts them back as they were.
+- His pace: 0.62 m/s working, 0.32 alone; 1.25 s to take a thing up, 0.55 s to set it down. A move takes about 7 s, a swap about 9.
+- Coat styles: stripes, collar, sorted, rows, back to scattered; a new disc goes to the end of the pattern.
+- The head stone 2.4 m with a light of its own; every fourth ring stone stands about a metre, for seeing it from further off.
+
 # Discs: the currency and the coat, and crabs that sell shells for discs (branch discs-coat): progress
 
 Brief: /home/claude/brief/discs-and-crabs.md. Worktree `/home/claude/oarfish-discs`; scratch `/home/claude/discs-work/`; sheet `/home/claude/discs-sheet.jpg`.
