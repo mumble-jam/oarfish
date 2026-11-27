@@ -1,3 +1,28 @@
+# The octopus in his garden, sorting shells for discs (branch octopus-garden): progress
+
+Brief: /home/claude/brief/octopus-shell-sorter.md. Worktree `/home/claude/oarfish-octogarden`; logs `/tmp/octo-*.log`; sheet `/home/claude/octopus-sheet2.jpg`, strip `/home/claude/octopus-strip.jpg`.
+
+## What the player has to tell him, and what is already in the game
+- Shells ride on every third segment (`SLOT_EVERY`: 3, 6, 9 ... up to 24 on the longest body, so at most 8 places). A bite takes the tail end and the shell on it; the gap stays. A shed takes the last 3 segments and the shell on them is the bait. So "the order" is: which shell is on which place, empty places included.
+- What every input already has: swim and steer (keys, stick, a finger or the pointer), letting go (`rig.asked` drops under 1.4 m/s at once: the hermit market reads it), rise and dive, dash, shed, wrap. A finger has no oar keys. So any new button would have to be invented three times (keys, controller, touch) and taught without words.
+
+## Three ways to tell him the order (candidates)
+1. **Dishes in his garden, chosen by stopping over them** (chosen). He takes the shells off the body and lays each in a dish of a ring round his den: one dish for each place a shell can ride, the first by a tall pale head stone, each dish smaller than the one before as the body tapers; dishes past the body's end are dull. Stop with the head over a shell's dish (the market's "stop swimming over it": let go, held about a second, the glide allowed) and he goes and takes it up; stop over another dish and he carries it there (if a shell lies there he swaps them). Stop over his den when done: he puts them back on in the new order and takes his fee. Swim out of the garden at any time: he puts them back as they were, free.
+   - Effort: one stop to ask, two stops a move, one stop to finish: a swap is four stops and some 15 to 20 seconds of his work. Nothing new to learn: it is the market's gesture, on every input.
+   - What could go wrong: a fish that stops in the garden for another reason asks him (harmless: swimming off undoes it); dishes are about 1.5 m apart and the head has to be let go over the right one (the latch is taken where the head is when it is let go, or where the glide first brings it, and shown at once, so a wrong one is seen and swum off before it counts); the ring has to read as "my body" (head stone, tapering dishes, and the first time the shells fly down to their dishes in order from the head); his walking makes it slow; the shells are off the body while he works (their effects are kept: the arrangement is only drawn on the bed until it is put back).
+2. **His arm on your body, moved with the oar keys.** The fish lies still in the garden; he reaches up and touches a shell; the two oar keys move his touch up or down the body, both together pick it up and put it down. Cheap to play once learned. But: a finger has no oar keys (it would need new buttons, or tapping shells on the screen, a third way of choosing), the oar keys also row (a pull would move a shell or the fish), it has to be taught without words, and his arms would have to work 1.5 m up on a moving body, where the strip would most likely show arms through the fish. Rejected.
+3. **Fetch them back in order.** He lays all the shells out; you take them back one by one by stopping over each, and they go back on in that order. Fewest stops (one a shell). But where each one goes is a hidden rule (the first to the head, the last to the tail end, the rest after the first?), gaps cannot be chosen, a shell taken by mistake cannot be put back without starting over, and the bait-at-the-tail case (the main reason to visit) depends on the hidden rule. Rejected for being implicit.
+
+Chosen: 1, because it uses only a gesture every input already has and the game already teaches (the market), every move is explicit and shown before it counts, nothing changes until the den is touched, leaving is always a free cancel, and his arms work on the bed, low, where they cannot meet the fish's body (held 1.5 m up).
+
+## Plan (stages, each committed)
+1. The garden in the world: `game/garden.js` lays it from a run of numbers of its own after the world is built, reading only what the world hands out (sites, solids, the quiet side's ground, the bloom, the Keeper's ground, the rift, swarms, disc spots, shell spots), in the outer ring (outside the home water), not in the nursery's direction; nothing in `world.js` changes, so the digest of every band is the same. `GARDEN.per` the rarity rule by difficulty; only the first band builds one.
+2. He lives there: den, tidying his ring, watching a fish that comes near, blanching at a fast one; harmless, cannot be hurt.
+3. The rearranging: ask, dishes, pick, place (swap), done, cancel; the shells drawn on the dishes and in his arms; the body's own shells hidden meanwhile.
+4. The fee: `discs.take(GARDEN.fee, to)`, the discs fly to his hoard stone; too few: refused as the crabs refuse (the price as rings, blinking), nothing taken.
+5. The coat styles if cheap: `discs.restyle(name)`, his hoard stone as the gesture.
+6. Words (three lines), the library (the neighbour to Company, first band), Workbench (go to the garden, give me three shells), CLAUDE.md, checks, sheet and strip.
+
 # Discs: the currency and the coat, and crabs that sell shells for discs (branch discs-coat): progress
 
 Brief: /home/claude/brief/discs-and-crabs.md. Worktree `/home/claude/oarfish-discs`; scratch `/home/claude/discs-work/`; sheet `/home/claude/discs-sheet.jpg`.
