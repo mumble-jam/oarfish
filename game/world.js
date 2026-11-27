@@ -1948,7 +1948,7 @@ float seaLight(vec2 p, float t) {
       lamps.house.position.set(rift.x + ox, 0, rift.z + oz);
       lamps.loom.rotation.y = Math.atan2(camera.position.x - lamps.house.position.x, camera.position.z - lamps.house.position.z);
       for (const l of lamps) l.mesh.material.opacity = l.peak * glow;
-      beaconMat.opacity = 0.34 * (0.6 + 0.6 * glow);
+      beaconMat.opacity = 0.34 * 0.45 * (0.6 + 0.6 * glow); // (the beam dimmed with the lamp, 27 Nov)
     }
     for (const b of beacons) {
       b.position.x = goal.x + ox; b.position.z = goal.z + oz;
@@ -2144,12 +2144,16 @@ float seaLight(vec2 p, float t) {
     // at the middle; and its loom, standing up out of the rift, which is what is seen from across the shelf. The beam keeps time with it.
     // Gold, because everything else down here is the colour of water. Added to a pale cloud any light just turns it white, so the pool is
     // laid over the cloud like paint, and only the heart and the loom are added light.
+    // (George, 27 Nov: 'much-much dimmer... it has to be something mysterious, and right now it's rather a lighthouse lighting up the whole
+    // foggy area'. RIFT_LAMP scales what was built: `pool` the gold laid over the cloud, `added` the heart and the loom, which are added light
+    // and are what turned the bank white. 1 is the old lighthouse. The beam over the goal is dimmed where its opacity is set, in update.)
+    const RIFT_LAMP = { pool: 0.38, added: 0.16 };
     const unit = new THREE.PlaneGeometry(1, 1), lie = new THREE.Group(), side = Math.sign(-rift.tz * rift.nx + rift.tx * rift.nz) || 1;
     owned.push({ dispose: () => unit.dispose() });
     lamps.house = add(new THREE.Group()); lie.rotation.y = Math.atan2(-rift.tz, rift.tx); lamps.house.add(lie); // `lie` has the rift running along its x
     const lamp = (parent, wide, tall, y, peak, order, color, added) => {
       const m = new THREE.Mesh(unit, mat(new THREE.MeshBasicMaterial({ map: added ? G.glow : G.pool, color, transparent: true, opacity: 0, blending: added ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })));
-      m.scale.set(wide, tall, 1); m.position.y = y; m.renderOrder = order; m.frustumCulled = false; parent.add(m); lamps.push({ mesh: m, peak }); return m;
+      m.scale.set(wide, tall, 1); m.position.y = y; m.renderOrder = order; m.frustumCulled = false; parent.add(m); lamps.push({ mesh: m, peak: peak * (added ? RIFT_LAMP.added : RIFT_LAMP.pool) }); return m;
     };
     const flat = (u, ...a) => { const m = lamp(lie, ...a); m.rotation.x = -Math.PI / 2; m.position.x = u; m.position.z = side * riftMid(u); };
     for (const [u, k] of [[-28, 0.4], [-14, 0.7], [0, 1], [14, 0.7], [28, 0.4]]) {
