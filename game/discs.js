@@ -65,7 +65,7 @@ export const MATERIALS = {
   silver: { name: 'Tarnished silver', face: '#8e9394', deep: '#34383e', rough: 0.22, glint: 1.15, pearl: 0, glow: 0 },
   jade: { name: 'Jade', face: '#5aae86', deep: '#2b664f', rough: 0.5, glint: 0.4, pearl: 0.12, glow: 0.03 },
   glass: { name: 'Black volcanic glass', face: '#1d1b25', deep: '#463d55', rough: 0.12, glint: 1.35, pearl: 0.15, glow: 0 },
-  gold: { name: 'Gold', face: '#f3c24c', deep: '#a8711b', rough: 0.24, glint: 1.4, pearl: 0, glow: 0.16 },
+  gold: { name: 'Gold', face: '#f0b22a', deep: '#94600f', rough: 0.2, glint: 1.5, pearl: 0, glow: 0.22 },
   coral: { name: 'Coral-grown', face: '#a8805e', deep: '#f0745f', rough: 0.8, glint: 0.2, pearl: 0, glow: 0 },
 };
 export const KINDS = Object.keys(MATERIALS);
