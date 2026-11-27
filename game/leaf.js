@@ -239,7 +239,7 @@ export function mountLeaf() {
     const run = g.run, SH = g.SHELLS, shells = [...(run.shells || [])].sort((a, b) => a.seg - b.seg);
     const dev = stage.dataset.dev, hasPad = [...(navigator.getGamepads?.() || [])].some(Boolean);
     const muted = $('music-mute').getAttribute('aria-pressed') !== 'true';
-    const sig = [run.segs, run.caught, run.longest, Math.floor(run.time / 60), shells.map((s) => s.type + s.seg).join(), dev, hasPad, muted, $('btn-resume').textContent, pause.dataset.ch].join('|');
+    const sig = [run.segs, run.caught, g.discs?.count, run.longest, Math.floor(run.time / 60), shells.map((s) => s.type + s.seg).join(), dev, hasPad, muted, $('btn-resume').textContent, pause.dataset.ch].join('|');
     if (!force && sig === lastSig) return;
     lastSig = sig;
     pause.classList.toggle('has-pad', hasPad);
@@ -252,6 +252,7 @@ export function mountLeaf() {
       : `<span>${cap('Esc')} resume</span><span>${cap('↑')}${cap('↓')} choose</span><span>${cap('Enter')} open</span>`;
     $('lf-time').textContent = minutes(run.time);
     $('lf-caught').textContent = String(run.caught);
+    if ($('lf-discs')) $('lf-discs').textContent = String(g.discs?.count ?? 0);
     $('lf-longest').textContent = `${(run.longest * 0.312 + 0.5).toFixed(1)} m`;
     $('lf-len').textContent = `${(g.rig.length + 0.5).toFixed(1)} m`;
     $('lf-ruler').innerHTML = ruler(run.segs, shells, SH);

@@ -850,6 +850,15 @@ export function createMusic({ context = null } = {}) {
       st.fried = { k, m, resolve: !!resolve, bar: st.bar };
       return m;
     },
+    // A disc stuck to the body (discs.js): a small bright tink from the chord the band is on, high over the piano; `k` is its place in a quick run of
+    // them, each a note further up the chord, so a handful taken in one swoop climbs (and an octave over the top it starts again). Returns the note.
+    coin(k = 0, v = 1) {
+      if (!st.started || !n) return null;
+      const t = now() + 0.006, up = voicing(chordAt(st.bar), 79), i = k % (up.length * 2), m = up[i % up.length] + 12 * Math.floor(i / up.length), f = mtof(m), g = (0.55 + 0.45 * clamp(v, 0, 1)) * lerp(0.35, 1, params.react);
+      for (const [p, level, decay] of [[1, 0.085, 0.5], [2.4, 0.04, 0.16], [5.97, 0.018, 0.06]]) tone(t, { f0: f * p, decay, gain: level * g, out: n.keysIn }); // a thin struck disc: its partials are not a bar's
+      st.coined = m;
+      return m;
+    },
     // the notes the chimes may ring right now, low to high
     chimeNotes() { const up = voicing(chordAt(st.bar), 72); return [...up, ...up.map((m) => m + 12)]; },
     // something just happened: answer it now, not on the next bar

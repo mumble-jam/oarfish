@@ -1438,58 +1438,63 @@ check('the garden eels fill the cistern rim (thirteen colonies, some holes empty
   && s.careful.across && s.careful.passed >= 12 && s.careful.down === 0 && s.careful.grade === 3 && s.careful.least < 0.6 && s.careful.near < 1.0 && s.careful.saved?.grade === 3 && s.careful.mark?.grade === 3
   && s.after.grade < 3 && s.after.best.grade === 3 && s.dash > 6 && s.next?.grade === 3, JSON.stringify(s));
 
-// the hermit crabs' market: a shell-carrying segment over the table, the fish let be, and that shell goes down the line; the smallest's old shell is the
-// player's to take. Twice a dive. A fast body sends the waiting crabs in
+// the hermit crabs' market, paid in discs (discs.js): the body over the table, the fish let be, and the price in discs flies off it; the crabs' own
+// stock shell goes down the line and the smallest's old shell is the player's to take. The player's own shells and length are not touched. With too
+// few discs nothing is taken and the empty rings on the table blink; with enough, the next shell can be bought, and the next. A fast body sends the
+// waiting crabs in; a slow one near by brings them out
 s = await ev(() => { const g = window.__game, T = window.T, out = {};
-  SF.fresh(); g.run.safe = 1e9; g.run.segs = 16; g.buildFish(16); g.dropShells(); g.giveShell('horn'); g.giveShell('fan'); g.giveShell('spire'); g.sim(0.2, T.none()); const sd = window.__sand, C = sd.debug.crabs, tb = sd.debug.table, f = sd.debug.foot;
+  SF.fresh(); g.discs.debug.loose.length = 0; g.run.safe = 1e9; g.run.segs = 16; g.buildFish(16); g.dropShells(); g.giveShell('horn'); g.giveShell('fan'); g.sim(0.2, T.none()); const sd = window.__sand, C = sd.debug.crabs, tb = sd.debug.table, f = sd.debug.foot, m = sd.state.market;
   const kinds = () => C.map((c) => c.a.rig.worn.kind), before = kinds(); out.before = { kinds: before, sizes: C.map((c) => +c.k.toFixed(2)), game: before.every((k) => !!g.SHELLS[k]) };
-  // the fish near by, slow: they come out and watch; the prize glows in the smallest's colour
   { const yaw = Math.atan2(f.x - tb.x, f.z - tb.z) + Math.PI / 2, px = f.x - Math.sin(yaw) * 3.5 + Math.sin(yaw - Math.PI / 2) * 2.5, pz = f.z - Math.cos(yaw) * 3.5 + Math.cos(yaw - Math.PI / 2) * 2.5; T.put(px, g.world.height(px, pz) + 1.6, pz, yaw); g.sim(3, T.none());
     let prize = null; g.scene.traverse((o) => { if (o.isSprite && o.parent?.name === 'sandflat' && o.material.opacity > 0.2 && o.material.color.getHexString() === g.SHELLS[before[3]].colour.slice(1).toLowerCase()) prize = o; }); out.prize = !!prize;
     out.calm = C.map((c) => +c.a.rig.pose.in.toFixed(2)); }
-  // rushed past: they go in
-  { const px = f.x + 6, pz = f.z; T.put(px, g.world.height(px, pz) + 1.6, pz, -Math.PI / 2); g.run.safe = 0; g.run.hush = 0; let most = 0; for (let t = 0; t < 3; t += 0.1) { g.sim(0.1, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); most = Math.max(most, ...C.map((c) => c.a.rig.pose.in)); } out.rushed = +most.toFixed(2); g.sim(2, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); out.rushedKept = g.run.shells.length === 3 && sd.state.market.trades === 0 && !sd.state.market.busy; g.run.safe = 1e9; g.sim(4, T.none()); } // (swum on past before it is let go: let go over the table, it would trade)
-  const lie = (type) => { const sh = g.run.shells.find((x) => x.type === type), yaw = Math.atan2(f.x - tb.x, f.z - tb.z) + Math.PI / 2; T.put(tb.x + Math.sin(yaw) * 6, g.world.height(tb.x, tb.z) + 1.6, tb.z + Math.cos(yaw) * 6, yaw); g.sim(0.05, T.none());
-    const j = g.rig.joints[sh.seg]; T.put(g.rig.pos.x + tb.x - j.x, g.rig.pos.y, g.rig.pos.z + tb.z - j.z, yaw); };
-  const trade = (type) => { const had = g.run.shells.length; lie(type); let t = 0; for (; t < 3 && sd.state.market.busy == null; t += 0.1) g.sim(0.1, T.none()); const set = t; const gone = !g.run.shells.some((x) => x.type === type);
-    for (t = 0; t < 25 && sd.state.market.busy; t += 0.1) g.sim(0.1, T.none()); return { set: +set.toFixed(1), gone, had, done: +t.toFixed(1), kinds: kinds(), last: sd.state.market.last }; };
-  out.one = trade('horn');
-  // the shell the smallest left is lying to be taken, risen from the sand at the end of the line; the head over it takes it
-  const takeUp = (L) => { T.put(L.x, g.world.height(L.x, L.z) + 1.4, L.z, 0); g.sim(0.05, T.none()); T.put(2 * L.x - g.rig.snout.x, g.rig.pos.y, 2 * L.z - g.rig.snout.z, 0); g.sim(0.6, T.none()); }; // the snout over it
-  { const got = out.one.last?.got; takeUp(out.one.last); out.one.took = g.run.shells.some((x) => x.type === got); }
-  out.two = trade('fan');
-  takeUp(out.two.last);
-  // a third time, nothing: the shell stays on the body
-  lie('spire'); g.sim(4, T.none()); out.three = { kept: g.run.shells.some((x) => x.type === 'spire'), trades: sd.state.market.trades, busy: !!sd.state.market.busy };
+  { const px = f.x + 6, pz = f.z; T.put(px, g.world.height(px, pz) + 1.6, pz, -Math.PI / 2); g.run.safe = 0; g.run.hush = 0; let most = 0; for (let t = 0; t < 3; t += 0.1) { g.sim(0.1, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); most = Math.max(most, ...C.map((c) => c.a.rig.pose.in)); } out.rushed = +most.toFixed(2); g.sim(2, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); out.rushedKept = g.run.shells.length === 2 && m.trades === 0 && !m.busy; g.run.safe = 1e9; g.sim(4, T.none()); }
+  const away = () => { T.put(tb.x + 30, g.world.height(tb.x + 30, tb.z) + 1.6, tb.z, 0); g.sim(0.1, T.none()); };
+  const lie = () => { const yaw = Math.atan2(f.x - tb.x, f.z - tb.z) + Math.PI / 2; T.put(tb.x + Math.sin(yaw) * 6, g.world.height(tb.x, tb.z) + 1.6, tb.z + Math.cos(yaw) * 6, yaw); g.sim(0.05, T.none());
+    const j = g.rig.joints[8]; T.put(g.rig.pos.x + tb.x - j.x, g.rig.pos.y, g.rig.pos.z + tb.z - j.z, yaw); }; // the middle of the body over the table
+  const setTo = (n) => { g.discs.debug.coat.length = 0; g.discs.give(n, 'copper'); };
+  // too few: nothing taken, the board shows the price and what is carried, the empty rings blink
+  setTo(5); away(); g.sim(0.3, T.none()); const B = sd.debug.board; out.board = { price: B.state.price, have: B.state.have, can: B.state.can, slots: B.slots };
+  lie(); let t = 0; for (; t < 3 && !m.refused; t += 0.1) g.sim(0.1, T.none()); out.poor = { refused: m.refused, at: +t.toFixed(1), trades: m.trades, busy: !!m.busy, discs: g.discs.count, blink: B.state.blink > 0, shells: g.run.shells.length };
+  away(); g.sim(2.6, T.none());
+  setTo(200); g.sim(0.2, T.none()); out.rich = { can: B.state.can, have: B.state.have };
+  const buy = () => { const had = { shells: JSON.stringify(g.run.shells), discs: g.discs.count, segs: g.run.segs }, stock = sd.debug.stock?.kind; lie(); let t = 0; for (; t < 3 && m.busy == null; t += 0.1) g.sim(0.1, T.none()); const set = t, paid = had.discs - g.discs.count, mid = { shells: JSON.stringify(g.run.shells) === had.shells };
+    for (t = 0; t < 25 && m.busy; t += 0.1) g.sim(0.1, T.none()); return { set: +set.toFixed(1), paid, stock, kept: mid.shells && JSON.stringify(g.run.shells) === had.shells, segs: g.run.segs === had.segs, done: +t.toFixed(1), kinds: kinds(), last: m.last }; };
+  const takeUp = (L) => { T.put(L.x, g.world.height(L.x, L.z) + 1.4, L.z, 0); g.sim(0.05, T.none()); T.put(2 * L.x - g.rig.snout.x, g.rig.pos.y, 2 * L.z - g.rig.snout.z, 0); g.sim(0.6, T.none()); };
+  out.one = buy(); { const got = out.one.last?.got; takeUp(out.one.last); out.one.took = g.run.shells.some((x) => x.type === got); out.one.shells = g.run.shells.length; }
+  away(); out.two = buy(); takeUp(out.two.last); out.two.shells = g.run.shells.length;
+  away(); out.three = buy(); out.left = g.discs.count;
   SF.fresh(); return out; });
-{ const o = s.one, b = s.before.kinds;
-  check('the hermit crabs\' market: four crabs of rising size wait at a table, each in one of the game\'s shells, and the smallest\'s glows faintly while a trade is to be had; a fast body sends them in, a slow one near by they come out for; a shell on a segment over the table, the fish let be, slides off to the head of the line, each crab moves up into the house ahead, and the smallest\'s old shell lies for the head to take; twice a dive, and not a third time',
+{ const o = s.one, b = s.before.kinds, P = await ev(() => window.__game.DISCS.price);
+  check('the hermit crabs\' market sells for discs: four crabs of rising size wait at a table, each in one of the game\'s shells, the smallest\'s glowing faintly; a fast body sends them in, a slow one brings them out; the price is laid on the table as rings filled with the discs carried; with too few nothing is taken, the shells stay and the empty rings blink',
     s.before.game && new Set(b).size === 4 && s.before.sizes.every((k, i, A) => !i || k < A[i - 1]) && s.prize && s.calm.every((v) => v < 0.3) && s.rushed > 0.8 && s.rushedKept
-    && o.gone && o.set < 2 && o.done < 20 && o.kinds.join() === ['horn', ...b.slice(0, 3)].join() && o.last.got === b[3] && o.last.given === 'horn' && o.took
-    && s.two.gone && s.two.kinds.join() === ['fan', 'horn', ...b.slice(0, 2)].join() && s.two.last.got === b[2] && s.three.kept && s.three.trades === 2 && !s.three.busy, JSON.stringify(s)); }
+    && s.board.price === P[0] && s.board.have === 5 && !s.board.can && s.board.slots >= P[2] && s.poor.refused === 1 && s.poor.trades === 0 && !s.poor.busy && s.poor.discs === 5 && s.poor.blink && s.poor.shells === 2 && s.rich.can, JSON.stringify(s));
+  check('a purchase takes the price in discs and gives a shell: the crabs\' stock shell goes down the line, each crab moves up, the smallest\'s old shell lies for the head to take; the player\'s own shells and length are untouched; while discs last the next shell can be bought, and the next, each at its own price',
+    o.paid === P[0] && o.kept && o.segs && o.set < 2 && o.done < 20 && o.kinds.join() === [o.stock, ...b.slice(0, 3)].join() && o.last.got === b[3] && o.took && o.shells === 3
+    && s.two.paid === P[1] && s.two.kept && s.two.segs && s.two.last.got === b[2] && s.two.shells === 4 && s.three.paid === P[2] && s.three.kept && s.three.segs && s.left === 200 - P[0] - P[1] - P[2], JSON.stringify(s)); }
 
 // the market as it is played: the fish never stops dead (let go, it glides on about 3.7 m from a plain swim and creeps at 0.22 m/s after), so the trade
-// is judged by a shell over the table while the player has stopped swimming, not by the fish's speed. Swum in at a plain swim or a sprint and let go
-// with the shell's segment over the table's middle, or just past it, it trades, though the glide carries the segment off the table; held over it with
-// the pointer, it trades; swum across without letting go, at the slowest swim, a plain swim or a sprint, through the middle or to one side, it does not
+// is judged by the body over the table while the player has stopped swimming, not by the fish's speed. Swum in at a plain swim or a sprint and let go
+// with the middle of the body over the table's middle, or just past it, it buys, though the glide carries it off the table; held over it with the
+// pointer, it buys; swum across without letting go, at the slowest swim, a plain swim or a sprint, through the middle or to one side, it does not
 s = await ev(() => { const g = window.__game, T = window.T, out = { go: [], cross: [] };
-  const setup = () => { SF.fresh(); g.run.safe = 1e9; g.run.segs = 16; g.buildFish(16); g.dropShells(); g.giveShell('horn'); g.giveShell('fan'); g.giveShell('spire'); g.sim(0.2, T.none()); return window.__sand; };
-  const traded = (sd) => sd.state.market.trades + (sd.state.market.busy ? 1 : 0);
-  for (const [amount, sprint, x] of [[1, false, 0], [1, false, -0.8], [1, true, 0], [0, false, 0]]) { const sd = setup(), tb = sd.debug.table, yaw = 0.4, d = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, seg = g.run.shells.find((s) => s.type === 'horn').seg;
+  const setup = () => { SF.fresh(); g.discs.debug.loose.length = 0; g.run.safe = 1e9; g.run.segs = 16; g.buildFish(16); g.dropShells(); g.giveShell('horn'); g.giveShell('fan'); g.giveShell('spire'); g.discs.give(100); g.sim(0.2, T.none()); return window.__sand; };
+  const traded = (sd) => sd.state.market.trades + (sd.state.market.busy ? 1 : 0), seg = 8;
+  for (const [amount, sprint, x] of [[1, false, 0], [1, false, -0.8], [1, true, 0], [0, false, 0]]) { const sd = setup(), tb = sd.debug.table, yaw = 0.4, d = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
     const along = () => { const j = g.rig.joints[seg]; return (tb.x - j.x) * d.x + (tb.z - j.z) * d.z; }; T.put(tb.x - d.x * 24, g.world.height(tb.x, tb.z) + 1.6, tb.z - d.z * 24, yaw); const inp = { ...T.none(), dir: d, amount, sprint };
     for (let t = 0; t < 20 && along() > x; t += 1 / 60) g.sim(1 / 60, inp);
-    const j0 = g.rig.joints[seg], at = +Math.hypot(j0.x - tb.x, j0.z - tb.z).toFixed(2); let t = 0; for (; t < 6 && !traded(sd); t += 0.1) g.sim(0.1, T.none()); const j = g.rig.joints[Math.min(seg, g.rig.joints.length - 1)];
-    out.go.push({ amount, sprint, x, at, traded: traded(sd), t: +t.toFixed(1), set: !g.run.shells.some((s) => s.type === 'horn'), off: +(Math.hypot(j.x - tb.x, j.z - tb.z) - tb.size).toFixed(2) }); }
+    const j0 = g.rig.joints[seg], at = +Math.hypot(j0.x - tb.x, j0.z - tb.z).toFixed(2); let t = 0; for (; t < 6 && !traded(sd); t += 0.1) g.sim(0.1, T.none()); const j = g.rig.joints[seg];
+    out.go.push({ amount, sprint, x, at, traded: traded(sd), t: +t.toFixed(1), kept: g.run.shells.length === 3, paid: 100 - g.discs.count, off: +(Math.hypot(j.x - tb.x, j.z - tb.z) - tb.size).toFixed(2) }); }
   { const sd = setup(), tb = sd.debug.table, d = { x: Math.sin(2.4), y: 0, z: Math.cos(2.4) }; T.put(tb.x - d.x * 10, g.world.height(tb.x, tb.z) + 1.6, tb.z - d.z * 10, 2.4); let t = 0;
     for (; t < 16 && !traded(sd); t += 1 / 30) { const dx = tb.x - g.rig.pos.x, dz = tb.z - g.rig.pos.z, dd = Math.hypot(dx, dz); g.sim(1 / 30, dd > 0.7 ? { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, gentle: true, amount: Math.max(0, Math.min(1, (dd - 0.7) / 5.5)) } : T.none()); }
     out.pointer = { traded: traded(sd), t: +t.toFixed(1) }; }
   for (const [amount, sprint] of [[0, false], [1, false], [1, true]]) for (const off of [0, 0.8]) { const sd = setup(), tb = sd.debug.table, yaw = 0.4, d = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
     const sx = tb.x - d.x * 14 + d.z * off, sz = tb.z - d.z * 14 - d.x * off; T.put(sx, g.world.height(sx, sz) + 1.6, sz, yaw); let near = 99;
-    for (let t = 0; t < 12; t += 0.1) { g.sim(0.1, { ...T.none(), dir: d, amount, sprint }); for (const sh of g.run.shells) { const j = g.rig.joints[sh.seg]; near = Math.min(near, Math.hypot(j.x - tb.x, j.z - tb.z)); } }
-    out.cross.push({ amount, sprint, off, near: +near.toFixed(2), traded: traded(sd), shells: g.run.shells.length }); }
+    for (let t = 0; t < 12; t += 0.1) { g.sim(0.1, { ...T.none(), dir: d, amount, sprint }); for (const j of g.rig.joints) near = Math.min(near, Math.hypot(j.x - tb.x, j.z - tb.z)); }
+    out.cross.push({ amount, sprint, off, near: +near.toFixed(2), traded: traded(sd), discs: g.discs.count }); }
   SF.fresh(); return out; });
-check('the hermit crabs\' market takes a shell from a fish that stops swimming over the table, though it glides on: let go with the shell over the table\'s middle or just past it, from a plain swim, a sprint or the slowest swim, it trades within two seconds while the glide takes the segment off the table; eased in and held there with the pointer, it trades; swum across without stopping, at any speed, through the middle or to one side, it keeps its shells',
-  s.go.every((r) => r.at < 1.2 && r.traded === 1 && r.set && r.t <= 2) && s.go.some((r) => r.off > 0.3) && s.pointer.traded === 1 && s.cross.every((r) => r.near < 1.3 && r.traded === 0 && r.shells === 3), JSON.stringify(s));
+check('the hermit crabs\' market reads a fish that stops swimming over the table, though it glides on: let go with the body over the table\'s middle or just past it, from a plain swim, a sprint or the slowest swim, it buys within two seconds while the glide takes the body off the table; eased in and held there with the pointer, it buys; swum across without stopping, at any speed, through the middle or to one side, it keeps its discs; no purchase takes a shell',
+  s.go.every((r) => r.at < 1.2 && r.traded === 1 && r.kept && r.paid > 0 && r.t <= 2) && s.go.some((r) => r.off > 0.3) && s.pointer.traded === 1 && s.cross.every((r) => r.near < 1.3 && r.traded === 0 && r.discs === 100), JSON.stringify(s));
 
 // the goby and the pistol shrimp: a fast approach sends both down for a while; a slow one near by brings the goby's flick; a fish holding still near by
 // lets the shrimp dig, and after a while it pushes up a shell fragment, which the head takes up; two a burrow in a dive
@@ -1957,6 +1962,45 @@ check('shells stay where they sit: a bitten segment takes its shell with it on t
   JSON.stringify(s.before.shells) === '[12,15]' && JSON.stringify(s.before.drawn) === '[12,15]' && JSON.stringify(s.bitten.shells) === '[12]' && JSON.stringify(s.bitten.drawn) === '[12]' && s.bitten.onPiece
   && JSON.stringify(s.paid.shells) === '[12]' && JSON.stringify(s.paid.drawn) === '[12]'
   && s.shed.ring === 15 && s.shed.segs === 13 && s.shed.owed === 0 && !s.shed.stumped && s.shed.bud === 13 && s.shed.tip && s.shed.shells === 0 && s.shed.shells2 === 0 && s.shed.drawn.length === 0, JSON.stringify(s));
+
+// ---- discs (discs.js): found in the ruins, stuck to the body, drawn as a coat, knocked off by a bite and grabbed back, gone if left; nothing about
+// them costs or pays length; a keeper's fall pays them out; the Workbench gives them
+s = await ev(() => { const g = window.__game, T = window.T, D = g.discs, out = {};
+  g.startRun(4242); g.run.hush = 0; g.run.safe = 1e9; T.idle(0.3);
+  const lying = () => D.debug.loose.filter((l) => l.mode === 'lie' && l.placed);
+  out.band0 = { lying: lying().length, kinds: [...new Set(lying().map((l) => l.kind))].sort(), count: D.count };
+  // swim the body over one: it sticks, the coat shows it
+  { const l = lying().find((x) => x.from === 'column') || lying()[0], segs = g.run.segs; T.put(l.x, l.y + 0.6, l.z, 0); g.sim(0.05, T.none()); const j = g.rig.joints[4]; T.put(g.rig.pos.x + l.x - j.x, l.y + 0.5, g.rig.pos.z + l.z - j.z, 0); g.sim(0.2, T.none());
+    out.took = { count: D.count, drawn: D.drawn, gone: !D.debug.loose.includes(l), kind: D.debug.coat[0]?.kind === l.kind, segs: g.run.segs === segs, said: g.said?.has?.('disc') ?? null }; }
+  // the count and the coat agree, up to the cap; every disc drawn lies on the body
+  { const segs = g.run.segs; D.give(49); g.sim(0.1, T.none()); out.fifty = { count: D.count, drawn: D.drawn };
+    const m = new g.THREE.Matrix4(), p = new g.THREE.Vector3(); let far = 0; for (let i = 0; i < D.drawn; i++) { D.debug.coatMesh.getMatrixAt(i, m); p.setFromMatrixPosition(m); let best = 9; for (const j of g.rig.joints) best = Math.min(best, p.distanceTo(j)); far = Math.max(far, best); } out.fifty.far = +far.toFixed(3);
+    D.give(400); g.sim(0.1, T.none()); out.cap = { count: D.count, drawn: D.drawn, cap: g.DISCS.coat.cap, segs: g.run.segs === segs }; D.debug.coat.length = 0; D.give(60); g.sim(0.1, T.none()); }
+  // a bite: the discs near it and on what is lost burst off and drift down; the body is one shorter by the bite alone
+  { const segs = g.run.segs, had = D.count; g.run.safe = 0; g.run.hush = 0; g.bite(1, 8, null, 'biter'); g.sim(0.3, T.none());
+    out.bite = { had, count: D.count, drifting: D.debug.drifting(), segs: g.run.segs, was: segs };
+    // swoop back through them: the head and body over where they are
+    g.run.safe = 1e9; g.sim(0.6, T.none()); let back = 0; for (let k = 0; k < 6 && D.debug.drifting(); k++) { const l = D.debug.loose.find((x) => x.settle === 'drift'); if (!l) break; T.put(l.x, l.y, l.z, k); g.sim(0.15, T.none()); }
+    out.grab = { count: D.count, regained: D.debug.stats.regained, drifting: D.debug.drifting() }; }
+  // left alone, they are gone after a few seconds
+  { g.run.safe = 0; g.run.hush = 0; g.bite(1, 6, null, 'biter'); g.sim(0.2, T.none()); const left = D.count, n = D.debug.drifting(); g.run.safe = 1e9; T.from(30, 30, 3); g.sim(g.DISCS.bite.life + 1, T.none()); out.gone = { left, drifting: n, after: D.debug.drifting(), count: D.count }; }
+  // a tail shed on purpose is not a bite: its discs move up onto the body, none lost
+  { D.debug.coat.length = 0; D.give(80); g.run.segs = 16; g.buildFish(16); g.sim(0.1, T.none()); const had = D.count; g.run.safe = 0; g.shed(); g.sim(0.2, T.none()); out.shed = { had, count: D.count, drifting: D.debug.drifting(), onBody: D.debug.coat.every((d) => d.seg < g.run.segs), segs: g.run.segs }; }
+  // the disc kinds go by depth: the third band has jade and silver, no copper-only rim
+  { g.enterFloor(2, false); T.idle(0.5); out.band2 = { kinds: [...new Set(lying().map((l) => l.kind))].sort(), lying: lying().length }; g.enterFloor(0, false); T.idle(0.5); }
+  // the Keeper's fall pays out discs that settle and lie to be taken
+  { const before = D.debug.loose.filter((l) => !l.placed && l.settle === 'lie').length; g.guard.debug.fall(); g.sim(5, T.none()); out.keeper = { paid: D.debug.loose.filter((l) => !l.placed && l.settle === 'lie' && l.mode === 'lie').length - before, done: g.guard.done }; }
+  // the Workbench
+  { D.debug.coat.length = 0; window.__leaf?.show?.('work'); document.getElementById('dev-discs20').click(); const a = D.count; document.getElementById('dev-discscatter').click(); g.sim(0.2, T.none()); out.tools = { give: a, after: D.count, drifting: D.debug.drifting() > 0, segs: g.run.segs }; g.setPaused?.(false); }
+  g.startRun(4242); out.fresh = D.count; return out; });
+check('discs lie in the ruins of the first band, copper with some mother-of-pearl (and coral or gold now and then), as many as DISCS.lying says; swimming the body over one takes it: it is drawn on the coat, the count and the coat agree, and nothing changes length',
+  s.band0.lying === 64 && s.band0.kinds.includes('copper') && s.band0.kinds.every((k) => ['copper', 'pearl', 'coral', 'gold'].includes(k)) && s.band0.count === 0 && s.took.count === 1 && s.took.drawn === 1 && s.took.gone && s.took.kind && s.took.segs, JSON.stringify(s));
+check('the coat: every disc carried is drawn on the body, lying on its skin, up to the cap (more are counted but not drawn); the third band holds jade and silver', s.fifty.count === 50 && s.fifty.drawn === 50 && s.fifty.far < 0.45 && s.cap.drawn === s.cap.cap && s.cap.count === 450 && s.cap.segs
+  && s.band2.kinds.includes('jade') && s.band2.kinds.includes('silver') && s.band2.lying === 80, JSON.stringify(s));
+check('a bite knocks the discs off the bitten part (a quarter of the coat at least) and they drift down; swooping back through them takes them again; left alone they are gone after a few seconds; the bite costs its one segment and the discs none',
+  s.bite.count <= s.bite.had * 0.75 && s.bite.drifting === s.bite.had - s.bite.count && s.bite.segs === s.bite.was - 1 && s.grab.regained > 0 && s.grab.count > s.bite.count && s.gone.drifting > 0 && s.gone.after === 0 && s.gone.count === s.gone.left, JSON.stringify(s));
+check('a tail shed on purpose keeps its discs (they move up onto the body); the Keeper\'s fall pays discs out to lie on the bed; the Workbench gives twenty and scatters them; a new dive starts with none',
+  s.shed.count === s.shed.had && s.shed.drifting === 0 && s.shed.onBody && s.shed.segs === 13 && s.keeper.done && s.keeper.paid === (await ev(() => window.__game.DISCS.pay.keeper)) && s.tools.give === 20 && s.tools.after < 20 && s.tools.drifting && s.fresh === 0, JSON.stringify(s));
 
 await page.close();
 

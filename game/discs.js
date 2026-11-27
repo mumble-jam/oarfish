@@ -1,0 +1,391 @@
+// Discs: the coins of the lost civilisation (George, 27 Nov: "Body length is HEALTH ONLY. The currency is discs").
+// Small stamped discs lie about the ruins of every band; the fish does not know what they are, it likes shiny things, and the hermit crabs know
+// their worth. Swim over one and it sticks: the only way to carry them is on the body, where they pile up freely into a coat (purely for looks:
+// no rule reads where a disc sits). A bite knocks the discs off the bitten part; they drift down and can be grabbed back for a few seconds.
+// Discs are for this dive only, as shells are.
+//
+// Every number is in DISCS (the economy: what a band holds, what a cache, a feat and a keeper pay, what the crabs charge, how a bite scatters)
+// and MATERIALS (the seven kinds, their colour and shine). What is drawn: the coat (one instanced draw, at most DISCS.coat.cap discs drawn
+// however many are carried), the loose discs (one more: lying in the ruins, flying from a burst, drifting down after a bite, flying to the
+// crabs' table), and on the crabs' table the price (createBoard, two small draws, the market's own).
+//
+// Hooks left for later jobs, nothing built for them: `layOn` is the one rule that places a disc on the body (a later job that restyles the
+// coat replaces it and calls `relay()`); `take(n, to)` pays from the coat (the crabs; a keeper's bribe would call the same); `give(n, kind)`
+// pays into it (selling a shell would).
+import * as THREE from 'three';
+import { BODY_H, BODY_W, BODY_YC } from './oarfish.js';
+import { rng, clamp, lerp } from './geo.js';
+
+export const DISCS = {
+  // ---- what the ruins hold. lying: discs laid about each band's ruins as it is made (bands count from 0). Each is put on a spot the world
+  // marked (world.discSpots: the stone tables, round the foot of a column, on a column's capital, on the rift's ledges, by a heap of old coins), a
+  // handful at a time, the kind of spot chosen by `weight`. The market's own table is left for the price.
+  lying: [64, 72, 80, 88, 80],
+  handful: { table: [3, 5], column: [1, 2], top: [1, 3], ledge: [2, 3], heap: [3, 6] },
+  weight: { table: 3, column: 1, top: 0.35, ledge: 1.3, heap: 2 },
+  // ---- what is paid in discs (they burst out where it happened and settle, to be swum over): a cache a puzzle opened; a keeper's fall (the
+  // Keeper, the Shearer and the rest); the band's greatest swarm caught whole; the mural lit whole; a fallen column top hauled to the rift
+  pay: { cache: 8, keeper: 24, swarm: 5, mural: 8, haul: 6 },
+  // ---- the crabs' price: the first shell bought in a dive, the second, ... (the last is repeated past the end). Measured against what the first
+  // band holds: see PROGRESS.md
+  price: [12, 18, 24, 30, 36, 40],
+  // ---- which material a disc is, by band: relative weights (MATERIALS has the seven). The rim is copper with the odd mother-of-pearl; silver
+  // and coral-grown come in the second band, jade (a temple offering) in the third and fourth, black glass in the deep; gold is very rare everywhere
+  mix: [
+    { copper: 86, pearl: 11, coral: 2.6, gold: 0.4 },
+    { copper: 46, pearl: 18, silver: 26, coral: 9, gold: 1 },
+    { copper: 18, pearl: 14, silver: 38, jade: 24, coral: 5, gold: 1 },
+    { silver: 26, jade: 34, glass: 30, pearl: 8, gold: 2 },
+    { glass: 52, jade: 20, silver: 16, pearl: 9, gold: 3 },
+  ],
+  // ---- the coat. cap: most discs drawn on the body (carried past it they are still counted). size: a disc's radius on the body (m); lift: how
+  // far it stands off the skin, plus up to `pile` more for one laid over others; tilt: how far one may lean off the skin (rad); fin: no disc
+  // within this angle of the top of the body, where the dorsal fin stands; pop: seconds a new disc takes to settle from bigger
+  coat: { cap: 320, size: 0.06, lift: 0.006, pile: 0.014, tilt: 0.32, fin: 0.42, pop: 0.28 },
+  // ---- discs in the world. size: a loose disc's radius (bigger than on the body, to be found); reach: how near any joint of the body has to come
+  // (across, m) and `high` (up or down) to take it; wait: a disc burst out cannot be taken for this long; view: drawn within this of the camera's focus
+  loose: { size: 0.095, reach: 0.8, high: 1.25, wait: 0.7, view: 70, most: 640 },
+  // ---- a bite. Off go the discs on the segments lost and on those within `near` segments of where it landed, and at least `least` of the coat
+  // (the nearest to the bite first). They burst out at `speed` m/s, slow in the water (`drag`), sink at `sink` m/s, and are gone after `life`
+  // seconds, fading over the last `fade`. A tail shed on purpose and the rift's toll are not bites: their discs move up onto the body left
+  bite: { near: 2, least: 0.25, speed: [1.6, 3.4], up: 1.4, drag: 1.6, sink: 0.45, life: 6, fade: 1.6 },
+  // ---- a burst of discs paid out (a cache, a keeper, a feat): how fast they fly and how high, before they settle where they land, to lie there
+  burst: { speed: [1.2, 3], up: [2, 4.2], drag: 0.9, fall: 4 },
+  // ---- paying: discs fly off the body to the crabs' table, this long, in a spread of `spread` seconds from first to last
+  pay2: { time: 0.9, spread: 0.6 },
+  // ---- the glint: a soft light that runs down the coat with the body's ripple (pace, how many waves along a body of a metre, how sharp)
+  glint: { pace: 2.3, waves: 2.2, sharp: 9 },
+};
+
+// The seven kinds. face: the coin's colour; deep: the colour in its stamp (the patina, the coral grown over it); rough: how sharp its highlight
+// is; glint: how bright its glint; pearl: how much it shifts colour with the angle; glow: its own faint light (gold is a "wow")
+export const MATERIALS = {
+  copper: { name: 'Copper', face: '#c27a45', deep: '#5aa588', rough: 0.42, glint: 0.55, pearl: 0, glow: 0 },
+  pearl: { name: 'Mother-of-pearl', face: '#efe8ee', deep: '#a9bccf', rough: 0.28, glint: 0.7, pearl: 1, glow: 0.04 },
+  silver: { name: 'Tarnished silver', face: '#8e9394', deep: '#34383e', rough: 0.22, glint: 1.15, pearl: 0, glow: 0 },
+  jade: { name: 'Jade', face: '#5aae86', deep: '#2b664f', rough: 0.5, glint: 0.4, pearl: 0.12, glow: 0.03 },
+  glass: { name: 'Black volcanic glass', face: '#1d1b25', deep: '#463d55', rough: 0.12, glint: 1.35, pearl: 0.15, glow: 0 },
+  gold: { name: 'Gold', face: '#f3c24c', deep: '#a8711b', rough: 0.24, glint: 1.4, pearl: 0, glow: 0.16 },
+  coral: { name: 'Coral-grown', face: '#a8805e', deep: '#f0745f', rough: 0.8, glint: 0.2, pearl: 0, glow: 0 },
+};
+export const KINDS = Object.keys(MATERIALS);
+
+const SEG = 0.78 * 0.4; // a spine bone's length as the fish is drawn (oarfish.js: SEG times its scale)
+const SCALE = 0.4;
+const TAU = Math.PI * 2;
+
+// the material a disc found in this band is, from a number in [0, 1)
+export function kindFor(band, x) {
+  const mix = DISCS.mix[clamp(band | 0, 0, DISCS.mix.length - 1)], all = Object.entries(mix), sum = all.reduce((a, [, w]) => a + w, 0);
+  let t = x * sum; for (const [k, w] of all) { if ((t -= w) < 0) return k; } return all[all.length - 1][0];
+}
+
+// Where the lying discs of a band go: a list of { x, y, z, kind, yaw, tip }. Pure, so a tool can count it in Node (tools/discs_fn.mjs).
+// `world` is the band's world (discSpots, drawn); `avoid(x, z)` true leaves a spot out (the crabs' table).
+export function layBand(world, band, seed, avoid = () => false) {
+  const r = rng(((seed | 0) * 7919 + band * 104729 + 31337) >>> 0), out = [];
+  const spots = (world.discSpots || []).flatMap((s) => (s.k === 'column' && s.top ? [s, { ...s, k: 'top' }] : [s])).filter((s) => !avoid(s.x, s.z));
+  if (!spots.length) return out;
+  const W = DISCS.weight, total = spots.reduce((a, s) => a + (W[s.k] || 1), 0), want = DISCS.lying[clamp(band, 0, DISCS.lying.length - 1)];
+  const used = new Set();
+  for (let guard = 0; out.length < want && guard < 400; guard++) {
+    let t = r() * total, s = spots[0]; for (const x of spots) { if ((t -= W[x.k] || 1) < 0) { s = x; break; } }
+    const key = `${s.k}${s.x.toFixed(2)},${s.z.toFixed(2)}`; if (used.has(key) && r() < 0.8) continue; used.add(key);
+    const [lo, hi] = DISCS.handful[s.k] || [1, 2], n = Math.min(want - out.length, lo + Math.floor(r() * (hi - lo + 1)));
+    const kind = kindFor(band, r()); // a handful is mostly of one kind, as a purse would be
+    for (let i = 0; i < n; i++) {
+      const k = r() < 0.75 ? kind : kindFor(band, r()), a = r() * TAU;
+      let x = s.x, z = s.z, y;
+      if (s.k === 'table') { const d = Math.sqrt(r()) * (s.r || 1) * 0.7; x += Math.sin(a) * d; z += Math.cos(a) * d; y = s.y + 0.012 + (i % 3) * 0.006; }
+      else if (s.k === 'top') { const d = r() * 0.45; x += Math.sin(a) * d; z += Math.cos(a) * d; y = s.top + 0.012 + i * 0.004; }
+      else if (s.k === 'column') { const d = 1.25 + r() * 0.45; x += Math.sin(a) * d; z += Math.cos(a) * d; y = null; }
+      else if (s.k === 'heap') { const d = (s.r || 2) * (0.4 + 0.6 * Math.sqrt(r())); x += Math.sin(a) * d; z += Math.cos(a) * d; y = null; }
+      else { const d = r() * 1.1; x += Math.sin(a) * d; z += Math.cos(a) * d; y = null; }
+      if (y == null) y = (world.drawn ? world.drawn(x, z, 0.1) : world.height(x, z)) + 0.02;
+      out.push({ x, y, z, kind: k, yaw: r() * TAU, tip: (r() - 0.5) * 0.3, from: s.k });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- the coin's model: an eight-sided disc, a raised boss in a sunk ring, a raised rim
+// Radius 1, face up (+y). `aPart` is 1 in the stamp (where the patina or the coral sits), 0 on the face and the rim and the edge
+function coinGeometry() {
+  const N = 8, P = [], part = [], ring = (r, y) => Array.from({ length: N }, (_, i) => { const a = (i / N) * TAU + Math.PI / N; return [Math.sin(a) * r, y, Math.cos(a) * r]; });
+  const C = [0, 0.24, 0], A = ring(0.36, 0.17), B = ring(0.54, 0.03), R = ring(0.74, 0.17), E = ring(1, 0.09), D = ring(1, -0.07), F = [0, -0.07, 0];
+  const tri = (a, b, c, k) => { P.push(...a, ...b, ...c); part.push(k, k, k); };
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N;
+    tri(C, A[i], A[j], 0); // the boss
+    tri(A[i], B[i], B[j], 1); tri(A[i], B[j], A[j], 1); // the sunk ring
+    tri(B[i], R[i], R[j], 0.25); tri(B[i], R[j], B[j], 0.25); // up to the rim
+    tri(R[i], E[i], E[j], 0); tri(R[i], E[j], R[j], 0); // the rim
+    tri(E[i], D[i], D[j], 0.15); tri(E[i], D[j], E[j], 0.15); // the edge
+    tri(F, D[j], D[i], 0.35); } // the back
+  const g = new THREE.BufferGeometry();
+  // the triangles above wind clockwise seen from outside: turn them so the outside faces out
+  for (let i = 0; i < P.length; i += 9) for (let k = 0; k < 3; k++) { const t = P[i + 3 + k]; P[i + 3 + k] = P[i + 6 + k]; P[i + 6 + k] = t; }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
+  g.computeVertexNormals();
+  return g;
+}
+
+// One material for every disc: the colour and shine come with each instance (aFace, aDeep, aLook: rough, glint, pearl, glow; aBody: where along
+// the body it is, a number of its own; aFade: 1 shown, 0 gone). The glint runs along the body with the ripple; mother-of-pearl shifts its hue
+// with the angle; gold has a faint light of its own.
+const sharedTime = { value: 0 };
+function discMaterial() {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4, metalness: 0.18, flatShading: true, transparent: false });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = sharedTime; sh.uniforms.uGlint = { value: new THREE.Vector3(DISCS.glint.pace, DISCS.glint.waves, DISCS.glint.sharp) };
+    sh.vertexShader = `attribute float aPart; attribute vec3 aFace; attribute vec3 aDeep; attribute vec4 aLook; attribute vec2 aBody;
+varying vec3 vCol; varying vec4 vLook; varying vec2 vBody;
+${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCol = mix(aFace, aDeep, aPart); vLook = aLook; vBody = aBody;')}`;
+    sh.fragmentShader = `uniform float uTime; uniform vec3 uGlint; varying vec3 vCol; varying vec4 vLook; varying vec2 vBody;
+${sh.fragmentShader
+  .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse * vCol, opacity );')
+  .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = vLook.x;')
+  .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  { vec3 V = normalize(vViewPosition); float facing = abs(dot(normal, V)), fres = pow(1.0 - facing, 2.5);
+    float wave = pow(max(0.0, sin(uTime * uGlint.x - vBody.x * uGlint.y * 6.2832 + vBody.y * 6.2832)), uGlint.z); // the soft glint running down the body
+    vec3 lit = mix(vCol, vec3(1.0, 0.97, 0.9), 0.55), upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+    float spec = pow(max(0.0, dot(reflect(-V, normal), upV)), mix(40.0, 4.0, vLook.x)); // the light from above, caught on each facet
+    totalEmissiveRadiance += lit * vLook.y * (0.55 * wave + 0.25 * fres + 0.9 * spec) + vCol * 0.22;
+    vec3 irid = 0.5 + 0.5 * cos(6.2832 * (fres * 1.3 + facing * 0.4 + vec3(0.0, 0.33, 0.67)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.65 + 0.7 * irid), vLook.z * 0.7);
+    totalEmissiveRadiance += irid * vLook.z * 0.12 + vCol * vLook.w; }`)}`;
+  };
+  return m;
+}
+
+// an instanced mesh of discs with the attributes above, `n` long, every instance hidden
+function discMesh(n, mat) {
+  const g = coinGeometry(), mk = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
+  for (const [name, k] of [['aFace', 3], ['aDeep', 3], ['aLook', 4], ['aBody', 2]]) g.setAttribute(name, mk(k));
+  const mesh = new THREE.InstancedMesh(g, mat, n); mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true;
+  return mesh;
+}
+const colourCache = {};
+const rgb = (hex) => (colourCache[hex] ||= new THREE.Color(hex).toArray());
+// write a disc's kind into instance i of `mesh`
+function paint(mesh, i, kind, u, seed, glowAdd = 0) {
+  const M = MATERIALS[kind] || MATERIALS.copper, g = mesh.geometry.attributes;
+  g.aFace.array.set(rgb(M.face), i * 3); g.aDeep.array.set(rgb(M.deep), i * 3);
+  g.aLook.array.set([M.rough, M.glint, M.pearl, M.glow + glowAdd], i * 4); g.aBody.array.set([u, seed], i * 2);
+}
+const dirty = (mesh) => { for (const k of ['aFace', 'aDeep', 'aLook', 'aBody']) mesh.geometry.attributes[k].needsUpdate = true; mesh.instanceMatrix.needsUpdate = true; };
+
+// ================================================================ the discs of a dive
+// hooks: rig (the OarfishRig: joints, spine), whole() (the length the body's taper is laid over, tail.js), segs() (segments the body has),
+// wrap(d) (the band's shortest way round), chime(k) (a disc taken: the k-th in a quick run), said(what) (first disc, first scatter)
+export function createDiscs(scene, hooks) {
+  const mat = discMaterial();
+  const coatMesh = discMesh(DISCS.coat.cap, mat), looseMesh = discMesh(DISCS.loose.most, mat);
+  coatMesh.renderOrder = 2.1; scene.add(coatMesh, looseMesh);
+  const coat = []; // the discs carried: { kind, seg, t, ang, roll, tilt, lift, seed, pop }
+  const loose = []; // the discs in the water or lying: { kind, x, y, z, vx, vy, vz, yaw, tip, spin, mode: 'lie'|'fly'|'drift'|'pay', t, life, wait, settle, to, seed }
+  let lay = rng(90210), band = -1, world = null, streak = 0, streakT = 0;
+  const stats = { found: 0, lost: 0, regained: 0, paid: 0 };
+
+  // ---- the one rule that places a disc on the body (a later job may restyle the coat: replace this, then call relay()).
+  // segs: the body's segments; r: a source of chance. Freely, all over the flanks and the belly, the front and middle more than the thin tail,
+  // never under the dorsal fin; one laid where others are stands a little off them
+  function layOn(d, segs, r = lay) {
+    const C = DISCS.coat, whole = Math.max(segs, hooks.whole?.() || segs);
+    let k = 0, t = 0; for (let tries = 0; tries < 6; tries++) { k = Math.floor(r() * Math.max(1, segs - 0.35)); t = r(); if (r() < BODY_H((k + t) / whole) * 1.05) break; }
+    if (k >= segs - 1) t = Math.min(t, 0.75);
+    const side = r() < 0.5 ? -1 : 1, up = Math.pow(r(), 1.25); // the upper flank more, where it is seen from above
+    Object.assign(d, { seg: k, t, ang: side * lerp(C.fin, Math.PI - 0.32, up), roll: r() * TAU, tilt: (r() - 0.5) * 2 * C.tilt, lift: C.lift + r() * C.pile, seed: d.seed ?? r() });
+    return d;
+  }
+  function relay() { for (const d of coat) layOn(d, hooks.segs()); }
+  function fit(segs) { for (const d of coat) if (d.seg >= segs) layOn(d, segs); } // the body is shorter (a shed, the toll, a rebuild): discs past its end move up onto it
+
+  // the bones' world matrices as the body is posed now (the step poses it after the last frame was drawn)
+  function refresh() { let o = hooks.rig.spine[0]; if (!o) return; while (o.parent && !o.parent.isScene) o = o.parent; o.updateMatrixWorld(true); }
+  // ---- where a disc on the body is, in the world: its bone's frame times its place on the skin
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _n = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), Y = new THREE.Vector3(0, 1, 0);
+  function onBody(d, out, size = DISCS.coat.size) {
+    const spine = hooks.rig.spine, segs = spine.length, whole = Math.max(segs, hooks.whole?.() || segs);
+    const kk = Math.min(d.seg, segs - 1), u = (kk + d.t) / whole, next = d.t > 0.5 && kk + 1 < segs, bone = spine[next ? kk + 1 : kk];
+    if (!bone) return false;
+    const hh = (BODY_H(u) / 2) * SCALE, hw = (BODY_W(u) / 2) * SCALE * 1.04, yc = BODY_YC(u) * SCALE, yb = BODY_YC((next ? kk + 1 : kk) / whole) * SCALE;
+    const sa = Math.sin(d.ang), ca = Math.cos(d.ang);
+    _n.set(sa / hw, ca / hh, 0).normalize();
+    _p.set(hw * sa, yc - yb + hh * ca, next ? (1 - d.t) * SEG : -d.t * SEG).addScaledVector(_n, d.lift);
+    _q.setFromUnitVectors(Y, _n); _q2.setFromAxisAngle(Y, d.roll); _q.multiply(_q2); _e.set(d.tilt, 0, d.tilt * 0.5); _q2.setFromEuler(_e); _q.multiply(_q2);
+    const pop = d.pop > 0 ? 1 + 0.9 * (d.pop / DISCS.coat.pop) : 1;
+    _s.set(size * pop, size * pop, size * pop);
+    _m.compose(_p, _q, _s); out.multiplyMatrices(bone.matrixWorld, _m);
+    return true;
+  }
+
+  // ---- the coat, drawn: called every frame the dive is stepped, after the body is posed
+  const _w = new THREE.Matrix4(), _wp = new THREE.Vector3();
+  function drawCoat(dt, visible = true) {
+    const n = Math.min(coat.length, DISCS.coat.cap);
+    if (n) refresh();
+    let drawn = 0;
+    for (let i = 0; i < n; i++) { const d = coat[i]; if (d.pop > 0) d.pop = Math.max(0, d.pop - dt);
+      if (!onBody(d, _w)) continue; coatMesh.setMatrixAt(drawn, _w);
+      if (d.painted !== drawn) { paint(coatMesh, drawn, d.kind, (d.seg + d.t) * SEG, d.seed); d.painted = drawn; coatMesh.userData.dirty = true; }
+      drawn++; }
+    for (let i = n; i < coat.length; i++) coat[i].painted = -1;
+    coatMesh.count = drawn; coatMesh.visible = visible && drawn > 0; coatMesh.instanceMatrix.needsUpdate = true;
+    if (coatMesh.userData.dirty) { dirty(coatMesh); coatMesh.userData.dirty = false; }
+  }
+  const repaint = () => { for (const d of coat) d.painted = -1; };
+
+  // ---- taking one
+  function stick(kind, seed) {
+    const d = layOn({ kind, pop: DISCS.coat.pop, seed }, hooks.segs());
+    coat.push(d); stats.found++;
+    streak = streakT > 0 ? streak + 1 : 0; streakT = 1.3; hooks.chime?.(streak);
+    if (coat.length === 1 || stats.found === 1) hooks.said?.('first');
+    return d;
+  }
+  // a disc into the water: from where, which way, and how it ends (settle: 'lie' to lie where it lands, 'drift' to be gone after `life`)
+  function spawn(kind, x, y, z, vx, vy, vz, settle, o = {}) {
+    if (loose.length >= DISCS.loose.most) { const i = loose.findIndex((l) => l.mode === 'drift') ; if (i < 0) return null; loose.splice(i, 1); }
+    const l = { kind, x, y, z, vx, vy, vz, yaw: lay() * TAU, tip: (lay() - 0.5) * 0.5, spin: (lay() - 0.5) * 14, mode: settle === 'drift' ? 'drift' : 'fly', t: 0, wait: DISCS.loose.wait, settle, life: settle === 'drift' ? DISCS.bite.life : Infinity, seed: lay(), ...o };
+    loose.push(l); return l;
+  }
+
+  // ---- a band: the discs lying in its ruins (what was there before goes with the band before)
+  function enter(w, index, seed, avoid) {
+    world = w; band = index;
+    for (let i = loose.length - 1; i >= 0; i--) if (loose[i].mode !== 'pay') loose.splice(i, 1);
+    for (const p of layBand(w, index, seed, avoid)) loose.push({ ...p, vx: 0, vy: 0, vz: 0, spin: 0, mode: 'lie', t: 0, wait: 0, settle: 'lie', life: Infinity, seed: lay(), placed: true });
+  }
+
+  // ---- paid out where something happened: n discs of this band's kinds burst up from (x, y, z), to settle and lie where they land
+  function burst(x, y, z, n, kinds = null) {
+    const B = DISCS.burst;
+    for (let i = 0; i < n; i++) { const a = lay() * TAU, sp = lerp(B.speed[0], B.speed[1], lay());
+      spawn(kinds ? kinds[i % kinds.length] : kindFor(band, lay()), x, y, z, Math.sin(a) * sp, lerp(B.up[0], B.up[1], lay()), Math.cos(a) * sp, 'lie'); }
+  }
+
+  // ---- off the body, into the water: a bite (joint: where it landed, as rig.joints counts, 1 the first spine bone; keep: segments the body
+  // keeps). Returns how many went
+  const _o = new THREE.Vector3();
+  function knock(list, why) {
+    const B = DISCS.bite; refresh();
+    for (const d of list) { const i = coat.indexOf(d); if (i < 0) continue; coat.splice(i, 1);
+      let x, y, z; if (onBody({ ...d, pop: 0 }, _w)) { _wp.setFromMatrixPosition(_w); x = _wp.x; y = _wp.y; z = _wp.z; _o.set(0, 1, 0).applyMatrix4(_m.extractRotation(_w)).normalize(); }
+      else { const j = hooks.rig.joints[Math.min(d.seg + 1, hooks.rig.joints.length - 1)]; x = j.x; y = j.y; z = j.z; _o.set(lay() - 0.5, 1, lay() - 0.5).normalize(); }
+      const sp = lerp(B.speed[0], B.speed[1], lay());
+      spawn(d.kind, x, y, z, _o.x * sp + (lay() - 0.5), _o.y * sp * 0.5 + B.up * lay(), _o.z * sp + (lay() - 0.5), 'drift', { why }); }
+    repaint(); stats.lost += list.length;
+    return list.length;
+  }
+  function bite(joint, keep) {
+    if (!coat.length) return 0;
+    const B = DISCS.bite, at = Number.isFinite(joint) ? clamp(joint - 1, 0, hooks.segs() - 1) : hooks.segs() - 1;
+    const by = coat.map((d) => ({ d, far: Math.abs(d.seg + d.t - at - 0.5) })).sort((a, b) => a.far - b.far);
+    const least = Math.ceil(coat.length * B.least);
+    const off = by.filter((x, i) => x.d.seg >= keep || x.far <= B.near || i < least).map((x) => x.d);
+    const n = knock(off, 'bite');
+    if (n) hooks.said?.('scatter');
+    return n;
+  }
+  function scatterAll() { return knock([...coat], 'end'); }
+
+  // ---- paying: n discs fly off the body to `to(i)` (a place in the world for the i-th), and are gone there. Returns false if there are not n
+  function take(n, to) {
+    if (coat.length < n) return false;
+    refresh();
+    const P = DISCS.pay2, list = coat.splice(coat.length - n, n); // the last taken go first
+    list.forEach((d, i) => { const ok = onBody({ ...d, pop: 0 }, _w); if (ok) _wp.setFromMatrixPosition(_w); else _wp.copy(hooks.rig.joints[1] || hooks.rig.pos);
+      const dest = to ? to(i) : _wp.clone().add(new THREE.Vector3(0, 2, 0));
+      loose.push({ kind: d.kind, x: _wp.x, y: _wp.y, z: _wp.z, vx: 0, vy: 0, vz: 0, yaw: lay() * TAU, tip: 0, spin: 9, mode: 'pay', t: -(i / Math.max(1, n - 1)) * P.spread, from: _wp.clone(), to: dest, wait: 9, settle: 'gone', life: Infinity, seed: lay() }); });
+    repaint(); stats.paid += n;
+    return true;
+  }
+  // into the coat at once (testing tools; a later sale): n discs, of one kind or of this band's
+  function give(n, kind = null) { for (let i = 0; i < n; i++) { const d = layOn({ kind: kind || kindFor(Math.max(0, band), lay()), pop: 0 }, hooks.segs()); coat.push(d); } }
+
+  // ---- every frame the dive is stepped
+  const _v = new THREE.Vector3();
+  function update(dt, { take: canTake = true, focus = null, time = 0, visible = true } = {}) {
+    sharedTime.value = time;
+    if (streakT > 0) streakT -= dt;
+    const L = DISCS.loose, B = DISCS.bite, U = DISCS.burst, joints = hooks.rig.joints, wrap = hooks.wrap || ((d) => d);
+    for (let i = loose.length - 1; i >= 0; i--) { const l = loose[i]; l.t += dt; if (l.wait > 0) l.wait -= dt;
+      if (l.mode === 'fly' || l.mode === 'drift') {
+        const drag = Math.exp(-(l.mode === 'drift' ? B.drag : U.drag) * dt);
+        l.vx *= drag; l.vz *= drag; l.vy = l.mode === 'drift' ? -B.sink + (l.vy + B.sink) * drag : l.vy - U.fall * dt; // after a bite it slows to a sinking drift; a burst falls
+        l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt; l.yaw += l.spin * dt * 0.3; l.tip += l.spin * dt * 0.21; l.spin *= Math.exp(-dt * 0.8);
+        const floor = world ? world.drawn(l.x, l.z) + 0.03 : -1e9;
+        if (l.y < floor) { l.y = floor; l.vx = l.vy = l.vz = 0; l.tip = (l.seed - 0.5) * 0.3; l.spin = 0; if (l.settle === 'lie') l.mode = 'lie'; else { l.mode = 'drift'; l.landed = true; } }
+        if (l.settle === 'drift' && l.t > l.life) { loose.splice(i, 1); continue; }
+      } else if (l.mode === 'pay') { if (l.t >= DISCS.pay2.time) { loose.splice(i, 1); continue; } }
+      if (!canTake || l.wait > 0 || l.mode === 'pay') continue;
+      for (let j = 1; j < joints.length; j++) { const p = joints[j], dx = wrap(l.x - p.x), dz = wrap(l.z - p.z);
+        if (dx * dx + dz * dz < L.reach * L.reach && Math.abs(l.y - p.y) < L.high) { loose.splice(i, 1); stick(l.kind, l.seed); if (l.settle === 'drift') stats.regained++; break; } }
+    }
+    // the loose discs, drawn
+    let n = 0; const fx = focus?.x ?? 0, fz = focus?.z ?? 0, view2 = L.view * L.view;
+    for (const l of loose) { if (n >= L.most) break;
+      let x = l.x, y = l.y, z = l.z, s = L.size;
+      if (l.mode === 'pay') { const k = clamp(l.t / DISCS.pay2.time, 0, 1), e = k * k * (3 - 2 * k); if (k <= 0) continue; x = lerp(l.from.x, l.to.x, e); y = lerp(l.from.y, l.to.y, e) + Math.sin(Math.PI * e) * 1.2; z = lerp(l.from.z, l.to.z, e); s = lerp(DISCS.coat.size, L.size * 0.8, e) * (k > 0.85 ? (1 - k) / 0.15 : 1); l.yaw += dt * 9; }
+      x = fx + wrap(x - fx); z = fz + wrap(z - fz); if ((x - fx) ** 2 + (z - fz) ** 2 > view2) continue;
+      if (l.settle === 'drift') { const left = l.life - l.t; if (left < B.fade) s *= Math.max(0.05, left / B.fade); if (left < B.fade && Math.floor(l.t * 8) % 2 === 0) s *= 0.75; }
+      _e.set(l.tip, l.yaw, l.tip * 0.6); _q.setFromEuler(_e); _p.set(x, y + (l.mode === 'lie' || l.landed ? 0.006 * s / L.size : 0), z); _s.setScalar(s);
+      _w.compose(_p, _q, _s); looseMesh.setMatrixAt(n, _w);
+      if (l.painted !== n || l.paintedMesh !== looseMesh) { paint(looseMesh, n, l.kind, l.seed * 3, l.seed, l.mode === 'lie' ? 0.06 : 0); l.painted = n; l.paintedMesh = looseMesh; looseMesh.userData.dirty = true; }
+      n++; }
+    // a disc that was not drawn this frame must be painted again when it is
+    for (const l of loose) if (l.painted >= n) l.painted = -1;
+    looseMesh.count = n; looseMesh.instanceMatrix.needsUpdate = true; if (looseMesh.userData.dirty) { dirty(looseMesh); looseMesh.userData.dirty = false; }
+    drawCoat(dt, visible);
+  }
+  function reset() { coat.length = 0; loose.length = 0; band = -1; Object.assign(stats, { found: 0, lost: 0, regained: 0, paid: 0 }); lay = rng(90210); streak = 0; streakT = 0; coatMesh.count = 0; looseMesh.count = 0; }
+  // for the checks and the testing tools: what is where
+  const debug = {
+    coat, loose, stats, coatMesh, looseMesh,
+    lying: () => loose.filter((l) => l.mode === 'lie').length,
+    drifting: () => loose.filter((l) => l.mode === 'drift' || (l.mode === 'fly' && l.settle === 'drift')).length,
+    near(x, z, r) { const wrap = hooks.wrap || ((d) => d); return loose.filter((l) => l.mode !== 'pay' && Math.hypot(wrap(l.x - x), wrap(l.z - z)) < r); },
+  };
+  return { get count() { return coat.length; }, get drawn() { return coatMesh.count; }, layOn, relay, fit, enter, burst, bite, scatterAll, take, give, update, reset, debug, stick,
+    material: mat, dispose() { scene.remove(coatMesh, looseMesh); coatMesh.geometry.dispose(); looseMesh.geometry.dispose(); mat.dispose(); } };
+}
+
+// ================================================================ the price on the crabs' table, without words
+// A ring of disc outlines laid on the table, one for each disc the next shell costs, filled with a disc for each one the fish carries; when it
+// carries enough, every disc on the table glows and breathes. `refuse()` makes the empty outlines blink: the fish asked with too few.
+// parent: the group to add to; at: the table top's middle { x, y, z }; r: the table's radius; mat: the discs' material (createDiscs().material)
+export const BOARD = { most: 64, step: 0.115, inner: 7, size: 0.075, ring: '#f4ead2', ringOpacity: 0.55, blink: 1.1, breathe: 2.4, glow: 0.35 };
+export function createBoard(parent, at, r, mat, keep = null) {
+  const B = BOARD, slots = [];
+  for (let i = 0; slots.length < B.most && i < 400; i++) { const a = i * 2.39996, d = B.step * Math.sqrt(i + B.inner), x = at.x + Math.sin(a) * d, z = at.z + Math.cos(a) * d; if (d > r - B.size) break;
+    if (keep && Math.hypot(x - keep.x, z - keep.z) < keep.r) continue; slots.push([x, z, a]); } // a sunflower's spiral, from round the middle out, clear of what stands on the table
+  const ringGeo = new THREE.RingGeometry(0.78, 1, 8, 1, Math.PI / 8); ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({ color: B.ring, transparent: true, opacity: B.ringOpacity, depthWrite: false, side: THREE.DoubleSide });
+  const rings = new THREE.InstancedMesh(ringGeo, ringMat, slots.length); rings.frustumCulled = false; rings.renderOrder = 3;
+  const discs = discMesh(slots.length, mat);
+  parent.add(rings, discs);
+  const st = { price: 0, have: 0, blink: 0, can: false, shown: true };
+  const _mm = new THREE.Matrix4(), _pp = new THREE.Vector3(), _qq = new THREE.Quaternion(), _ss = new THREE.Vector3();
+  function set(price, have, kinds = null) {
+    price = Math.min(price, slots.length); st.price = price; st.have = have; st.can = have >= price && price > 0;
+    let nr = 0, nd = 0;
+    for (let i = 0; i < price; i++) { const [x, z, a] = slots[i];
+      if (i < have) { _qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a); _pp.set(x, at.y + 0.012, z); _ss.setScalar(B.size); _mm.compose(_pp, _qq, _ss); discs.setMatrixAt(nd, _mm); paint(discs, nd, kinds ? kinds[i % kinds.length] : 'copper', i * 0.13, i * 0.37, 0); nd++; }
+      else { _qq.identity(); _pp.set(x, at.y + 0.006, z); _ss.setScalar(B.size * 1.05); _mm.compose(_pp, _qq, _ss); rings.setMatrixAt(nr++, _mm); } }
+    rings.count = nr; discs.count = nd; rings.instanceMatrix.needsUpdate = true; dirty(discs);
+  }
+  return {
+    get state() { return st; }, slots: slots.length, slotAt: (i) => slots[i % slots.length], set,
+    refuse() { st.blink = B.blink; },
+    show(on) { st.shown = on; rings.visible = discs.visible = on; },
+    update(dt, t) {
+      if (st.blink > 0) st.blink = Math.max(0, st.blink - dt);
+      ringMat.opacity = B.ringOpacity * (st.blink > 0 ? (Math.floor(st.blink * 8) % 2 ? 1.6 : 0.25) : 1);
+      ringMat.color.set(st.blink > 0 ? '#ffb3a0' : B.ring);
+      const g = discs.geometry.attributes.aLook, k = st.can ? B.glow * (0.55 + 0.45 * Math.sin(t * B.breathe)) : 0;
+      for (let i = 0; i < discs.count; i++) g.array[i * 4 + 3] = k; g.needsUpdate = true;
+    },
+    dispose() { parent.remove(rings, discs); ringGeo.dispose(); ringMat.dispose(); discs.geometry.dispose(); },
+  };
+}

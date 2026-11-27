@@ -24,6 +24,7 @@ import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
 import { createTail, TAIL } from './tail.js';
 import { createShow } from './figures.js';
+import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
@@ -194,6 +195,7 @@ export async function start(saved = {}) {
     scene.add(built.group, helper);
     fish = { group: built.group, mesh, ghost, bones, wire, helper };
     rig.attach(built.group);
+    discs?.fit(segments); // a shorter body (a shed, the toll): the discs past its end move up onto it (a bite has knocked its own off first, in lose)
     for (const s of run.shells) { // each shell sits on the back of the segment that carries it
       const bone = rig.spine[s.seg - 1];
       if (!bone) continue;
@@ -202,6 +204,13 @@ export async function start(saved = {}) {
     }
   }
   const kit = createShellKit();
+  // ---- discs (discs.js): the lost civilisation's coins. They lie about the ruins, stick to the body that swims over them and are carried as a coat
+  // (one instanced draw, laid by discs.layOn), burst off what a bite hits, and pay the hermit crabs. For this dive only. Every number is in DISCS
+  const discs = createDiscs(scene, { rig, segs: () => run.segs, whole: () => Math.round((rig.taper || 1) * rig.spine.length), wrap: (d) => wrapD(d),
+    chime: (k) => { music.coin(k); buzz(0, 0.08, 25); },
+    said: (what) => { if (what === 'first') say('disc', 'A stamped disc from the ruins. It stuck to you. Shiny things gather on your body as you swim over them; the hermit crabs know what they are worth.', 9);
+      else if (what === 'scatter') say('scatter', 'A bite knocks your discs loose. They drift down for a few seconds: swoop back through them to take them again.', 8, 'warn'); } });
+  const roomForShell = () => { for (let s = SLOT_EVERY; s <= run.segs; s += SLOT_EVERY) if (!run.shells.some((x) => x.seg === s)) return true; return false; };
 
   // ---------------------------------------------------------------- effects: caught things fly to the mouth, a closed loop flashes
   const glowMap = glowTexture();
@@ -342,7 +351,7 @@ export async function start(saved = {}) {
   let sand = null, sandDive = -1;
   const sandHooks = { rig, playing: () => run.state === 'play', shells: () => run.shells, pool: () => run.pool, say: (id, text) => say(id, text, 9), gulp: (i, n, v) => music.gulp(i, n, v), moment: (k, v) => moment(k, v),
     setDown(seg) { const i = run.shells.findIndex((s) => s.seg === seg); if (i < 0) return null; const [sh] = run.shells.splice(i, 1); shellsChanged(); buildFish(run.segs); return sh.type; },
-    drop: (x, z, type) => field?.drop(x, z, type, 1.0), rest() { run.stamina = 1; run.winded = false; run.dashCool = 0; pulse('grow'); }, kept: () => nest.sandflat || null, keep(v) { nest.sandflat = v; store.set('oarfish.nest', nest); } };
+    drop: (x, z, type) => field?.drop(x, z, type, 1.0), purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), price: (i) => DISCS.price[Math.min(i, DISCS.price.length - 1)], pay: (n, to) => discs.take(n, to), room: () => roomForShell(), discMat: discs.material, tell: (t, h, o) => tell(t, h, o), rest() { run.stamina = 1; run.winded = false; run.dashCool = 0; pulse('grow'); }, kept: () => nest.sandflat || null, keep(v) { nest.sandflat = v; store.set('oarfish.nest', nest); } };
   function sandStep(dt) { if (sand && sand.world !== world) { sand.dispose(); sand = null; }
     if (!sand && world?.quiet?.sandflat && run.floor === 0) { sand = createSandflat(scene, world, { ...sandHooks, seed: run.seed, fresh: sandDive !== session.dives }); sandDive = session.dives; }
     sand?.update(dt, camera); }
@@ -419,6 +428,8 @@ export async function start(saved = {}) {
     reef = createReef(scene, world, reefHooks); // (it goes when the world does)
     field?.dispose(); field = createShellField(scene, world, kit, { seed: run.seed, floor: index, count: world.hall ? 2 : 3, types: run.pool || SHELL_TYPES });
     kelp?.dispose(); kelp = world.quiet ? createKelpwood(scene, world, kelpHooks) : null;
+    { const mk = world.quiet?.sandflat?.tables?.[SANDFLAT.market.table]; // the discs of this band, lying in its ruins: not on the crabs' table, which shows the price
+      discs.enter(world, index, run.seed, mk ? (x, z) => Math.hypot(x - mk.x, z - mk.z) < mk.size + 0.6 : undefined); }
     Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null });
     if (tut.on && field.items[0]) { const it = field.items[0]; it.taken = true; it.group.visible = false; tut.prize = it.type; } // the band's first shell waits in the sealed jar
     $('btn-skip').hidden = !tut.on;
@@ -458,6 +469,7 @@ export async function start(saved = {}) {
     motes.length = 0; // a catch still on its way to the mouth belongs to the dive that made it
     $('end').classList.remove('on'); $('fade').classList.remove('on');
     tail.dive(); // whole again
+    discs.reset(); // discs are for this dive only
     buildFish(run.segs);
     enterFloor(0, false);
     moment('start');
@@ -581,7 +593,7 @@ export async function start(saved = {}) {
     const N = rig.joints.length - 1, j = rig.joints[clamp(Math.round(N * HAUL.at), 1, N)]; // it rides under the middle of the body
     f.x = j.x; f.z = j.z; f.y = j.y - 0.62; f.mesh.position.set(f.x, f.y, f.z); f.mesh.rotation.y += dt * 0.4;
     const r = world.rift, there = r ? r.in(rig.pos.x, rig.pos.z) > r.ledge + 0.4 : Math.hypot(wrapD(rig.pos.x - world.goal.x), wrapD(rig.pos.z - world.goal.z)) < 5;
-    if (there) { run.haul = null; f.held = false; f.gone = true; run.hauled++; nest.fragments++; store.set('oarfish.nest', nest); moment('cache'); run.kick = Math.max(run.kick, 0.5); flash.material.opacity = Math.max(flash.material.opacity, 0.25); }
+    if (there) { discs.burst(f.x, f.y + 0.6, f.z, DISCS.pay.haul); run.haul = null; f.held = false; f.gone = true; run.hauled++; nest.fragments++; store.set('oarfish.nest', nest); moment('cache'); run.kick = Math.max(run.kick, 0.5); flash.material.opacity = Math.max(flash.material.opacity, 0.25); }
   }
   // A cache has been opened by one of the body puzzles in the ruins (world.js, PUZZLE): what was put by in it comes to the mouth, as a
   // catch does, and from some a shell is left lying by it. What is opened is counted, band by band, for whatever keeps score later.
@@ -589,6 +601,7 @@ export async function start(saved = {}) {
     const at = new THREE.Vector3(rig.pos.x + wrapD(c.x - rig.pos.x), c.y, rig.pos.z + wrapD(c.z - rig.pos.z));
     gulp(Array.from({ length: 12 }, (_, i) => at.clone().add(new THREE.Vector3(Math.sin(i * 2.4) * 0.5, 0.12 * i, Math.cos(i * 2.4) * 0.5))), c.food, 0.6);
     moment('cache'); run.kick = Math.max(run.kick, 0.5); run.caches[run.floor] = (run.caches[run.floor] || 0) + 1; world.react?.earn('cache'); feat('cache');
+    discs.burst(c.x, c.y + 0.4, c.z, DISCS.pay.cache); // what was put by in it: discs, which spill out over the cist
     if (c.shell) { const have = new Set([...run.shells.map((s) => s.type), ...field.items.filter((it) => !it.taken).map((it) => it.type)]); field.drop(c.x + 1.6, c.z + 1.2, run.pool.find((t) => !have.has(t)) || SHELL_TYPES[(run.floor * 3 + 1) % SHELL_TYPES.length], 1.1); }
   }
   // The swell that runs down the body when it grows: k is how strong, and a slow one (a new standing) takes its time.
@@ -632,7 +645,8 @@ export async function start(saved = {}) {
     { const how = tail.markOf(kind === 'guard' ? guard?.kind : kind); tail.hit(joint, how); // (tail.js) the flinch from where it was hit, and the mark of what hit it;
       if (run.segs - n >= MIN_SEGS) tail.cut(n, how, null, run.shells.filter((s) => s.seg > run.segs - n)); } // what is lost leaves as one piece of the body, its shells on it
     pulse('hurt'); run.chain = 0; run.chainT = 0; run.harmony = Math.max(0, run.harmony - 2); run.drive = 0; letGo('bite');
-    if (run.segs - n < MIN_SEGS) return die();
+    if (run.segs - n < MIN_SEGS) { discs.scatterAll(); return die(); }
+    discs.bite(joint, run.segs - n); // the discs where it landed, and on what is lost, burst off (discs.js, DISCS.bite)
     run.segs -= n; run.safe = 1.5;
     if (trimShells().length) tell('It rode on the segment you lost.', 4, { kind: 'warn', title: 'A shell is gone' });
     buildFish(run.segs);
@@ -731,6 +745,7 @@ export async function start(saved = {}) {
       else if (kind === 'snap') { cam.shake = Math.max(cam.shake, 0.6); moment('burst'); }
       else if (kind === 'down') {
         moment('kill'); pulse('grow'); run.kick = 1; world.react?.earn('guard'); feat('guard');
+        if (pos) discs.burst(pos.x, (pos.y ?? world.height(pos.x, pos.z)) + 1.2, pos.z, DISCS.pay.keeper); // the keeper's hoard bursts out of it
         const spare = run.pool.filter((t) => !run.shells.some((s) => s.type === t));
         if (field && spare.length) field.drop(pos.x, pos.z, spare[(run.seed + run.floor * 7) % spare.length], 1.1);
       }
@@ -1589,6 +1604,16 @@ export async function start(saved = {}) {
       showDev(TAIL.tip === 'regrow' ? 'A lost tip grows back, last, once nothing is owed (young fry, a cleaning station); a tail shed or paid at the rift was not owed, so its tip buds back at once.' : 'A stump stays for the rest of the dive; new segments grow behind it.'); });
     $('dev-msg').before(row);
   }
+  { // ---- testing tools for the discs (discs.js): fill the coat, knock it off, a disc of each kind to look at, and to the crabs' table
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-discs';
+    const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
+    mk('dev-discs20', 'Give me 20 discs', () => { discs.give(20); });
+    mk('dev-discscap', 'Fill the coat', () => { const n = DISCS.coat.cap - discs.count; if (n <= 0) return `The coat is full: ${discs.count} discs, ${DISCS.coat.cap} drawn.`; discs.give(n); });
+    mk('dev-discskinds', 'Three of every kind', () => { for (const k of Object.keys(MATERIALS)) discs.give(3, k); });
+    mk('dev-discscatter', 'Scatter my discs', () => { if (!discs.count) return 'No discs to scatter: take some first.'; discs.bite(Math.round(run.segs / 2), run.segs); }); // as a bite in the middle of the body would, and nothing hurt
+    mk('dev-discsdrop', 'Drop 12 around me', () => { const a = rig.forward; discs.burst(rig.snout.x + a.x * 3, rig.snout.y + 0.5, rig.snout.z + a.z * 3, 12); });
+    $('dev-msg').before(row);
+  }
   {
     const ls = $('f-look');
     ls.value = Number.isFinite(fp.look) ? fp.look : SHIPPED_FEEL.look;
@@ -2039,6 +2064,7 @@ export async function start(saved = {}) {
     run.safe = Math.max(0, run.safe - dt); run.hush = Math.max(0, (run.hush || 0) - dt);
     rig.update(dt, inp, arena);
     tail.step(dt); // (tail.js) buds, the wound, the flinch and the calm sign, after the rig has posed the body
+    discs.update(dt, { take: run.state === 'play' && !adrift.on, focus, time: world.time.value, visible: fish.mesh.visible }); // (discs.js) taken, drifting, and the coat laid on the body as it is posed
     if (adrift.on) rig.asked = SPEED.idle; // the show is not the player: nothing is asked for (sandflat.js's market reads a fish left alone as let be, whatever figure it swims)
     if (run.state === 'play' && rig.dashT > 0) for (const u of world.urns) { // a dash breaks a sealed jar open
       if (u.broken || Math.hypot(wrapD(rig.snout.x - u.x), wrapD(rig.snout.z - u.z)) > u.col.r + 0.85 || rig.snout.y > u.y + u.size + 0.4) continue;
@@ -2096,7 +2122,7 @@ export async function start(saved = {}) {
           const at = world.take(sc); // the whole swarm streams to the mouth, a few fish to a spark
           gulp(at, at.length, clamp(Math.sqrt(sc.n / SWARMS.h.n), 0, 1), at.young);
           fishCaught += sc.n;
-          if (sc.tier === world.react?.greatest && sc.n === SWARMS[sc.tier].n) { world.react.earn('swarm'); feat('swarm'); } // the band's greatest swarm, whole: a carving on its mural
+          if (sc.tier === world.react?.greatest && sc.n === SWARMS[sc.tier].n) { world.react.earn('swarm'); feat('swarm'); discs.burst(sc.x, sc.y, sc.z, DISCS.pay.swarm); } // the band's greatest swarm, whole: a carving on its mural
           if (sc.tier !== 's') say(`swarm-${sc.tier}`, sc.tier === 'h' ? 'The great swarm, whole.' : 'A bigger swarm, whole. Bigger ones still need a longer body.', 6);
         } else if (!sc.can && sc.burst <= 0) { // a body too short to go round it: the swarm bursts out and regroups
           sc.burst = 1; moment('burst');
@@ -2185,7 +2211,7 @@ export async function start(saved = {}) {
     // the mural at the rift (world.js, MURAL) lights a carving as the fish comes up to it: a note each, rising, and when all three are lit the band answers
     if (world.react) for (const c of world.react.carved.splice(0)) {
       if (c.what === 'sign') { music.chime(1 + c.i * 2, 0.9); buzz(0.15, 0.3, 90); }
-      else if (c.what === 'whole') { moment('cache'); buzz(0.4, 0.5, 260); feat('mural'); }
+      else if (c.what === 'whole') { moment('cache'); buzz(0.4, 0.5, 260); feat('mural'); discs.burst(rig.snout.x, rig.snout.y + 0.6, rig.snout.z, DISCS.pay.mural); }
     }
     // a cleaning station (world.js, CLEAN): a note for each step of the work, and at the end of it a segment grown back
     if (world.react) for (const c of world.react.cleaned.splice(0)) {
@@ -2273,7 +2299,7 @@ export async function start(saved = {}) {
 
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
-    rig, run, cam, scene, camera, renderer, music, feel, shed, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
+    rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
     get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, activity, castNear, keeperAt, readInput, session, QUIET, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, bite: game.bite, STAMINA, giveShell, SHELLS,
     get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },

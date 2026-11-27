@@ -1,3 +1,14 @@
+# Discs: the currency and the coat, and crabs that sell shells for discs (branch discs-coat): progress
+
+Brief: /home/claude/brief/discs-and-crabs.md. Worktree `/home/claude/oarfish-discs`; scratch `/home/claude/discs-work/`; sheet `/home/claude/discs-sheet.jpg`.
+
+## Plan
+1. World: `world.js` marks spots (`discSpots`: tables, column feet and capitals, rift ledges, coin heaps) with no new chance (digest the same before and after). `discs.js` (new) lays a band's discs on them from its own run of numbers, by depth (`DISCS.mix`), draws them (one instanced draw), and sticks one to the body when any joint passes over it, with a chime in the band's key (`music.coin`).
+2. The coat: discs carried are drawn on the body (one instanced draw, `DISCS.coat.cap`), laid by one function (`layOn`), placed every frame from the spine bones; seven materials, colour and shine per instance, a glint that runs down the body.
+3. The scatter: a bite knocks off the discs near the bite and on what is lost; they drift down for a few seconds and can be grabbed back. Shed and toll: their discs move up onto the body.
+4. Pay: caches, keepers' falls, feats burst discs out to be picked up.
+5. Crabs: the market takes discs (price board on the table), keeps the player's shells, can sell again and again; stock shell on the table goes down the line.
+6. Words, This dive count, Workbench tools, checks, stills, measures.
 # The tail that comes off and grows back (branch tail-sheds): progress
 
 Brief: the tail really comes off as one piece; growth buds from the stump; hit reactions with no blink; each kind of hit leaves its mark. No rule changes. Worktree `/home/claude/oarfish-tailgrow`; scratch and logs `/home/claude/tail-work/`; sheet `/home/claude/tail-sheet.jpg`.

@@ -53,6 +53,11 @@ function curve(pts) {
     return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
   };
 }
+// The body's cross-section along its length (u: 0 the neck, 1 the tail's tip), as the model is made, body height 1 at the neck: its height, its
+// width and how far its centre line rises. Shared with the coat of discs (discs.js), which lays them on this surface.
+export const BODY_H = curve([[0, 1.0], [0.06, 1.06], [0.3, 1.0], [0.55, 0.88], [0.75, 0.66], [0.9, 0.38], [1, 0.07]]);
+export const BODY_W = curve([[0, 0.48], [0.06, 0.5], [0.3, 0.44], [0.6, 0.33], [0.85, 0.19], [1, 0.04]]);
+export const BODY_YC = (u) => 0.13 * (1 - BODY_H(u)); // centre line drifts up a little toward the tail
 
 // A long fish looks it. Its standing is 0 to 3, a step up at each length that lets it take the next size of swarm (14, 19 and 24
 // segments), and at each step the crest on its head stands taller. The game deepens the glow of its fins by the same measure.
@@ -85,9 +90,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   const NW = Math.max(NB, whole | 0), LW = SEG * NW; // the length the taper is laid over (tail.js): the body as it was before it lost its tail
   const stump = end === 'stump';
 
-  const hOf = curve([[0, 1.0], [0.06, 1.06], [0.3, 1.0], [0.55, 0.88], [0.75, 0.66], [0.9, 0.38], [1, 0.07]]);
-  const wOf = curve([[0, 0.48], [0.06, 0.5], [0.3, 0.44], [0.6, 0.33], [0.85, 0.19], [1, 0.04]]);
-  const ycOf = (u) => 0.13 * (1 - hOf(u)); // centre line drifts up a little toward the tail
+  const hOf = BODY_H, wOf = BODY_W, ycOf = BODY_YC; // (at the top: the coat of discs reads the same body, discs.js)
   const finOf = curve([[0, 0.56], [0.1, 0.58], [0.5, 0.48], [0.8, 0.34], [0.95, 0.2], [1, 0.1]]);
 
   // ------------------------------------------------------------------ skeleton
