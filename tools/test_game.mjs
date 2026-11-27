@@ -160,7 +160,7 @@ s = await ev(() => { const g = window.__game, T = window.T, out = { looks: [], o
     out.old.push(g.world.rift.veil === undefined && !!G.seal); // the web's builder is gone from the world, and the keeper holds a seal in its place
   }
   g.devSee.seal = 'glass'; g.startRun(4242); T.idle(0.3); for (let i = 0; i < 3; i++) { document.getElementById('dev-seal').click(); out.cycle.push(`${g.guard.seal.look}|${document.getElementById('dev-seal').textContent}`); }
-  g.devSee.seal = 'glass'; g.guard.reseal('glass'); return out; });
+  g.devSee.seal = 'shoal'; g.guard.reseal('shoal'); return out; }); // back to the shipped look, the shoal
 check('a closed rift is sealed in both looks, glass and shoal, in all four bands that have one; the fish rests on it over the mouth and is held over it between the walls, and touching it is felt; when the keeper falls it opens, is gone in a few seconds, and the rift leads down; the old web is nowhere; the testing switch goes glass, shoal, glass',
   s.looks.length === 8 && s.looks.every((x) => x.shown && x.over > 0.5 && x.held > 0.5 && x.state === 'play' && x.touched > 0 && x.opening && x.gone) && s.looks.filter((x) => x.f === 0).every((x) => x.s1 === 'descend') && s.looks.map((x) => x.look).join() === 'glass,glass,glass,glass,shoal,shoal,shoal,shoal' && s.old.every(Boolean)
   && s.cycle.join() === 'shoal|Closed rift: shoal,glass|Closed rift: glass,shoal|Closed rift: shoal', JSON.stringify(s));

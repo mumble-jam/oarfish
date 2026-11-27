@@ -133,7 +133,7 @@ export async function start(saved = {}) {
   // (a fish owed length is never full grown, so the two never show at once). steps: 0 to FRY.phrase.notes; flash: seconds left of the flash
   const fryCrest = { steps: 0, flash: 0, gold: new THREE.Color('#ffd27a'), pink: new THREE.Color(FRY.phrase.glow), owner: 'charge' };
   const hitView = createShapeView(scene); // the testing tool 'Show hit shapes' (shapes.js)
-  const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js)
+  const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js; the shoal since George chose it over the glass, 27 Nov)
   scene.add(hemi, sun, sun.target, lamp);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.3, 260);
 
