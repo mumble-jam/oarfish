@@ -2147,7 +2147,10 @@ float seaLight(vec2 p, float t) {
     // (George, 27 Nov: 'much-much dimmer... it has to be something mysterious, and right now it's rather a lighthouse lighting up the whole
     // foggy area'. RIFT_LAMP scales what was built: `pool` the gold laid over the cloud, `added` the heart and the loom, which are added light
     // and are what turned the bank white. 1 is the old lighthouse. The beam over the goal is dimmed where its opacity is set, in update.)
-    const RIFT_LAMP = { pool: 0.38, added: 0.16 };
+    // (and later the same evening: 'right now the whole cloud is shimmering and i want the one dot under it to light up'. So the pool is no
+    // longer laid all along the rift: `spots` is where along it a pool lies and how strong, one at the middle; `dot` is how much of its old
+    // width and length each pool, the heart and the loom keep.)
+    const RIFT_LAMP = { pool: 1, added: 0.5, dot: 0.22, spots: [[0, 1]] };
     const unit = new THREE.PlaneGeometry(1, 1), lie = new THREE.Group(), side = Math.sign(-rift.tz * rift.nx + rift.tx * rift.nz) || 1;
     owned.push({ dispose: () => unit.dispose() });
     lamps.house = add(new THREE.Group()); lie.rotation.y = Math.atan2(-rift.tz, rift.tx); lamps.house.add(lie); // `lie` has the rift running along its x
@@ -2156,12 +2159,13 @@ float seaLight(vec2 p, float t) {
       m.scale.set(wide, tall, 1); m.position.y = y; m.renderOrder = order; m.frustumCulled = false; parent.add(m); lamps.push({ mesh: m, peak: peak * (added ? RIFT_LAMP.added : RIFT_LAMP.pool) }); return m;
     };
     const flat = (u, ...a) => { const m = lamp(lie, ...a); m.rotation.x = -Math.PI / 2; m.position.x = u; m.position.z = side * riftMid(u); };
-    for (const [u, k] of [[-28, 0.4], [-14, 0.7], [0, 1], [14, 0.7], [28, 0.4]]) {
-      flat(u, 30, 24, rift.y - rift.step - 1.75, 0.95 * k, -4.5, '#ffb85c', false); // between the layers: the upper puffs lie dark across it
-      flat(u, 28, 22, rift.y - rift.step - 0.3, 0.42 * k, -3.5, '#ffc477', false); // on the top of the bank, under the wisps
+    const D = RIFT_LAMP.dot;
+    for (const [u, k] of RIFT_LAMP.spots) {
+      flat(u, 30 * D, 24 * D, rift.y - rift.step - 1.75, 0.95 * k, -4.5, '#ffb85c', false); // between the layers: the upper puffs lie dark across it
+      flat(u, 28 * D, 22 * D, rift.y - rift.step - 0.3, 0.42 * k, -3.5, '#ffc477', false); // on the top of the bank, under the wisps
     }
-    flat(0, 15, 12, rift.y - rift.step - 0.25, 0.4, -3.4, '#ffd9a0', true);
-    lamps.loom = lamp(lamps.house, 26, 14, rift.y + 2.4, 0.42, -2, '#ffb45a', true);
+    flat(0, 15 * D, 12 * D, rift.y - rift.step - 0.25, 0.4, -3.4, '#ffd9a0', true);
+    lamps.loom = lamp(lamps.house, 26 * D, 14 * D, rift.y + 2.4 * D, 0.42, -2, '#ffb45a', true);
   }
   // has the fish gone down the rift, or through the palace gate?
   function atGoal(p) {
