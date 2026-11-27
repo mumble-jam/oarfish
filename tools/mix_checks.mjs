@@ -147,6 +147,6 @@ export async function mixChecks(ev, check, ROOT) {
 
   // ---- the layout of every band is as it was (nothing here draws from a band's run of numbers)
   { const run = (...a) => execFileSync('node', [path.join(ROOT, 'tools', 'digest.mjs'), ...a, '1,2,3,777,4242', '0,1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-    const was = run('--ref', '2ff5016'), now = run();
-    check('the mix moved nothing in any band: all five fingerprint as at 2ff5016, in five worlds', was.length > 100 && was === now, now === was ? '' : now.slice(0, 300)); }
+    const was = run('--ref', 'b767049'), now = run(); // squid-play as merged in: its own changes to the first band (the Keeper's ground, the fry) came after 2ff5016
+    check('the mix moved nothing in any band: all five fingerprint as at b767049 (squid-play as merged in), in five worlds', was.length > 100 && was === now, now === was ? '' : now.slice(0, 300)); }
 }

@@ -48,7 +48,7 @@ export class OarfishRig {
     this.filaments = null;
     this.spine = [];
     this.yaw = 0; this.pitch = 0; this.roll = 0; this.yawRate = 0;
-    this.speed = SPEED.idle; this.phase = 0; this.time = 0;
+    this.speed = SPEED.idle; this.asked = SPEED.idle; this.phase = 0; this.time = 0;
     this.headYaw = 0; this.gape = 0; this.boost = 0; this.coiling = 0; this.dashT = 0;
     this.tempo = 1; // how much faster than its own pace it swims: the harmony its oars have built (main.js, OARS)
     this._h = new THREE.Quaternion(); this._w0 = new THREE.Quaternion();
@@ -102,7 +102,7 @@ export class OarfishRig {
 
   reset(pos, yaw, pitch = 0) {
     this.pos.copy(pos);
-    this.yaw = yaw; this.pitch = pitch; this.roll = 0; this.yawRate = 0; this.speed = SPEED.idle; this.boost = 0; this.dashT = 0;
+    this.yaw = yaw; this.pitch = pitch; this.roll = 0; this.yawRate = 0; this.speed = SPEED.idle; this.asked = SPEED.idle; this.boost = 0; this.dashT = 0;
     this.forward.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     this.snout.copy(this.pos).addScaledVector(this.forward, SNOUT);
     this.trail = [];
@@ -153,6 +153,10 @@ export class OarfishRig {
     else if (input.vertical) target = SPEED.swim * 0.55;
     target *= 1 - 0.5 * clamp(Math.abs(dYaw) / 2.2, 0, 1); // ease off in hard turns, which is what lets it coil
     if (this.boost > 0) target = Math.max(target, SPEED.sprint * 1.1 * this.tempo);
+    // what the player is asking of it now, before the water has its say: SPEED.idle when nothing is pressed (read by sandflat.js's market; nothing here).
+    // A key or the stick held is a swim asked for, however hard the fish is turning: at least the slowest swim (the keyboard starts there and ramps
+    // up, main.js KEY_RAMP, and easing off in a turn would otherwise read a key just pressed as the fish being let be)
+    this.asked = dashing ? SPEED.dash : moving && !coil && !input.gentle ? Math.max(target, SPEED.swim * 0.45 * this.tempo) : target;
     if (dashing) this.speed = Math.max(SPEED.dash, target);
     else this.speed = damp(this.speed, target, target > this.speed ? 2.4 : this.speed > Math.max(SPEED.sprint * 1.15, target * 1.1) ? 7 : 1.4, dt); // the speed of a dash bleeds off fast
     const sn = clamp(this.speed / SPEED.sprint, 0, 1);
