@@ -10,6 +10,7 @@ import { swarmKit, swarmFor, register, tonesOf, paintOf, stoneOf, TEMPER } from 
 import { layBloom } from './bloom.js';
 import { layQuiet, laneDistance, QUIET } from './quiet.js';
 import { shellSpots } from './shells.js';
+import { FRY } from './fry.js';
 import { seeThrough } from './sight.js';
 
 export const BASE = 144; // a band is this far across unless it says otherwise. What a band counts (rocks, kelp, the wave counts of its bed) is counted for a square of this size
@@ -1260,7 +1261,7 @@ float seaLight(vec2 p, float t) {
   if (quiet) buildQuiet(quiet);
   if (keeps.length) keepOff = (x, z) => keeps.every((k) => k(x, z));
   const total = schools.reduce((a, sc) => a + sc.n, 0) + (bloom ? bloom.fry.n : 0);
-  const minnowMat = mat(fishKit.material), fishSize = new THREE.Vector3().setScalar(fishKit.scale);
+  const minnowMat = mat(fishKit.material), fishSize = new THREE.Vector3().setScalar(fishKit.scale), youngSize = fishSize.clone().multiplyScalar(FRY.look.size);
   const fishMesh = add(new THREE.InstancedMesh(fishKit.geometry, minnowMat, Math.max(total, 1)));
   fishMesh.frustumCulled = false; fishMesh.castShadow = true;
   const minnows = [];
@@ -1918,7 +1919,7 @@ float seaLight(vec2 p, float t) {
       v2.subVectors(v1, f.p);
       if (v2.lengthSq() > 1e-8) q1.setFromUnitVectors(fwd, v2.normalize());
       f.p.copy(v1);
-      fishMesh.setMatrixAt(i, m4.compose(v1, q1, fishSize));
+      fishMesh.setMatrixAt(i, m4.compose(v1, q1, f.young ? youngSize : fishSize)); // a fish that came back is young: smaller (and paler, see revive)
     });
     fishMesh.instanceMatrix.needsUpdate = true;
     minnowMat.userData.swim.value = t * fishKit.beat;
@@ -2041,27 +2042,43 @@ float seaLight(vec2 p, float t) {
   }
 
   // the whole swarm is taken at once; returns where its fish were
+  // (at.young: how many of them were young fish that came back, whose food pays only what is owed: fry.js)
   function take(sc) {
-    const at = [];
+    const at = []; at.young = 0;
     minnows.forEach((f, i) => {
       if (f.sc !== sc || !f.alive) return;
-      f.alive = false;
+      f.alive = false; if (f.young) at.young++; f.young = false;
       at.push(f.p.clone());
       fishMesh.setMatrixAt(i, m4.compose(none, q1, none));
     });
-    sc.left = 0; sc.progress = 0; sc.ring.visible = false; sc.arc.visible = false;
+    sc.left = 0; sc.young = 0; sc.progress = 0; sc.ring.visible = false; sc.arc.visible = false;
     fishMesh.instanceMatrix.needsUpdate = true;
     return at;
   }
   // One fish of a swarm taken by something else (the squid, a nettle's train: bloom.js): the one nearest (x, z), in the copy of the world nearest the fish. Returns where it was
   function nibble(sc, x, z) {
     let best = -1, bd = Infinity; minnows.forEach((f, i) => { if (f.sc !== sc || !f.alive) return; const d = (f.p.x - x) ** 2 + (f.p.z - z) ** 2; if (d < bd) { bd = d; best = i; } });
-    if (best < 0) return null; const f = minnows[best]; f.alive = false; sc.left--; fishMesh.setMatrixAt(best, m4.compose(none, q1, none)); fishMesh.instanceMatrix.needsUpdate = true;
-    if (sc.left <= 0) { sc.progress = 0; sc.ring.visible = sc.arc.visible = false; }
-    return f.p.clone();
+    if (best < 0) return null; return gone(best);
   }
+  function gone(i) { // one fish of a swarm out of the water, by whatever took it; where it was, marked young if it was
+    const f = minnows[i], sc = f.sc, p = f.p.clone(); p.young = !!f.young;
+    f.alive = false; sc.left--; if (f.young) { sc.young--; f.young = false; } fishMesh.setMatrixAt(i, m4.compose(none, q1, none)); fishMesh.instanceMatrix.needsUpdate = true;
+    if (sc.left <= 0) { sc.progress = 0; sc.ring.visible = sc.arc.visible = false; }
+    return p;
+  }
+  // Under FRY.snap.below segments the head snaps single fish (main.js): the live fish nearest the point p within `reach` metres, of a swarm ok(sc) allows. Returns where it was (p.young) or null
+  function snap(p, reach, ok = () => true) {
+    let best = -1, bd = reach * reach;
+    minnows.forEach((f, i) => { if (!f.alive || f.first || !ok(f.sc)) return; const d = (f.p.x - p.x) ** 2 + (f.p.y - p.y) ** 2 + (f.p.z - p.z) ** 2; if (d < bd) { bd = d; best = i; } });
+    return best < 0 ? null : gone(best);
+  }
+  // a young fish drifts off (fry.js, when nothing is owed): one of the young of this swarm, quietly
+  function leave(sc) { const i = minnows.findIndex((m) => m.sc === sc && m.alive && m.young); return i < 0 ? false : !!gone(i); }
   // and one come back to it (the fry under the bells, bloom.js): it is put where its swarm is
-  function revive(sc) { const f = minnows.find((m) => m.sc === sc && !m.alive); if (!f) return false; f.alive = true; f.first = true; sc.left++; return true; }
+  // Every fish that comes back is young (fry.js: its food pays only what the dive owes), and is drawn smaller and paler than one of the band's own
+  function revive(sc) { const i = minnows.findIndex((m) => m.sc === sc && !m.alive); if (i < 0) return false; const f = minnows[i]; f.alive = true; f.first = true; f.young = true; sc.left++; sc.young = (sc.young || 0) + 1;
+    fishMesh.setColorAt(i, youngTone.set(sc.tone).lerp(white, FRY.look.pale)); fishMesh.instanceColor.needsUpdate = true; return true; }
+  const youngTone = new THREE.Color(), white = new THREE.Color('#ffffff');
   // Cloud in the rift: a bank of soft round puffs packed between the walls just under the ledges, lit like the stone, with a
   // pale floor under them so that no bed shows through the gaps. The fish drops into it and is gone (main.js closes the
   // water in round it, in the cloud's colour). The puffs are in three flocks that rise, fall and slide a little apart.
@@ -2178,6 +2195,6 @@ float seaLight(vec2 p, float t) {
   for (const m of materials) if (m !== tMat) seeThrough(m);
   for (const c of dropped) colliders.splice(colliders.indexOf(c), 1); // (review polish) the Keeper's ground: see leaveOut
   // size, spawn, wrap: how far across this world is, its start, and the shortest way round it. solids and sites are for the tools that map and audit: what stands in the way, and the ground that places have claimed
-  return { keeperGround: keeperW && { ...keeperW, reach: keeperReach }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, nibble, revive,
+  return { keeperGround: keeperW && { ...keeperW, reach: keeperReach }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }
