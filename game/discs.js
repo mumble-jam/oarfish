@@ -43,8 +43,8 @@ export const DISCS = {
   // within this angle of the top of the body, where the dorsal fin stands; pop: seconds a new disc takes to settle from bigger
   coat: { cap: 320, size: 0.06, lift: 0.006, pile: 0.014, tilt: 0.32, fin: 0.42, pop: 0.28 },
   // ---- discs in the world. size: a loose disc's radius (bigger than on the body, to be found); reach: how near any joint of the body has to come
-  // (across, m) and `high` (up or down) to take it; wait: a disc burst out cannot be taken for this long; view: drawn within this of the camera's focus
-  loose: { size: 0.095, reach: 0.8, high: 1.25, wait: 0.7, view: 70, most: 640 },
+  // (across, m) and `high` (up or down: rig.js keeps the body 1.5 m over the bed unless it is dived lower, so a disc on the bed is taken by a fish skimming it) to take it; wait: a disc burst out cannot be taken for this long; view: drawn within this of the camera's focus
+  loose: { size: 0.095, reach: 0.8, high: 1.8, wait: 0.7, view: 70, most: 640 },
   // ---- a bite. Off go the discs on the segments lost and on those within `near` segments of where it landed, and at least `least` of the coat
   // (the nearest to the bite first). They burst out at `speed` m/s, slow in the water (`drag`), sink at `sink` m/s, and are gone after `life`
   // seconds, fading over the last `fade`. A tail shed on purpose and the rift's toll are not bites: their discs move up onto the body left
