@@ -10,8 +10,8 @@
 //     passed near stayed up; the best is kept in the nest. No meter: the eels are the meter.
 //   HERMIT CRABS: a shell market. True trait: one empty shell re-houses a whole line of crabs, each moving up a size, and the smallest one's old
 //     shell is left over (Tufts Now 2010, on Rotjan's land hermit crabs; Scientific American on Pagurus longicarpus in the sea). A line of four of
-//     rising size waits at the foot of one market table, each wearing one of the game's own shells. Lie the body across the table, still, with a
-//     shell-carrying segment over it, and that shell slides off onto the sand at the head of the line; the biggest crab takes it, and each moves up
+//     rising size waits at the foot of one market table, each wearing one of the game's own shells. Bring a shell-carrying segment over the
+//     table and stop swimming (the fish glides on a little, as it always does; that is allowed for), and that shell slides off onto the sand at the head of the line; the biggest crab takes it, and each moves up
 //     into the house the one ahead has left; the shell the smallest left is the player's to take. One shell for another, twice a dive at most, and
 //     what will come is in sight beforehand (it glows faintly on the smallest crab while a trade is to be had).
 //   GOBY AND PISTOL SHRIMP: the digger works only while the lookout says it is safe. True trait: the nearly blind shrimp keeps a feeler on the goby
@@ -47,10 +47,14 @@ export const SANDFLAT = {
   eels: { apart: 3.3, keep: 2.2, flow: 0.25, pick: 1, lift: 0.3, calm: 0.9, per: 0.7, quiet: 1.6, jerk: 0.12, dash: 13, span: 1.2, passed: 2.5, across: 1.1, least: 12, grades: [0.6, 0.85, 1] },
   // THE MARKET. table: which of the four tables the line waits at (counted from the place's own order). scale: the crabs, times the model's own four
   // sizes. gap: room between two in the line, of their sizes. foot: how far out from the table's edge the head of the line is. The move: a segment that
-  // carries a shell over the table (within its size + `reach` across the sand), the body slower than `slow`, for `hold` seconds. trades: in a dive.
+  // carries a shell comes over the table (within its size + `reach` across the sand) while the player is not swimming the fish on (what the player asks
+  // for, rig.asked, under `ease` m/s: nothing pressed is 0.22, the pointer easing the fish in within about 2.7 m of it is under 1.4, the slowest swim is 1.49), and the player goes on letting it lie
+  // for `hold` seconds, the segment not drifting more than `drift` m past the table's reach. Not the fish's speed: left alone it glides about 3.7 m
+  // from a plain swim and 4.4 from a sprint, and then creeps on at 0.22 m/s, so a shell let go of over the table is carried off it (tools/probe_still.mjs
+  // measured it); the drift is what lets that count. A fish swum across, however slowly, is being swum, and does not trade. trades: in a dive.
   // shy: a body nearer than this (m, plus a little for a bigger crab) and faster than `slow` sends a waiting crab in. The swap, per crab: `probe`
   // seconds feeling the shell, `turn` seconds to turn round, and the shell taken over; then back. glow: the faint light on the smallest crab's shell
-  market: { table: 1, scale: 2, gap: 0.27, foot: 0.75, reach: 0.45, slow: 1.4, hold: 1.2, trades: 2, shy: 2.6, probe: 0.9, turn: 0.8, fall: 0.8, glow: 0.55, lift: 0.9 },
+  market: { table: 1, scale: 2, gap: 0.27, foot: 0.75, reach: 0.45, ease: 1.4, drift: 4, slow: 1.4, hold: 1.2, trades: 2, shy: 2.6, probe: 0.9, turn: 0.8, fall: 0.8, glow: 0.55, lift: 0.9 },
   // THE BURROWS. scale: of the model (already four times the real pair). A fright: a dash within `dash` m, or any part of the body nearer than `close`,
   // or nearer than `scare` and faster than `fast` m/s: both go down, and stay down till the body has been gone or still `hide` seconds. Nearer than
   // `wary` and faster than `still`: the goby flicks and the shrimp waits in the mouth. Otherwise the shrimp works, a load every `load` seconds; and while
@@ -68,7 +72,7 @@ export const SANDFLAT = {
   nest: { f: 1.9, r: -2.7, rings: 3 },
   words: {
     eels: 'Garden eels sink when something comes at them fast. Cross their meadow slowly and smoothly, and they stay up.',
-    market: 'Hermit crabs move house in a line. Lie across their table, still, to set a shell down: the smallest crab’s shell is then yours.',
+    market: 'Hermit crabs move house in a line. Stop swimming with a shell over their table to set it down: the smallest crab’s shell is then yours.',
     burrow: 'The goby keeps watch for its shrimp. Hold still near by and the shrimp goes back to digging.',
     circle: 'A puffer builds this circle over many dives. Shell fragments set on it hurry it on.',
   },
@@ -108,7 +112,7 @@ export function createSandflat(scene, world, hooks) {
   const off = { x: 0, z: 0 }, J = [], head = new THREE.Vector3();
   const r = rng((hooks.seed | 0) * 977 + 71503); // the crabs' shells, and nothing else
   const kept = hooks.kept() || {};
-  const state = { t: 0, near: false, eels: { best: kept.eels || null, crossing: null, last: null, crossings: 0 }, market: { trades: 0, busy: null, hold: 0, last: null }, burrows: null, circle: null, carry: null, carried: 0, log: [] };
+  const state = { t: 0, near: false, eels: { best: kept.eels || null, crossing: null, last: null, crossings: 0 }, market: { trades: 0, busy: null, hold: 0, lying: null, last: null }, burrows: null, circle: null, carry: null, carried: 0, log: [] };
   const note = (kind, v) => { state.log.push({ kind, t: +state.t.toFixed(2), ...v }); if (state.log.length > 40) state.log.shift(); };
   const save = () => hooks.keep({ eels: state.eels.best, circle: { ...C0 } });
   const sprite = (colour, opacity = 1, add = true) => { const m = own(new THREE.SpriteMaterial({ map: glow, color: colour, transparent: true, opacity, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })); const s = new THREE.Sprite(m); root.add(s); return s; };
@@ -183,14 +187,21 @@ export function createSandflat(scene, world, hooks) {
   let falling = null; const fallMat = own(shellMaterial());
   function marketStep(dt, t) {
     const m = state.market, playing = hooks.playing();
-    // the move: a segment carrying a shell, lying over the table, the body slow
+    // the move: a segment carrying a shell comes over the table while the player lets the fish be, and they go on letting it be. Where the glide then
+    // takes it does not matter within `drift`: the fish never stops dead, and a shell let go of over the table is set down
     let best = null;
-    if (!m.busy && m.trades < K.trades && playing) for (const sh of hooks.shells() || []) { const j = J[Math.min(sh.seg, J.length - 1)]; if (!j) continue; const d = Math.hypot(j.x - table.x, j.z - table.z);
+    const open = !m.busy && m.trades < K.trades && playing, shells = hooks.shells() || [], at = (sh) => J[Math.min(sh.seg, J.length - 1)];
+    const loose = (rig.asked ?? rig.speed) < K.ease && !(rig.dashT > 0); // nothing pressed, or the pointer only easing it in
+    if (open) for (const sh of shells) { const j = at(sh); if (!j) continue; const d = Math.hypot(j.x - table.x, j.z - table.z);
       if (d < table.size + K.reach && (!best || d < best.d)) best = { sh, j, d }; }
-    if (best && rig.speed < K.slow) { m.hold += dt; holdGlow.position.set(best.j.x, best.j.y + 0.25, best.j.z); holdGlow.material.color.set(SHELLS[best.sh.type].colour); } else m.hold = Math.max(0, m.hold - dt * 2);
-    holdGlow.material.opacity = best ? 0.25 + 0.6 * clamp(m.hold / K.hold, 0, 1) : 0;
-    if (best && m.hold >= K.hold) { m.hold = 0; const type = hooks.setDown(best.sh.seg);
-      if (type) { m.busy = { step: 0, given: type, at: t }; const mesh = new THREE.Mesh(geometry(`shell-${type}`), fallMat); mesh.scale.setScalar(0.3); root.add(mesh); falling = { mesh, from: best.j.clone(), t: 0, type }; hooks.moment('shed'); } }
+    if (m.lying) { const sh = shells.includes(m.lying) ? m.lying : null, j = sh && at(sh); // the shell being set down: still on the body, still let be, not drifted off
+      if (!open || !loose || !j || Math.hypot(j.x - table.x, j.z - table.z) > table.size + K.reach + K.drift) m.lying = null; }
+    if (best && loose) m.lying = best.sh; // the shell over the table now is the one set down; one that has drifted off is kept only while none is over it
+    const lie = m.lying && at(m.lying);
+    if (lie) { m.hold += dt; holdGlow.position.set(lie.x, lie.y + 0.25, lie.z); holdGlow.material.color.set(SHELLS[m.lying.type].colour); } else { m.hold = Math.max(0, m.hold - dt * 2); if (best) { holdGlow.position.set(best.j.x, best.j.y + 0.25, best.j.z); holdGlow.material.color.set(SHELLS[best.sh.type].colour); } }
+    holdGlow.material.opacity = lie || best ? 0.25 + 0.6 * clamp(m.hold / K.hold, 0, 1) : 0;
+    if (lie && m.hold >= K.hold) { const seg = m.lying.seg, from = lie.clone(); m.hold = 0; m.lying = null; const type = hooks.setDown(seg);
+      if (type) { m.busy = { step: 0, given: type, at: t }; const mesh = new THREE.Mesh(geometry(`shell-${type}`), fallMat); mesh.scale.setScalar(0.3); root.add(mesh); falling = { mesh, from, t: 0, type }; hooks.moment('shed'); } }
     // the shell coming down off the body to the head of the line
     if (falling) { falling.t += dt / K.fall; const e = ease(Math.min(1, falling.t)), to = ground(new THREE.Vector3(foot.x, 0, foot.z));
       falling.mesh.position.lerpVectors(falling.from, to, e); falling.mesh.position.y += Math.sin(Math.PI * e) * 0.6; falling.mesh.rotation.set(e * 3, e * 5, 0); falling.mesh.scale.setScalar(lerp(0.3, 0.5 * crabs[0].k, e));

@@ -1368,7 +1368,7 @@ check('the garden eels fill the cistern rim (thirteen colonies of twenty); a cro
   && s.careful.across && s.careful.passed >= 12 && s.careful.down === 0 && s.careful.grade === 3 && s.careful.least < 0.6 && s.careful.near < 1.0 && s.careful.saved?.grade === 3 && s.careful.mark?.grade === 3
   && s.after.grade < 3 && s.after.best.grade === 3 && s.dash > 6 && s.next?.grade === 3, JSON.stringify(s));
 
-// the hermit crabs' market: lie across the table, still, with a shell-carrying segment over it, and that shell goes down the line; the smallest's old shell is the
+// the hermit crabs' market: a shell-carrying segment over the table, the fish let be, and that shell goes down the line; the smallest's old shell is the
 // player's to take. Twice a dive. A fast body sends the waiting crabs in
 s = await ev(() => { const g = window.__game, T = window.T, out = {};
   SF.fresh(); g.run.safe = 1e9; g.run.segs = 16; g.buildFish(16); g.dropShells(); g.giveShell('horn'); g.giveShell('fan'); g.giveShell('spire'); g.sim(0.2, T.none()); const sd = window.__sand, C = sd.debug.crabs, tb = sd.debug.table, f = sd.debug.foot;
@@ -1378,7 +1378,7 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {};
     let prize = null; g.scene.traverse((o) => { if (o.isSprite && o.parent?.name === 'sandflat' && o.material.opacity > 0.2 && o.material.color.getHexString() === g.SHELLS[before[3]].colour.slice(1).toLowerCase()) prize = o; }); out.prize = !!prize;
     out.calm = C.map((c) => +c.a.rig.pose.in.toFixed(2)); }
   // rushed past: they go in
-  { const px = f.x + 6, pz = f.z; T.put(px, g.world.height(px, pz) + 1.6, pz, -Math.PI / 2); g.run.safe = 0; g.run.hush = 0; let most = 0; for (let t = 0; t < 3; t += 0.1) { g.sim(0.1, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); most = Math.max(most, ...C.map((c) => c.a.rig.pose.in)); } out.rushed = +most.toFixed(2); g.run.safe = 1e9; g.sim(4, T.none()); }
+  { const px = f.x + 6, pz = f.z; T.put(px, g.world.height(px, pz) + 1.6, pz, -Math.PI / 2); g.run.safe = 0; g.run.hush = 0; let most = 0; for (let t = 0; t < 3; t += 0.1) { g.sim(0.1, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); most = Math.max(most, ...C.map((c) => c.a.rig.pose.in)); } out.rushed = +most.toFixed(2); g.sim(2, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); out.rushedKept = g.run.shells.length === 3 && sd.state.market.trades === 0 && !sd.state.market.busy; g.run.safe = 1e9; g.sim(4, T.none()); } // (swum on past before it is let go: let go over the table, it would trade)
   const lie = (type) => { const sh = g.run.shells.find((x) => x.type === type), yaw = Math.atan2(f.x - tb.x, f.z - tb.z) + Math.PI / 2; T.put(tb.x + Math.sin(yaw) * 6, g.world.height(tb.x, tb.z) + 1.6, tb.z + Math.cos(yaw) * 6, yaw); g.sim(0.05, T.none());
     const j = g.rig.joints[sh.seg]; T.put(g.rig.pos.x + tb.x - j.x, g.rig.pos.y, g.rig.pos.z + tb.z - j.z, yaw); };
   const trade = (type) => { const had = g.run.shells.length; lie(type); let t = 0; for (; t < 3 && sd.state.market.busy == null; t += 0.1) g.sim(0.1, T.none()); const set = t; const gone = !g.run.shells.some((x) => x.type === type);
@@ -1393,10 +1393,33 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {};
   lie('spire'); g.sim(4, T.none()); out.three = { kept: g.run.shells.some((x) => x.type === 'spire'), trades: sd.state.market.trades, busy: !!sd.state.market.busy };
   SF.fresh(); return out; });
 { const o = s.one, b = s.before.kinds;
-  check('the hermit crabs\' market: four crabs of rising size wait at a table, each in one of the game\'s shells, and the smallest\'s glows faintly while a trade is to be had; a fast body sends them in, a slow one near by they come out for; a shell on a segment lying still across the table slides off to the head of the line, each crab moves up into the house ahead, and the smallest\'s old shell lies for the head to take; twice a dive, and not a third time',
-    s.before.game && new Set(b).size === 4 && s.before.sizes.every((k, i, A) => !i || k < A[i - 1]) && s.prize && s.calm.every((v) => v < 0.3) && s.rushed > 0.8
+  check('the hermit crabs\' market: four crabs of rising size wait at a table, each in one of the game\'s shells, and the smallest\'s glows faintly while a trade is to be had; a fast body sends them in, a slow one near by they come out for; a shell on a segment over the table, the fish let be, slides off to the head of the line, each crab moves up into the house ahead, and the smallest\'s old shell lies for the head to take; twice a dive, and not a third time',
+    s.before.game && new Set(b).size === 4 && s.before.sizes.every((k, i, A) => !i || k < A[i - 1]) && s.prize && s.calm.every((v) => v < 0.3) && s.rushed > 0.8 && s.rushedKept
     && o.gone && o.set < 2 && o.done < 20 && o.kinds.join() === ['horn', ...b.slice(0, 3)].join() && o.last.got === b[3] && o.last.given === 'horn' && o.took
     && s.two.gone && s.two.kinds.join() === ['fan', 'horn', ...b.slice(0, 2)].join() && s.two.last.got === b[2] && s.three.kept && s.three.trades === 2 && !s.three.busy, JSON.stringify(s)); }
+
+// the market as it is played: the fish never stops dead (let go, it glides on about 3.7 m from a plain swim and creeps at 0.22 m/s after), so the trade
+// is judged by a shell over the table while the player has stopped swimming, not by the fish's speed. Swum in at a plain swim or a sprint and let go
+// with the shell's segment over the table's middle, or just past it, it trades, though the glide carries the segment off the table; held over it with
+// the pointer, it trades; swum across without letting go, at the slowest swim, a plain swim or a sprint, through the middle or to one side, it does not
+s = await ev(() => { const g = window.__game, T = window.T, out = { go: [], cross: [] };
+  const setup = () => { SF.fresh(); g.run.safe = 1e9; g.run.segs = 16; g.buildFish(16); g.dropShells(); g.giveShell('horn'); g.giveShell('fan'); g.giveShell('spire'); g.sim(0.2, T.none()); return window.__sand; };
+  const traded = (sd) => sd.state.market.trades + (sd.state.market.busy ? 1 : 0);
+  for (const [amount, sprint, x] of [[1, false, 0], [1, false, -0.8], [1, true, 0], [0, false, 0]]) { const sd = setup(), tb = sd.debug.table, yaw = 0.4, d = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, seg = g.run.shells.find((s) => s.type === 'horn').seg;
+    const along = () => { const j = g.rig.joints[seg]; return (tb.x - j.x) * d.x + (tb.z - j.z) * d.z; }; T.put(tb.x - d.x * 24, g.world.height(tb.x, tb.z) + 1.6, tb.z - d.z * 24, yaw); const inp = { ...T.none(), dir: d, amount, sprint };
+    for (let t = 0; t < 20 && along() > x; t += 1 / 60) g.sim(1 / 60, inp);
+    const j0 = g.rig.joints[seg], at = +Math.hypot(j0.x - tb.x, j0.z - tb.z).toFixed(2); let t = 0; for (; t < 6 && !traded(sd); t += 0.1) g.sim(0.1, T.none()); const j = g.rig.joints[Math.min(seg, g.rig.joints.length - 1)];
+    out.go.push({ amount, sprint, x, at, traded: traded(sd), t: +t.toFixed(1), set: !g.run.shells.some((s) => s.type === 'horn'), off: +(Math.hypot(j.x - tb.x, j.z - tb.z) - tb.size).toFixed(2) }); }
+  { const sd = setup(), tb = sd.debug.table, d = { x: Math.sin(2.4), y: 0, z: Math.cos(2.4) }; T.put(tb.x - d.x * 10, g.world.height(tb.x, tb.z) + 1.6, tb.z - d.z * 10, 2.4); let t = 0;
+    for (; t < 16 && !traded(sd); t += 1 / 30) { const dx = tb.x - g.rig.pos.x, dz = tb.z - g.rig.pos.z, dd = Math.hypot(dx, dz); g.sim(1 / 30, dd > 0.7 ? { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, gentle: true, amount: Math.max(0, Math.min(1, (dd - 0.7) / 5.5)) } : T.none()); }
+    out.pointer = { traded: traded(sd), t: +t.toFixed(1) }; }
+  for (const [amount, sprint] of [[0, false], [1, false], [1, true]]) for (const off of [0, 0.8]) { const sd = setup(), tb = sd.debug.table, yaw = 0.4, d = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
+    const sx = tb.x - d.x * 14 + d.z * off, sz = tb.z - d.z * 14 - d.x * off; T.put(sx, g.world.height(sx, sz) + 1.6, sz, yaw); let near = 99;
+    for (let t = 0; t < 12; t += 0.1) { g.sim(0.1, { ...T.none(), dir: d, amount, sprint }); for (const sh of g.run.shells) { const j = g.rig.joints[sh.seg]; near = Math.min(near, Math.hypot(j.x - tb.x, j.z - tb.z)); } }
+    out.cross.push({ amount, sprint, off, near: +near.toFixed(2), traded: traded(sd), shells: g.run.shells.length }); }
+  SF.fresh(); return out; });
+check('the hermit crabs\' market takes a shell from a fish that stops swimming over the table, though it glides on: let go with the shell over the table\'s middle or just past it, from a plain swim, a sprint or the slowest swim, it trades within two seconds while the glide takes the segment off the table; eased in and held there with the pointer, it trades; swum across without stopping, at any speed, through the middle or to one side, it keeps its shells',
+  s.go.every((r) => r.at < 1.2 && r.traded === 1 && r.set && r.t <= 2) && s.go.some((r) => r.off > 0.3) && s.pointer.traded === 1 && s.cross.every((r) => r.near < 1.3 && r.traded === 0 && r.shells === 3), JSON.stringify(s));
 
 // the goby and the pistol shrimp: a fast approach sends both down for a while; a slow one near by brings the goby's flick; a fish holding still near by
 // lets the shrimp dig, and after a while it pushes up a shell fragment, which the head takes up; two a burrow in a dive
