@@ -368,7 +368,7 @@ export async function start(saved = {}) {
     purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), pay: (n, to) => discs.take(n, to), restyle: (name) => discs.restyle(name), style: () => discs.style,
     say: (id, text) => say(id, text, 9), tell: (t, h, o) => tell(t, h, o), moment: (k, v) => moment(k, v), gulp: (i, n, v) => music.gulp(i, n, v) };
   function gardenStep(dt) { if (garden && garden.world !== world) { garden.dispose(); garden = null; }
-    if (!garden && world && !world.gardenTried) { world.gardenTried = true; const plan = layGarden(world, run.seed, run.floor, shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 })); if (plan) garden = createGarden(scene, world, plan, gardenHooks); }
+    if (!garden && world && world.spawn && !world.gardenTried) { world.gardenTried = true; const plan = layGarden(world, run.seed, run.floor, shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 })); if (plan) garden = createGarden(scene, world, plan, gardenHooks); }
     garden?.update(dt, camera); }
   Object.defineProperty(window, '__garden', { get: () => garden, configurable: true }); // for the checks: window.__garden
   function sandStep(dt) { if (sand && sand.world !== world) { sand.dispose(); sand = null; }
