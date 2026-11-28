@@ -196,6 +196,66 @@ export function leech(pal) {
   return m.geometry();
 }
 
+// ---------------------------------------------------------------- the black swallower (Chiasmodon niger), the Leech's second grade
+// A small deep-sea fish, about 25 cm, drawn here at SWALLOWER.length (2.4 times that, as the sand flat's animals are drawn bigger than life so they read from the
+// dive's camera). True of it: slender and dark brown to black, a long head with a huge mouth whose jaws carry long fang-like teeth that fold back, two dorsal
+// fins (the first short and spiny, the second long) over a long anal fin, and a belly and stomach that stretch so far it swallows fish more than twice its own
+// length and ten times its mass, the swollen belly thinning until the prey shows through (Wikipedia, "Black swallower"; FishBase, Chiasmodon niger). Ours: the
+// lit eye and the faint lit line along each flank (the real one has no light: it is there so it can be found in the dark bands).
+// Its pieces: the body (this), the lower jaw on a hinge (swallowerJaw), the belly sac (swallowerBelly, drawn see-through by its component) and what it has
+// swallowed (gulpedSegment, one oarfish segment folded up, drawn inside the sac).
+export const SWALLOWER = { length: 0.6, hinge: [0, -0.022, 0.13], belly: { at: [0, -0.034, 0.0], rx: 0.04, ry: 0.034, rz: 0.1 } };
+const SW_BODY = [[0.3, 0.008, 0.01, 0.006, 0.0], [0.28, 0.026, 0.026, 0.012, 0.006], [0.24, 0.042, 0.044, 0.018, 0.012], [0.19, 0.052, 0.058, 0.022, 0.014], [0.14, 0.054, 0.062, 0.03, 0.012],
+  [0.08, 0.05, 0.056, 0.04, 0.006], [0.0, 0.044, 0.05, 0.04, 0.0], [-0.08, 0.036, 0.042, 0.034, 0.0], [-0.16, 0.026, 0.032, 0.026, 0.002], [-0.22, 0.016, 0.02, 0.016, 0.003], [-0.26, 0.01, 0.012, 0.01, 0.003]];
+export function swallower(pal) {
+  const m = mesher(), { back, flank, belly, fin, mouth, lum } = pal, finPale = tint(fin, belly, 0.35);
+  m.skin(SW_BODY.map(([z, w, up, dn, y]) => ringZ(z, w, up, dn, y, 8)), (i, k) => (k === 0 || k === 7 ? back : k === 3 || k === 4 ? (i < 2 ? mouth : belly) : flank));
+  // the mouth: its dark roof under the head, from the snout back past the eye, and the upper jaw's fangs hanging from its edge, long in front
+  for (let i = 0; i < 6; i++) { const z0 = 0.29 - i * 0.027, z1 = z0 - 0.027, r0 = 0.012 + i * 0.008, r1 = r0 + 0.008; m.quad([-r0, -0.004, z0], [r0, -0.004, z0], [r1, -0.008, z1], [-r1, -0.008, z1], mouth); }
+  both((s) => { for (let i = 0; i < 5; i++) { const z = 0.282 - i * 0.03, x = s * (0.014 + i * 0.008), long = i < 2 ? 0.05 : 0.032; tooth(m, [x, -0.006, z], [x * 1.05, -0.006 - long, z + 0.004], 0.005); } });
+  // the eye, high and forward, lit; a faint lit line along each flank, broken into dashes
+  both((s) => { m.eye([s * 0.04, 0.03, 0.235], [s, 0.25, 0.15], 0.014, { iris: pal.eye, glow: true });
+    for (let i = 0; i < 8; i++) { const z = 0.11 - i * 0.042, [, w, , , y] = SW_BODY.find((r, j) => SW_BODY[j + 1] && z <= r[0] && z >= SW_BODY[j + 1][0]) || SW_BODY[5]; const x = s * (w + 0.002);
+      m.tri([x, y + 0.004, z], [x, y + 0.0, z - 0.022], [x, y - 0.004, z], lum, true); }
+    // the pectoral, small and high
+    m.tri([s * 0.05, -0.005, 0.11], [s * 0.052, -0.015, 0.09], [s * 0.11, -0.03, 0.06], fin); });
+  // the first dorsal, short and spiny; the second long; the anal fin under it, as long; the tail, forked a little
+  m.fin([[0, 0.054, 0.09], [0, 0.05, 0.05]], [[0, 0.1, 0.07], [0, 0.078, 0.035]], [fin, finPale]);
+  m.fin([[0, 0.048, 0.02], [0, 0.04, -0.08], [0, 0.028, -0.17]], [[0, 0.085, 0.0], [0, 0.078, -0.1], [0, 0.05, -0.2]], [fin, finPale, fin]);
+  m.fin([[0, -0.04, -0.0], [0, -0.034, -0.08], [0, -0.024, -0.17]], [[0, -0.075, -0.02], [0, -0.072, -0.1], [0, -0.046, -0.2]], [fin, finPale, fin]);
+  const C = [0, 0.003, -0.255], T = [[0, 0.012, -0.25], [0, 0.07, -0.33], [0, 0.03, -0.31], [0, 0.0, -0.3], [0, -0.03, -0.31], [0, -0.064, -0.33], [0, -0.006, -0.25]];
+  for (let i = 0; i + 1 < T.length; i++) m.tri(C, T[i], T[i + 1], [fin, i % 3 === 0 ? fin : finPale, finPale]);
+  return m.geometry();
+}
+// the lower jaw: long and thin, as long as the head, a row of fangs standing up along each side, the front ones longest. Modelled where it sits shut, on the
+// hinge at SWALLOWER.hinge, so the component can turn it down to gape
+export function swallowerJaw(pal) {
+  const m = mesher(), { flank, mouth } = pal, H = SWALLOWER.hinge;
+  const L = [[H[2], 0.045, 0.012, 0.016, H[1]], [0.18, 0.04, 0.01, 0.014, -0.022], [0.24, 0.026, 0.008, 0.01, -0.018], [0.29, 0.01, 0.006, 0.006, -0.014], [0.305, 0.003, 0.003, 0.003, -0.013]];
+  m.skin(L.map(([z, w, up, dn, y]) => ringZ(z, w, up, dn, y, 6)), (i, k) => (k === 0 || k === 5 ? mouth : flank));
+  both((s) => { for (let i = 0; i < 6; i++) { const z = 0.29 - i * 0.026, w = 0.008 + i * 0.006, long = i < 2 ? 0.05 : i < 4 ? 0.036 : 0.024; tooth(m, [s * w, -0.008, z], [s * w * 0.9, -0.008 + long, z + 0.006], 0.005); } });
+  return m.geometry();
+}
+// the belly sac: a stretched bag hanging from the underside, modelled with its top at the origin so the component can swell it downward; its colour is
+// the skin's pale, and the component draws it see-through
+export function swallowerBelly(pal) {
+  const m = mesher(), { rx, ry, rz } = SWALLOWER.belly, n = 10, rings = [];
+  for (let i = 0; i <= 8; i++) { const t = (i / 8) * Math.PI, z = Math.cos(t) * rz, rr = Math.sin(t);
+    rings.push(Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2; return [Math.sin(a) * rx * Math.max(rr, 0.02), -ry + Math.cos(a) * ry * Math.max(rr, 0.02), z]; })); }
+  m.skin(rings, (i, k) => (k >= 3 && k <= 6 ? pal.sac : pal.sacTop));
+  return m.geometry();
+}
+// one of the oarfish's own segments, folded up inside the sac: a short curled length of its silver body with a strip of its red crest
+export function gulpedSegment(fish) {
+  const m = mesher(), n = 6, rings = [];
+  for (let i = 0; i <= 5; i++) { const a = -0.9 + (i / 5) * 1.8, R = 0.06, r = 0.022, cx = Math.sin(a) * R, cz = Math.cos(a) * R - R; // round an arc, each ring square to it
+    rings.push(Array.from({ length: n }, (_, k) => { const b = (k / n) * Math.PI * 2, o = Math.sin(b) * r; return [cx + Math.sin(a) * o, Math.cos(b) * r * 1.3, cz + Math.cos(a) * o]; })); }
+  m.skin(rings, (i, k) => (k === 0 || k === n - 1 ? fish.BodyTop : k === 3 ? fish.Belly : fish.Body));
+  for (let i = 0; i < 5; i++) { const a = -0.9 + (i / 5) * 1.8, b = a + 0.36, P = (t, h) => [Math.sin(t) * 0.06, h, Math.cos(t) * 0.06 - 0.06];
+    m.quad(P(a, 0.026), P(b, 0.026), P(b, 0.05), P(a, 0.05), [fish.FinRed, fish.FinRed, fish.FinMid]); }
+  return m.geometry();
+}
+
 // ---------------------------------------------------------------- a hook on a line from above: steel, a lead, and the tally tag of whoever set it
 export function hook(pal) {
   const m = mesher(), { steel, shade } = pal;

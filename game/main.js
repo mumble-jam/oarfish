@@ -343,6 +343,13 @@ export async function start(saved = {}) {
       if (run.food > 0) { run.food--; pulse('hurt'); } else game.bite(1, joint, from, 'leech');
       say('leech', `A leech is on you, eating what you have eaten. ${dev === 'pad' ? `Tap ${pb('sprint')}` : touch ? 'Tap Dash' : `Tap ${kb('sprint')}`} to throw it off, or coil tight to crush it.`, 8);
     },
+    // the black swallower (foes.js, LEECHES.swallower): 'on' it has fastened on the tail tip, 'rasp' the tail is scraping it (k: how far, 0 to 1), 'off' scraped off,
+    // 'gulp' a segment swallowed (the bite itself went through bite() as any bite), 'shed' it went with a shed tail
+    swallower(what, l, k = 0) {
+      if (what === 'on') say('swallower', `A black swallower has the tip of your tail, and it is swallowing you a segment at a time. A dash will not shake it. ${dev === 'pad' ? pb('shed') : touch ? 'Shed' : kb('shed')} sheds your tail with it on, or drag your tail along a wall or a column to scrape it off.`, 10, 'warn');
+      else if (what === 'rasp') { if (run.time - (game.rasped || -9) > 0.11) { game.rasped = run.time; music.crunch({ grains: 3, span: 0.06, low: 2400, high: 6500, thump: 0, gain: 0.12 + 0.22 * k }); buzz(0.1 + 0.3 * k, 0.15, 60); } }
+      else if (what === 'off') { moment('ram'); music.crunch(); }
+    },
     bite(n, joint, from, kind) {
       if (game.safe()) return false;
       if (rig.dashT > 0 && Number.isInteger(joint) && joint <= Math.ceil(rig.spine.length / 3)) return false; // mid-dash the front of the body cannot be bitten; the tail still can
@@ -1773,6 +1780,15 @@ export async function start(saved = {}) {
     k.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); if (!foes.bring) return showDev('No hunters in this place.');
       const f = rig.forward, n = Math.hypot(f.x, f.z) || 1, x = rig.snout.x + (f.x / n) * 12, z = rig.snout.z + (f.z / n) * 12; foes.bring(x, z); run.safe = 1.5; stir(); setPaused(false); if (e.isTrusted) grab(true); });
     row.append(b, k); $('dev-msg').before(row);
+  }
+  { // ---- the Leech's second grade (foes.js, LEECHES.swallower): a black swallower brought into this band, 8 m ahead and hunting; or put straight on the tail tip
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-swallower';
+    const one = (id, text, on) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text;
+      b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); if (!foes.bringSwallower) return showDev('No hunters in this place.');
+        const f = rig.forward, n = Math.hypot(f.x, f.z) || 1, tip = rig.joints[rig.joints.length - 1], x = on ? tip.x : rig.snout.x + (f.x / n) * 8, z = on ? tip.z : rig.snout.z + (f.z / n) * 8;
+        foes.bringSwallower(x, z, on, on ? tip.y : undefined); if (!on) run.safe = 1.5; stir(); setPaused(false); if (e.isTrusted) grab(true); });
+      return b; };
+    row.append(one('dev-swallower-bring', 'Bring a black swallower', false), one('dev-swallower-tail', 'Put a black swallower on my tail', true)); $('dev-msg').before(row);
   }
   {
     const ls = $('f-look');

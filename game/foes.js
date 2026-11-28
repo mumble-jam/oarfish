@@ -44,9 +44,45 @@ export const gradeOf = (floor) => BITERS[(floor && floor.grade) || 'grown'];
 // ---------------------------------------------------------------- the grades of Leech: every number of both, in one place (as BITERS for the Tail-biters)
 // count   how many to a band (bands from 0); the first `drawn` of them are laid from the world's run of chance as they always were (world.openSpot), and any
 //         more from a run of their own (`seed`: seed * 977 + this + band * 7919), so nothing else in a band moves for them
+// where   what it fastens on: 'middle' (the plain Leech: the nearest joint between three tenths and three quarters of the body) or 'tip' (the last joint)
+// sense   metres within which it darts at what it fastens on; dart its speed then (m/s; the fish swims at 3.3 and sprints at 6.4); roam how fast it wanders
+// first   seconds from fastening on to its first mouthful; then one every `eat` (the plain Leech: a fish of food, or a bite of one segment when there is no food)
+//         or every `take` (the black swallower: one segment of the fish itself, always, as a bite: owed back, the gauge's bite, the bite's sound and feel)
+// What the fish can do to either before it fastens on is the same: a snout ram, a loop closed round it or a blast fells it.
+// The plain Leech, fastened on, is thrown off by a dash and crushed by a tight coil. The black swallower is neither: a shed tail takes it away with it
+// (the tail is then its meal), and `scrape` takes it off (below).
 export const LEECHES = {
-  plain: { look: 'leech', count: [0, 2, 3, 4, 4], drawn: [0, 0, 3, 4, 4], seed: 61781 },
+  plain: { look: 'leech', count: [0, 2, 3, 4, 4], drawn: [0, 0, 3, 4, 4], seed: 61781, where: 'middle', sense: 10, dart: 5.6, roam: 1.4, first: 2, eat: 2.5 },
+  // the black swallower (George, 28 Nov): one on the 4th band and two on the 5th, mixed in with the plain ones, from a run of their own. `take` 8 s: a fish that
+  // does nothing loses a segment at 4, 12 and 20 s, three in about the time a plain Leech takes to eat a full bar of food at the 4th band's length (about 11
+  // fish at 18 segments, one every 2.5 s after the first at 2 s: 27 s). `full`: the most its belly is drawn with (the count, `swallowed`, goes on).
+  swallower: { look: 'swallower', count: [0, 0, 0, 1, 2], seed: 61843, where: 'tip', sense: 10, dart: 4.8, roam: 1.3, first: 4, take: 8, full: 5, mouth: 0.26, meal: 6,
+    // scrape: the tail tip within `near` m of the surface of something solid (world.solids: the same columns, walls, rocks and coral the head is pushed out of),
+    // moving along that surface faster than `speed` m/s; `need` metres of that, summed (about nine tenths of a second at a plain swim, two seconds
+    // at the slowest), and it comes off, stunned for `stun` s and not back for `cool`; while the tip is not scraping the sum falls by `fade` metres a second.
+    // (Metres, not seconds, after one round of tuning: a slow swim that grazed a column summed as many seconds as a drag along a wall; tools/scrape_fn.mjs.) The head is pushed out to 0.42 m (rig.js), and the body follows the head's path, so a tail
+    // dragged along a wall runs about 0.42 to 0.6 m off it. Sparks fly off it every `spark` s while it scrapes, with a rasp.
+    scrape: { near: 0.6, speed: 0.9, need: 3, fade: 1.5, stun: 2.5, cool: 6, spark: 0.08 } },
 };
+// how near the point p is to the surface of anything solid in the world, and how fast `vel` runs along that surface there: { d, along, at } for the nearest
+// within `near`, or null. Pure (reads world.solids and world.wrap), for foes.js and the tools that measure the scrape (tools/scrape_fn.mjs)
+export function scrapeContact(world, p, vel, near) {
+  let best = null, bd = near;
+  for (const c of world.solids || []) {
+    if (c.off) continue;
+    const dx = world.wrap(p.x - c.x), dz = world.wrap(p.z - c.z);
+    if (Math.abs(dx) > c.r + near || Math.abs(dz) > c.r + near) continue;
+    let d, nx, ny, nz;
+    if (c.top !== undefined) { const h = Math.hypot(dx, dz) || 1e-4, out = h - c.r, up = p.y - c.top;
+      if (up > near) continue;
+      if (up > 0 && out < 0) { d = up; nx = 0; ny = 1; nz = 0; } else if (up > 0) { d = Math.hypot(out, up); nx = (dx / h) * out / d; ny = up / d; nz = (dz / h) * out / d; } else { d = out; nx = dx / h; ny = 0; nz = dz / h; }
+    } else { const dy = p.y - c.y, h = Math.hypot(dx, dy, dz) || 1e-4; d = h - c.r; nx = dx / h; ny = dy / h; nz = dz / h; }
+    if (d < -0.3 || d >= bd) continue;
+    const vn = vel.x * nx + vel.y * ny + vel.z * nz, along = Math.hypot(vel.x - vn * nx, vel.y - vn * ny, vel.z - vn * nz);
+    bd = Math.max(d, 0); best = { d, along, at: { x: p.x - nx * d, y: p.y - ny * d, z: p.z - nz * d }, c };
+  }
+  return best;
+}
 
 // Where a band of a laid grade has its biters: pure, reading only what the world hands out (as garden.js's layGarden), so a tool can count it in
 // Node and nothing in the world moves for it. Returns [[x, z, wig], ...], as many as the band's `biters` that could be laid; `.eased` lists what
@@ -292,14 +328,20 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   const leechOf = (GL, pos) => { const actor = cast(GL.look), mesh = actor.object; const l = { mesh, actor, grade: GL, pos, home: pos.clone(), wander: pos.clone(), vel: new THREE.Vector3(), state: 'roam', t: 0, cool: 3, joint: 0, eat: 0, crush: 0, alive: true }; leeches.push(l); return l; };
   // a home in the home water from a run of the Leeches' own (world.openSpot's rule, without its run of chance): clear of what places claim, 20 m from the start, off the rift
   const lrand = rng((((seed | 0) * 977) + LEECHES.plain.seed + world.index * 7919) >>> 0), HOME = Math.min(F.home || T, T), s0 = world.spawn;
-  const leechSpot = (lo, hi) => { let x = 0, z = 0;
-    for (let t = 0; t < 40; t++) { x = s0.x - HOME / 2 + lrand() * HOME; z = s0.z - HOME / 2 + lrand() * HOME;
+  const leechSpot = (lo, hi, r = lrand) => { let x = 0, z = 0;
+    for (let t = 0; t < 40; t++) { x = s0.x - HOME / 2 + r() * HOME; z = s0.z - HOME / 2 + r() * HOME;
       const far = (cx, cz, r) => Math.hypot(world.wrap(x - cx), world.wrap(z - cz)) > r;
       if (far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r]) => far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(x, z) < -3)) break; }
-    return new THREE.Vector3(x, world.height(x, z) + lo + (hi - lo) * lrand(), z); };
+    return new THREE.Vector3(x, world.height(x, z) + lo + (hi - lo) * r(), z); };
+  // a black swallower at home at (x, z): a Leech of the second grade, with what it has swallowed kept on it (`swallowed`, for the bloat that is to come)
+  function swallowerOf(x, z, y) { const l = leechOf(LEECHES.swallower, new THREE.Vector3(x, y ?? world.height(x, z) + 3, z)); l.swallowed = 0; l.scrape = 0; l.gulp = Infinity; l.meal = null; l.tipAt = new THREE.Vector3(); l.tipOk = false; l.actor.depth?.(world.index); return l; }
+  // the Workbench (main.js): 'Bring a black swallower' (at home at x, z, hunting at once) and 'Put a black swallower on my tail' (on: fastened on the tip now)
+  const bringSwallower = (x, z, on = false, y) => { const l = swallowerOf(x, z, y); l.cool = 0; l.brought = true; if (on) { l.state = 'on'; l.eat = l.grade.first; l.joint = -1; game.swallower?.('on', l); } return l; };
   { const P = LEECHES.plain, n = P.count[world.index] || 0, old = Math.min(n, P.drawn[world.index] || 0);
     for (let i = 0; i < old; i++) leechOf(P, spawnAt(2, 4)); // as they always were
     for (let i = old; i < n; i++) leechOf(P, leechSpot(2, 4)); }
+  { const W = LEECHES.swallower, n = W.count[world.index] || 0, own = rng((((seed | 0) * 977) + W.seed + world.index * 7919) >>> 0);
+    for (let i = 0; i < n; i++) { const { x, z } = leechSpot(2, 4, own); swallowerOf(x, z); } }
   function updateMine(m, dt, ctx) {
     near(m.home, ctx.focus);
     m.pos.set(m.home.x + Math.sin(ctx.time * 0.3 + m.ph) * 1.2, m.home.y + Math.sin(ctx.time * 0.5 + m.ph) * 0.4, m.home.z + Math.cos(ctx.time * 0.27 + m.ph) * 1.2);
@@ -312,11 +354,13 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   // ------------------------------------------------------------ leeches: they fasten on the middle of the body and eat what the fish has eaten
   function updateLeech(l, dt, ctx) {
     near(l.pos, ctx.focus); near(l.home, ctx.focus); near(l.wander, ctx.focus);
-    const J = ctx.joints, N = J.length - 1;
+    const J = ctx.joints, N = J.length - 1, GL = l.grade, tip = GL.where === 'tip';
     l.t -= dt; l.cool -= dt;
+    if (l.state === 'on' && tip) { onTip(l, dt, ctx); return; }
+    if (l.state === 'meal') { onMeal(l, dt); return; }
     if (l.state === 'on') {
       const j = Math.min(l.joint, N); l.pos.copy(J[j]); l.pos.y += 0.17; state.leeched++;
-      l.eat -= dt; if (l.eat <= 0) { l.eat = 2.5; game.leech?.(j, l.pos); }
+      l.eat -= dt; if (l.eat <= 0) { l.eat = GL.eat; game.leech?.(j, l.pos); }
       l.crush = ctx.coil > 0.8 ? l.crush + dt : 0;
       if (ctx.dash) { l.state = 'stun'; l.t = 2.2; l.cool = 5; l.vel.set(rr(-3, 3), 2.5, rr(-3, 3)); } // a dash throws it off
       else if (l.crush > 0.9) { fell(l); game.fed?.(l.pos, 1); } // a tight coil crushes it
@@ -324,15 +368,16 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
       if (j > 0) l.mesh.rotation.set(0, Math.atan2(J[j - 1].x - J[j].x, J[j - 1].z - J[j].z), 0);
       return;
     }
-    let speed = 1.4; const aim = v;
+    let speed = GL.roam; const aim = v; let gap = Infinity;
     if (l.state === 'stun') { aim.copy(l.pos); speed = 0; l.pos.addScaledVector(l.vel, dt); l.vel.multiplyScalar(Math.exp(-2.5 * dt)); if (l.t <= 0) { l.state = 'roam'; l.vel.set(0, 0, 0); } }
     else {
       let best = -1, bd = Infinity;
-      for (let j = Math.ceil(N * 0.3); j <= Math.floor(N * 0.75); j++) { const d = l.pos.distanceToSquared(J[j]); if (d < bd) { bd = d; best = j; } }
+      if (tip) { best = N; bd = l.pos.distanceToSquared(J[N]); }
+      else for (let j = Math.ceil(N * 0.3); j <= Math.floor(N * 0.75); j++) { const d = l.pos.distanceToSquared(J[j]); if (d < bd) { bd = d; best = j; } }
       bd = Math.sqrt(bd);
-      if (l.cool <= 0 && best >= 0 && bd < 10 && !game.safe()) {
-        l.state = 'dart'; aim.copy(J[best]); speed = 5.6; state.stalked++;
-        if (bd < 0.4) { l.state = 'on'; l.joint = best; l.eat = 2; l.crush = 0; l.vel.set(0, 0, 0); }
+      if (l.cool <= 0 && best >= 0 && bd < GL.sense && !game.safe()) {
+        l.state = 'dart'; aim.copy(J[best]); speed = GL.dart; state.stalked++; gap = bd;
+        if (bd < 0.4) { l.state = 'on'; l.joint = best; l.eat = GL.first; l.crush = 0; l.vel.set(0, 0, 0); if (tip) { l.tipOk = false; l.scrape = 0; game.swallower?.('on', l); } }
       } else {
         if (l.state !== 'roam' || l.t <= 0) { l.state = 'roam'; l.t = rr(3, 6); l.wander.set(l.home.x + rr(-12, 12), l.home.y + rr(-1, 2), l.home.z + rr(-12, 12)); }
         aim.copy(l.wander);
@@ -344,8 +389,60 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     }
     l.pos.y = clamp(l.pos.y, world.height(l.pos.x, l.pos.z) + 0.4, world.ceiling);
     l.mesh.position.copy(l.pos); l.actor.tick(dt, l.vel.length());
-    if (l.vel.lengthSq() > 1e-3) l.mesh.rotation.set(-Math.atan2(l.vel.y, Math.hypot(l.vel.x, l.vel.z)), Math.atan2(l.vel.x, l.vel.z), 0);
+    if (tip) { l.gulp += dt; l.actor.mood?.(dt, { state: l.state, near: gap, gulp: l.gulp }); l.actor.fill?.(l.swallowed, dt); l.mesh.rotation.z = l.state === 'stun' ? 0.4 * Math.sin(ctx.time * 14) : 0; }
+    if (l.vel.lengthSq() > 1e-3) l.mesh.rotation.set(-Math.atan2(l.vel.y, Math.hypot(l.vel.x, l.vel.z)), Math.atan2(l.vel.x, l.vel.z), l.mesh.rotation.z);
   }
+  // the black swallower on the tail tip: its jaws round the last joint, its body trailing behind the fish; a segment every `take`; scraped off along what is solid
+  const dirV = new THREE.Vector3(), tipV = new THREE.Vector3();
+  function onTip(l, dt, ctx) {
+    const J = ctx.joints, N = J.length - 1, GL = l.grade, S = GL.scrape, at = J[N];
+    dirV.subVectors(at, J[N - 1]); if (dirV.lengthSq() < 1e-8) dirV.set(0, 0, -1); dirV.normalize(); // the way the tail points, away from the head
+    l.pos.copy(at).addScaledVector(dirV, GL.mouth); state.leeched++;
+    // how fast the tip is going (a joint count that changed, or a jump of the body, starts it again)
+    if (l.tipOk && l.joint === N && dt > 0 && at.distanceTo(l.tipAt) < 1.5) tipV.subVectors(at, l.tipAt).divideScalar(dt); else tipV.set(0, 0, 0);
+    l.tipOk = true; l.joint = N; l.tipAt.copy(at);
+    l.eat -= dt; l.gulp += dt;
+    if (l.eat <= 0) swallow(l, N);
+    const c = scrapeContact(world, at, tipV, S.near), rub = !!c && c.along > S.speed;
+    l.scrape = rub ? l.scrape + c.along * dt : Math.max(0, l.scrape - S.fade * dt); l.rub = rub ? c.along : 0;
+    if (rub) { l.sparkT = (l.sparkT || 0) - dt; if (l.sparkT <= 0) { l.sparkT = S.spark; spark(c.at, l.pos, l.scrape / S.need); game.swallower?.('rasp', l, l.scrape / S.need); } }
+    if (l.scrape >= S.need) { // scraped off: it tumbles away stunned, and a ram takes it now
+      l.state = 'stun'; l.t = S.stun; l.cool = S.cool; l.scrape = 0; l.tipOk = false; l.vel.copy(dirV).multiplyScalar(2.2).add(v2.set(rr(-1, 1), 1.6, rr(-1, 1)));
+      for (let i = 0; i < 6; i++) spark(c.at, l.pos, 1);
+      game.swallower?.('off', l);
+    }
+    l.mesh.position.copy(l.pos); l.mesh.rotation.set(Math.asin(clamp(dirV.y, -1, 1)), Math.atan2(-dirV.x, -dirV.z), 0.12 * Math.sin(ctx.time * 9) * Math.min(1, l.scrape * 3));
+    l.actor.tick(dt * 0.6, 0); l.actor.mood?.(dt, { state: 'on', gulp: l.gulp }); l.actor.fill?.(l.swallowed, dt);
+  }
+  // a segment of the fish, taken as a bite; the piece the bite leaves (tail.js draws it) goes into its mouth instead of drifting off
+  function swallow(l, N) {
+    const before = pieces.length;
+    if (!game.bite(1, N, l.pos, 'swallower')) { l.eat = 0.3; return; } // (the fish cannot be hurt just now: it tries again in a moment)
+    l.eat = l.grade.take;
+    const p = pieces.length > before ? pieces[pieces.length - 1] : null;
+    if (p && p.kind === 'debris') { l.swallowed++; l.gulp = 0; p.swallow = l; p.life = Math.min(p.life, 0.8); p.vel.set(0, 0, 0); game.swallower?.('gulp', l); } // (no piece: the Cap took it, or the dive ended)
+  }
+  // a shed tail with a black swallower on it: the tail is its meal, and it stays with it until it is eaten; then it goes back to its water
+  function onMeal(l, dt) {
+    const p = l.meal, m = p && p.model;
+    if (!p || p.dead || p.life <= 0) { l.state = 'roam'; l.meal = null; l.cool = l.grade.meal; l.vel.set(0, 0, 0); return; }
+    if (m && m.bones && m.bones[m.N - 1]) { m.holder.updateMatrixWorld(true); m.bones[m.N - 1].getWorldPosition(tipV); m.bones[Math.max(m.M, m.N - 2)].getWorldPosition(dirV); dirV.subVectors(tipV, dirV); }
+    else { tipV.copy(p.pos); dirV.set(0, 0, -1); }
+    if (dirV.lengthSq() < 1e-8) dirV.set(0, 0, -1); dirV.normalize();
+    l.pos.copy(tipV).addScaledVector(dirV, l.grade.mouth); l.gulp += dt;
+    l.mesh.position.copy(l.pos); l.mesh.rotation.set(Math.asin(clamp(dirV.y, -1, 1)), Math.atan2(-dirV.x, -dirV.z), 0);
+    l.actor.tick(dt * 0.6, 0); l.actor.mood?.(dt, { state: 'on', gulp: l.gulp }); l.actor.fill?.(l.swallowed, dt);
+  }
+  // the scrape's sign: sparks off the swallower where the tail meets the stone, more and brighter as it nears coming off
+  const sparks = [];
+  function spark(at, from, k) {
+    let s = sparks.find((o) => o.life <= 0);
+    if (!s) { if (sparks.length >= 24) return; s = { mesh: add(sprite('#ffe6b8', 0.14)), vel: new THREE.Vector3(), life: 0 }; sparks.push(s); }
+    s.mesh.position.set(at.x + rr(-0.06, 0.06), at.y + rr(-0.06, 0.06), at.z + rr(-0.06, 0.06)); s.vel.set(from.x - at.x, from.y - at.y, from.z - at.z).setLength(rr(0.8, 2)).add(v2.set(rr(-1, 1), rr(0.2, 1.4), rr(-1, 1)));
+    s.life = s.full = rr(0.25, 0.45); s.size = 0.1 + 0.16 * k; s.mesh.visible = true;
+  }
+  function updateSparks(dt) { for (const s of sparks) { if (s.life <= 0) continue; s.life -= dt; s.mesh.position.addScaledVector(s.vel, dt); s.vel.multiplyScalar(Math.exp(-3 * dt)); s.vel.y -= 1.5 * dt;
+    s.mesh.scale.setScalar(s.size * Math.max(0, s.life / s.full)); if (s.life <= 0) s.mesh.visible = false; } }
 
   const pieces = [];
   const circle = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 49 }, (_, i) => new THREE.Vector3(Math.sin((i / 48) * Math.PI * 2), 0, Math.cos((i / 48) * Math.PI * 2))));
@@ -366,6 +463,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
       for (const o of [p.ring, p.ping]) o.frustumCulled = false;
     }
     pieces.push(p);
+    if (kind === 'decoy') for (const l of leeches) if (l.alive && l.state === 'on' && l.grade.where === 'tip') { l.state = 'meal'; l.meal = p; l.scrape = 0; game.swallower?.('shed', l); } // a black swallower goes with a shed tail
     return p;
   }
   function updatePiece(p, dt, ctx) {
@@ -373,6 +471,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     p.vel.multiplyScalar(Math.exp(-1.3 * dt));
     p.vel.y -= 0.22 * dt;
     p.pos.addScaledVector(p.vel, dt);
+    if (p.swallow) { const l = p.swallow; v2.copy(l.pos).addScaledVector(dirV.set(Math.sin(l.mesh.rotation.y), 0, Math.cos(l.mesh.rotation.y)), 0.2); p.pos.lerp(v2, 1 - Math.exp(-9 * dt)); } // going down a black swallower's throat
     if (p.push) p.pos.addScaledVector(p.push, dt); // a bait that swims off on its own
     p.pos.y = Math.max(p.pos.y, world.height(p.pos.x, p.pos.z) + 0.25);
     p.yaw += dt * (p.kind === 'decoy' ? 2.4 : 1.2);
@@ -398,6 +497,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     for (const a of anglers) if (a.alive) updateAngler(a, dt, ctx);
     for (const h of hooks) updateHook(h, dt, ctx);
     for (const p of pieces) updatePiece(p, dt, ctx);
+    updateSparks(dt);
     for (let i = pieces.length - 1; i >= 0; i--) if (pieces[i].dead) pieces.splice(i, 1);
     { // a thread from each bait to everything it is pulling, so the player sees what it bought
       const arr = threadGeo.attributes.position.array; let n = 0;
@@ -456,5 +556,5 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
 
   // something has made the tail-biters near `pos` start back: for `seconds` they make off from the head
   function startle(pos, radius, seconds) { let n = 0; for (const b of biters) if (b.alive && b.state !== 'stun' && b.state !== 'chew' && b.pos.distanceTo(pos) < radius) { b.state = 'flee'; b.t = seconds; n++; } return n; }
-  return { update, catchWith, ram, stun, startle, blast, kill, spawnPiece, dispose, state, biters, anglers, hooks, pieces, mines, leeches, bring };
+  return { update, catchWith, ram, stun, startle, blast, kill, spawnPiece, dispose, state, biters, anglers, hooks, pieces, mines, leeches, bring, bringSwallower, sparks };
 }

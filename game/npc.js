@@ -55,6 +55,7 @@ const swarmOf = (kind) => ({ group: 'Swarms', role: 'Food. A swarm is taken whol
 // The young Tail-biter of the first band (`youngbiter`): its size against the old Tail-biter model (`biter` in critters.js), and how far its colours were taken toward a pale
 // lilac (#f1e6f2) to make its palette below. (How it hunts is foes.js's BITERS.young.)
 export const YOUNG = { size: 0.6, pale: 0.45 };
+let GULP = null; const gulpGeo = () => (GULP ||= model.gulpedSegment(FISH)); // one oarfish segment folded up, for the black swallower's belly (shared, never disposed)
 export const NPCS = [
   { id: 'sprat', name: 'Sprat', bands: [0, 1], about: 'The small silver fish of the two bands that have light. A yellow line down the flank; the back takes a cool shadow so a swarm reads from above.', ...swarmOf(0),
     palette: { back: '#a2bcd4', stripe: '#fff0b4', ...SCHOOL } },
@@ -117,6 +118,45 @@ export const NPCS = [
     palette: { back: '#2b2038', flank: '#4a3560', belly: '#8d7aa0', fin: '#ff9db8', eye: '#eaff7c' },
     build: (pal) => model.leech(pal), swim: { amp: 0.06, waves: 4.6, nose: 0.5, length: 1.0 }, beat: [5, 3],
     states: [{ id: 'roam', name: 'Searching', speed: 1 }, { id: 'fed', name: 'Fastened on', speed: 0, rate: 0.6 }] },
+  // The Leech's second grade (foes.js, LEECHES.swallower, says what it does): the black swallower. Its pieces are the body, the lower jaw on its hinge, the belly sac
+  // drawn see-through and, inside it, one folded oarfish segment for each it has swallowed (a.fill(n)); mood(dt, { state, near, gulp }) is how foes.js says what it is doing
+  { id: 'swallower', group: 'Hunters', name: 'Black swallower', bands: [3, 4], length: model.SWALLOWER.length,
+    role: 'The Leech’s second grade. It fastens on the tip of your tail and swallows you a segment at a time, and a dash will not shake it. Shed your tail and it goes with it; or drag your tail along a wall, a column or coral and it is scraped off, stunned. Before it fastens on, a ram, a loop or a blast takes it, as a Leech.',
+    about: 'A small black fish of the deep, about a quarter of a metre (drawn larger here), with a long head and a mouth that opens past its eyes onto long folding fangs. Its belly stretches into a thin pale bag, so what it has swallowed shows through: here, your own segments. It has a faint light in its eyes and along its flanks; the real one has none.',
+    palette: { back: '#141017', flank: '#211a24', belly: '#352b34', fin: '#2b222d', mouth: '#0b0608', lum: '#4a6fa8', eye: '#8ff0ff', sac: '#e6d3cf', sacTop: '#b9a3a8' },
+    build: (pal) => model.swallower(pal), swim: { amp: 0.035, waves: 1.6, nose: 0.3, length: 0.6 }, beat: [6, 4], material: { flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.05 },
+    deep: [1.2, 1.2, 1.8, 2.6, 3.2], gape: { near: 2.4, close: 0.6, wide: 1.05, on: 0.55, gulp: 1.2, rest: 0.06, slack: 0.4, rate: 9 },
+    assemble(a, pal) { const spec = a.spec, S = model.SWALLOWER, G = spec.gape, H = S.hinge;
+      const pivot = new THREE.Group(), jawGeo = model.swallowerJaw(pal), jaw = new THREE.Mesh(jawGeo, a.body.material);
+      jaw.castShadow = true; pivot.position.set(...H); jaw.position.set(-H[0], -H[1], -H[2]); pivot.add(jaw); a.body.add(pivot);
+      const sacGeo = model.swallowerBelly(pal), sacMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, flatShading: true, emissive: '#ffd7c8', emissiveIntensity: 0 });
+      const sac = new THREE.Mesh(sacGeo, sacMat); sac.position.set(...S.belly.at); sac.renderOrder = 3; a.body.add(sac);
+      const segMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.12 }), segGeo = gulpGeo(), inside = [];
+      for (let i = 0; i < 5; i++) { const g = new THREE.Mesh(segGeo, segMat); g.visible = false; g.renderOrder = 2; a.body.add(g); inside.push(g); }
+      a.owned.push(jawGeo, sacGeo, sacMat, segMat); a.parts = { jaw: pivot, sac, inside };
+      const dark = new THREE.Color('#5a4852'), white = new THREE.Color('#ffffff');
+      let gape = G.rest, t = Math.random() * 9, shown = 0, want = 0;
+      // how full it is: the sac swells down and out and thins until it is see-through, and the segments show in it (up to five drawn; the count itself is foes.js's)
+      a.fill = (n, dt = 1) => { want = n; shown += (Math.min(n, 5) - shown) * (1 - Math.exp(-4 * dt)); const f = shown, k = Math.min(1, f);
+        sac.scale.set(1 + 0.8 * f, 1 + 1.15 * f, 1 + 0.3 * f); sacMat.opacity = 0.95 - 0.55 * k; sacMat.color.copy(dark).lerp(white, k); sacMat.emissiveIntensity = 0.18 * k;
+        const ry = S.belly.ry * sac.scale.y, rz = S.belly.rz * sac.scale.z, m = Math.min(n, 5);
+        inside.forEach((g, i) => { g.visible = i < m; if (!g.visible) return; const u = m > 1 ? i / (m - 1) - 0.5 : 0;
+          g.position.set(S.belly.at[0] + (i % 2 ? 0.012 : -0.012) * f, S.belly.at[1] - ry * (1 + 0.25 * Math.cos(i * 2.1)), S.belly.at[2] + u * rz * 1.1);
+          g.rotation.set(0.3 * Math.sin(i * 1.7), i * 1.9, 0.4 * Math.cos(i * 1.3)); g.scale.setScalar(Math.min(1.25, 0.75 + 0.18 * f)); });
+        return shown; };
+      a.mood = (dt, { state = 'roam', near = Infinity, gulp = Infinity } = {}) => { t += dt;
+        const aim = gulp < 0.6 ? G.gulp * Math.sin(Math.PI * Math.min(1, gulp / 0.6)) + G.on * (gulp / 0.6) : state === 'on' ? G.on + 0.05 * Math.sin(t * 7) : state === 'stun' ? G.slack
+          : (state === 'dart' || state === 'hunt') && near < G.near ? G.wide * Math.min(1, (G.near - near) / (G.near - G.close)) : G.rest * (1 + Math.sin(t * 1.1));
+        gape += (aim - gape) * (1 - Math.exp(-G.rate * dt)); pivot.rotation.x = gape; return gape; };
+      a.depth = (band) => { a.body.material.userData.glow.value = spec.deep[band] ?? 1; };
+      a.fill(0);
+      a.rig = { triangles: (a.body.geometry.attributes.position.count + jawGeo.attributes.position.count + sacGeo.attributes.position.count + 5 * segGeo.attributes.position.count) / 3,
+        show(dt, state, speed) { a.tick(dt * (state.rate || 1), speed); a.object.rotation.z = state.wobble ? 0.35 * Math.sin(t * 14) : 0; a.fill(state.fill || 0, dt);
+          a.mood(dt, { state: state.mood || state.id, near: state.id === 'hunt' ? G.close + (G.near + 0.6 - G.close) * (0.5 + 0.5 * Math.cos(t * 1.6)) : Infinity, gulp: state.fill ? (t % 3) : Infinity }); } };
+    },
+    states: [{ id: 'roam', name: 'Searching', speed: 1 }, { id: 'hunt', name: 'Closing on a tail, its jaw wide', speed: 3 }, { id: 'on', name: 'Fastened on a tail tip', speed: 0, rate: 0.6 },
+      { id: 'one', name: 'One of your segments swallowed', mood: 'on', speed: 0, rate: 0.6, fill: 1 }, { id: 'two', name: 'Two swallowed', mood: 'on', speed: 0, rate: 0.6, fill: 2 },
+      { id: 'three', name: 'Three swallowed', mood: 'on', speed: 0, rate: 0.6, fill: 3 }, { id: 'stun', name: 'Scraped off, stunned', speed: 0, wobble: true, fill: 1 }] },
   { id: 'hook', group: 'Hunters', name: 'Hook', bands: [0, 1, 2, 3], length: 0.8, role: 'Hangs on a line from above and strikes at a body under it.',
     about: 'Steel, a lead, and the tally tag of whoever set it. The lines come down from the raft, far overhead.',
     palette: { steel: '#d5dee2', shade: '#93a4ad', lead: '#9aa6ad', tag: '#e2566b', bait: '#ffe89a', glow: '#fff1b8', line: '#e8f6f6' },
