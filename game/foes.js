@@ -41,6 +41,13 @@ export const BITERS = {
 };
 export const gradeOf = (floor) => BITERS[(floor && floor.grade) || 'grown'];
 
+// ---------------------------------------------------------------- the grades of Leech: every number of both, in one place (as BITERS for the Tail-biters)
+// count   how many to a band (bands from 0); the first `drawn` of them are laid from the world's run of chance as they always were (world.openSpot), and any
+//         more from a run of their own (`seed`: seed * 977 + this + band * 7919), so nothing else in a band moves for them
+export const LEECHES = {
+  plain: { look: 'leech', count: [0, 2, 3, 4, 4], drawn: [0, 0, 3, 4, 4], seed: 61781 },
+};
+
 // Where a band of a laid grade has its biters: pure, reading only what the world hands out (as garden.js's layGarden), so a tool can count it in
 // Node and nothing in the world moves for it. Returns [[x, z, wig], ...], as many as the band's `biters` that could be laid; `.eased` lists what
 // had to give, a pair at a time ('keeper': the second Keeper's distance; 'wider', 'widest': the pair's window widened once or twice), for the tools to count.
@@ -282,7 +289,17 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   const mines = [], leeches = [];
   const spawnAt = (lo, hi) => { const [x, z] = world.openSpot(20); return new THREE.Vector3(x, world.height(x, z) + rr(lo, hi), z); };
   for (let i = 0; i < ([0, 4, 6, 8, 6][world.index] || 0); i++) { const mesh = cast('drifter').object; const pos = spawnAt(1.6, 4.5); mines.push({ mesh, pos, home: pos.clone(), alive: true, ph: rand() * 6.28 }); }
-  for (let i = 0; i < ([0, 0, 3, 4, 4][world.index] || 0); i++) { const actor = cast('leech'), mesh = actor.object; const pos = spawnAt(2, 4); leeches.push({ mesh, actor, pos, home: pos.clone(), wander: pos.clone(), vel: new THREE.Vector3(), state: 'roam', t: 0, cool: 3, joint: 0, eat: 0, crush: 0, alive: true }); }
+  const leechOf = (GL, pos) => { const actor = cast(GL.look), mesh = actor.object; const l = { mesh, actor, grade: GL, pos, home: pos.clone(), wander: pos.clone(), vel: new THREE.Vector3(), state: 'roam', t: 0, cool: 3, joint: 0, eat: 0, crush: 0, alive: true }; leeches.push(l); return l; };
+  // a home in the home water from a run of the Leeches' own (world.openSpot's rule, without its run of chance): clear of what places claim, 20 m from the start, off the rift
+  const lrand = rng((((seed | 0) * 977) + LEECHES.plain.seed + world.index * 7919) >>> 0), HOME = Math.min(F.home || T, T), s0 = world.spawn;
+  const leechSpot = (lo, hi) => { let x = 0, z = 0;
+    for (let t = 0; t < 40; t++) { x = s0.x - HOME / 2 + lrand() * HOME; z = s0.z - HOME / 2 + lrand() * HOME;
+      const far = (cx, cz, r) => Math.hypot(world.wrap(x - cx), world.wrap(z - cz)) > r;
+      if (far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r]) => far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(x, z) < -3)) break; }
+    return new THREE.Vector3(x, world.height(x, z) + lo + (hi - lo) * lrand(), z); };
+  { const P = LEECHES.plain, n = P.count[world.index] || 0, old = Math.min(n, P.drawn[world.index] || 0);
+    for (let i = 0; i < old; i++) leechOf(P, spawnAt(2, 4)); // as they always were
+    for (let i = old; i < n; i++) leechOf(P, leechSpot(2, 4)); }
   function updateMine(m, dt, ctx) {
     near(m.home, ctx.focus);
     m.pos.set(m.home.x + Math.sin(ctx.time * 0.3 + m.ph) * 1.2, m.home.y + Math.sin(ctx.time * 0.5 + m.ph) * 0.4, m.home.z + Math.cos(ctx.time * 0.27 + m.ph) * 1.2);

@@ -112,7 +112,7 @@ export const NPCS = [
     palette: { test: '#4a2f63', band: '#6a4585', spine: '#c2577e', tip: '#ff9db8' },
     build: (pal) => model.drifter(pal), swim: null, beat: [0, 0], spin: [0.25, 0.4, 0],
     states: [{ id: 'drift', name: 'Drifting', speed: 0 }] },
-  { id: 'leech', group: 'Hunters', name: 'Leech', bands: [2, 3, 4], length: 1.0, role: 'Fastens on the body and eats what you have eaten. A dash throws it off; a tight coil crushes it.',
+  { id: 'leech', group: 'Hunters', name: 'Leech', bands: [1, 2, 3, 4], length: 1.0, role: 'Fastens on the body and eats what you have eaten. A dash throws it off; a tight coil crushes it.',
     about: 'A lamprey: an eel of a body with a ring of teeth at one end and a row of gill pores behind the eye.',
     palette: { back: '#2b2038', flank: '#4a3560', belly: '#8d7aa0', fin: '#ff9db8', eye: '#eaff7c' },
     build: (pal) => model.leech(pal), swim: { amp: 0.06, waves: 4.6, nose: 0.5, length: 1.0 }, beat: [5, 3],

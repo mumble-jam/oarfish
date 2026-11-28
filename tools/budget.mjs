@@ -57,7 +57,7 @@ const KF = Guards.KEEPER_FIGHT, SF = Guards.SHEARER_FIGHT, NT = Bloom.BLOOM.nett
 const guardsTxt = src('guards.js'), literal = (re) => +(guardsTxt.match(re)?.[1] ?? NaN);
 const hits = [
   ...bites('foes.js').map(([k, n]) => [`${k} (foes.js)`, String(n), k === 'biter' ? 'bands 1-4' : k === 'angler' ? 'bands 2-4' : k === 'hook' ? 'every band with hooks (2 in band 0)' : k === 'mine' ? 'bands 1-4' : '']),
-  ['leech (foes.js)', '1, only when the fish has no food in hand', 'bands 2-4'],
+  ['leech (foes.js)', '1, only when the fish has no food in hand', 'bands 1-4'],
   ...['slam', 'sweep', 'jab', 'charge', 'dig', 'stomp', 'belly'].map((k) => [`Keeper ${k} (guards.js)`, String(KF[k].cost), 'band 0']),
   ['Shearer cut (guards.js)', `everything behind the joint the saw crosses, 1 to ${SF.cut.most}`, 'band 1'],
   ['Shearer swipe (guards.js)', String(SF.swipe.cost), 'band 1'],
