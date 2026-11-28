@@ -1137,21 +1137,20 @@ s = await ev(() => { const g = window.__game, C = g.adrift.FIG.clear, out = {}; 
   out.high = C.high; out.reach = { rift: C.rift, keeper: C.keeper }; return out; });
 check('in the sand flat\'s meadow it performs high over the eels; it never performs over a rift or on the Keeper\'s ground; it does not start in a fight',
   s.meadow && s.meadow.over >= s.high && (!s.rift || s.rift.rift < -s.reach.rift) && (!s.keeper || s.keeper.keeper > s.reach.keeper) && s.fight === false && s.calm === true, JSON.stringify(s));
-// the testing tool: Show the idle figures starts the show at once and each press goes on to the next act, a dance or a swim, and says which
-s = await ev(() => { const g = window.__game, btn = document.getElementById('dev-figures'), said = () => (document.getElementById('stage').textContent.match(/(Dance|Swim): [^\n.]*/) || [''])[0].trim();
-  IDLE.spot(10); g.setPaused(true); btn.click(); g.sim(1 / 60); const on = g.adrift.on;
-  for (let i = 0; i < 900 && g.adrift.phase !== 'fig'; i++) g.sim(1 / 60); const acts = [g.adrift.act()], says = []; for (let i = 0; i < 60; i++) g.sim(1 / 60);
-  let jump = 0, asked = 0; const J = g.rig.joints, last = J.map((j) => j.clone());
-  for (let k = 0; k < 5 && !acts.some((a) => a.startsWith('swim')); k++) {
-    btn.click(); const stage = document.getElementById('stage'), heard = new Set(), hear = () => { for (const v of Object.values(g.adrift.names)) if (stage.textContent.includes(v)) heard.add(v); };
-    let t = 0; for (; t < 25 && g.adrift.act() === acts[acts.length - 1]; t += 1 / 60) { g.sim(1 / 60); hear(); asked = Math.max(asked, g.rig.asked); J.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); }
-    const now = g.adrift.act(), name = g.adrift.names[now]; says.push(heard.has(name) ? name : `not said: ${name}`); // the name of the act it went on to was on the screen // (the message comes up a moment after the press)
-    acts.push(now); for (let i = 0; i < 90; i++) { g.sim(1 / 60); asked = Math.max(asked, g.rig.asked); J.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); } }
-  const swimming = g.adrift.phase === 'swim', home = g.adrift.home, leash = Math.hypot(g.rig.pos.x - home.x, g.rig.pos.z - home.z);
+// the testing tool: Show the idle figures starts the show at once and each press goes on to the next act of FIG.tool.order (the hang first, then every
+// dance and swim), which begins at once and is named on the screen as it begins, at any pace of pressing (George pressed quickly and never reached the hang)
+s = await ev(() => { const g = window.__game, btn = document.getElementById('dev-figures'), stage = document.getElementById('stage'), A = g.adrift, cycle = A.FIG.tool.order;
+  IDLE.spot(14); g.setPaused(true); const gaps = [0.3, 0.3, 0.5, 1, 0.3, 2, 0.8, 10, 0.3, 3, 0.5], heard = new Set(), began0 = A.tooling.began.length;
+  let jump = 0, asked = 0, leash = 0; const J = g.rig.joints, last = J.map((j) => j.clone());
+  const step = () => { g.sim(1 / 60); for (const v of Object.values(A.names)) if (stage.textContent.includes(v)) heard.add(v); asked = Math.max(asked, g.rig.asked); if (A.phase === 'swim') leash = Math.max(leash, Math.hypot(g.rig.pos.x - A.home.x, g.rig.pos.z - A.home.z)); J.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); };
+  const on = (btn.click(), g.sim(1 / 60), A.on);
+  for (let k = 0; k < gaps.length; k++) { for (let i = 0; i < Math.round(gaps[k] * 60); i++) step(); if (k < gaps.length - 1) btn.click(); }
+  for (let i = 0; i < 1200 && (A.tooling.want || A.tooling.going); i++) step(); for (let i = 0; i < 60; i++) step();
+  const began = A.tooling.began.slice(began0), needs = A.said.filter((x) => / needs more open water here$/.test(x));
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F13', code: 'F13' })); g.sim(1 / 60);
-  return { on, acts, says, swimming, leash: +leash.toFixed(1), jump: +jump.toFixed(3), asked: +asked.toFixed(2), idle: g.SPEED?.idle ?? 0.22, off: !g.adrift.on }; });
-check('"Show the idle figures" in the testing tools starts the show at once, and each press goes on to another act, a dance or a swim, and says which; a swim comes within a few presses and stays on its leash; no joint jumps at the joins; nothing is asked of the fish all the while (rig.asked stays at the idle speed, so the hermit crabs\' market reads it as let be); a key ends it',
-  s.on && s.acts.length >= 2 && s.acts.every((a, i) => a && (!i || a !== s.acts[i - 1])) && s.acts.some((a) => a.startsWith('swim')) && s.says.length && s.says.every((x) => /^(Dance|Swim): /.test(x)) && s.leash <= 18 && s.jump < 0.09 && s.asked <= s.idle + 0.005 && s.off, JSON.stringify(s));
+  return { on, began, needs, cycle, unheard: began.filter((a) => !heard.has(A.names[a])), leash: +leash.toFixed(1), jump: +jump.toFixed(3), asked: +asked.toFixed(2), idle: g.SPEED?.idle ?? 0.22, off: !A.on }; });
+check('"Show the idle figures" in the testing tools starts the show at once with the hang, and eleven presses from 0.3 s to 10 s apart begin the eleven acts in turn (every dance and every swim), each named on the screen as it begins; a swim stays on its leash; no joint jumps at the joins; nothing is asked of the fish (the hermit crabs\' market reads it as let be); a key ends it',
+  s.on && s.began.join() === s.cycle.join() && !s.needs.length && !s.unheard.length && s.leash <= 18 && s.jump < 0.09 && s.asked <= s.idle + 0.005 && s.off, JSON.stringify(s));
 
 // The size of a band is its world's own (world.size, world.spawn, world.wrap), and the first band is wider than the others.
 s = await ev(() => { const g = window.__game, T = window.T, out = { sizes: [], mids: [], laps: [] }; g.startRun(4242);

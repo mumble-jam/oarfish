@@ -582,3 +582,18 @@ The owner's brief of 27 Nov, night order item 8. Game feel only.
 - [x] Measured: shed boost unchanged (1.6 s; 3.3 to over 5.5 m/s in 0.35 s, top 6.96); the bait used to writhe with a 2.6 s time constant (0.055 rad at 6 s), now at least 0.25 rad and jerking to the end of its 7 s; a chasing biter is called to the piece the next frame and reaches it in 0.4 to 0.7 s (bait rule not changed).
 - [x] Checks: tools/feel_checks.mjs (in test_game), test_controls (a tap in a freeze dashes; the dial kept across a visit), test_leaf (the dial). Sheet /home/claude/feel-sheet.jpg (shot_feel.mjs, feel_sheet.py).
 - Nobody has heard the sounds or played it.
+
+# Idle show: the hang more often, the swims' safety, the Workbench's stepping (branch idle-hang): progress
+
+Brief: /home/claude/brief/idle-hang/README.md (George, 28 Nov). Worktree `/home/claude/oarfish-hang`; logs `/tmp/hang-*.log`.
+
+## Done
+- [x] The hang twice a round (`FIG.often`), never twice running; the order check counts it.
+- [x] The mixed show's swim warning was a real fault (a column met head on while the leash pulled home past it: the head held on the column, the body wrapped round two), not the check's margin. The swims now feel along the arc they turn on, go round on the leash's side, slow, rise over tops, and do not wind their wanted way up (`FIG.swim` feel, give, side, slow, over, lag). Measured over 81 places a band, bands 1 to 3, at 8, 14 and 26 segments, five minutes each: frames with any joint within 0.3 m of stone 0 everywhere (before: 12, 11, 88 in two of the nine), the head held on stone a few frames at most.
+- [x] The upright eight's joining ring 1.1 m (an upright eight dealt straight after a flat one folded a 26-segment tail at 0.6).
+- [x] The hang dealt where it does not fit goes to open water for it within the leash (`FIG.seek`), or is left out where there is none. Five minutes, 14 segments, from -30,30 / -40,10 / -10,10: 2 / 2 / 0 hangs before, 4 / 4 / 4 now.
+- [x] The Workbench button: a fixed cycle (`FIG.tool.order`, the hang first), each act begun at once and named as it begins; open water swum to quickly where it does not fit; in words where there is none. Checked in Node (idle_fn: 0.3, 0.8, 3, 10 s apart, all eleven in turn, named; beside the swarm; nowhere at all) and in the game suite (eleven presses 0.3 to 10 s apart).
+
+## Open
+- Nobody has pressed the button by hand at real speed; a dance begun at once from a fast swim eases down from the head's speed (`carry` 3.5 m/s), seen only in numbers.
+- A hang four times in five minutes may read as more than "a bit more often" to George: `FIG.often.hang` is the one number.
