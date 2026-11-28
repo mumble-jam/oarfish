@@ -901,7 +901,9 @@ export async function start(saved = {}) {
     $('end-title').textContent = title;
     $('end-text').textContent = `${line} Longest body ${(run.longest * 0.312 + 0.5).toFixed(1)} m. ${run.caught} caught.${run.hauled ? ` ${run.hauled} ${run.hauled === 1 ? 'fragment' : 'fragments'} of the ruins given to the rift (${nest.fragments} in all).` : ''}`;
     $('end-best').textContent = `Deepest dive so far: ${best} m`;
-    setTimeout(() => { $('end').classList.add('on'); $('btn-again').focus({ preventScroll: true }); }, 900);
+    setTimeout(() => { $('end').classList.add('on'); $('btn-again').focus({ preventScroll: true });
+      if (look.locked) { look.mine = true; document.exitPointerLock?.(); } // the end is a menu: the mouse is given back, so its pointer shows (George, 28 Nov). Dive again takes it once more
+    }, 900);
   }
 
   // ---------------------------------------------------------------- HUD: hints, the title card, flashes
@@ -1218,6 +1220,31 @@ export async function start(saved = {}) {
   function petStep(dt) { for (const id in pets) { if (pets[id].step) { pets[id].step(dt); continue; } for (const s of pets[id].list) (LIVES[id] ? jellyStep : squidStep)(dt, s); } }
   const still = () => !window.__hold && (paused || (ended() && run.stateT > QUIET.away && performance.now() - touchedAt > QUIET.away * 1000));
   const lookK = () => Math.pow(4, feel.look - 0.5); // the Look speed slider: half speed to double
+  // A captured mouse now and then reports one absurd movement: a known fault of Chrome-family browsers, hundreds or thousands of pixels in a single
+  // event, which at 0.0028 rad a pixel is most of a half turn in one frame (George, 28 Nov: 'feels like full 180 on a single frame'). What a hand
+  // does is never one lone giant step between small ones, so that is what is thrown away, and nothing else: a hard flick grows over several events
+  // and passes, and the movement saved up over a stalled frame (events `flow` ms apart or more) passes whole.
+  //   raw, rawJump   where the browser gives the raw events folded into one (getCoalescedEvents): a raw event over `raw` px and `rawJump` times its neighbours is dropped
+  //   least, jump    where it does not: an event over `least` px and `jump` times the recent ones, with events flowing, is held one event; if the next
+  //                  is small again it was the fault and is dropped, and if the movement goes on (`goes` of it) both are used
+  const MOUSE = { raw: 250, rawJump: 5, least: 500, jump: 8, goes: 0.25, flow: 40, calm: 0.3 };
+  const mouse = { avg: 0, lastRaw: 0, at: 0, held: null, dropped: 0, biggest: 0 };
+  const mouseDrop = (m) => { mouse.dropped++; mouse.biggest = Math.max(mouse.biggest, m); };
+  function mouseTurn(e) {
+    let dx = e.movementX || 0, dy = e.movementY || 0;
+    const dt = e.timeStamp - mouse.at; mouse.at = e.timeStamp;
+    const C = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    if (C.length > 1 && Math.abs(C.reduce((a, c) => a + (c.movementX || 0), 0) - dx) < 2 && Math.abs(C.reduce((a, c) => a + (c.movementY || 0), 0) - dy) < 2) { // the raw events, where they add up to the event (some browsers leave them empty)
+      const M = C.map((c) => Math.hypot(c.movementX || 0, c.movementY || 0)); let sx = 0, sy = 0;
+      C.forEach((c, i) => { const near = Math.max(i ? M[i - 1] : mouse.lastRaw, i < C.length - 1 ? M[i + 1] : 0, 10);
+        if (M[i] > MOUSE.raw && M[i] > MOUSE.rawJump * near) mouseDrop(M[i]); else { sx += c.movementX || 0; sy += c.movementY || 0; } });
+      mouse.lastRaw = M[M.length - 1]; mouse.held = null; mouse.avg += (Math.hypot(sx, sy) - mouse.avg) * MOUSE.calm; return [sx, sy];
+    }
+    const m = Math.hypot(dx, dy);
+    if (mouse.held) { const h = mouse.held; mouse.held = null; if (m >= h.m * MOUSE.goes) { dx += h.dx; dy += h.dy; } else mouseDrop(h.m); } // the one held back: used if the movement goes on, dropped if it stood alone
+    else if (m > MOUSE.least && m > MOUSE.jump * Math.max(mouse.avg, 8) && dt < MOUSE.flow) { mouse.held = { dx, dy, m }; return [0, 0]; }
+    mouse.lastRaw = m; mouse.avg += (m - mouse.avg) * MOUSE.calm; return [dx, dy];
+  }
   function turnView(dx, dy, kx, ky = kx * 0.85) {
     if (cine()) return; // the endings hold the camera
     cam.yaw -= dx * kx * lookK();
@@ -1468,7 +1495,7 @@ export async function start(saved = {}) {
     music.unlock();
     if (e.metaKey || e.ctrlKey || e.altKey || (typing(e) && e.target.type !== 'range' && e.target.type !== 'checkbox')) return; // text being typed is not for the game
     setDev('keys');
-    if (ended() && (e.code === 'Enter' || e.code === 'KeyR')) return startRun();
+    if (ended() && (e.code === 'Enter' || e.code === 'KeyR')) { startRun(); grab(true); return; } // by key as by the button: the mouse, given back at the end, is taken again
     const act = actionOf(e.code);
     if (act === 'pause' || e.code === 'Escape') { // Esc always pauses, whatever else is bound
       if (e.repeat || ended()) return;
@@ -1514,7 +1541,7 @@ export async function start(saved = {}) {
       look.buttons = e.buttons; look.over = true;
       const r = canvas.getBoundingClientRect();
       look.mx = ((e.clientX - r.left) / Math.max(r.width, 1)) * 2 - 1;
-      if (look.locked || look.free) turnView(e.movementX || 0, e.movementY || 0, 0.0028);
+      if (look.locked || look.free) { const [dx, dy] = mouseTurn(e); if (dx || dy) turnView(dx, dy, 0.0028); }
       return;
     }
     const p = pointers.get(e.pointerId);
@@ -1673,6 +1700,7 @@ export async function start(saved = {}) {
   { // ---- testing tools for the discs (discs.js): fill the coat, knock it off, a disc of each kind to look at, and to the crabs' table
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-discs';
     const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
+    mk('dev-mousejumps', 'Mouse jumps thrown away', () => mouse.dropped ? `${mouse.dropped} since the page opened. The biggest was ${Math.round(mouse.biggest)} px, which would have turned the view ${Math.round(mouse.biggest * 0.0028 * lookK() * 180 / Math.PI)} degrees in one frame.` : 'None since the page opened.');
     mk('dev-discs20', 'Give me 20 discs', () => { discs.give(20); });
     mk('dev-discscap', 'Fill the coat', () => { const n = DISCS.coat.cap - discs.count; if (n <= 0) return `The coat is full: ${discs.count} discs, ${DISCS.coat.cap} drawn.`; discs.give(n); });
     mk('dev-discskinds', 'Three of every kind', () => { for (const k of Object.keys(MATERIALS)) discs.give(3, k); });
@@ -2429,7 +2457,7 @@ export async function start(saved = {}) {
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
-    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, activity, castNear, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
+    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
     crater, CRATER, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
