@@ -487,6 +487,42 @@ Where (400 worlds, with and without the nursery): always two; 42 to 60 m from th
 - A biter put down by hand right after the fish was put at its home is still fleeing from that: set `state = 'roam'`, `t = 0` before measuring.
 - After a bite the body is shorter: re-read `rig.joints` each step in a loop that measures distance to the back half.
 
+# More young Tail-biters (branch `more-young`, from squid-play at 2c76a85)
+
+George, 28 Nov 12:48: 'i'd put much more of them tbh... i want this to be a bit challenging from the beginning'. Brief `/home/claude/brief/young-biters-more.md`.
+
+- [x] Six young Tail-biters in the first band (`FLOORS` band 1 `biters: 6`), in three pairs (`BITERS.young.lay.pairs`: 27-35, 40-54, 54-70 m out), the two of a pair either side of the line to the rift where there is room. Hunt 3.5 m/s (was 3.0), wake 20 s (was 60), bite still 1, still gives up after 4 s and rests 5.
+- [x] `layYoung` generalised to pairs, with an easing ladder a pair at a time (Keeper 40 to 30 m, then the window 8 and 16 m wider) and `.eased` saying what gave. New things it keeps clear of: the Keeper's stone (22 m, `layStone`), the octopus's garden (28 m past its ground, `layGarden` from main.js's own numbers), and the nursery's lessons themselves (not only the line of its way). The nursery's way is now counted from its first hoop (12 m out), not from the start, and the clearance is 32 m (was 42 including the start): with the start counted no home can be nearer than 42 m, and the first pair is meant to be about 30 m out.
+- [x] Nothing else moved: bands 2 to 5 fingerprint as at 2c76a85 (and 58001aa), band 1 as there with its hunters left out, the hooks the same in 40 worlds.
+- [x] Library text: six in pairs along the way, a little faster than a swimming body.
+- [x] Checks: game suite (the layout check rewritten for six and the new clearances; a new check of the grade's numbers; the wake check at 20 s; the young-against-grown check now expects a top speed over the plain swim; the single-biter checks kill the other five), teach suite (six, and the nearest at the start is further than `sense + 8`), library suite (one new: the text).
+- [x] Measured (`tools/young_fn.mjs`, Node, the game's own rig and foes; `tools/young_swim.mjs` the same in the dive for a few worlds): the table below.
+- [x] Stills: `/home/claude/young6-sheet.jpg` (maps 4242 with the nursery, 7, 99; `shot_young.mjs <prefix> <seed> pack`).
+
+## Numbers
+Placement, 400 worlds (200, with and without the nursery): six in every one. Pairs 24-50, 40-70, 49-85 m from the start (the far ends only where a world eased). Nearest: start 24.4 m, nursery 32.0 (reach is 26), Keeper's stone 22.0, octopus's garden 28.0 past its ground, the market (sand flat) 37.3 past its edge, the Keeper's ground's middle 30.0, the rift 18.1, two young ones 16.0, the bloom 6.0 past its edge. Eased in 130 of 400 worlds (pair-cases: the Keeper's distance 85, wider 65, widest 19).
+
+A fish of 10 segments, plain swim (3.3 m/s), hooks lifted, the Keeper and the bloom's stingers not run; 40 worlds each, before = 2c76a85 (two, 3.0 m/s, wake 60 s):
+
+| swim | reacts | bites in first 2 min, before / after | bites whole swim, before / after | median lost after | worst after | ended at 4 segments after | never bitten, before / after |
+|---|---|---|---|---|---|---|---|
+| straight to the rift (27 s) | plain | 0 / 0 | 0 / 0 | 0 | 0 | 0 | 40 / 40 |
+| straight | dash | 0 / 0 | 0 / 0 | 0 | 0 | 0 | 40 / 40 |
+| looking about, side to side (173 s) | plain | 0.25 / 1.1 | 0.25 / 1.2 | 1 | 3 | 0 | 30 / 8 |
+| looking about | dash | 0 / 0 | 0 / 0 | 0 | 0 | 0 | 40 / 40 |
+| looking about, stopping 4 s each leg (215 s) | plain | 0.97 / 2.52 | 1.23 / 3.2 | 3 | 6 | 2 | 10 / 0 |
+| stopping | dash | 0 / 0.05 | 0 / 0.05 | 0 | 1 | 0 | 40 / 38 |
+
+In the dive itself (young_swim.mjs, worlds 1-3, plain): looking about 0.33 / 1.33 in two minutes, stopping 1.0 / 2.67; the Node numbers agree.
+
+## Decisions (made without George, with the reason)
+- The nursery's way is measured from its first hoop, not from the start (see above): the brief's first pair at 30 m and the old 42 m from every point of the way (the start included) cannot both hold. The lessons are kept 32 m clear (the young one's reach, 26, and 6).
+- The stone at 22 m, not out of reach (28): at 28 the stone, which stands on the line to the rift 52 m out, shuts the middle of the way from 24 to 80 m and six do not fit; at 22 a young one never roams over it but can sense a fish at it from the edge of its roam.
+- Danger, the muted trumpet, the reef's station, the fry: left as they were (see the report of the job).
+
+## Traps
+- `h.pos.y += 500` does not lift a hook: its place is worked out from `h.y0` every step. The new tools lift `y0`.
+
 # Bite and shed feel (branch `bite-feel`, from squid-play at 98b08ab)
 
 The owner's brief of 27 Nov, night order item 8. Game feel only.
