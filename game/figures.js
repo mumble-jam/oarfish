@@ -10,14 +10,19 @@ import { clamp, lerp } from './geo.js';
 
 export const FIG = {
   speed: { base: 0.55, per: 0.17, min: 0.9, max: 1.9 }, // how fast the head goes along a figure: base + per metre of body, within min and max
+  bank: 0.15, // radians it may lean into a turn while it performs (rig.js; 0.5 when swimming): a lean tips a level turn partly across the body's height, the way it pinches, and in the tightest lobes it folded the dorsal fin into the bend
   calm: 0.6, // the swimming wave while it performs, of what it would be: gentler, and the body lies truer on the curve (in the tightest bends a full wave flicks the tail)
   ramp: 1.8, // seconds to come up to speed from rest, and to come to rest again
   least: 9, // a figure goes round as many times as it takes to last about this long (laps), at most `laps`
   laps: 3,
   rest: 2.4, first: 0.8, // seconds of rest between two figures, and after arriving
-  squeeze: 0.85, // made smaller for room, a bend may go this much tighter than `bend`, and no more
+  squeeze: 1, // made smaller for room, a bend may go this much tighter than `bend`, and no more (it was 0.85: a figure squeezed for room pinched; see tools/idle_motion.mjs)
   bend: 0.38, // no curve is tighter than this radius, whatever the body: a short fish draws its figures bigger than its body and covers less of them
-  shrink: [1, 0.85, 0.72, 0.6, 0.5], // tried in this order where there is not room for a figure at its own size
+  shrink: [1, 0.85, 0.72, 0.6, 0.5], // tried in this order where there is not room for a figure at its own size, by the figures that can be made smaller (`small`)
+  // which can: made smaller, a figure is shorter than the body that swims it, and the eight, the ring and the corkscrew then put the body through itself
+  // or pinch it (measured, tools/idle_motion.mjs --tight); the coil goes down a step; the upright eight, the hang and the knot keep their bends whatever
+  // their size (their `bend`), and go down to the last
+  small: { coil: 0.85, upright: 0.5, hang: 0.5, knot: 0.5 },
   clear: {
     bed: 2.0, top: 1.0, solid: 1.3, // the curve keeps this far over the bed, under the surface, and out of anything standing
     swarm: 5, // beyond a swarm's reach for a wrap (its ball * 2.6 + 2)
@@ -28,14 +33,20 @@ export const FIG = {
     lift: 0.5, nudge: [0, 3, 6, 10, 15, 22, 30], turns: 8, // how the anchor is looked for: lifted in steps of `lift`, then moved out by each of `nudge` in `turns` directions
   },
   // the seven. per: curve length for a body of 1 m (so a body covers about 1/per of it); and the shape's own numbers
-  eight: { per: 1.25, apart: 1.6 }, // a flat figure of eight: two round lobes whose middles are `apart` lobe-radii from the crossing
-  upright: { per: 1.25, apart: 1.6, join: 0.6 }, // the same stood on end, across the way the fish heads, rising from the bottom of its lower lobe; `join`: the radius of the little level ring that joins it to the anchor
-  coil: { per: 1.7, inner: 0.4, rise: [0.25, 0.6, 1.6] }, // wound in one turn and out one, to `inner` of its radius; the way out `rise` higher (of the body, at least, at most)
-  corkscrew: { per: 1.5, tall: 0.42, low: 1.2, wider: 0.6 }, // a turn rising round an upright line and a turn sinking back, `tall` of the body high; where the way down crosses under the way up it is `wider` metres out
-  hang: { R: [0.1, 0.55, 0.9], over: 0.25, spin: 10, still: 1.2, calm: 0.2 }, // up a quarter circle (R: of the body, at least, at most) and straight up the body's length and `over`; it hangs there, turns once about itself in `spin` seconds with `still` before and after, and goes on over the top and down the far side
+  eight: { per: 1.25, apart: 1.6, over: 0.46 }, // a flat figure of eight: two round lobes whose middles are `apart` lobe-radii from the crossing; the second pass through the crossing is `over` metres higher than the first (the body passes over itself, its height and its fin, and does not go through)
+  upright: { per: 1.25, apart: 1.6, join: 0.6, bend: 0.8, squeeze: 1, over: 0.4 }, // the same stood on end, across the way the fish heads, rising from the bottom of its lower lobe; `join`: the radius of the little level ring that joins it to the anchor.
+  // bend: its lobes turn the body across its height (the way it pinches, and one lobe of the two has the back and the fin inside), so they are never tighter than this, made smaller for room or not (squeeze 1);
+  // over: the two passes through the crossing are this far apart across the way the fish was heading (the body's width, and a margin), so it passes beside itself
+  coil: { per: 1.7, inner: 0.4, rise: [0.35, 0.6, 2.2] }, // wound in one turn and out one, to `inner` of its radius; the way out `rise` higher (of the body, at least, at most)
+  corkscrew: { per: 1.5, tall: 0.42, low: 1.2, wider: 0.6, bend: 0.46 }, // a turn rising round an upright line and a turn sinking back, `tall` of the body high; where the way down crosses under the way up it is `wider` metres out
+  hang: { R: [0.1, 0.8, 0.9], bend: 0.8, squeeze: 1, over: 0.25, spin: 10, still: 1.2, calm: 0.2 }, // up a quarter circle (R: of the body, at least, at most; over the top it turns the body across its height, so never under 0.8 m: see `bend` on the upright eight) and straight up the body's length and `over`; it hangs there, turns once about itself in `spin` seconds with `still` before and after, and goes on over the top and down the far side
   ring: { per: 1.06, gap: 0.3, laps: 2 }, // a circle the body's length and `gap` round: the head comes round to just behind the tail
-  knot: { per: 1.3, tall: 0.22, low: 0.8, bend: 0.3 }, // a trefoil knot, seen from above three lobes; its rise and fall `tall` of its width, at least `low` metres
-  climb: 1.3, // lifted, the anchor is also moved on ahead this many metres for each metre up, so the way up to it is a slope and not a wall
+  knot: { per: 1.3, tall: 0.36, low: 1.0, bend: 0.56, steep: 0.45, squeeze: 1 }, // a trefoil knot, seen from above three lobes; its rise and fall `tall` of its width, at least `low` metres. Its rise and fall bends the body across its height
+  // most where a lobe opens out (about 0.6 h / k² a metre, k its size), so h is held under k² / `steep` (a radius of about 0.75 m, the body's limit with
+  // its back and fin inside). Its lobes are not level, and a body swimming them is bent partly across its height however small h is: under `bend` 0.52
+  // they pinched (it was 0.3; measured, tools/idle_motion.mjs). So a short body covers less of it than it did. It is not made tighter for room
+  transit: 1.1, // metres: the tightest bend on the way to an anchor (see transit)
+  climb: 2.6, // lifted, the anchor is also moved on ahead this many metres for each metre up, so the way up to it is a slope and not a wall (it was 1.3: an S that steep bent the body across its height past what it takes, tools/idle_motion.mjs)
   order: ['eight', 'upright', 'coil', 'corkscrew', 'hang', 'ring', 'knot'],
   // THE SWIMS: the show as it was before the dances (George: 'I still very much like our current idle state'), steered by pretend input as a player
   // would, now one act each between the dances. acts: name and seconds. every: after this many dances (one of them, by chance) a swim comes, when one
@@ -76,6 +87,12 @@ function raw(name, L) {
       for (let i = 0; i < m; i++) { const s = run - (i / m) * run; add(side * cb * s, -sb * s, 0); }
     };
     lobe(1); lobe(-1); add(0, 0, 0);
+    if (name === 'eight') { // the second pass through the crossing (half way round) higher than the first, rising and falling evenly over the lap, as far as
+      // a gentle slope allows (a short body never reaches the crossing while it is still lying across it: it needs none)
+      fit(F.per * L); const len = F.per * L, A = Math.min(F.over / 2, (len * len) / 40); let s = 0;
+      for (let i = 0; i < pts.length; i++) { if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); pts[i][2] = A * (1 - Math.cos((TAU * s) / len)); }
+      return { pts, flat: true };
+    }
     if (name === 'upright') { // stood on end (x up), and begun at the bottom
       let lo = 0; for (let i = 0; i < pts.length; i++) if (pts[i][0] < pts[lo][0]) lo = i;
       const ring = pts.slice(lo, pts.length - 1).concat(pts.slice(0, lo + 1)), o = ring[0];
@@ -90,7 +107,9 @@ function raw(name, L) {
     const eight = pts.splice(0), r = F.join, lean = [];
     for (let i = 0; i <= 30; i++) { const f = (i / 30) * (Math.PI / 2); add(r * Math.sin(f), r - r * Math.cos(f), 0); lean.push(0); }
     const core = [pts.length];
-    for (const e of eight.slice(1)) { add(r, r + e[0], e[2]); lean.push(1); }
+    // begun at the bottom of a lobe, it passes the crossing a quarter and three quarters of the way round: there it is `over` apart across, eased in and out
+    let el = 0; const es = [0]; for (let i = 1; i < eight.length; i++) es.push((el += Math.hypot(eight[i][0] - eight[i - 1][0], eight[i][2] - eight[i - 1][2])));
+    for (let i = 1; i < eight.length; i++) { const e = eight[i]; add(r + (F.over / 2) * Math.sin((TAU * es[i]) / el), r + e[0], e[2]); lean.push(1); }
     core.push(pts.length - 1);
     for (let i = 1; i <= 90; i++) { const f = Math.PI / 2 + (i / 90) * (Math.PI * 1.5); add(r * Math.sin(f), r - r * Math.cos(f), 0); lean.push(0); }
     return { pts, plane: true, lean, core, across: true };
@@ -99,13 +118,13 @@ function raw(name, L) {
     const r0 = Math.max(((F.per * L) / (TAU * (1 + F.inner))) * F.inner, FIG.bend * 1.05), R = Math.max(r0 / F.inner, r0 + 0.5), rise = clamp(F.rise[0] * L, F.rise[1], F.rise[2]);
     for (let i = 0; i <= 900; i++) {
       const u = i / 900, p = u * 2 * TAU, r = r0 + (R - r0) * (1 + Math.cos(p / 2)) / 2;
-      add(r * Math.sin(p), R - r * Math.cos(p), rise * Math.sin(Math.PI * u) ** 2 * (0.4 + 1.2 * u));
+      add(r * Math.sin(p), R - r * Math.cos(p), rise * Math.sin(Math.PI * u) ** 2 * (0.2 + 1.6 * u));
     }
     return { pts, flat: true };
   }
   if (name === 'corkscrew') { // round an upright line beside the anchor: one turn up and one turn down. Up and down must cross somewhere on the way round;
     // where they do (a quarter of the way up, three quarters round) the way down bulges `wider` out, so the body passes outside itself
-    const H = Math.max(F.tall * L, F.low), turn = Math.sqrt(Math.max(((F.per * L) / 2) ** 2 - H * H, 0.01)), r = Math.max(turn / TAU, FIG.bend * 1.05);
+    const H = Math.max(F.tall * L, F.low), turn = Math.sqrt(Math.max(((F.per * L) / 2) ** 2 - H * H, 0.01)), r = Math.max(turn / TAU, (F.bend || FIG.bend) * 1.05);
     for (let i = 0; i <= 900; i++) {
       const u = i / 900, p = u * 2 * TAU, bump = u > 0.55 && u < 0.95 ? Math.sin((Math.PI * (u - 0.55)) / 0.4) ** 2 : 0, rr = r + F.wider * bump;
       add(rr * Math.sin(p), r - rr * Math.cos(p), H * (1 - Math.cos(TAU * u)) / 2);
@@ -128,7 +147,7 @@ function raw(name, L) {
   }
   if (name === 'knot') { // the trefoil: x = sin t + 2 sin 2t, z = cos t - 2 cos 2t, y = -sin 3t, from its lowest point (t = pi/6), where it runs level
     // its length is about 25.5 times its size, and seen from above its tightest bend is the size itself
-    const t0 = Math.PI / 6, k = Math.max((F.per * L) / 25.5, F.bend * 1.05), h = Math.max(F.tall * 3 * k, F.low / 2); // h: half its rise and fall, enough to pass over itself where it crosses
+    const t0 = Math.PI / 6, k = Math.max((F.per * L) / 25.5, F.bend * 1.05), h = Math.min(Math.max(F.tall * 3 * k, F.low / 2), (k * k) / F.steep); // h: half its rise and fall, enough to pass over itself where it crosses, and no more than its lobes' size lets it bend the body across its height (`steep`)
     const ox = Math.sin(t0) + 2 * Math.sin(2 * t0), oz = Math.cos(t0) - 2 * Math.cos(2 * t0);
     for (let i = 0; i <= 900; i++) {
       const t = t0 + (i / 900) * TAU;
@@ -146,7 +165,8 @@ function tightest(pts) {
     const a = pts[i - 2], b = pts[i], c = pts[i + 2];
     const ab = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), bc = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]), ac = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
     const cr = Math.hypot((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
-    if (cr > 1e-9) r = Math.min(r, (ab * bc * ac) / (2 * cr));
+    if ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) + (b[2] - a[2]) * (c[2] - b[2]) < 0) r = Math.min(r, Math.min(ab, bc) / 2); // turned back on itself (a cusp: its three points lie in a line)
+    else if (cr > 1e-9) r = Math.min(r, (ab * bc * ac) / (2 * cr));
   }
   return r;
 }
@@ -154,8 +174,9 @@ function tightest(pts) {
 // A figure placed in the world: its points, the length along it to each, and what the head carries (lean, side) while drawing it
 function place(name, L, anchor, f0, hand, scale) {
   let shape = raw(name, L);
-  const least = (FIG[name].bend || FIG.bend) / (shape.bend || tightest(shape.pts)); // the size at which its tightest bend is FIG.bend (the knot says its own, seen from above)
-  const k = Math.max(Math.max(1, least) * scale, least * FIG.squeeze); // as big as the body asks, or as the bend does; made smaller for room, but never much tighter
+  const own = shape.core ? shape.pts.slice(shape.core[0], shape.core[1] + 1) : shape.pts; // (the upright eight: the eight itself, not the little level ring that joins it)
+  const least = (FIG[name].bend || FIG.bend) / (shape.bend || (shape.R ? Math.min(shape.R, tightest(own)) : tightest(own))); // the size at which its tightest bend is its `bend` (the knot says its own, seen from above)
+  const k = Math.max(Math.max(1, least) * scale, least * (FIG[name].squeeze ?? FIG.squeeze)); // as big as the body asks, or as the bend does; made smaller for room, but never much tighter
   let rot = 0;
   if (shape.flat) { const p = shape.pts[1]; rot = -Math.atan2(p[1], p[0]); } // turned so that its first step is straight ahead
   const c = Math.cos(rot), s = Math.sin(rot), side = new THREE.Vector3(f0.z, 0, -f0.x); // side: UP x f0
@@ -205,16 +226,39 @@ function profile(D, v0, vc, ramp) {
   };
 }
 
-// a cubic from where the fish is, the way it is going, to the anchor, heading f0: how it arrives, and how it goes back to start a figure early
-function transit(p0, d0, p1, f1) {
-  const chord = Math.max(p0.distanceTo(p1), 0.05), k = chord * 1.1, pts = [];
-  const t0 = d0.clone().multiplyScalar(k), t1 = f1.clone().multiplyScalar(k);
-  for (let i = 0; i <= 120; i++) {
-    const u = i / 120, u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
-    pts.push(new THREE.Vector3().copy(p0).multiplyScalar(h00).addScaledVector(t0, h10).addScaledVector(p1, h01).addScaledVector(t1, h11));
+// a cubic from where the fish is, the way it is going, to the anchor, heading f0: how it arrives, and how it goes back to start a figure early.
+// A short way to an anchor behind or beside the fish turned it on the spot, the body folding across itself where it followed (measured over the whole show,
+// tools/idle_motion.mjs): the ends are drawn out further, a step at a time, until no bend on the way is tighter than `least` metres (or as wide as it gets)
+function transit(p0, d0, p1, f1, least = FIG.transit) {
+  // an anchor well off to the side or behind: first a level turn toward it, `least` and a half round (a cubic cannot turn back on itself: it went out and
+  // back along one line, a cusp), then the cubic from there
+  const lead = [], p = p0.clone(); let h = Math.atan2(d0.x, d0.z), dy = d0.y;
+  const off = () => { const w = Math.atan2(p1.x - p.x, p1.z - p.z) - h; return Math.atan2(Math.sin(w), Math.cos(w)); };
+  if (Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.3 && Math.abs(off()) > 1.3) {
+    const R = least * 1.5, sgn = Math.sign(off()) || 1;
+    for (let turned = 0; Math.abs(off()) > 0.9 && turned < TAU; turned += 0.05 / R) { h += (sgn * 0.05) / R; dy *= 0.97; p.x += Math.sin(h) * 0.05; p.z += Math.cos(h) * 0.05; lead.push(p.clone()); }
   }
-  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
-  return { name: 'transit', pts, cum, len: cum[cum.length - 1], plane: true, side: new THREE.Vector3(f1.z, 0, -f1.x) };
+  const s0 = lead.length ? p : p0, sd = lead.length ? new THREE.Vector3(Math.sin(h), dy, Math.cos(h)).normalize() : d0;
+  const chord = Math.max(s0.distanceTo(p1), 0.05), curve = (a, b) => { // the ends drawn out a and b times the chord
+    const pts = [], t0 = sd.clone().multiplyScalar(chord * a), t1 = f1.clone().multiplyScalar(chord * b);
+    for (let i = lead.length ? 1 : 0; i <= 160; i++) {
+      const u = i / 160, u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+      pts.push(new THREE.Vector3().copy(s0).multiplyScalar(h00).addScaledVector(t0, h10).addScaledVector(p1, h01).addScaledVector(t1, h11));
+    }
+    const all = [p0.clone(), ...lead, ...pts]; let len = 0; for (let i = 1; i < all.length; i++) len += all[i].distanceTo(all[i - 1]);
+    return { pts: all, len, r: tightest(all.map((q) => [q.x, q.y, q.z])) };
+  };
+  let best = curve(1.1, 1.1);
+  if (best.r < least && chord >= 0.3) { // the shortest that is wide enough everywhere, or else the widest
+    let ok = null;
+    for (const a of [1.1, 1.6, 2.2, 3, 4, 5.5, 7]) for (const b of [0.6, 1.1, 1.6, 2.2, 3]) {
+      const c = curve(a, b);
+      if (c.r >= least) { if (!ok || c.len < ok.len) ok = c; } else if (!ok && c.r > best.r) best = c;
+    }
+    if (ok) best = ok;
+  }
+  const pts = best.pts.filter((q, i, A) => !i || q.distanceToSquared(A[i - 1]) > 1e-10), cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  return { name: 'transit', pts, cum, len: cum[cum.length - 1], plane: true, side: new THREE.Vector3(f1.z, 0, -f1.x), tightest: best.r };
 }
 
 // ---------------------------------------------------------------- the show
@@ -226,16 +270,16 @@ export function createShow(game) {
     names: ACT_NAMES, on: false, allow: typeof navigator === 'undefined' || navigator.webdriver !== true, forced: false, FIG,
     anchor: new THREE.Vector3(), home: new THREE.Vector3(), swim: null, f0: new THREE.Vector3(0, 0, 1), focus: new THREE.Vector3(),
     fig: null, phase: 'off', t: 0, played: [], skipped: [], found: null, // played: every figure begun, in order (the checks read it)
-    debug: { place: (name, scale = 1, hand = 1) => place(name, rig.length, show.anchor, show.f0, hand, scale), fits: (f) => fits(f), raw, along, deal: () => deal(), next: () => nextAct(), queue: (name) => { queued = name; }, // (queue: the act that comes after this rest, for the pictures)
+    debug: { place: (name, scale = 1, hand = 1) => place(name, rig.length, show.anchor, show.f0, hand, scale), fits: (f) => fits(f), raw, along, deal: () => deal(), next: () => nextAct(), path: () => path, queue: (name) => { queued = name; }, // (queue: the act that comes after this rest, for the pictures)
       // what a point is too near, if anything: a keep-off of the dances (`ball`, `col`, `low`), the rift, or something solid (for the checks of the swims)
       hazard(p) { things = keepOff(); const W = game.world(), wrap = W.wrap || ((d) => d), bed = W.height(p.x, p.z);
         if (W.rift && W.rift.in(p.x, p.z) > -FIG.clear.rift + 1) return 'rift';
         for (const t of things) { const dx = wrap(p.x - t[0]), dz = wrap(p.z - t[2]), dy = t[4] === 'ball' ? p.y - t[1] : 0; if (dx * dx + dy * dy + dz * dz < t[3] * t[3] && !(t[4] === 'low' && p.y > bed + FIG.clear.high)) return `${t[4]} ${t.slice(0, 4).map((v) => +v.toFixed(1)).join(',')}`; }
         const q = p.clone(); W.pushOut(q, 0.3); return q.distanceToSquared(p) > 1e-8 ? 'solid' : null; } },
   };
-  const lead = { pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), speed: 0, lean: 0, side: new THREE.Vector3(1, 0, 0), calm: 1, yaw: 0, spin: 0 };
-  const _p = new THREE.Vector3(), _q = new THREE.Vector3();
-  let bag = [], move = null, spun = 0, path = null, dealt = null;
+  const lead = { pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), speed: 0, lean: 0, side: new THREE.Vector3(1, 0, 0), calm: 1, yaw: 0, spin: 0, bank: FIG.bank };
+  const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _was = new THREE.Vector3(), drift = { dir: null, amount: 0, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
+  let bag = [], move = null, spun = 0, path = null, dealt = null, arriveLean = 0;
 
   const speedFor = () => clamp(FIG.speed.base + FIG.speed.per * rig.length, FIG.speed.min, FIG.speed.max);
   // what the figure must keep clear of, now: [x, z, r, kind] where kind is 'col' (a vertical column), 'low' (a column it may pass over, high enough), or [x, y, z, r, 'ball']
@@ -285,11 +329,14 @@ export function createShow(game) {
     const flats = ['eight', 'coil', 'ring'], tries = [];
     for (const r of C.nudge) for (let k = 0; k < (r ? C.turns : 1); k++) for (let up = 0; p0.y + up < W.ceiling - C.top; up += C.lift) tries.push([r, (k / C.turns) * TAU, up, up + r * 1.5]);
     tries.sort((a, b) => a[3] - b[3]);
-    const at = new THREE.Vector3();
+    const at = new THREE.Vector3(), way = new THREE.Vector3();
     for (const [r, a, up] of tries) {
       at.set(p0.x + Math.sin(a) * r + f0.x * up * FIG.climb, p0.y + up, p0.z + Math.cos(a) * r + f0.z * up * FIG.climb);
       if (!clearAt(at)) continue;
-      if (flats.every((n) => fits(place(n, rig.length, at, f0, 1, 1)))) return { at, lift: up, moved: r };
+      // moved out, the figures face the way it goes there: the way to an anchor behind the fish, with the figure facing on as the fish faced, turned
+      // it twice on the spot (measured over the whole show, tools/idle_motion.mjs)
+      way.set(at.x - rig.pos.x, 0, at.z - rig.pos.z); if (r === 0 || way.lengthSq() < 0.25) way.copy(f0); else way.normalize();
+      if (flats.every((n) => fits(place(n, rig.length, at, way, 1, 1)))) return { at, lift: up, moved: r, f0: way.clone() };
     }
     return null;
   }
@@ -323,16 +370,20 @@ export function createShow(game) {
     return (dealt = bag.shift());
   }
   // a figure placed at the anchor, as big as there is room for, or null
-  function sized(name) {
+  function sized(name) { // (either hand, the one dealt first: a figure that leans one way into something may fit the other way round)
     const hand = Math.random() < 0.5 ? 1 : -1;
-    for (const k of FIG.shrink) { const f = place(name, rig.length, show.anchor, show.f0, hand, k); if (fits(f)) return f; }
+    for (const k of FIG.shrink) for (const h of [hand, -hand]) { if (k < (FIG.small[name] ?? 1) - 1e-9) continue; const f = place(name, rig.length, show.anchor, show.f0, h, k); if (fits(f)) return f; }
     return null;
   }
   function begin(name) {
     things = keepOff();
     let fig = null;
     for (let i = 0; i < FIG.order.length && !fig; i++) { const n = i === 0 && name ? name : deal(); fig = sized(n); if (!fig) show.skipped.push(n); }
-    if (!fig) { show.phase = 'rest'; show.t = 0; show.fig = null; return; } // nowhere to draw anything: it rests where it is and tries again
+    for (const n of FIG.order) if (!fig) fig = sized(n); // (every one of them, before giving up here)
+    // nothing fits here any more (something has come near since the anchor was found): it does not rest here again and again, which was the fish
+    // standing still in its last pose for rest after rest (George: 'the fish freezes in some poses some time'); it takes a new anchor, and goes there
+    // (and where the new anchor is where it already is, it drifts on as a fish left alone does, and looks again: see 'hover')
+    if (!fig) { _was.copy(show.anchor); settle(); if (show.phase === 'arrive' && show.anchor.distanceToSquared(_was) < 1) { show.phase = 'hover'; show.t = 0; show.focus.copy(rig.pos); } return; }
     const v = clamp(Math.max(speedFor(), fig.len / FIG.least), FIG.speed.min, FIG.speed.max); // a figure bigger than the body (a short one's) is drawn a little quicker
     fig.laps = fig.name === 'hang' ? 1 : fig.name === 'ring' ? FIG.ring.laps : clamp(Math.round((FIG.least * v) / fig.len), 1, FIG.laps); fig.v = v;
     const H = FIG.hang, hold = fig.name === 'hang' ? H.still * 2 + H.spin : 0;
@@ -355,9 +406,18 @@ export function createShow(game) {
   }
   function arrive() { // from wherever the fish is to the anchor, the first time
     path = transit(rig.pos, rig.forward, show.anchor, show.f0);
+    // a way that still bends the body past what it takes (an anchor close behind, after a swim): the figures there face another way, the one with the
+    // widest way in (each figure is fitted again as it begins, so a heading that does not suit one leaves it out)
+    if (path.tightest < FIG.transit) {
+      const h0 = Math.atan2(show.f0.x, show.f0.z), f = new THREE.Vector3();
+      for (let i = 1; i < 12 && path.tightest < FIG.transit; i++) {
+        const h = h0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (TAU / 12); f.set(Math.sin(h), 0, Math.cos(h));
+        const p = transit(rig.pos, rig.forward, show.anchor, f); if (p.tightest > path.tightest) { path = p; show.f0.copy(f); }
+      }
+    }
     move = profile(path.len, rig.speed, Math.max(speedFor(), Math.min(rig.speed, 2.5)), FIG.ramp); // from the speed it has (after a swim, it is moving)
     show.phase = 'arrive'; show.t = 0; show.focus.copy(show.anchor);
-    lead.side.copy(rig.lean.w > 0 ? rig.lean.side : path.side);
+    lead.side.copy(rig.lean.w > 0 ? rig.lean.side : path.side); arriveLean = rig.lean.w;
   }
   // a side turned toward another about the way the head points, as far as `most` radians
   function turnSide(side, to, about, most) {
@@ -377,7 +437,7 @@ export function createShow(game) {
     things = keepOff();
     show.found = findAnchor();
     show.fig = null;
-    if (show.found) { show.anchor.copy(show.found.at); arrive(); } else { show.anchor.copy(rig.pos); show.phase = 'hover'; show.t = 0; show.focus.copy(rig.pos); } // nowhere clear: it holds still where it is
+    if (show.found) { show.anchor.copy(show.found.at); show.f0.copy(show.found.f0); arrive(); } else { show.anchor.copy(rig.pos); show.phase = 'hover'; show.t = 0; show.focus.copy(rig.pos); } // nowhere clear: it drifts on, and looks again
   }
   show.stop = () => { show.on = false; show.forced = false; show.phase = 'off'; }; // given back as it is: no grace, as there was no protection
   let queued = null, forcedAt = 0;
@@ -410,21 +470,24 @@ export function createShow(game) {
     if (run.segs < show.segs) { show.hurt = true; show.stop(); return null; } // hurt between two frames' watching: given back at once (step falls to the player's input)
     show.t += dt; lead.spin = 0; lead.calm = FIG.calm;
     const f0 = show.f0; lead.yaw = Math.atan2(f0.x, f0.z);
-    if (show.phase === 'hover') { // nowhere clear to perform: it hangs where it is, still, and looks again now and then
-      lead.pos.copy(rig.pos); lead.dir.copy(rig.forward); lead.speed = 0; lead.lean = rig.lean.w; lead.side.copy(rig.lean.side); lead.yaw = rig.yaw;
-      if (show.t > 6) show.start();
-      return { lead };
+    if (show.phase === 'hover') { // nowhere clear to perform: it drifts on as a fish left alone does (it used to hang dead still, six seconds at a time),
+      // and looks again every rest; as it drifts, the water round it changes
+      if (show.t > FIG.rest) { settle(); if (show.phase !== 'hover') return show.step(0); show.t = 0; }
+      return drift;
     }
     if (show.phase === 'arrive') {
       const m = move.at(show.t);
-      along(path, Math.min(m.s, path.len - 1e-6), lead.pos, lead.dir); lead.speed = m.v; lead.lean = 1; turnSide(lead.side, path.side, lead.dir, 3 * dt);
+      // swum upright: a side carried from what went before is let go over half a second (it was held at 1 the whole way, turning toward the anchor's side,
+      // and on a way that climbed or turned back that side came to lie along the body, which then rolled over on itself)
+      along(path, Math.min(m.s, path.len - 1e-6), lead.pos, lead.dir); lead.speed = m.v; lead.lean = Math.max(0, arriveLean - show.t * 2);
+      turnSide(lead.side, _p.crossVectors(UP, lead.dir).lengthSq() > 1e-6 ? _p.normalize() : path.side, lead.dir, 4 * dt);
       if (show.t >= move.T) { lead.pos.copy(show.anchor); lead.dir.copy(f0); show.phase = 'rest'; show.t = FIG.rest - FIG.first; }
       return { lead };
     }
     if (show.phase === 'rest') {
       lead.pos.copy(show.anchor); lead.dir.copy(f0); lead.speed = 0; lead.lean = rig.lean.w; turnSide(lead.side, _p.crossVectors(UP, f0).normalize(), f0, 3 * dt);
       if (show.t >= FIG.rest) { const q = queued || nextAct(); queued = null; if (FIG.swim.acts[q]) { swimStart(q); return swimStep(dt); } begin(q); }
-      if (show.phase === 'rest') return { lead };
+      if (show.phase !== 'fig') return show.phase === 'hover' ? drift : { lead }; // (resting still, or, nothing fitting here, off to a new anchor)
     }
     const fig = show.fig, H = FIG.hang;
     fig.done += dt;
@@ -444,7 +507,7 @@ export function createShow(game) {
     return { lead };
   };
   // ---- the swims: as the show was before (adrift in main.js), steered by pretend input; leashed, and shy of anything that can hurt or be disturbed
-  const swimInp = { dir: { x: 0, y: 0, z: 1 }, amount: 1, vertical: 0, sprint: false, gentle: true, coil: 0, tight: false, bite: false, aim: null };
+  const swimInp = { dir: { x: 0, y: 0, z: 1 }, amount: 1, vertical: 0, sprint: false, gentle: true, coil: 0, tight: false, bite: false, aim: null, bank: FIG.bank };
   function swimStart(name) {
     show.swim = { name, t: 0, T: FIG.swim.acts[name], at: rig.pos.clone(), turn: rig.yaw, path: [] };
     show.phase = 'swim'; show.t = 0; show.fig = null; show.played.push(name); things = keepOff(); show.focus.copy(rig.pos);
@@ -477,6 +540,10 @@ export function createShow(game) {
     for (const k of [0.5, 1]) { // something standing ahead: turn the way it pushes
       const f = _p.set(p.x + Math.sin(S.turn) * Sw.ahead * k, p.y, p.z + Math.cos(S.turn) * Sw.ahead * k), q = _q.copy(f); W.pushOut(q, Sw.wide);
       if (q.distanceToSquared(f) > 1e-8) { ax += (q.x - f.x) * 4; az += (q.z - f.z) * 4; o.vertical = Math.max(o.vertical, 0.5); } }
+    // and nothing standing over it, ahead or where it is (a lintel): rising into one, the head was pushed down onto the body behind it, which folded
+    for (const k of [0, 0.5, 1]) { const f = _p.set(p.x + Math.sin(S.turn) * Sw.ahead * k, p.y + 1.2, p.z + Math.cos(S.turn) * Sw.ahead * k), q = _q.copy(f); W.pushOut(q, 0.6);
+      if (q.distanceToSquared(f) > 1e-8) { o.vertical = -0.4; S.under = 0.6; } }
+    if (S.under > 0) { S.under -= dt; o.vertical = Math.min(o.vertical, -0.4); }
     if (ax || az) { const a = Math.atan2(ax, az), k = Math.min(1.5, Math.hypot(ax, az)); S.turn += clamp(Math.atan2(Math.sin(a - S.turn), Math.cos(a - S.turn)), -1, 1) * Sw.turn * k * dt; o.coil = 0; }
     const ending = t > S.T - Sw.ease; // the end of a swim: back toward clear water where it began, slower
     if (ending) { toward(S.at.x, S.at.z, 1.2); o.coil = 0; o.amount = clamp((S.T - t) / Sw.ease, 0.25, 1); }

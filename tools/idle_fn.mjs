@@ -79,6 +79,7 @@ export async function idleFigures({ lengths = [10, 18, 26], seed = 4242 } = {}) 
 }
 
 // the verdicts, for the suite and for a person: which rows fail which rule
+const TALL = { upright: { 10: 0.3, 18: 0.5, 26: 0.7 }, knot: { 10: 0.22, 18: 0.36, 26: 0.5 } };
 export function judge({ rows, order }, cover = { 10: 0.4, 18: 0.6, 26: 0.6 }) {
   const bad = [];
   for (const r of rows) {
@@ -87,7 +88,9 @@ export function judge({ rows, order }, cover = { 10: 0.4, 18: 0.6, 26: 0.6 }) {
     if (!(r.far <= r.size + 0.05)) bad.push(`${r.name} ${r.segs}: strays ${r.far} m, its size is ${r.size}`);
     if (!(r.off < 0.03)) bad.push(`${r.name} ${r.segs}: the head is ${r.off} m off the curve`);
     if (!(r.jump < r.fastest / 60 + 0.02)) bad.push(`${r.name} ${r.segs}: a joint moved ${r.jump} m in a frame (${r.jumpAt}), the head at most ${(r.fastest / 60).toFixed(3)}`);
-    const want = cover[r.segs] ?? 0.6;
+    // the upright eight and the knot bend the body across its height, and are drawn bigger than the body asks so that they do not pinch it (FIG.upright.bend,
+    // FIG.knot.bend; tools/idle_motion.mjs): a short or middling body covers less of them
+    const want = (TALL[r.name] || cover)[r.segs] ?? 0.6;
     if (r.name === 'hang' ? r.upright < (r.segs <= 10 ? 0.7 : 0.8) : r.cover < want) bad.push(`${r.name} ${r.segs}: the body covers ${r.name === 'hang' ? `${r.upright} upright` : r.cover} of it`);
   }
   if (order.twice || !order.rounds) bad.push(`order: ${order.twice} repeats, every round whole: ${order.rounds}`);

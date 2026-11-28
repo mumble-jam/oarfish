@@ -119,7 +119,8 @@ export class OarfishRig {
     this.forward.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     this.snout.copy(this.pos).addScaledVector(this.forward, SNOUT);
     this.trail = []; this.lean.w = 0; this.calm = 1; this.led = false;
-    for (let i = 1; i <= TRAIL_POINTS; i++) this.trail.push({ p: pos.clone().addScaledVector(this.forward, -i * DS), roll: 0, s: new THREE.Vector3(1, 0, 0), w: 0 });
+    const up = this._natural(new THREE.Vector3(1, 0, 0)); // (the side an upright fish has, as every point of a trail carries when nothing else is asked for)
+    for (let i = 1; i <= TRAIL_POINTS; i++) this.trail.push({ p: pos.clone().addScaledVector(this.forward, -i * DS), roll: 0, s: up.clone(), w: 0 });
     this._pose(0);
     for (const f of this.filaments) f.joints.forEach((j, i) => j.copy(f.rest[i]).applyQuaternion(this._w0).add(this.pos));
     this._pose(1e-3, this._world);
@@ -200,7 +201,8 @@ export class OarfishRig {
     if (alt < 1.5) wantPitch = Math.max(wantPitch, (1.5 - alt) * 0.45);
     if (this.pos.y > world.ceiling - 1.5) wantPitch = Math.min(wantPitch, (world.ceiling - 1.5 - this.pos.y) * 0.45);
     this.pitch = damp(this.pitch, wantPitch, 3.2, dt);
-    this.roll = damp(this.roll, clamp(-this.yawRate * 0.16, -0.5, 0.5), 5, dt);
+    const bank = input.bank ?? 0.5; // (the idle show's swims ask for less: figures.js FIG.bank)
+    this.roll = damp(this.roll, clamp(-this.yawRate * 0.16, -bank, bank), 5, dt);
 
     this.forward.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     this.pos.addScaledVector(this.forward, this.speed * dt);
@@ -260,7 +262,8 @@ export class OarfishRig {
     this.lean.w = L.lean || 0;
     if (this.lean.w > 0 && L.side) this.lean.side.copy(L.side); else this._natural(this.lean.side, L.dir);
     this.calm = damp(this.calm, L.calm ?? 1, 2.5, dt);
-    this.roll = damp(this.roll, clamp(-this.yawRate * 0.16, -0.5, 0.5) * (1 - this.lean.w), 5, dt);
+    const bank = L.bank ?? 0.5; // how far it may lean into a turn: a lean puts the turn partly across the body's height, where it folds sooner (figures.js FIG.bank)
+    this.roll = damp(this.roll, clamp(-this.yawRate * 0.16, -bank, bank) * (1 - this.lean.w), 5, dt);
     this.coiling = damp(this.coiling, Math.abs(this.yawRate) > 2 ? 1 : 0, 2.5, dt);
     this.forward.copy(L.dir);
     this.pos.copy(L.pos);
@@ -339,7 +342,7 @@ export class OarfishRig {
       if (d.lengthSq() < 1e-10) d.copy(this.forward).negate();
       d.normalize();
       if (bent) { const r = fishRadius(this.cum[k + 1] / this.length); one[0].p.copy(at).addScaledVector(d, this.seg[k]); world.bend(one, () => r); d.subVectors(one[0].p, at); if (d.lengthSq() < 1e-10) d.copy(this.forward).negate(); d.normalize(); } // a joint that would land in something solid is turned out of it, and the bone aimed there
-      const lw = (targets[k].w + targets[k + 1].w) / 2; if (lw > 0) lean.addVectors(targets[k].s, targets[k + 1].s);
+      const lw = (targets[k].w + targets[k + 1].w) / 2; if (lw > 0) lean.copy(targets[k].s).multiplyScalar(targets[k].w).addScaledVector(targets[k + 1].s, targets[k + 1].w); // (each side by its weight: a point that carries none says nothing, and two opposite sides added evenly came to nothing, and the bone flipped)
       frame(nd.copy(d).negate(), (targets[k].roll + targets[k + 1].roll) / 2, w, lw > 0 ? lean : null, lw);
       this.spine[k].quaternion.copy(inv.copy(prev).invert()).multiply(w);
       if (k === 0) this._w0.copy(w);
