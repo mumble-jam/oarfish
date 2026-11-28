@@ -4,13 +4,16 @@
 // the middle of the crater); the wall is behind. Overhead, the opening of the crater: wide and pale on the rim, a small dim disc far above
 // in the deep. In the last band, which has no rift, the side of the palace stands for the middle.
 //
-// How it is drawn: one mesh of flat triangles with a colour and an alpha at each corner, as everything in the game is, built when a band
-// opens and drawn behind everything (200 m out, inside the camera's reach, following the camera's position and never its turn).
-// Back to front: the crater's upper walls (a dome of rock, seen only where the opening is not), the opening (a faceted disc of the band's
-// sky colour, brightest in its middle, with a soft ring of light round it), and the terraces (ridge strips round the compass, highest and
-// palest at the back, each with a pale lip where its shelf catches the light). Every colour is the band's water colour mixed a little
-// toward the band's sky or toward rock, so the backdrop is the band's own water with shapes in it; near eye level everything dissolves
-// into that water, which is the colour the fog takes the bed to, so the bed's far edge never meets it as a line.
+// How it is drawn: one mesh of flat triangles with a colour at each corner, as everything in the game is, built when a band opens, turned
+// to the band's drop and moved with the camera's position (never its turn), so it is at infinity: no lap, wrap or swim moves it.
+// Its parts, nearest first: the terraces (ridge strips round the compass, the highest and palest farthest back, each with a lip that
+// catches the light from the opening), the opening (a faceted disc of the band's water made brighter and a little toward its sky colour,
+// with a soft ring of light round it), and the crater's upper walls round it (seen where neither is). Every colour is the band's water
+// mixed toward rock or toward light, so the backdrop is the band's own water with shapes in it; near eye level everything dissolves into
+// that water (the colour the fog takes the bed to, so the bed's far edge never meets it as a line), except toward the drop, where the
+// crater's depth is a little darker than the water at eye level. It is opaque and drawn after everything else that is opaque, each part
+// at its own distance, so only what shows is worked out; it fades to the fog's colour inside the rift's cloud. The sun's light (bands 1
+// to 3) comes from the opening's side, so shadows fall toward the wall: the one thing of it the plate's camera shows from high up.
 // Every number is in CRATER. Angles are in degrees: `a` round the compass from the drop (0) to the wall (180), `e` up from eye level.
 
 import * as THREE from 'three';
@@ -20,7 +23,7 @@ export const CRATER = {
   radius: 200, // m: the dome round the camera (the camera sees to 260)
   steps: 72, // facets round the compass (one every 5 degrees)
   base: -14, // deg: how far under eye level the backdrop reaches (the bed covers it there)
-  haze: [-3, 6], // deg: rock dissolves into the water from the first to nothing at the second... read the other way: fully there above the second
+  haze: [-3, 6], // deg: from eye level up: under the first, everything is the water; over the second, everything is its own colour
   wallArc: 1.6, // how the terraces rise from the drop side to the wall side: (1 - cos a) / 2 to this power (over 1: the wall's height holds round the back)
   sun: true, // the sun's light (bands 1 to 3) comes from the opening's side, so shadows fall toward the wall
   rock: { dark: 0.4, bed: 0 }, // rock's colour: the water darkened to this (its own hue), and this much of the way toward the band's bed colour
@@ -37,10 +40,10 @@ export const CRATER = {
   //   lit: how far a shelf's lip goes from its rock toward the sky colour; `drop`: how dark the depth past the shelf's edge is (0 none: the bottom)
   bands: [
     { open: { elev: 70, size: 150, lift: 0.8, pale: 0.06, edge: 0, halo: 0, glow: 0 }, wall: [13, 9.5, 6.5], far: [9.5, 7, 5], ink: [0.55, 0.72, 0.88], up: 0.3, jag: 1.2, swell: 1.6, notch: 0.2, lit: 0.5, drop: 0.3 },
-    { open: { elev: 58, size: 72, lift: 1.0, pale: 0.12, edge: 0.35, halo: 10, glow: 0.3 }, wall: [18, 12, 7], far: [10, 7.5, 5], ink: [0.26, 0.4, 0.55], up: 0.3, jag: 1.5, swell: 2.5, notch: 0.2, lit: 0.26, drop: 0.3 },
-    { open: { elev: 46, size: 34, lift: 1.3, pale: 0.18, edge: 0.4, halo: 9, glow: 0.3 }, wall: [24, 15, 8], far: [11, 8, 5.5], ink: [0.26, 0.42, 0.58], up: 0.32, jag: 1.8, swell: 3.5, notch: 0.2, lit: 0.2, drop: 0.28 },
-    { open: { elev: 28, size: 13, lift: 1.6, pale: 0.24, edge: 0.45, halo: 7, glow: 0.3 }, wall: [30, 18, 9], far: [12, 8.5, 6], ink: [0.28, 0.44, 0.6], up: 0.34, jag: 2.1, swell: 4.5, notch: 0.2, lit: 0.15, drop: 0.25 },
-    { open: { elev: 23, size: 6, lift: 1.7, pale: 0.26, edge: 0.5, halo: 6, glow: 0.3 }, wall: [36, 21, 10], far: [13, 9, 6], ink: [0.3, 0.46, 0.62], up: 0.36, jag: 2.4, swell: 5.5, notch: 0.2, lit: 0.2, drop: 0 },
+    { open: { elev: 58, size: 72, lift: 1.0, pale: 0.12, edge: 0.35, halo: 10, glow: 0.3 }, wall: [18, 12, 7], far: [10, 7.5, 5], ink: [0.46, 0.62, 0.78], up: 0.3, jag: 1.5, swell: 2.5, notch: 0.2, lit: 0.36, drop: 0.3 },
+    { open: { elev: 46, size: 34, lift: 1.3, pale: 0.18, edge: 0.4, halo: 9, glow: 0.3 }, wall: [24, 15, 8], far: [11, 8, 5.5], ink: [0.38, 0.53, 0.68], up: 0.32, jag: 1.8, swell: 3.5, notch: 0.2, lit: 0.26, drop: 0.28 },
+    { open: { elev: 28, size: 13, lift: 1.6, pale: 0.24, edge: 0.45, halo: 7, glow: 0.3 }, wall: [30, 18, 9], far: [12, 8.5, 6], ink: [0.32, 0.46, 0.6], up: 0.34, jag: 2.1, swell: 4.5, notch: 0.2, lit: 0.2, drop: 0.25 },
+    { open: { elev: 23, size: 6, lift: 1.7, pale: 0.26, edge: 0.5, halo: 6, glow: 0.3 }, wall: [36, 21, 10], far: [13, 9, 6], ink: [0.28, 0.42, 0.56], up: 0.36, jag: 2.4, swell: 5.5, notch: 0.2, lit: 0.16, drop: 0 },
   ],
 };
 
@@ -58,21 +61,25 @@ export function crater(index, light = false) {
 // the direction for a (round from the drop) and e (up), drop along +z in the mesh's own frame
 function dir(a, e, out) { const c = Math.cos(e * D); out[0] = Math.sin(a * D) * c; out[1] = Math.sin(e * D); out[2] = Math.cos(a * D) * c; return out; }
 
-export function createCrater(scene) {
-  const geo = new THREE.BufferGeometry();
+export function createCrater(scene, { on = CRATER.shipped } = {}) {
+  // Nothing of it is made until it is first wanted, so with the switch off from the start the scene holds exactly what it held before it
   // Opaque, and drawn after everything else that is opaque (renderOrder): what stands in front of it has already written its depth, so
   // the backdrop is only worked out where it shows. Its own pieces are at different distances (nearest terrace 180 m, the dome 199 m)
   // and write depth, so where they overlap only the nearest is worked out. Its one sum per pixel: the colour, faded toward the fog's
   // colour as the rift's cloud closes round (`uFade`, `uWater`, which is the fog's colour as it is this frame).
   const uniforms = { uWater: { value: new THREE.Color() }, uFade: { value: 1 } };
-  const mat = new THREE.ShaderMaterial({ uniforms, depthWrite: true, depthTest: true, fog: false, side: THREE.DoubleSide,
+  let geo = null, mat = null, mesh = null;
+  const OFF = { visible: false }; // what `mesh` is before it is made
+  function make() { if (mesh) return;
+  geo = new THREE.BufferGeometry();
+  mat = new THREE.ShaderMaterial({ uniforms, depthWrite: true, depthTest: true, fog: false, side: THREE.DoubleSide,
     vertexShader: 'attribute vec3 tint; varying vec3 vTint; void main() { vTint = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform vec3 uWater; uniform float uFade; varying vec3 vTint; void main() { gl_FragColor = vec4(mix(uWater, vTint, uFade), 1.0);\n#include <colorspace_fragment>\n}' });
-  const mesh = new THREE.Mesh(geo, mat);
+  mesh = new THREE.Mesh(geo, mat);
   mesh.renderOrder = 100; mesh.frustumCulled = false; mesh.visible = false; mesh.matrixAutoUpdate = true;
   mesh.name = 'crater';
-  scene.add(mesh);
-  const state = { on: CRATER.shipped, light: false, world: null, key: '', band: -1, yaw: 0, drop: [0, 1], fade: 1, tris: 0 };
+  scene.add(mesh); }
+  const state = { on: !!on, light: false, world: null, key: '', band: -1, yaw: 0, drop: [0, 1], fade: 1, tris: 0 };
 
   function build(F, index) {
     const B = crater(index, state.light), N = B.steps, step = 360 / N, L = B.wall.length;
@@ -151,7 +158,8 @@ export function createCrater(scene) {
   // closing round (the backdrop fades with it), `vista` the last hall's view from far above, `water` the fog's colour this frame
   function update(camera, world, murk = 0, vista = 0, water = null) {
     const band = world && world.index >= 0 && world.floor && world.goal && world.spawn ? world.index : -1;
-    if (!state.on || band < 0) { mesh.visible = false; state.world = world; if (band < 0) { state.band = -1; state.key = ''; } return; } // (the surface: nothing, and the sun as it was)
+    if (!state.on || band < 0) { if (mesh) mesh.visible = false; state.world = world; if (band < 0) { state.band = -1; state.key = ''; } return; } // (the surface: nothing, and the sun as it was)
+    make();
     const key = `${band}|${state.light}`;
     if (world !== state.world || key !== state.key) {
       state.world = world; state.key = key; state.band = band;
@@ -170,8 +178,8 @@ export function createCrater(scene) {
     if (!state.on || !CRATER.sun || state.band < 0) return out;
     const h = Math.hypot(base.x, base.z); out.x = state.drop[0] * h; out.z = state.drop[1] * h; return out;
   }
-  function set(on) { state.on = !!on; if (!on) mesh.visible = false; state.key = ''; }
+  function set(on) { state.on = !!on; if (!on && mesh) mesh.visible = false; state.key = ''; }
   function setLight(on) { state.light = !!on; state.key = ''; }
-  function dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); }
-  return { update, sunOffset, set, setLight, dispose, mesh, state, get on() { return state.on; } };
+  function dispose() { if (!mesh) return; scene.remove(mesh); geo.dispose(); mat.dispose(); mesh = geo = mat = null; }
+  return { update, sunOffset, set, setLight, dispose, state, get mesh() { return mesh || OFF; }, get on() { return state.on; } };
 }

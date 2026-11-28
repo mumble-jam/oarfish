@@ -135,7 +135,7 @@ export async function start(saved = {}) {
   Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 27, bottom: -27, near: 1, far: 90 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.05;
-  const crater = createCrater(scene); // the crater painted far off: the wall, the drop and the opening overhead (crater.js; the "Crater backdrop" switch), sunOff where it puts the sun
+  const crater = createCrater(scene, { on: typeof store.get('oarfish.feel', {}).crater === 'boolean' ? store.get('oarfish.feel', {}).crater : CRATER.shipped }); // the crater painted far off: the wall, the drop and the opening overhead (crater.js; the "Crater backdrop" switch), sunOff where it puts the sun
   const sunOff = new THREE.Vector3();
   const lamp = new THREE.PointLight('#ffe6ee', 0, 30, 1); // the fish's own glow, all there is in the deep
   const crest = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffd27a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false })); // the charge a full-grown fish eats into its crest: seen on the fish, not on the plate

@@ -25,6 +25,7 @@ fs.mkdirSync(path.resolve(import.meta.dirname, '../out/shots'), { recursive: tru
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 await page.addInitScript(() => { window.__noNursery = true; });
+await page.addInitScript(() => { let x = 12345; Math.random = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; }; }); // the same chance every run, so two runs (or two checkouts, GAME_ROOT) can be compared pixel for pixel
 await page.addInitScript((off) => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode: f.mode || 'point', ...(off ? { crater: false } : {}) })); } catch {} }, off);
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__ready === true', null, { timeout: 90000 });
