@@ -1,0 +1,138 @@
+// The quick check set: one browser run of about two to three minutes that proves the game still works end to end, for builders to run
+// (under the lock) while they build, instead of the seven full suites. It is not a replacement for them: they run once at the end of a queue
+// and before anything goes live (CLAUDE.md, "How to work"). Every check here is one the full suites already make, cut down to its plainest
+// form, and nothing here leans on real time, the clipboard or the idle show's dice.
+//   node tools/test_quick.mjs            (CHROME=/usr/bin/google-chrome in this sandbox; under the lock, as every browser run)
+// What it covers: the page boots with no console error; the front page wakes and F goes full screen and back; Dive dives; a dive starts on each of
+// the five bands; the pause menu's Settings and Keys chapters open; a bite and a shed; a shell picked up; the gauge draws; the interact chip at the
+// crabs' stall, the octopus's den and the Keeper's stone, and a real R at the stall buys; the rift opens and the fish goes down a band; the end
+// screen shows and gives the mouse back.
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+import { chromium } from 'playwright';
+const ROOT = path.resolve(import.meta.dirname, '..');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
+const server = http.createServer((req, res) => {
+  let u = decodeURIComponent(req.url.split('?')[0]); if (u === '/') u = '/index.html';
+  const CDN = '/npm/three@0.170.0/';
+  const p = u.startsWith(CDN) ? path.resolve(ROOT, 'node_modules/three', u.slice(CDN.length)) : path.join(ROOT, u);
+  if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
+  if (u === '/index.html') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync(p, 'utf8').replaceAll('https://cdn.jsdelivr.net', '')); }
+  res.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(res);
+});
+await new Promise((r) => server.listen(0, r));
+const url = `http://localhost:${server.address().port}/`;
+const t0 = Date.now();
+const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+let failures = 0;
+const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const errors = []; // every page error and console error (the suites' own noise filter), checked at boot and at the end
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 820 } });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => { errors.push(`[pageerror] ${e.message}`); console.log('[pageerror]', e.message); });
+page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(m.text())) { errors.push(`[error] ${m.text().slice(0, 300)}`); console.log('[error]', m.text().slice(0, 300)); } });
+await page.addInitScript(() => { window.__noNursery = true; });
+await page.addInitScript(() => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); if (!f.mode) localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode: 'point' })); } catch {} }); // the plate camera, as every suite asks for
+const ev = (fn, arg) => page.evaluate(fn, arg);
+
+// ---- 1. boot, with the front page forced on (?title=1, as test_title.mjs): the page and the game behind it, no error
+await page.goto(url + '?title=1', { waitUntil: 'domcontentloaded' });
+await page.waitForFunction('window.__front?.ready === true', null, { timeout: 120000 });
+await page.waitForFunction('window.__ready === true', null, { timeout: 180000 });
+await sleep(400);
+{ const s = await ev(() => ({ shown: !document.getElementById('front').hidden, state: window.__front.state, holds: window.__front.holds, run: window.__game.run.state }));
+  check('the page boots: the front page shows and holds a dive made ready behind it, with no console error', s.shown && s.holds && s.run === 'play' && !errors.length, JSON.stringify({ ...s, errors })); }
+
+// ---- 2. the front page: a key wakes it (Dive chosen); F goes full screen and F again leaves; Dive dives
+await page.keyboard.press('KeyQ'); await sleep(1500);
+{ const st = () => ev(() => ({ fs: !!document.fullscreenElement, cur: window.__front.cur, state: window.__front.state }));
+  const a = await st(); await page.keyboard.press('KeyF'); await sleep(500); const b = await st(); await page.keyboard.press('KeyF'); await sleep(500); const c = await st();
+  check('the front page wakes on a key with Dive chosen; F goes full screen and F again leaves it, the menu as it was', a.cur === 'dive' && a.state === 'menu' && !a.fs && b.fs && !c.fs && b.cur === 'dive' && c.cur === 'dive', JSON.stringify({ a, b, c })); }
+await page.keyboard.press('Enter');
+await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {});
+await sleep(800);
+{ const s = await ev(() => ({ state: window.__front.state, hidden: document.getElementById('front').hidden, play: window.__game.run.state, paused: window.__game.paused }));
+  check('Enter on Dive dives: the page is gone and the dive runs', s.state === 'gone' && s.hidden && s.play === 'play' && !s.paused, JSON.stringify(s)); }
+
+// from here the dive is stepped by the checks, not by real time (as in every suite)
+await ev(() => { window.__hold = true; const g = window.__game;
+  const none = () => ({ dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false });
+  window.T = { none, put(x, y, z, yaw = 0) { g.rig.reset(g.rig.pos.clone().set(x, y, z), yaw); g.snap(); }, idle(s) { g.sim(s, none()); },
+    // a fresh dive with nothing to hunt it: the biters and anglers gone, the hooks lifted out of the way (by y0: a hook's place is worked out from it every step)
+    calm(seed = 4242, segs = 14) { g.startRun(seed); g.run.hush = 0; g.run.segs = segs; g.run.longest = segs; g.run.debt.whole = segs; g.buildFish(segs);
+      for (const list of [g.foes.biters, g.foes.anglers || []]) for (const b of list) { b.alive = false; (b.mesh || b.group).visible = false; } for (const h of g.foes.hooks) h.y0 += 500; },
+    // the head put at (x, z), facing yaw
+    headAt(x, z, yaw) { this.put(x, g.world.height(x, z) + 1.6, z, yaw); g.sim(0.05, none()); const h = g.rig.snout; this.put(g.rig.pos.x + x - h.x, g.rig.pos.y, g.rig.pos.z + z - h.z, yaw); g.sim(0.1, none()); },
+    chip() { const el = document.getElementById('prompt'); return el.classList.contains('on') ? el.textContent : ''; },
+  }; });
+
+// ---- 3. a dive starts on each of the five bands, and runs a few seconds with everything live
+{ const s = await ev(() => { const g = window.__game, T = window.T, out = []; g.startRun(4242); g.run.safe = 1e9;
+    for (let f = 0; f < 5; f++) { if (f) g.enterFloor(f, false); T.idle(3); out.push({ f, floor: g.run.floor, state: g.run.state, name: g.world.floor.name, guard: !!g.guard }); } return out; });
+  check('a dive starts on each of the five bands and runs there', s.length === 5 && s.every((b) => b.floor === b.f && b.state === 'play' && !!b.name), JSON.stringify(s)); }
+
+// ---- 4. the pause menu: the Settings and the Keys chapters open on the right page
+{ await ev(() => { const g = window.__game; g.startRun(4242); g.setPaused(true); }); await sleep(300);
+  const look = () => ev(() => { const p = document.getElementById('pause'), shown = [...p.querySelectorAll('.ch')].filter((c) => c.offsetParent).map((c) => c.dataset.ch); return { on: p.classList.contains('on'), ch: p.dataset.ch, shown, keys: document.getElementById('pause-keys')?.textContent.length || 0, grid: document.getElementById('bind-grid')?.textContent.length || 0 }; });
+  const a = await look(); await page.click('#ch-settings'); await sleep(250); const b = await look(); await page.click('#btn-binds'); await sleep(250); const c = await look();
+  await ev(() => window.__game.setPaused(false));
+  check('the pause menu opens, and its Settings and Keys chapters open on the right page', a.on && b.ch === 'settings' && b.shown.includes('settings') && c.ch === 'keys' && c.shown.includes('keys') && c.grid > 40, JSON.stringify({ a, b, c })); }
+
+// ---- 5. one bite and one shed
+{ const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 0; T.idle(0.2); const before = g.run.segs;
+    g.bite(2, g.rig.spine.length, null, 'biter'); T.idle(0.3); const bitten = g.run.segs; g.run.safe = 0; g.shed(); T.idle(0.3);
+    return { before, bitten, shed: g.run.segs, decoys: g.foes.pieces.filter((p) => p.kind === 'decoy').length, boost: g.rig.boost > 0, state: g.run.state }; });
+  check('a bite at the tail takes its segments, and a shed costs three and leaves a decoy, the fish dashing off', s.bitten === s.before - 2 && s.shed === s.bitten - 3 && s.decoys === 1 && s.boost && s.state === 'play', JSON.stringify(s)); }
+
+// ---- 6. a shell picked up, and the gauge drawing it
+{ const s = await ev(() => { const g = window.__game, T = window.T; T.calm(21, 10); g.dropShells(); g.run.safe = 1e9; T.idle(0.4); const it = g.field.items.filter((x) => !x.kelp)[0];
+    T.put(it.x, it.y + 0.4, it.z, 0); T.idle(0.3); const bar = document.querySelector('#scale-bar svg');
+    const ticks = bar ? [...bar.querySelectorAll('path')].filter((p) => /^M[\d.]+ \d+(\.\d+)?V\d+$/.test(p.getAttribute('d')) && !p.classList.contains('next')).length : 0;
+    return { taken: it.taken, worn: g.run.shells.map((x) => `${x.type}@${x.seg}`), segs: g.run.segs, ticks, signs: document.querySelectorAll('#scale-shells i.shell').length, sockets: document.querySelectorAll('#scale-shells i.socket').length, text: document.getElementById('scale').textContent.trim() }; });
+  check('the head takes a shell lying in the band onto the body', s.taken && s.worn.length === 1, JSON.stringify(s));
+  check('the gauge draws: a tick a segment, the shell\'s sign over its cell, sockets over the free ones, the length in metres', s.ticks === s.segs + 1 && s.signs === 1 && s.sockets >= 2 && /\d+\.\d m/.test(s.text), JSON.stringify(s)); }
+
+// ---- 7. the interact chip at the crabs' stall, the octopus's den and the Keeper's stone; a real R at the stall buys
+{ await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 16); g.run.safe = 1e9; g.discs.give(100); T.idle(0.3); const tb = window.__sand.debug.table, yaw = 0.4;
+    T.headAt(tb.x - Math.sin(yaw) * (tb.size + 1), tb.z - Math.cos(yaw) * (tb.size + 1), yaw); });
+  const stall = await ev(() => ({ chip: window.T.chip(), discs: window.__game.discs.count }));
+  await page.keyboard.press('KeyR'); await ev(() => window.__game.sim(0.05, window.T.none()));
+  stall.after = await ev(() => ({ busy: !!window.__sand.state.market.busy, discs: window.__game.discs.count }));
+  check('at the hermit crabs\' stall the chip reads "R buy the shell", and a real R buys it', stall.chip === 'Rbuy the shell' && stall.after.busy && stall.after.discs < stall.discs, JSON.stringify(stall)); }
+{ const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 22); g.dropShells(); for (const t of ['horn', 'fan']) g.giveShell(t); g.discs.give(30); g.run.safe = 1e9; T.idle(0.2);
+    const G = window.__garden, P = G.plan, o = G.debug.off, x = P.x + o.x + Math.sin(P.facing) * 9, z = P.z + o.z + Math.cos(P.facing) * 9; T.put(x, g.world.height(x, z) + 2, z, P.facing + Math.PI); T.idle(0.5);
+    const w0 = G.debug.where('den', 0), w = { x: w0.x + o.x, z: w0.z + o.z };
+    for (let t = 0; t < 14; t += 1 / 30) { const h = g.rig.snout, dx = w.x - h.x, dz = w.z - h.z, d = Math.hypot(dx, dz); if (d < 0.5) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, amount: 0 }); }
+    return { verb: g.interactOffer()?.verb || null, chip: T.chip() }; });
+  check('at the octopus\'s den the chip reads "R ask him to lay out your shells"', s.verb === 'ask him to lay out your shells' && s.chip === 'R' + s.verb, JSON.stringify(s)); }
+{ const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 0; T.idle(0.2);
+    const btn = document.getElementById('dev-keeperstone'); btn.click(); T.idle(0.3); const st = window.__bribe.debug.at();
+    for (let t = 0; t < 20; t += 1 / 30) { const h = g.rig.snout, dx = st.x - h.x, dz = st.z - h.z, dd = Math.hypot(dx, dz); if (dd < 0.6) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, amount: 0 }); }
+    return { verb: g.interactOffer()?.verb || null, chip: T.chip(), discs: g.discs.count, met: g.guard.state.met }; });
+  check('at the Keeper\'s stone (by the Workbench, with his price) the chip reads "R pay the Keeper"', s.verb === 'pay the Keeper' && s.chip === 'R' + s.verb && s.discs === 40 && !s.met, JSON.stringify(s)); }
+
+// ---- 8. the rift opens when its keeper falls, and the fish goes down a band
+{ const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 1e9; T.idle(0.3); const w = g.world.goal, r = g.world.rift;
+    g.guard.debug.fall(); T.put(w.x, r.y + 3, w.z, 0); T.idle(4.5); const open = g.guard.seal.state.gone;
+    T.put(w.x + r.tx * 14 + r.nx * r.mid(14), r.y - 9, w.z + r.tz * 14 + r.nz * r.mid(14), 0); T.idle(0.1); const s1 = g.run.state; T.idle(3);
+    return { open, s1, floor: g.run.floor, state: g.run.state, name: g.world.floor.name }; });
+  check('with the keeper fallen the seal opens, and diving into the rift takes the fish down to the second band', s.open && s.s1 === 'descend' && s.floor === 1 && s.state === 'play', JSON.stringify(s)); }
+
+// ---- 9. the end screen shows and gives the mouse back (the adventure camera holds it; a click on the water takes it, if this browser grants it)
+{ await ev(() => { const g = window.__game; g.startRun(4242); g.setMode('look'); g.setPaused(false); window.__hold = false; });
+  await page.mouse.move(700, 420); await page.mouse.click(700, 420);
+  await page.waitForFunction(() => window.__game.look.locked || window.__game.look.free, null, { timeout: 8000 }).catch(() => {});
+  const before = await ev(() => ({ locked: window.__game.look.locked, el: !!document.pointerLockElement }));
+  await ev(() => window.__game.die()); await page.waitForFunction(() => document.getElementById('end').classList.contains('on'), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction(() => !document.pointerLockElement && !window.__game.look.locked, null, { timeout: 8000 }).catch(() => {}); // (the browser's word that the lock is gone comes as an event, a moment after the end card: wait for it, as test_controls does)
+  const after = await ev(() => ({ end: document.getElementById('end').classList.contains('on'), state: window.__game.run.state, locked: window.__game.look.locked, el: !!document.pointerLockElement, focus: document.activeElement?.id }));
+  await ev(() => { window.__hold = true; window.__game.setMode('point'); });
+  if (!before.locked) console.log('      (this browser did not grant the pointer lock: the release is checked only as "not held")');
+  check('the end screen shows, with Dive again on the keyboard, and the mouse is given back', after.end && after.state === 'dead' && after.focus === 'btn-again' && !after.locked && !after.el, JSON.stringify({ before, after })); }
+
+// ---- 10. and nothing anywhere wrote an error
+check('no page error or console error in the whole run', !errors.length, errors.slice(0, 5).join(' | '));
+
+await browser.close(); server.close();
+console.log(`\n${failures ? `${failures} check(s) failed` : 'all quick checks passed'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+process.exitCode = failures ? 1 : 0;

@@ -10,7 +10,7 @@ export async function kitefinChecks(ev, check) {
   check('the grown Tail-biter is drawn as a kitefin shark (its own model, a jaw of its own, about 500 triangles) and hunts exactly as before: bites 2, chases at 3.8 m/s, roams at 1.2, within 14 m, never gives up, no rest, awake at once, with a station; it is still called the Tail-biter and its library entry describes the kitefin',
     s.hunt === 'biter,2,3.8,1.2,14,Infinity,0,0,true' && s.name === 'Tail-biter' && s.about && s.jaw && s.tris > 400 && s.tris < 650, JSON.stringify(s));
   // the tell: closing on a tail it drops its jaw (only a look: the bite is judged as before), shuts it on the bite and works it as it takes its piece; the tail beats all the while
-  s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.enterFloor(1, false); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500;
+  s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.enterFloor(1, false); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.y0 += 500;
     const [b, ...rest] = g.foes.biters; for (const o of rest) { o.alive = false; o.mesh.visible = false; } g.run.safe = 1e9; g.sim(0.2, T.none());
     const N = g.rig.joints.length - 1, tail = g.rig.joints[N]; b.pos.set(tail.x + 0.5, tail.y + 0.3, tail.z - 6); b.vel.set(0, 0, 0); b.cool = 0; b.state = 'roam'; g.run.safe = 0;
     const jaw = () => b.actor.parts.jaw.rotation.x, beat = () => b.actor.body.material.userData.swim.value; let far = null, wide = 0, atBite = null, chew = [], beat0 = beat(), segs = g.run.segs, prev = 0;
