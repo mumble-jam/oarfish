@@ -21,6 +21,8 @@ Brief: `/home/claude/brief/crater-look.md` (George's go, 28 Nov, 10:35) and the 
 - [x] Step 4: checks in test_game (6), test_leaf (1), test_controls (1), test_boss (1).
 - [x] squid-play merged twice (0a64ad6, b29c39d; one conflict in `window.__game`'s list, both kept).
 
+- [x] Off as shipped (the owner, 28 Nov, 14:09: 'honestly I don't like it a lot... for now let's keep it turned off by default'): `CRATER.shipped` false, the box unticked; the switch, the code and every number kept for later. The checks turn it on first; one holds that a first visit has none of it.
+
 ## Decisions
 - The drop is the side the rift lies on from the start (the brief's reading); the last band's is the palace's side. Kept because it makes the way down point at the middle of the crater, and the opening hangs over that side, so looking up toward the rift is looking up the crater.
 - The opening is not straight overhead but toward the drop, `elev` 70 on the rim down to 23 degrees in the fifth band: the adventure camera at its highest tilt sees about 37 degrees above eye level, so an opening straight overhead would never be seen. Read as the mouth of the crater seen up its far side.

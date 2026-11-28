@@ -3,7 +3,7 @@
 //   --rift: over the middle of each band's rift, its keeper alive (the rift as it is closed), read from the world; --shoal: the closed rift in its second look (seal.js);
 //   --look: from the adventure camera (feel.mode 'look'), --plate: from the plate's camera ('point'); neither: whichever the game opens on (the plate, asked for below, when nothing is saved)
 //   --coat <n>: the fish carries n discs (discs.js; the coat draws at most DISCS.coat.cap of them)
-//   --tilt <rad>: the camera's tilt for the frame drawn (0.1: the adventure camera a little up, so the far backdrop is in view); --nocrater: the "Crater backdrop" switch off
+//   --tilt <rad>: the camera's tilt for the frame drawn (0.1: the adventure camera a little up, so the far backdrop is in view); --nocrater: the "Crater backdrop" switch off (it is on otherwise, though off as shipped)
 //   GAME_ROOT=<another checkout> measures the game there, with this tool (to measure the same spot before a change)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -32,7 +32,7 @@ const coat = +(flag('--coat') || 0), at = flag('--at'), bloom = flag('--bloom'),
 const which = args.map(Number); // the bands to measure: all of them, or those named
 for (const f of which.length ? which : [0, 1, 2, 3, 4]) {
   const r = await page.evaluate(async ([f, spot, bloom, rift, seal, mode, coat, tilt, nocrater]) => {
-    const g = window.__game; if (nocrater && g.crater) g.crater.switchTo(false, false); if (g.devSee) g.devSee.seal = seal; if (mode) g.setMode(mode); g.startRun(4242); if (f) g.enterFloor(f, false); g.run.safe = 1e9; if (coat && g.discs) g.discs.give(coat);
+    const g = window.__game; if (g.crater) g.crater.switchTo(!nocrater, false); // on unless --nocrater (it is off as shipped) if (g.devSee) g.devSee.seal = seal; if (mode) g.setMode(mode); g.startRun(4242); if (f) g.enterFloor(f, false); g.run.safe = 1e9; if (coat && g.discs) g.discs.give(coat);
     const p = rift && g.world.rift ? [g.world.goal.x, g.world.goal.z] : bloom && g.world.bloom ? [g.world.bloom.x, g.world.bloom.z] : spot; // stood there, a few metres back along the way it is then swum for two seconds
     if (p) { const x = p[0] - 0.6 * 3.5, z = p[1] - 0.8 * 3.5; g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 3, z), Math.atan2(0.6, 0.8)); g.snap(); }
     if (tilt !== null) { g.cam.ease = null; g.cam.pitch = +tilt; g.snap(); }
