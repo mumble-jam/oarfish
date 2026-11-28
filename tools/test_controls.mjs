@@ -487,6 +487,23 @@ await ev(() => { try { localStorage.clear(); } catch {} });
   check('Screen shake starts full on a first visit, and turned off it is off again on the next visit', fresh.shake === 1 && fresh.dial === 100 && kept.shake === 0 && kept.dial === 0 && kept.saved === 0, JSON.stringify({ fresh, kept }));
   await p3.evaluate(() => { try { localStorage.clear(); } catch {} }); await p3.context().close(); }
 
+// ---- a lone giant mouse movement is the browser's fault and is thrown away; a hard flick and a stalled frame's saved-up movement are not
+{ const r = await ev(() => { const g = window.__game, G = g.mouseGuard; let t = 1000;
+    const E = (dx, dy = 0, gap = 16, raw = null) => { t += gap; return { movementX: dx, movementY: dy, timeStamp: t, getCoalescedEvents: raw ? () => raw.map((x) => ({ movementX: x, movementY: 0 })) : undefined }; };
+    const run = (list) => { Object.assign(G, { avg: 0, lastRaw: 0, at: t, held: null, dropped: 0, biggest: 0 }); let sum = 0; for (const e of list) sum += g.mouseTurn(e)[0]; return { sum, dropped: G.dropped, biggest: Math.round(G.biggest) }; };
+    return {
+      spike: run([E(5), E(6), E(4), E(1200), E(5), E(6)]),                                  // whole events only: 26 px of hand, one lone 1200
+      flick: run([E(30), E(80), E(200), E(400), E(600), E(500), E(200), E(40)]),            // a hard flick: every event grows out of the last
+      sudden: run([E(4), E(5), E(700), E(650), E(300), E(20)]),                             // from rest, and it goes on: held one event, then used
+      stall: run([E(5), E(6), E(900, 0, 150), E(5)]),                                       // a frame that stalled 150 ms hands over what the hand did meanwhile
+      raw: run([E(12, 0, 16, [4, 4, 4]), E(1010, 0, 16, [3, 1000, 4, 3]), E(9, 0, 16, [3, 3, 3])]), // the raw events show the lone one inside an event
+      rawFlick: run([E(90, 0, 16, [20, 30, 40]), E(540, 0, 16, [120, 180, 240]), E(600, 0, 16, [240, 200, 160])]),
+    }; });
+  check('a lone giant mouse movement between small ones is thrown away, by whole events and by the raw ones inside an event, and counted', r.spike.sum === 26 && r.spike.dropped === 1 && r.spike.biggest === 1200 && r.raw.sum === 31 && r.raw.dropped === 1 && r.raw.biggest === 1000, JSON.stringify({ spike: r.spike, raw: r.raw }));
+  check('a hard flick, a flick from rest that goes on, and the movement saved up over a stalled frame all turn the view in full', r.flick.sum === 2050 && !r.flick.dropped && r.sudden.sum === 1679 && !r.sudden.dropped && r.stall.sum === 916 && !r.stall.dropped && r.rawFlick.sum === 1230 && !r.rawFlick.dropped, JSON.stringify({ flick: r.flick, sudden: r.sudden, stall: r.stall, rawFlick: r.rawFlick }));
+  const said = await ev(() => { const g = window.__game; g.mouseGuard.dropped = 0; if (g.run.state !== 'play') g.startRun(4242); document.getElementById('dev-mousejumps').click(); return document.getElementById('dev-msg').textContent; });
+  check('the Workbench says how many were thrown away', /None since the page opened/.test(said), said); }
+
 await browser.close(); server.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nall control checks passed');
 process.exit(failures ? 1 : 0);
