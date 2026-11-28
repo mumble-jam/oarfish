@@ -74,7 +74,8 @@ export const SANDFLAT = {
   // lets the fish be, as before, so a fish with no shell can buy. With too few discs the empty places on the table blink and nothing is taken, and
   // the market waits `refuse` seconds before it reads the fish again; with no room on the body for one more shell, likewise. trades: in a dive (the
   // prices are DISCS.price, one for each). The price is laid on the table without words: createBoard in discs.js.
-  market: { table: 1, scale: 2, gap: 0.27, foot: 0.75, reach: 0.45, ease: 1.4, drift: 4, slow: 1.4, hold: 1.2, trades: 6, shy: 2.6, probe: 0.9, turn: 0.8, fall: 0.8, glow: 0.55, lift: 0.9, stock: { out: 0.8, size: 0.2 }, refuse: 2.5 },
+  market: { table: 1, scale: 2, gap: 0.27, foot: 0.75, reach: 0.45, ease: 1.4, drift: 4, slow: 1.4, hold: 1.2, trades: 6, shy: 2.6, probe: 0.9, turn: 0.8, fall: 0.8, glow: 0.55, lift: 0.9, stock: { out: 0.8, size: 0.2 }, refuse: 2.5,
+    clear: 0.2, swing: [0, Math.PI, 0.5, Math.PI - 0.5, 1, Math.PI - 1, Math.PI / 2] }, // clear: how far out from under any table's edge each crab of the line stands, in its own size. swing: the turns the line is tried at about the head of it, in order (as it was, the other way along, then swung out toward the flat's middle); the first that stands clear is taken
   // THE BURROWS. scale: of the model (already four times the real pair). A fright: a dash within `dash` m, or any part of the body nearer than `close`,
   // or nearer than `scare` and faster than `fast` m/s: both go down, and stay down till the body has been gone or still `hide` seconds. Nearer than
   // `wary` and faster than `still`: the goby flicks and the shrimp waits in the mouth. Otherwise the shrimp works, a load every `load` seconds; and while
@@ -126,6 +127,21 @@ export function circleSites(S) {
 //   rig; playing(); shells() (what the body wears: [{ type, seg }]); setDown(seg): that shell off the body, its kind returned; drop(x, z, type): a shell
 //   lying to be taken; pool() (the kinds this dive may turn up); say(id, text); gulp(i, n, v); moment(kind); kept() / keep(v): what the nest holds
 //   for the sand flat; fresh: is this the dive's first sight of the flat (a new dive: the circle moves on a step); rest(): the breath back; seed
+// Where the market's line stands. The head of it is at the foot of its table, toward the flat's middle; the line runs from there, each crab a
+// size down. A line laid straight along the table's side could run in under the next table (George, 28 Nov: 'the 3rd crab, and a bit of the 4th,
+// is under the table'), so the line is turned about its head until every crab stands clear of every table. Geometry alone: draws no numbers.
+export function marketLine(S) {
+  const K = SANDFLAT.market, table = S.tables[Math.min(K.table, S.tables.length - 1)];
+  const mid = { x: S.x - table.x, z: S.z - table.z }, ml = Math.hypot(mid.x, mid.z) || 1; mid.x /= ml; mid.z /= ml; // from the table toward the flat's middle
+  const foot = { x: table.x + mid.x * (table.size + K.foot), z: table.z + mid.z * (table.size + K.foot) }; // where a shell set down lands: the head of the line
+  const sizes = [...HERMIT.sizes].reverse(), ds = []; { let d = 0; sizes.forEach((k0, i) => { const k = k0 * K.scale; if (i) d += K.gap * (k + sizes[i - 1] * K.scale); else d = 0.2 * k; ds.push({ d, k }); }); } // the biggest first, at the head of the line
+  const tan0 = { x: mid.z, z: -mid.x }, turned = (a) => ({ x: tan0.x * Math.cos(a) - tan0.z * Math.sin(a), z: tan0.x * Math.sin(a) + tan0.z * Math.cos(a) }); // a turn of +90 degrees points at the flat's middle
+  const clearOf = (u) => Math.min(...ds.map(({ d, k }) => Math.min(...S.tables.map((t) => Math.hypot(foot.x + u.x * d - t.x, foot.z + u.z * d - t.z) - t.size - K.clear * k))));
+  let tan = tan0, clear = clearOf(tan0), swing = 0;
+  if (clear < 0) for (const a of K.swing) { const u = turned(a), c = clearOf(u); if (c > clear) { tan = u; clear = c; swing = a; } if (c >= 0) break; }
+  return { table, mid, foot, tan, ds, clear, swing, was: clearOf(tan0) };
+}
+
 export function createSandflat(scene, world, hooks) {
   const S = world.quiet.sandflat, T = world.size, rig = hooks.rig, ground = (p) => { p.y = world.drawn(p.x, p.z); return p; };
   const root = new THREE.Group(); root.name = 'sandflat'; scene.add(root); // everything here, in the band's first copy; moved to the copy the fish is in
@@ -217,10 +233,7 @@ export function createSandflat(scene, world, hooks) {
   }
 
   // ================================================================ the market
-  const K = SANDFLAT.market, table = S.tables[Math.min(K.table, S.tables.length - 1)];
-  const mid = { x: S.x - table.x, z: S.z - table.z }, ml = Math.hypot(mid.x, mid.z) || 1; mid.x /= ml; mid.z /= ml; // from the table toward the flat's middle
-  const tan = { x: mid.z, z: -mid.x }; // along the line
-  const foot = { x: table.x + mid.x * (table.size + K.foot), z: table.z + mid.z * (table.size + K.foot) }; // where a shell set down lands: the head of the line
+  const K = SANDFLAT.market, { table, mid, foot, tan } = marketLine(S); // tan: along the line, turned clear of every table
   const kinds = []; { const pool = [...(hooks.pool() || Object.keys(SHELLS))]; for (let i = 0; i < HERMIT.sizes.length && pool.length; i++) kinds.push(pool.splice(Math.floor(r() * pool.length), 1)[0]); }
   const lineYaw = yawTo(-tan.x, -tan.z); // each faces up the line, toward the head of it
   const crabs = []; { let d = 0; const sizes = [...HERMIT.sizes].reverse(); // the biggest first, at the head of the line
