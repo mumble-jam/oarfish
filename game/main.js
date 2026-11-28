@@ -217,7 +217,13 @@ export async function start(saved = {}) {
   const kit = createShellKit();
   // ---- discs (discs.js): the lost civilisation's coins. They lie about the ruins, stick to the body that swims over them and are carried as a coat
   // (one instanced draw, laid by discs.layOn), burst off what a bite hits, and pay the hermit crabs. For this dive only. Every number is in DISCS
-  const discs = createDiscs(scene, { rig, segs: () => run.segs, whole: () => Math.round((rig.taper || 1) * rig.spine.length), wrap: (d) => wrapD(d),
+  // The disc magnet's strength (discs.js, DISCS.magnet): multipliers of its range and its pull, read by discs.js through `magnet` below, every
+  // frame. This is the one place a shell perk would strengthen it ('a cowrie pulls discs like a magnet', a stronger pull for a rarer set of
+  // shells): return bigger numbers here. The Workbench's `Disc magnet` tries a stronger one (MAGNET_TRY), for this dive only: never saved
+  const MAGNET_TRY = [{ range: 1, pull: 1 }, { range: 3, pull: 1.5 }, { range: 6, pull: 2 }];
+  let magnetTry = 0;
+  function discMagnet() { const m = MAGNET_TRY[magnetTry] || MAGNET_TRY[0]; return { range: m.range, pull: m.pull }; }
+  const discs = createDiscs(scene, { rig, segs: () => run.segs, whole: () => Math.round((rig.taper || 1) * rig.spine.length), wrap: (d) => wrapD(d), magnet: () => discMagnet(),
     chime: (k) => { music.coin(k); buzz(0, 0.08, 25); },
     said: (what) => { if (what === 'first') say('disc', 'A stamped disc from the ruins. It stuck to you. Shiny things gather on your body as you swim over them; the hermit crabs know what they are worth.', 9);
       else if (what === 'scatter') say('scatter', 'A bite knocks your discs loose. They drift down for a few seconds: swoop back through them to take them again.', 8, 'warn'); } });
@@ -507,6 +513,7 @@ export async function start(saved = {}) {
     $('end').classList.remove('on'); $('fade').classList.remove('on');
     tail.dive(); // whole again
     discs.reset(); // discs are for this dive only
+    magnetTry = 0; { const b = document.getElementById('dev-magnet'); if (b) b.textContent = 'Disc magnet: ×1'; } // the Workbench's stronger magnet is not kept into a new dive
     buildFish(run.segs);
     enterFloor(0, false);
     moment('start');
@@ -630,7 +637,8 @@ export async function start(saved = {}) {
     const N = rig.joints.length - 1, j = rig.joints[clamp(Math.round(N * HAUL.at), 1, N)]; // it rides under the middle of the body
     f.x = j.x; f.z = j.z; f.y = j.y - 0.62; f.mesh.position.set(f.x, f.y, f.z); f.mesh.rotation.y += dt * 0.4;
     const r = world.rift, there = r ? r.in(rig.pos.x, rig.pos.z) > r.ledge + 0.4 : Math.hypot(wrapD(rig.pos.x - world.goal.x), wrapD(rig.pos.z - world.goal.z)) < 5;
-    if (there) { discs.burst(f.x, f.y + 0.6, f.z, DISCS.pay.haul); run.haul = null; f.held = false; f.gone = true; run.hauled++; nest.fragments++; store.set('oarfish.nest', nest); moment('cache'); run.kick = Math.max(run.kick, 0.5); flash.material.opacity = Math.max(flash.material.opacity, 0.25);
+    if (there) { discs.offering(f.x, f.y + 0.6, f.z, DISCS.pay.haul); // thrown up over the rift, to be swept up before they sink into it (DISCS.offering)
+      run.haul = null; f.held = false; f.gone = true; run.hauled++; nest.fragments++; store.set('oarfish.nest', nest); moment('cache'); run.kick = Math.max(run.kick, 0.5); flash.material.opacity = Math.max(flash.material.opacity, 0.25);
       if (r && world.react?.earn('offer')) say('offer', 'The rift took your offering. It is carved on this band\u2019s mural now, and the toll is lighter for it.', 8, 'teach', { while: () => true }); } // (at once: what it interrupts comes back after it) // an offering to the rift: the mural's third carving
   }
   // A cache has been opened by one of the body puzzles in the ruins (world.js, PUZZLE): what was put by in it comes to the mouth, as a
@@ -1706,6 +1714,10 @@ export async function start(saved = {}) {
     mk('dev-discskinds', 'Three of every kind', () => { for (const k of Object.keys(MATERIALS)) discs.give(3, k); });
     mk('dev-discscatter', 'Scatter my discs', () => { if (!discs.count) return 'No discs to scatter: take some first.'; discs.bite(Math.round(run.segs / 2), run.segs); }); // as a bite in the middle of the body would, and nothing hurt
     mk('dev-discsdrop', 'Drop 12 around me', () => { const a = rig.forward; discs.burst(rig.snout.x + a.x * 3, rig.snout.y + 0.5, rig.snout.z + a.z * 3, 12); });
+    // the disc magnet a shell perk might give (discMagnet): range and pull, ×1, ×3, ×6 by turns; for this dive only, never saved
+    const mag = document.createElement('button'); mag.type = 'button'; mag.id = 'dev-magnet'; mag.textContent = 'Disc magnet: ×1'; row.append(mag);
+    mag.addEventListener('click', () => { magnetTry = (magnetTry + 1) % MAGNET_TRY.length; const m = MAGNET_TRY[magnetTry]; mag.textContent = `Disc magnet: ×${m.range}`;
+      showDev(magnetTry ? `Discs fly to you from ${(DISCS.magnet.range * m.range).toFixed(1)} m (${m.pull}× the pull), as a magnet shell might. For this dive only.` : 'The plain magnet: discs fly to you from about a metre.'); });
     $('dev-msg').before(row);
   }
   { // ---- testing tools for the mural and the rift's toll (world.js, MURAL; LENGTH.toll): go to the stele, win its next carving, a fragment in hand by the rift
@@ -2464,6 +2476,7 @@ export async function start(saved = {}) {
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read
   };
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
+  Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try
   Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep }, fryCrest: { value: fryCrest }, crest: { value: crest }, phraseStep: { value: () => phraseStep(run.debt) } }); // young fry and the debt (fry.js)
   return true;
 }
