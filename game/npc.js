@@ -52,6 +52,9 @@ const swarmStates = [{ id: 'calm', name: 'Loose', threat: 0, pack: 1 }, { id: 'b
   { id: 'sheet', name: 'In the dark', threat: 0, pack: 1, slack: TEMPER.glow.slack, tall: TEMPER.glow.flat }];
 const swarmOf = (kind) => ({ group: 'Swarms', role: 'Food. A swarm is taken whole, by a body long enough to go round it.', swarm: true, length: 0.43, swim: { amp: 0.022, waves: 2.6, nose: 0.16, length: 0.43 }, beat: [11, 0], build: (pal) => model.swarmFish(kind, pal), states: swarmStates, place });
 
+// The young Tail-biter of the first band (`youngbiter`): its size against the grown one's model, and how far its colours were taken toward a pale
+// lilac (#f1e6f2) to make its palette below. (How it hunts is foes.js's BITERS.young.)
+export const YOUNG = { size: 0.6, pale: 0.45 };
 export const NPCS = [
   { id: 'sprat', name: 'Sprat', bands: [0, 1], about: 'The small silver fish of the two bands that have light. A yellow line down the flank; the back takes a cool shadow so a swarm reads from above.', ...swarmOf(0),
     palette: { back: '#a2bcd4', stripe: '#fff0b4', ...SCHOOL } },
@@ -76,6 +79,13 @@ export const NPCS = [
     palette: { back: '#3f2550', flank: '#6d4180', bar: '#583369', belly: '#a981b3', fins: '#e2566b', finDark: '#b8364f', jaw: '#2d1a3a', eye: '#eaff7c' },
     build: (pal) => model.biter(pal), swim: { amp: 0.055, waves: 2.4, nose: 0.44, length: 0.9 }, beat: [4, 3],
     states: [{ id: 'roam', name: 'Roaming', speed: 1.2 }, { id: 'hunt', name: 'Hunting', speed: 3.8 }, { id: 'stun', name: 'Stunned', speed: 0, wobble: true }] },
+  // The lighter grade of the first band (BITERS.young in foes.js says how it hunts): the Tail-biter's own model at YOUNG.size, in its colours taken
+  // YOUNG.pale of the way to a pale lilac, so it reads as a young one of the same animal. The palette is written out so the library can change it.
+  { id: 'youngbiter', group: 'Hunters', name: 'Young Tail-biter', bands: [0], length: +(0.9 * YOUNG.size).toFixed(2), role: 'Goes for the back half of the body, as the grown ones do, but takes one segment where they take two, swims slower than a swimming body and soon gives up the chase. A dash head-first breaks it.',
+    about: 'A Tail-biter not yet grown: the same deep chest, underbite and tall fin, at a little over half the size and paler, the red of its fins still pink. Two keep to the open water halfway to the rift.',
+    palette: { back: '#8f7c99', flank: '#a88bb3', bar: '#9d84a7', belly: '#c9aecf', fins: '#e997a8', finDark: '#d28598', jaw: '#85768d', eye: '#eaff7c' },
+    build: (pal) => model.biter(pal).scale(YOUNG.size, YOUNG.size, YOUNG.size), swim: { amp: 0.055 * YOUNG.size, waves: 2.4, nose: 0.44 * YOUNG.size, length: 0.9 * YOUNG.size }, beat: [5, 3.5],
+    states: [{ id: 'roam', name: 'Roaming', speed: 1 }, { id: 'hunt', name: 'Hunting', speed: 3 }, { id: 'stun', name: 'Stunned', speed: 0, wobble: true }] },
   { id: 'angler', group: 'Hunters', name: 'Angler', bands: [2, 3, 4], length: 1.6, role: 'Hangs behind one warm light and lunges at what comes to it. It swallows a bait whole.',
     about: 'A globe of a fish, all mouth, with a rod over its head. It sits on the old lamp plinths, where the lamps used to be.',
     palette: { back: '#221d36', skin: '#322d4b', wart: '#2a2540', belly: '#4d4770', gum: '#2a0f20', fins: '#474066', finTip: '#6a6190', eye: '#c8ecff', lure: '#ffd27a', glow: '#ffc56a' },

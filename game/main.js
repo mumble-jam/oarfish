@@ -7,7 +7,7 @@ import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder } from './npc.js';
 import { createWorld, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap } from './world.js';
-import { createFoes } from './foes.js';
+import { createFoes, gradeOf, BITERS } from './foes.js';
 import { createMusic } from './music.js';
 import { createPad, BTN } from './pad.js';
 import { createSum } from './boss.js';
@@ -472,11 +472,15 @@ export async function start(saved = {}) {
     const F = world.floor;
     const how = dev === 'pad' ? 'pad' : touch ? 'touch' : feel.mode; // name the control the player actually has
     if (index === 0) say('loop', `${{ pad: `Hold ${pb('wrap')} beside a small swarm to wrap round it.`, touch: 'Hold a finger on a small swarm, or draw a circle round it.', look: `Hold ${kb('wrapL')} or ${kb('wrapR')}, or the left mouse button, beside a small swarm to wrap round it.`, point: `Hold ${kb('wrapL')} or ${kb('wrapR')} beside a small swarm to wrap round it.` }[how]} Go most of the way round and it is yours, whole.`, 9);
-    if (F.biters && !said.has('biters')) { say('biters', 'Biters go for your tail and fear your head. Coil up, face them, or close a loop round them.', 9); say('shed', `${{ pad: pb('shed'), touch: 'Shed', look: kb('shed'), point: kb('shed') }[how]} drops your tail as bait, for three segments. Hunters go to it: ram them there, or wrap them.`, 9); }
-    if (F.biters && !said.has('ram')) say('ram', `${{ pad: `Tap ${pb('sprint')}`, touch: 'Tap Dash', look: `Tap ${kb('sprint')}`, point: `Tap ${kb('sprint')}` }[how]} to dash. Dash head-first into a biter and you break it.`, 8);
+    if (F.biters && !gradeOf(F).lay) teachBiters(how); // where the biters are laid away from the start (the first band's young ones), when the first is met: see the step
     if (feel.mode === 'look') cam.ease = { yaw: rig.yaw + Math.PI, pitch: cam.pitch, t: 1 }; // start each band from behind the fish
     if (F.anglers && !said.has('lures')) say('lures', 'A cloud of small cold lights is food. A single warm light is a lure.', 9);
     if (index === FLOORS.length - 1) say('palace', 'The palace gate is near. Swim through it.', 9);
+  }
+  // the three lines about biters, shedding and ramming; each said once
+  function teachBiters(how = dev === 'pad' ? 'pad' : touch ? 'touch' : feel.mode) {
+    if (!said.has('biters')) { say('biters', 'Biters go for your tail and fear your head. Coil up, face them, or close a loop round them.', 9); say('shed', `${{ pad: pb('shed'), touch: 'Shed', look: kb('shed'), point: kb('shed') }[how]} drops your tail as bait, for three segments. Hunters go to it: ram them there, or wrap them.`, 9); }
+    if (!said.has('ram')) say('ram', `${{ pad: `Tap ${pb('sprint')}`, touch: 'Tap Dash', look: `Tap ${kb('sprint')}`, point: `Tap ${kb('sprint')}` }[how]} to dash. Dash head-first into a biter and you break it.`, 8);
   }
   function startRun(seed = (Math.random() * 1e6) | 0) {
     session.dives++;
@@ -1664,6 +1668,16 @@ export async function start(saved = {}) {
       return n ? null : 'No room for more shells.'; });
     $('dev-msg').before(row);
   }
+  { // ---- a testing tool for the first band's young Tail-biters (foes.js, BITERS.young): the fish put down 14 m from the nearest, facing it, and that one awake
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-young';
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'dev-youngbiter'; b.textContent = 'Go to a young Tail-biter';
+    b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); if (run.floor !== 0) enterFloor(0, false);
+      const all = foes.biters.filter((o) => o.alive && o.grade?.lay); if (!all.length) return showDev('No young Tail-biter left in this band.');
+      const y = all.reduce((a, o) => (o.pos.distanceTo(rig.snout) < a.pos.distanceTo(rig.snout) ? o : a)), away = Math.atan2(world.spawn.x - y.pos.x, world.spawn.z - y.pos.z); // on its side toward the start
+      const x = y.pos.x + Math.sin(away) * 14, z = y.pos.z + Math.cos(away) * 14; rig.reset(new THREE.Vector3(x, world.height(x, z) + 3, z), away + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.5;
+      for (const o of all) o.wake = 0; stir(); setPaused(false); if (e.isTrusted) grab(true); });
+    row.append(b); $('dev-msg').before(row);
+  }
   {
     const ls = $('f-look');
     ls.value = Number.isFinite(fp.look) ? fp.look : SHIPPED_FEEL.look;
@@ -2223,6 +2237,7 @@ export async function start(saved = {}) {
       ctx.truce = st ? { x: st.cx, y: st.top + 0.9, z: st.cz, r: lerp(CLEAN.ring[0], CLEAN.ring[1], st.k), call: CLEAN.call, most: CLEAN.most, grace: CLEAN.grace } : null; }
     ctx.fear = clamp(0.45 * rig.length, 0.6, 1.75); // a short body cannot hide its tail behind its own head
     foes.update(dt, ctx);
+    if (run.state === 'play' && !said.has('ram') && foes.biters.some((b) => b.alive && b.grade?.lay && b.pos.distanceTo(rig.snout) < b.grade.sense + 8)) teachBiters(); // the first young Tail-biter met
     bloom?.update(dt, camera);
     fryStep(dt);
     reef?.update(dt);

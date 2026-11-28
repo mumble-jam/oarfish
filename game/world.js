@@ -12,6 +12,7 @@ import { layQuiet, laneDistance, QUIET } from './quiet.js';
 import { shellSpots } from './shells.js';
 import { FRY } from './fry.js';
 import { seeThrough } from './sight.js';
+import { gradeOf } from './foes.js';
 
 export const BASE = 144; // a band is this far across unless it says otherwise. What a band counts (rocks, kelp, the wave counts of its bed) is counted for a square of this size
 const CELL = 3, GRID = 46;
@@ -92,7 +93,7 @@ export const canWrap = (total, room) => (0.9 * total) / GATE.sweep >= room * GAT
 // rings were given their own places in each band. It is left in the lists as it was found. Give it a builder and both bands would gain a ruin and be laid out anew.
 export const FLOORS = [
   { name: 'The sunlight zone', depth: 40, water: '#2b93a3', sky: '#e2f8ff', bed: '#4f97a0', hemi: 2.0, sun: 2.3, lamp: 0, lampReach: 30, fog: [0.75, 42], seaLight: 0.2, shafts: 0.42, fishGlow: 0, finGlow: 0,
-    rocks: 170, kelp: 46, coral: 150, glow: 0, schools: 'sssssmmlh', kinds: '......b..', biters: 0, hooks: 2, anglers: 0, ruins: ['ring', 'gate', 'remains'], size: 204, way: 100, home: 144 },
+    rocks: 170, kelp: 46, coral: 150, glow: 0, schools: 'sssssmmlh', kinds: '......b..', biters: 2, grade: 'young', hooks: 2, anglers: 0, ruins: ['ring', 'gate', 'remains'], size: 204, way: 100, home: 144 },
   { name: 'The edge of light', depth: 180, water: '#1d6f8e', sky: '#bfe6f5', bed: '#2f6f85', hemi: 1.5, sun: 1.35, lamp: 3, lampReach: 26, fog: [0.7, 36], seaLight: 0.1, shafts: 0.22, fishGlow: 0.2, finGlow: 0.12,
     rocks: 180, kelp: 34, coral: 90, glow: 30, schools: 'ssssmmml', kinds: '...b.t..', biters: 3, hooks: 6, anglers: 0, ruins: ['gate', 'remains', 'arch'] },
   { name: 'The twilight zone', depth: 450, water: '#12426a', sky: '#7fb4d8', bed: '#173f5e', hemi: 0.85, sun: 0.4, lamp: 10, lampReach: 24, fog: [0.62, 28], seaLight: 0.03, shafts: 0, fishGlow: 0.7, finGlow: 0.3,
@@ -1106,7 +1107,7 @@ float seaLight(vec2 p, float t) {
     fragments.push({ x, y: drawnY(x, z) + LIE, z, yaw: xr(0, 6.28), tilt: xr(1.2, 1.36), held: false, gone: false, sink: 0, mesh: null, ring: { x, z, left: 1, can: true, threat: 1, orbit: 1.5 } }); }
   // A cleaning station (CLEAN), near where tail-biters live if they have a place of their own in this band, else off the way to the rift.
   const stations = [];
-  if (F.biters > 0) for (let t = 0; t < 300 && !stations.length; t++) {
+  if (F.biters > 0 && gradeOf(F).station) for (let t = 0; t < 300 && !stations.length; t++) { // (not for the first band's young ones: its one place to recover is the reef's, reef.js)
     const from = t < 200 && spots.biters.length ? spots.biters[Math.floor(xrand() * spots.biters.length)] : null, a = xr(0, 6.28), d = xr(9, 15);
     const [x, z] = from ? [from[0] + Math.sin(a) * d, from[1] + Math.cos(a) * d] : along(xr(14, Math.max(goalDist - 20, 18)), (xrand() < 0.5 ? -1 : 1) * xr(8, 20));
     if (!clearNow(x, z, 4.5) || !farFrom(x, z, goal.x, goal.z, 20) || (hall && !farFrom(x, z, hall.x, hall.z, hall.R + 6)) || fragments.some((f) => !farFrom(x, z, f.x, f.z, 7)) || puzzles.some((p) => !farFrom(x, z, p.x, p.z, 8))) continue;

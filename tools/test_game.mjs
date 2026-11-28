@@ -2157,8 +2157,15 @@ if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.ev
   check('the quiet side moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 5428c39)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
 // the octopus's garden changed nothing the world is built of: every band of three worlds fingerprints the same as before it (09401c4)
 { const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '4242,7,99', '0,1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let before = '', now = ''; try { before = run('--ref', '09401c4'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
+  let before = '', now = ''; try { before = run('--ref', '09401c4', '--without', 'hunters'); now = run('--without', 'hunters'); } catch (e) { before = `could not be read: ${e.message}`; } // (the hunters: see the young Tail-biters' check, next)
   check('the octopus\'s garden moved nothing: all five bands of three worlds fingerprint the same as before it (commit 09401c4)', before === now && now.split('\n').length === 15, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
+// the first band's young Tail-biters moved nothing: against the commit before them (58001aa), bands 2 to 5 fingerprint the same to the letter, hunters and all,
+// and the first band the same with its hunters left out; and in it the two hooks hang where they hung (the young ones draw from a run of their own)
+{ const run = (bands, ...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', bands], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
+  let deep = ['', ''], first = ['', ''], hooks = null; try { deep = [run('1,2,3,4', '--ref', '58001aa'), run('1,2,3,4')]; first = [run('0', '--ref', '58001aa', '--without', 'hunters'), run('0', '--without', 'hunters')];
+    hooks = execFileSync('node', [path.join(import.meta.dirname, 'biters_fn.mjs'), '--hooks'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().trim(); } catch (e) { deep[0] = `could not be read: ${e.message}`; }
+  check('the young Tail-biters moved nothing else: bands 2 to 5 of five worlds fingerprint as at 58001aa (hunters and all), the first band as there but for its hunters, and its hooks hang where they hung',
+    deep[0] === deep[1] && deep[1].split('\n').length === 20 && first[0] === first[1] && first[1].split('\n').length === 5 && hooks === 'hooks same in 40 worlds', `${deep[0] === deep[1] ? '' : `deep before:\n${deep[0]}\nnow:\n${deep[1]}`} ${first[0] === first[1] ? '' : `first before:\n${first[0]}\nnow:\n${first[1]}`} ${hooks}`); }
 await browser.close(); server.close();
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');

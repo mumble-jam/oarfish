@@ -2,6 +2,8 @@
 // that must not change must come out the same to the letter.
 //   node tools/digest.mjs [--ref <commit>] [--parts] [seeds] [bands]
 //   node tools/digest.mjs --ref main 1,2,3,777,4242 1,2,3,4        the game as it was at a commit (bands count from 0, as in the code)
+//   node tools/digest.mjs --without hunters 4242 0                   leaves those parts out of the line (the first band's young Tail-biters, since
+//                                                                     58001aa, are in `hunters`; everything else in it must still be the same)
 // One line to a world. What goes into it: the world's size, start and way down; the bed (its height, the height as drawn, and the mesh that is
 // drawn, from five places); every piece that is scattered, with its turn and its tint; every other instanced thing, cloud and swarm fish included;
 // what is solid; the ground that places claim; swarms, puzzles, fragments, cleaning stations, the mural, jars, pilot fish, chimes, hunters' seats;
@@ -11,7 +13,7 @@ import crypto from 'node:crypto';
 import { load } from './headless.mjs';
 
 const args = process.argv.slice(2), take = (flag) => { const i = args.indexOf(flag); return i < 0 ? null : args.splice(i, 2)[1]; };
-const ref = take('--ref'), parts = args.includes('--parts'); if (parts) args.splice(args.indexOf('--parts'), 1);
+const ref = take('--ref'), without = (take('--without') || '').split(',').filter(Boolean), parts = args.includes('--parts'); if (parts) args.splice(args.indexOf('--parts'), 1);
 const seeds = (args[0] || '4242').split(',').map(Number), bands = (args[1] || '0,1,2,3,4').split(',').map(Number);
 const game = await load({ ref }), { THREE } = game;
 const [Foes, Shells, Guards, Boss] = await Promise.all(['foes.js', 'shells.js', 'guards.js', 'boss.js'].map(game.mod));
@@ -49,6 +51,7 @@ for (const seed of seeds) for (const band of bands) {
   out.hunters = tried(() => { const f = Foes.createFoes(scene, w, { seed }, {}); return text({ biters: f.biters.map((b) => [v3(b.pos), v3(b.home), b.wig]), hooks: f.hooks.map((h) => [h.x, h.z, h.y0, h.ph]), anglers: f.anglers.map((a) => [v3(a.pos), v3(a.home), a.yaw, a.ph]), mines: f.mines.map((m) => [v3(m.pos), m.ph]), leeches: f.leeches.map((l) => [v3(l.pos)]) }); });
   out.keeper = tried(() => (w.hall ? (() => { const s = Boss.createSum(scene, w, { seed }, {}); return text({ hp: v3(s.debug.hp), home: s.debug.home, n: s.debug.N }); })() : (() => { const g = Guards.createGuard(scene, w, { seed, floor: band }, {}); return text({ kind: g.kind, pos: v3(g.pos), yaw: g.yaw }); })()));
   out.chance = text([w.rand(), w.rand(), w.rand(), w.openSpot(), w.openSpot(10)]);
+  for (const k of without) delete out[k];
   const failed = Object.entries(out).filter(([, v]) => v.startsWith('could not')).map(([k, v]) => `${k} ${v}`);
   console.log(`seed ${seed} band ${band + 1}  ${size} m  ${text(out)}  (${w.pieces().length} pieces, ${solids.length} solid, ${w.schools.length} swarms)${failed.length ? `  NOT IN IT: ${failed.join('; ')}` : ''}`);
   if (parts) console.log('   ' + Object.entries(out).map(([k, v]) => `${k} ${v}`).join('  '));

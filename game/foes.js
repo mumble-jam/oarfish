@@ -6,6 +6,58 @@ import { rng, clamp, soup, M, glowTexture } from './geo.js';
 import { alive } from './kit.js';
 import { make, geometry } from './npc.js';
 
+// ---------------------------------------------------------------- the grades of tail-biter: every number of how each hunts, in one place
+// A band says which grade its biters are in FLOORS (world.js, `grade`; 'grown' where it says nothing) and how many (`biters`).
+//   look    the component it wears (npc.js: 'biter', or 'youngbiter', the same model at YOUNG.size and paler)
+//   bite    segments a bite takes
+//   hunt    how fast it chases (m/s); the fish swims at 3.3 and sprints at 6.4 (rig.js SPEED)
+//   roam    how fast it wanders about its home
+//   sense   how near (m) the nearest point of the back half of the body has to be for it to start a chase, and past which it drops one
+//   chase   seconds it keeps up one chase before it gives up (Infinity: never, as long as the body is within `sense`)
+//   rest    seconds, after giving up, before it will start again
+//   wake    seconds into the band before it hunts at all (it roams, and fears the head, as ever)
+//   station whether a band of this grade gets a cleaning station of the deeper kind (world.js, CLEAN)
+//   lay     where it lives, for a grade laid by `layYoung` (below) and not on the band's own spots
+// What the fish can do to one is the same for every grade: it fears the head (ctx.fear), a dash head-first breaks it (`ram`), a loop closed
+// round it takes it (`catchWith`), a shed tail draws it off (the decoy), a station's truce holds it.
+export const BITERS = {
+  grown: { look: 'biter', bite: 2, hunt: 3.8, roam: 1.2, sense: 14, chase: Infinity, rest: 0, wake: 0, station: true },
+  // the first band's (George, 28 Nov: the first band was too easy, and had none): two, laid round the middle of the way to the rift, either side of it
+  young: { look: 'youngbiter', bite: 1, hunt: 3.0, roam: 1.0, sense: 10, chase: 4, rest: 5, wake: 60, station: false,
+    // seed: its own run of numbers (seed * 977 + this), so nothing else in the band moves; dist: metres from the start; off: radians either side
+    // of the line to the rift; apart: metres between the two; nursery: metres clear of every point of the nursery's way, from the start to past
+    // its jar (measured whether or not this dive opens in the nursery); keeper: metres from the middle of the Keeper's ground; rift: metres back
+    // from the rift's edge; room: metres clear of the bloom and the quiet side's places (the kelp forest lies on the far side from the nursery)
+    lay: { seed: 40483, dist: [40, 60], off: [0.2, 1.1], apart: 18, nursery: 42, keeper: 30, rift: 18, room: 6, tries: 1200 } },
+};
+export const gradeOf = (floor) => BITERS[(floor && floor.grade) || 'grown'];
+
+// Where a band of a laid grade has its biters: pure, reading only what the world hands out (as garden.js's layGarden), so a tool can count it in
+// Node and nothing in the world moves for it. Returns [[x, z, wig], ...], as many as the band's `biters` that could be laid.
+export function layYoung(w, seed) {
+  const F = w.floor, L = gradeOf(F).lay;
+  if (!L || !F.biters || !w.rift) return [];
+  const r = rng((((seed | 0) * 977) + L.seed + w.index * 7919) >>> 0), rr = (a, b) => a + (b - a) * r();
+  const s0 = w.spawn, wrap = w.wrap, goalA = Math.atan2(w.goal.x - s0.x, w.goal.z - s0.z);
+  const far = (x, z, cx, cz, d) => Math.hypot(wrap(x - cx), wrap(z - cz)) > d;
+  // the nursery's way, as world.js lays it: from the start along goalA + NURSE_TURN (1.6), the head 4.5 m out, to the jar at 49 m and a little past
+  const nA = goalA + 1.6, nux = Math.sin(nA), nuz = Math.cos(nA);
+  const toWay = (x, z) => { const dx = wrap(x - s0.x), dz = wrap(z - s0.z), t = Math.max(0, Math.min(56, dx * nux + dz * nuz)); return Math.hypot(dx - nux * t, dz - nuz * t); };
+  const kg = w.keeperGround, bloom = w.bloom, quiet = w.quiet;
+  const free = (x, z) => toWay(x, z) > L.nursery && w.rift.in(x, z) < -L.rift && (!kg || far(x, z, kg.x, kg.z, L.keeper))
+    && (!bloom || far(x, z, bloom.x, bloom.z, bloom.R + L.room))
+    && (!quiet || quiet.places.every((p) => far(x, z, p.x, p.z, p.R + L.room)))
+    && (w.solids || []).every((c) => far(x, z, c.x, c.z, c.r + 2));
+  const out = [];
+  for (let t = 0; t < L.tries && out.length < F.biters; t++) {
+    const side = r() < 0.5 ? 1 : -1;
+    const a = goalA + side * rr(L.off[0], L.off[1]), d = rr(L.dist[0], L.dist[1]), x = s0.x + Math.sin(a) * d, z = s0.z + Math.cos(a) * d;
+    if (!free(x, z) || out.some(([ox, oz]) => !far(x, z, ox, oz, L.apart))) continue;
+    out.push([x, z, r() * 6]);
+  }
+  return out;
+}
+
 let GEO = null;
 function geometries() {
   if (GEO) return GEO;
@@ -32,20 +84,21 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   const state = { danger: 0, stalked: 0, flared: 0, lured: 0, leeched: 0, circling: 0, mineNear: false };
 
   // ------------------------------------------------------------ tail-biters
-  const biters = [];
-  for (let i = 0; i < F.biters; i++) {
-    let [x, z] = world.spots.biters[i] || world.openSpot(26); // in the shearing stalls, where there are any
+  const biters = [], GR = gradeOf(F), laid = GR.lay ? layYoung(world, seed) : null; // a laid grade draws nothing from this run, so the hooks after it stand where they stood
+  for (let i = 0; i < (laid ? laid.length : F.biters); i++) {
+    let [x, z] = laid ? laid[i] : world.spots.biters[i] || world.openSpot(26); // in the shearing stalls, where there are any
     const st = world.react?.stations?.[0]; if (st && i >= F.biters - 2) { const a = st.yaw + (i - F.biters) * 2.4; x = st.x + Math.sin(a) * 15; z = st.z + Math.cos(a) * 15; } // and two of them keep near the cleaning station, where things hold still
-    const actor = cast('biter'), mesh = actor.object;
+    const actor = cast(GR.look), mesh = actor.object;
     const pos = new THREE.Vector3(x, world.height(x, z) + 2.6, z);
-    const mark = sprite('#ff9db8', 0.9); mark.position.y = 0.45; mark.visible = false; mesh.add(mark); // lit while a bait has it
-    biters.push({ mesh, actor, mark, pos, home: pos.clone(), vel: new THREE.Vector3(), wander: pos.clone(), state: 'roam', t: 0, cool: 2, alive: true, lured: null, wig: rand() * 6 });
+    const mark = sprite('#ff9db8', laid ? actor.spec.length : 0.9); mark.position.y = laid ? actor.spec.length / 2 : 0.45; mark.visible = false; mesh.add(mark); // lit while a bait has it
+    biters.push({ mesh, actor, mark, pos, home: pos.clone(), vel: new THREE.Vector3(), wander: pos.clone(), state: 'roam', t: 0, cool: 2, alive: true, lured: null, grade: GR, chase: 0, wake: GR.wake, wig: laid ? laid[i][2] : rand() * 6 });
   }
   function updateBiter(b, dt, ctx) {
     near(b.pos, ctx.focus); near(b.home, ctx.focus); near(b.wander, ctx.focus);
     const J = ctx.joints, N = J.length - 1;
     b.t -= dt; b.cool -= dt;
-    let speed = 1.2;
+    const G = b.grade;
+    let speed = G.roam;
     const aim = v;
     const decoy = pieces.find((p) => p.kind === 'decoy' && p.life > 0.3 && p.pos.distanceTo(b.pos) < p.pull);
     if (b.lured && (b.lured.dead || (b.state !== 'decoy' && b.state !== 'chew'))) b.lured = null;
@@ -77,13 +130,14 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
       let best = -1, bd = Infinity;
       for (let j = Math.ceil(N * 0.5); j <= N; j++) { const d = b.pos.distanceToSquared(J[j]); if (d < bd) { bd = d; best = j; } }
       bd = Math.sqrt(bd);
-      if (b.cool <= 0 && bd < 14 && !game.safe()) {
-        b.state = 'hunt'; aim.copy(J[best]); speed = 3.8;
-        if (bd < 0.42 && game.bite(2, best, b.pos, 'biter')) {
-          b.state = 'chew'; b.t = 3.5;
+      if (b.cool <= 0 && bd < G.sense && !game.safe() && ctx.time >= b.wake) {
+        b.state = 'hunt'; aim.copy(J[best]); speed = G.hunt; b.chase += dt;
+        if (bd < 0.42 && game.bite(G.bite, best, b.pos, 'biter')) {
+          b.state = 'chew'; b.t = 3.5; b.chase = 0;
           b.wander.subVectors(b.pos, ctx.snout).setLength(6).add(b.pos);
-        }
+        } else if (b.chase > G.chase) { b.cool = G.rest; b.chase = 0; b.gaveUp = (b.gaveUp || 0) + 1; } // a young one gives up: it goes back to roaming, and rests before the next
       } else {
+        b.chase = 0;
         if (b.state !== 'roam' || b.t <= 0) { b.state = 'roam'; b.t = rr(3, 5); b.wander.set(b.home.x + rr(-16, 16), b.home.y + rr(-1, 2), b.home.z + rr(-16, 16)); }
         aim.copy(b.wander);
       }
