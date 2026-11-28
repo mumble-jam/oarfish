@@ -2145,6 +2145,68 @@ s = await ev(async () => { const g = window.__game, T = window.T, GD = window.GD
 check('the idle show waits while the fish is in his garden, and starts again away from it; a bite still leaves its gap (the shells do not slide, growing back hands nothing back)',
   s.inGarden === false && s.away === true && s.gap.bitten === s.gap.before.split(' ').filter((x) => !x.endsWith('@12')).join(' ') && s.gap.grown === s.gap.bitten, JSON.stringify(s));
 
+// ---- the first band's young Tail-biters (foes.js, BITERS.young; the component 'youngbiter' in npc.js)
+{ const { youngLayout } = await import('./biters_fn.mjs'); const r = await youngLayout({ worlds: 60 });
+  check('the first band has two young Tail-biters in every world (sixty, each with and without the nursery), round the middle of the way to the rift, out of reach of the start and of the nursery',
+    r.count[2] === 120 && !r.bad.length && r.near.start >= 40 && r.far.start <= 60 && r.near.nursery > r.reach + 8, JSON.stringify({ ...r, bad: r.bad.slice(0, 5) })); }
+s = await ev(() => { const g = window.__game; const look = (b) => { const geo = b.actor.body.geometry; geo.computeBoundingBox(); const bb = geo.boundingBox, c = geo.attributes.color; let l = 0; for (let i = 0; i < c.count; i++) l += 0.2126 * c.getX(i) + 0.7152 * c.getY(i) + 0.0722 * c.getZ(i);
+    return { id: b.actor.id, len: +(bb.max.z - bb.min.z).toFixed(3), tall: +(bb.max.y - bb.min.y).toFixed(3), light: +(l / c.count).toFixed(3), grade: Object.keys(g.BITERS).find((k) => g.BITERS[k] === b.grade) }; };
+  g.startRun(4242); g.sim(0.2); const young = g.foes.biters.map(look), stations = g.world.react.stations.length, reef = !!g.world.quiet?.reef;
+  const deep = []; for (const band of [1, 2, 3, 4]) { g.enterFloor(band, false); g.sim(0.1); deep.push({ band, n: g.foes.biters.length, ids: [...new Set(g.foes.biters.map((b) => b.actor.id))].join(), grades: [...new Set(g.foes.biters.map((b) => Object.keys(g.BITERS).find((k) => g.BITERS[k] === b.grade)))].join(), stations: g.world.react.stations.length }); }
+  g.enterFloor(1, false); g.sim(0.1); const grown = look(g.foes.biters[0]); return { young, grown, stations, reef, deep }; });
+check('a young Tail-biter is the grown one\'s model at about 60% of its size and paler; the first band keeps its one station, the reef\'s; bands 2 to 5 have their grown ones as before, each with its station',
+  s.young.length === 2 && s.young.every((y) => y.id === 'youngbiter' && y.grade === 'young' && Math.abs(y.len / s.grown.len - 0.6) < 0.01 && Math.abs(y.tall / s.grown.tall - 0.6) < 0.01 && y.light > s.grown.light * 1.2) && s.grown.id === 'biter'
+  && s.stations === 0 && s.reef && s.deep.map((d) => `${d.n}${d.ids}${d.grades}${d.stations}`).join(' ') === '3bitergrown1 5bitergrown1 6bitergrown1 6bitergrown1', JSON.stringify(s));
+// not met in the first minute: a fish that swims straight from the start to the nearer one's home and waits by it is not hunted until its band is a minute old, and then is
+s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.hush = 0; g.run.safe = 0; for (const h of g.foes.hooks) h.pos.y += 500;
+  const y = g.foes.biters.reduce((a, b) => (b.home.distanceTo(g.rig.pos) < a.home.distanceTo(g.rig.pos) ? b : a)), segs = g.run.segs; let firstHunt = null, near = Infinity, arrived = null;
+  for (let i = 0; i < 700; i++) { const d = Math.hypot(y.home.x - g.rig.pos.x, y.home.z - g.rig.pos.z); if (d > 6) T.swim(0.1, (y.home.x - g.rig.pos.x) / d, (y.home.z - g.rig.pos.z) / d); else { arrived ??= +g.world.time.value.toFixed(1); T.idle(0.1); }
+    if (g.world.time.value < 59.9) near = Math.min(near, y.pos.distanceTo(g.rig.snout)); if (!firstHunt && g.foes.biters.some((b) => b.state === 'hunt')) firstHunt = +g.world.time.value.toFixed(1); }
+  return { arrived, near: +near.toFixed(1), firstHunt, lostBefore60: firstHunt ? 0 : segs - g.run.segs, wake: y.grade.wake, segs: [segs, g.run.segs] }; });
+check('in an ordinary dive a young Tail-biter is not met in the band\'s first minute: swum straight to, it roams and does not hunt until then, and then does', s.arrived !== null && s.arrived < 40 && s.near < 12 && s.firstHunt >= s.wake && s.firstHunt < s.wake + 6, JSON.stringify(s));
+// its bite takes one segment (a grown one's takes two); the head scares it off
+s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.hush = 0; g.run.segs = 12; g.buildFish(12); for (const h of g.foes.hooks) h.pos.y += 500; const [b, c] = g.foes.biters; for (const o of [b, c]) o.wake = 0;
+  T.put(b.home.x, b.home.y, b.home.z, 0); T.idle(0.3); g.run.safe = 0; const J = g.rig.joints, N = J.length - 1; b.pos.copy(J[N]).x += 0.8; b.vel.set(0, 0, 0); b.state = 'roam'; b.t = 0; b.cool = 0; const before = g.run.segs; T.idle(1.2); const bit = { before, after: g.run.segs, state: b.state };
+  g.run.safe = 0; c.state = 'roam'; c.cool = 0; c.pos.copy(g.rig.snout); c.pos.x += 1.0; T.idle(0.2); const st1 = c.state, d0 = c.pos.distanceTo(g.rig.snout); T.idle(0.8); return { ...bit, st1, d0: +d0.toFixed(2), d1: +c.pos.distanceTo(g.rig.snout).toFixed(2), takes: b.grade.bite, grown: g.BITERS.grown.bite }; });
+check('a young Tail-biter at the tail takes one segment (a grown one two), and one near the head flees from it', s.after === s.before - 1 && s.state === 'chew' && s.takes === 1 && s.grown === 2 && s.st1 === 'flee' && s.d1 > s.d0 + 1, JSON.stringify(s));
+// measured against a grown one: the same biter, at the same place behind the same fish, with one grade and then the other
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  for (const mode of ['swim', 'sprint']) for (const grade of ['young', 'grown']) { g.startRun(4242); g.run.hush = 0; g.run.segs = 12; g.buildFish(12); for (const h of g.foes.hooks) h.pos.y += 500;
+    const [b, c] = g.foes.biters; c.alive = false; c.mesh.visible = false; b.grade = g.BITERS[grade]; b.wake = 0;
+    const ux = g.world.spawn.x - b.home.x, uz = g.world.spawn.z - b.home.z, ul = Math.hypot(ux, uz), u = { x: ux / ul, z: uz / ul }; // toward the start: open water
+    T.put(b.home.x, b.home.y, b.home.z, Math.atan2(u.x, u.z)); T.swim(1.2, u.x, u.z); g.run.safe = 0; const J = g.rig.joints, N = J.length - 1;
+    b.pos.set(J[N].x - u.x * 1.5, J[N].y, J[N].z - u.z * 1.5); b.vel.set(0, 0, 0); b.state = 'roam'; b.cool = 0; b.t = 0; const segs = g.run.segs;
+    let hunt = 0, top = 0, gap = null, bitAt = null, gave = null;
+    for (let t = 0; t < 7; t += 1 / 60) { g.run.stamina = 1; g.sim(1 / 60, { ...T.none(), dir: { x: u.x, y: 0, z: u.z }, sprint: mode === 'sprint' });
+      const JJ = g.rig.joints, M = JJ.length - 1; let bd = Infinity; for (let j = Math.ceil(M * 0.5); j <= M; j++) bd = Math.min(bd, b.pos.distanceTo(JJ[j]));
+      if (b.state === 'hunt') { hunt += 1 / 60; top = Math.max(top, b.vel.length()); } else if (hunt > 0 && gave === null && bitAt === null) { gave = +t.toFixed(2); gap = +bd.toFixed(1); }
+      if (bitAt === null && g.run.segs < segs) bitAt = +t.toFixed(2); }
+    out[`${mode} ${grade}`] = { chase: +hunt.toFixed(2), top: +top.toFixed(2), gaveUpAt: gave, gap, bitAt, lost: segs - g.run.segs, gaveUps: b.gaveUp || 0 }; }
+  return out; });
+{ const Y = s['swim young'], G = s['swim grown'], YS = s['sprint young'], GS = s['sprint grown'];
+  check('measured, a young Tail-biter is slower than a grown one and gives up sooner: behind a swimming fish it never closes and gives up after its few seconds, where a grown one catches it; behind a sprint it drops off nearer and sooner',
+    Y.top < G.top - 0.5 && Y.top < 3.3 && Y.lost === 0 && Y.gaveUpAt !== null && Y.gaveUpAt < 5 && G.lost === 2 && YS.gaveUpAt !== null && GS.gaveUpAt !== null && YS.gaveUpAt < GS.gaveUpAt && YS.gap < GS.gap && YS.lost === 0, JSON.stringify(s)); }
+// everything else the fish can do to a biter works on a young one the same way: a dash head-first breaks it, a loop closed round it takes it, a shed tail draws it off
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; let [b, c] = g.foes.biters; for (const o of [b, c]) o.wake = 0;
+  { const ux = g.world.spawn.x - b.home.x, uz = g.world.spawn.z - b.home.z, ul = Math.hypot(ux, uz), a = Math.atan2(ux, uz); T.put(b.home.x, b.home.y, b.home.z, a); T.idle(0.3); g.run.safe = 0;
+    b.pos.copy(g.rig.snout); b.pos.x += Math.sin(a) * 2.2; b.pos.z += Math.cos(a) * 2.2; b.state = 'roam'; b.cool = 9; b.t = 9; const fwd = { ...T.none(), dir: { x: ux / ul, y: 0, z: uz / ul } }; const caught = g.run.caught; g.run.dashCool = 0;
+    g.sim(1 / 60, { ...fwd, dashNow: true }); g.sim(1.2, fwd); out.ram = { alive: b.alive, gained: g.run.caught - caught }; }
+  { g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; [b, c] = g.foes.biters; c.alive = false; c.mesh.visible = false;
+    const free = (x, z) => { const y = g.world.height(x, z) + 3.5; for (let k = 0; k < 8; k++) { const p = g.rig.pos.clone().set(x + Math.sin(k * 0.785) * 4.5, y, z + Math.cos(k * 0.785) * 4.5), q = p.clone(); g.world.pushOut(q, 1.4); if (q.distanceTo(p) > 1e-6) return false; }
+      const R = g.world.react, off = (o, d) => Math.hypot((o.cx ?? o.x) - x, (o.cz ?? o.z) - z) > d; return g.world.rift.in(x, z) < -12 && g.world.schools.every((sc) => sc.left <= 0 || off(sc, 9)) && R.fragments.every((o) => off(o, 7)) && R.puzzles.every((o) => off(o, 9)) && (!R.mural || off(R.mural, 6)); };
+    let sx = b.home.x, sz = b.home.z, found = false; find: for (let d = 0; d < 40; d += 3) for (let k = 0; k < 12; k++) { const x = b.home.x + Math.sin(k * 0.5236) * d, z = b.home.z + Math.cos(k * 0.5236) * d; if (free(x, z)) { sx = x; sz = z; found = true; break find; } }
+    const y = g.world.height(sx, sz) + 3.5; T.put(sx, y, sz, 0); T.idle(0.3); g.run.safe = 0;
+    const r = (g.rig.length + 0.8) / (Math.PI * 2); b.pos.set(sx + r, y, sz); b.vel.set(0, 0, 0); b.cool = 99; b.state = 'chew'; b.t = 99; b.wander.copy(b.pos); const caught = g.run.caught; T.coil(5); T.idle(2.5);
+    out.loop = { found, alive: b.alive, gained: g.run.caught - caught }; }
+  { g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; [b, c] = g.foes.biters; for (const o of [b, c]) o.wake = 0;
+    T.put(b.home.x, b.home.y, b.home.z, 0); T.idle(0.3); g.run.safe = 0; const J = g.rig.joints; b.pos.copy(J[J.length - 1]); b.pos.x += 4; b.vel.set(0, 0, 0); const before = g.run.segs; g.shed(); b.state = 'roam'; b.cool = 0; b.t = 0; T.idle(0.5);
+    out.bait = { cost: before - g.run.segs, state: b.state, lured: !!b.lured || b.state === 'chew', danger: +g.foes.state.danger.toFixed(2) };
+    b.state = 'roam'; b.cool = 0; b.lured = null; for (const p of g.foes.pieces) p.life = 0; T.idle(0.1); g.run.safe = 0; const J2 = g.rig.joints; b.pos.copy(J2[J2.length - 1]); b.pos.x += 5; T.idle(0.3); out.hunted = { state: b.state, danger: +g.foes.state.danger.toFixed(2), cast: +(g.castNear().biter || 0).toFixed(2) }; }
+  return out; });
+check('a dash head-first breaks a young Tail-biter, a loop closed round it takes it, a shed tail draws it off, and one hunting near the fish raises the danger and its trumpet sits in',
+  s.ram.alive === false && s.ram.gained >= 1 && s.loop.found && s.loop.alive === false && s.loop.gained >= 3 && s.bait.cost === 3 && s.bait.lured && s.hunted.state === 'hunt' && s.hunted.danger > 0 && s.hunted.cast > 0.5, JSON.stringify(s));
+
 await page.close();
 
 if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.evaluate(() => window.__game.sim(1.5, { dir: { x: 0.6, y: 0, z: -0.8 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false })); await snap(m, 'g-mobile'); console.log('mobile overflow', await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)); await m.close(); }

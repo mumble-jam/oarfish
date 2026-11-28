@@ -88,6 +88,13 @@ s = await ev(() => { const g = window.__game; g.startRun(4242); g.sim(0.2, windo
   g.rig.reset(g.rig.pos.clone().set(u.x - Math.sin(a) * 4, u.y + 1, u.z - Math.cos(a) * 4), a); g.sim(0.2, fwd(a)); const food = g.run.caught; g.sim(1 / 60, { ...fwd(a), dashNow: true }); g.sim(0.5, fwd(a)); g.sim(1.5, window.N.none);
   return { again, urns: g.world.urns.length, broken: u.broken, fed: g.run.caught - food }; });
 check('the next dive does not open in the nursery, and a sealed jar by the ruins breaks open for food', !s.again && s.urns >= 3 && s.broken && s.fed === 3, JSON.stringify(s));
+// the first band's young Tail-biters (foes.js, BITERS.young) live away from the start: the lines about biters, shedding and ramming are not said as the band
+// opens, as they are in the second band, but when the first young one is met
+s = await ev(() => { const g = window.__game; g.startRun(4242); g.sim(0.5, window.N.none); const L = () => ['biters', 'shed', 'ram'].map((k) => !!g.teach.learned[`say:${k}`]).join();
+  const atStart = L(), y = g.foes.biters[0], far = +y.pos.distanceTo(g.rig.snout).toFixed(1); g.sim(1, window.N.none); const still = L();
+  const a = Math.atan2(g.world.spawn.x - y.pos.x, g.world.spawn.z - y.pos.z); g.rig.reset(g.rig.pos.clone().set(y.pos.x + Math.sin(a) * 12, y.pos.y, y.pos.z + Math.cos(a) * 12), a + Math.PI); g.sim(0.5, window.N.none);
+  return { young: g.foes.biters.map((b) => b.actor.id).join(), far, atStart, still, met: L() }; });
+check('in the first band the lines about biters, shedding and ramming wait for the first young Tail-biter, and are said when it is met', s.young === 'youngbiter,youngbiter' && s.far > 30 && s.atStart === 'false,false,false' && s.still === s.atStart && s.met === 'true,true,true', JSON.stringify(s));
 
 // ---- the setting, and skipping
 await page.keyboard.press('KeyP'); await page.waitForTimeout(150);
