@@ -61,7 +61,7 @@ export const BITERS = {
 //   ram      metres from the snout within which a dash head-first breaks one (a biter's is 0.85; this is a bigger animal); room: how wide it is to a
 //            loop (a biter's 0.22); fear: how many times the body's own fear distance (ctx.fear) it keeps from the head
 //   station  a band with it keeps its cleaning station; at the station's truce each squid takes one of its places, as a biter does (CLEAN.most)
-BITERS.mega = { look: 'humboldt', bite: 3, pack: 3, hunt: 5.2, roam: 1.1, sense: 16, drop: 26, lose: 2, chase: Infinity, rest: 5, wake: 0, station: true,
+BITERS.mega = { look: 'humboldt', bite: 3, pack: 3, hunt: 5.2, roam: 1.1, sense: 16, drop: 26, lose: 2, chase: Infinity, rest: 8, wake: 0, station: true,
   press: { back: 4 }, flank: { ahead: 3, out: 5 }, ready: 2.2, hold: 0.5, most: 6,
   strike: { tell: 0.8, gap: 0.65, lunge: 10, long: 0.25, reach: 1.0, spent: 1.8, order: ['near', 'press', 'far'] },
   wide: 1.8, ram: 1.25, room: 0.5, fear: 1.3, mark: 2 };

@@ -85,7 +85,8 @@ export function biter(pal) {
 }
 
 // ---------------------------------------------------------------- the young tail-biter: a young cookiecutter shark (Isistius brasiliensis)
-// True of the cookiecutter (Wikipedia, "Cookiecutter shark"; FishBase, Isistius brasiliensis): a small cigar of a shark, at most about half a metre;
+// True of the cookiecutter, as Wikipedia ("Cookiecutter shark") and FishBase describe it (from what is known of them: neither was opened again in this
+// job, biters3, so nothing here is a number read for it beyond the length): a small cigar of a shark, at most about half a metre;
 // a short, rounded snout; large eyes set forward on the head; a dark collar round the throat over the gill slits; its belly covered in photophores that
 // give off a green light, all but the collar, which stays dark (it is thought to look like a small fish from below, as a lure); suctorial lips: it fastens
 // on with them, sinks its saw of lower teeth and twists, cutting out a round plug of flesh; two small spineless dorsal fins far back, the first a little
@@ -593,7 +594,8 @@ export const SQUID = { mantle: 1, length: 2.4,
   // down each side from the back to the belly: the pair, where round the mouth it hangs (degrees from the top), how long, how thick at the root. Pair 0 is the tentacle
   arms: [1, -1].flatMap((s) => [[1, 24, 0.86, 0.03], [2, 68, 1.02, 0.034], [3, 112, 1.18, 0.038], [0, 134, 1.5, 0.016], [4, 156, 1.04, 0.034]].map(([pair, deg, long, thick]) => squidLimb(s, pair, deg, long, thick, pair === 0))) };
 // The Humboldt squid (Dosidicus gigas), the Tail-biters' mega grade (npc.js 'humboldt', foes.js BITERS.mega), is made by the same two functions with a
-// shape of its own (`shape`: mantle, fin, girth, arms). True of it (Wikipedia, "Humboldt squid"; FAO species catalogue, Dosidicus gigas; MBARI): a big
+// shape of its own (`shape`: mantle, fin, girth, arms). True of it, as Wikipedia ("Humboldt squid"), the FAO species catalogue and MBARI describe it (from what is
+// known of them: none was opened again in this job, biters3; the sizes are given as they are usually quoted, not read for it): a big
 // ommastrephid, mantle commonly to about 1.2 m and weighing up to 50 kg, muscular and thick; large rhomboidal fins at the back of the mantle only, so
 // from above its end is an arrowhead, where the reef squid's run all down it; strong arms crowded with toothed suckers, and two tentacles with clubs;
 // big eyes; dark red to maroon, able to flash between red and white in an instant (chromatophores), which it does when it hunts, and in groups; it

@@ -25,6 +25,8 @@
 // reading of "spreads its arms and darkens its mantle" below; the false eye spots of the real display are not drawn.
 // Not read anywhere: that it goes pale when alarmed. George's brief asked for a pale flash; the page above only says that the real one
 // darkens its mantle when it spreads its arms at another squid. Its colour is the reference picture's, not the animal's.
+// The Humboldt squid (Dosidicus gigas), the Tail-biters' mega grade, is this rig with a shape of its own (critters.js HUMBOLDT, where its sources are):
+// the moods dart, circle, tell and spent, and the red-white strobe (`flick`), are its; no other squid uses them.
 import * as THREE from 'three';
 import { createStrand } from './strands.js';
 import { SQUID, squidArm } from './critters.js';
