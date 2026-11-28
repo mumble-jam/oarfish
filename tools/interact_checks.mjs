@@ -106,7 +106,7 @@ export async function tradeChecks(ev, check) {
   s = await ev(() => { const g = window.__game, T = window.T, GD = window.GD, out = {}; const G = new Proxy({}, { get: (_, k) => window.__garden[k] }); // (a new dive makes a new garden: always the one there now)
     const G0 = GD.fresh(); out.has = !!G0; if (!G0) return out; const P = G0.plan, s0 = g.world.spawn;
     out.plan = { R: P.R, outer: Math.max(Math.abs(P.x - s0.x), Math.abs(P.z - s0.z)) > 72 + P.R, rift: +g.world.rift.in(P.x, P.z).toFixed(1), keeper: +Math.hypot(P.x - g.world.keeperGround.x, P.z - g.world.keeperGround.z).toFixed(1),
-      quiet: Math.min(...g.world.quiet.places.map((q) => Math.hypot(P.x - q.x, P.z - q.z) - q.R)), dishes: P.dishes.length, octo: 0 };
+      quiet: Math.min(...g.world.quiet.places.map((q) => Math.hypot(P.x - q.x, P.z - q.z) - q.R)), dishes: P.dishes.length, octo: 0, extent: P.extent ?? 5 };
     g.scene.traverse((x) => { if (x.name === 'octopus') out.plan.octo++; });
     // harmless: the fish swims back and forth through his garden at a sprint and lies over him; nothing is lost, he stays in his garden
     { g.run.safe = 0; const segs = g.run.segs, O = G.debug.octo; let far = 0; GD.outside(12);
@@ -136,7 +136,7 @@ export async function tradeChecks(ev, check) {
     return out; });
   check('the octopus\'s garden is in the first band: in the outer ring, clear of the rift, the Keeper\'s ground and the quiet places, with a dish for each place a shell can ride, and one octopus in it',
     s.has && s.plan.outer && s.plan.rift < -10 && s.plan.keeper > 30 && s.plan.quiet > 5 && s.plan.dishes === 8 && s.plan.octo === 1, JSON.stringify(s.plan));
-  check('he is harmless: a fish sprinting back and forth through his garden loses nothing, and he never leaves it', s.harmless.segs && s.harmless.far < 5 && s.harmless.mode === 'idle', JSON.stringify(s.harmless));
+  check('he is harmless: a fish sprinting back and forth through his garden loses nothing, and he never leaves it', s.harmless.segs && s.harmless.far < s.plan.extent && s.harmless.mode === 'idle', JSON.stringify({ ...s.harmless, extent: s.plan.extent })); // (garden2: his ring reaches further round his den than it did, so his own ground is `extent`)
   check('a visit, with the interact key: “ask him to lay out your shells” at his den lays the shells out in his dishes (the body\'s own hidden); the tail\'s shell moved to the head and two swapped are what is put back, nothing else moves, the fee is taken once, and every shell is drawn on the body again; the chip names each thing as it is in reach (pick this shell, place it here, swap them, take your shells back)',
     s.verbs.join('|') === 'ask him to lay out your shells|pick this shell|place it here|swap them|take your shells back' && s.asked.mode === 'open' && s.asked.hidden === 3 && s.during && s.plan2 === 'horn - - - fan spire - -' && s.visit.before === 'fan@18 horn@21 spire@15' && s.visit.after === 'fan@15 horn@3 spire@18' && s.visit.paid === 5 && s.visit.mode === 'idle' && s.visit.hidden === 0 && s.visit.drawn === 3, JSON.stringify({ verbs: s.verbs, asked: s.asked, plan2: s.plan2, visit: s.visit }));
   check('swimming off in the middle puts them back as they were, for nothing; a visit that moved nothing costs nothing; with too few discs he refuses: nothing moves, nothing is taken, the rings blink',

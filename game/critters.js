@@ -1299,3 +1299,89 @@ export function octoDen(pal) {
   STONES.forEach(([a, r, s], i) => { const x = Math.sin(a + Math.PI) * r * -1, z = -Math.cos(a) * r * -1; const mat = new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(a) * r, s * 0.45, -Math.cos(a) * r), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3 * i, a * 1.7, 0.2)), new THREE.Vector3(s, s * 0.8, s * 0.9)); m.add(ico, mat, dim(stone, 0.85 + 0.15 * octoHash(i, x, z))); });
   return m.geometry();
 }
+
+// ================================================================ the hermit crabs' stall and the sand flat's old tables (sandflat.js lays them;
+// George, 28 Nov: four almost identical tables, only one of them trading, confused). In metres, as they stand in the dive; the front (+z) faces
+// the table or the way the fish comes. Nothing here moves: each is one mesh in its own colours, cheap to draw.
+const sh = (i, k = 0) => { const v = Math.sin(i * 127.1 + k * 311.7 + 0.5) * 43758.5453; return v - Math.floor(v); };
+const stone4 = (m, at, size, colour, turn = 0) => m.add(new THREE.BoxGeometry(1, 1, 1), new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, turn, 0)), new THREE.Vector3(...size)), colour);
+// a small spired shell (a cone wound once), mouth down, for strings and heaps
+function smallShell(m, at, r, tall, colour, band, turn = 0, tilt = 0) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, turn, 0)), M = new THREE.Matrix4().compose(new THREE.Vector3(...at), q, new THREE.Vector3(1, 1, 1));
+  const p = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(M).toArray();
+  const rings = [0, 0.45, 0.8].map((h, i) => Array.from({ length: 5 }, (_, k) => { const a = (k / 5) * Math.PI * 2 + i * 0.5, rr = r * (1 - h * 0.92) * (k === 0 ? 1.15 : 1); return p(Math.sin(a) * rr, h * tall, Math.cos(a) * rr); }));
+  m.skin(rings, (i) => (i ? band : colour)); m.cap(rings[2], new THREE.Vector3(0, 1, 0).applyQuaternion(q).toArray(), band, tall * 0.25); m.cap(rings[0], new THREE.Vector3(0, -1, 0).applyQuaternion(q).toArray(), dim(colour, 0.6), 0);
+}
+// The stall's windbreak: a great scallop's flat valve propped on two driftwood posts behind the table, leaning back from it, its ribs fanned up.
+// About 2.6 m across and 2.5 m to its rim; from above it is a fan behind the table, and the table top stays clear.
+export function stallFan(pal) {
+  const m = mesher(), { shell, rib, rim, inner, post, postDark } = pal, n = 15, R = 1.55, hinge = [0, 0.95, 0], lean = 0.32;
+  const Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-lean, 0, 0)), put = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(Q).add(new THREE.Vector3(...hinge)).toArray();
+  const at = (j, h) => { const a = (-0.5 + j / n) * 2.3, r = R * h, lift = (j % 2 ? 0.07 : 0) * h; return put(Math.sin(a) * r * 1.05, Math.cos(a) * r, lift + 0.12 * h * h); };
+  for (let j = 0; j < n; j++) for (const [h0, h1] of [[0.08, 0.4], [0.4, 0.75], [0.75, 1]]) {
+    const c = j % 2 ? rib : shell, c1 = h1 === 1 ? rim : c; m.quad(at(j, h0), at(j + 1, h0), at(j + 1, h1), at(j, h1), [tint(c, inner, 0.25), tint(c, inner, 0.25), c1, c1]); }
+  for (let j = 0; j < n; j++) m.tri(put(0, 0.02, 0), at(j + 1, 0.08), at(j, 0.08), inner);
+  m.quad(put(-0.42, -0.05, 0.02), put(0.42, -0.05, 0.02), put(0.3, 0.2, 0.03), put(-0.3, 0.2, 0.03), shell); // the ears at its hinge
+  for (const s of [-1, 1]) { m.limb([s * 0.85, -0.05, 0.25], [s * 0.72, 1.25, -0.12], 0.075, 0.06, 5, [postDark, post]); m.limb([s * 0.72, 1.25, -0.12], [s * 0.66, 1.42, -0.18], 0.06, 0.03, 5, post); }
+  m.limb([-0.8, 0.82, 0.1], [0.8, 0.82, 0.1], 0.045, 0.045, 5, postDark); // the cross piece the hinge rests on
+  return m.geometry();
+}
+// A stepped stone where shells are set out to be seen (sandflat.js puts the shells on its steps): three steps, each edged in paint
+export const SHELLRACK = { steps: [[0.32, 0.5], [0.6, 0.3], [0.86, 0.1]], wide: 1.5, deep: 0.36 }; // each step's top and where its middle is (z, from the back)
+export function shellRack(pal) {
+  const m = mesher(), { stone, stoneDark, paint } = pal, K = SHELLRACK;
+  K.steps.forEach(([top, z], i) => { stone4(m, [0, top / 2, z - 0.2], [K.wide - i * 0.12, top, K.deep], i % 2 ? stoneDark : stone); stone4(m, [0, top + 0.012, z - 0.2 + K.deep / 2 - 0.03], [K.wide - i * 0.12 + 0.01, 0.03, 0.06], paint); });
+  return m.geometry();
+}
+// The shop sign: two posts with a cord sagging between them, small shells hung along it, a bigger shell on each post
+export function shellSign(pal) {
+  const m = mesher(), { post, postDark, cord, shellA, shellB, band } = pal, half = 1.25, tall = 2.05;
+  for (const s of [-1, 1]) { m.limb([s * half, -0.05, 0], [s * half * 0.98, tall, 0], 0.07, 0.05, 5, [postDark, post]); smallShell(m, [s * half * 0.98, tall + 0.02, 0], 0.13, 0.3, shellA, band, s); }
+  const cordAt = (u) => [-half + 2 * half * u, tall - 0.12 - 0.42 * Math.sin(Math.PI * u), 0];
+  for (let i = 0; i < 12; i++) m.limb(cordAt(i / 12), cordAt((i + 1) / 12), 0.012, 0.012, 3, cord);
+  for (let i = 1; i < 8; i++) { const u = i / 8, c = cordAt(u), drop = 0.16 + 0.06 * sh(i, 3); m.limb(c, [c[0], c[1] - drop, 0], 0.007, 0.007, 3, cord); smallShell(m, [c[0], c[1] - drop - 0.21, 0], 0.075 + 0.02 * sh(i), 0.22, i % 2 ? shellA : shellB, band, sh(i, 2) * 6, 0.15 * (sh(i, 5) - 0.5)); } // (hung by the spire, the mouth down)
+  return m.geometry();
+}
+// A heap of the shells the crabs have left: a low mound of sand and twenty-odd empty shells on it
+export function shellHeap(pal) {
+  const m = mesher(), { sand, sandDark, shellA, shellB, band, scallop } = pal;
+  const mound = [0, 0.16, 0.3].map((y, i) => ringY(y, 0.85 * (1 - i * 0.42), 9, { turn: i * 0.3 })); m.skin(mound, (i) => (i ? sand : sandDark)); m.cap(mound[2], [0, 1, 0], sand, 0.06);
+  for (let i = 0; i < 22; i++) { const a = i * 2.39996, d = 0.7 * Math.sqrt((i + 0.5) / 22), y = 0.32 * (1 - (d / 0.85) ** 2) + 0.02, x = Math.sin(a) * d, z = Math.cos(a) * d;
+    if (i % 4 === 3) { const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5 + sh(i), a, 0.3 * sh(i, 1))); m.add(new THREE.ConeGeometry(0.12, 0.05, 7, 1, true), new THREE.Matrix4().compose(new THREE.Vector3(x, y + 0.03, z), q, new THREE.Vector3(1, 1, 0.9)), scallop); }
+    else smallShell(m, [x, y - 0.02, z], 0.06 + 0.04 * sh(i, 1), 0.16 + 0.1 * sh(i, 2), i % 3 ? shellA : shellB, band, sh(i, 4) * 6, 1.1 + 0.6 * sh(i, 5)); }
+  return m.geometry();
+}
+// A woven basket for the crabs' takings (sandflat.js heaps discs in it): wider at the lip, the weave in two tones
+export function discBasket(pal) {
+  const m = mesher(), { reed, reedDark, rim } = pal, ys = [0, 0.12, 0.24, 0.36, 0.46], rs = [0.24, 0.3, 0.34, 0.37, 0.38], n = 12;
+  const rings = ys.map((y, i) => ringY(y, rs[i], n, { turn: i * 0.13 }));
+  m.skin(rings, (i, k) => ((i + k) % 2 ? reed : reedDark)); m.cap(rings[0], [0, -1, 0], reedDark, 0);
+  const inside = ringY(0.4, 0.33, n); m.skin([rings[4], inside], rim); m.cap(inside, [0, 1, 0], reedDark, -0.05);
+  return m.geometry();
+}
+// What has grown over a market table nobody keeps (laid round a table of radius 1, on its top 0.9 m up and at its foot): crusts of barnacles
+// round the slab's rim, a sea fan up out of the top, a tube sponge on it, sea grass up round its leg
+export function tableGrowth(pal) {
+  const m = mesher(), { barnacle, barnacleDark, fan, fanTip, sponge, spongeIn, grass, grassTip } = pal, top = 0.9;
+  for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2 + 0.2 * sh(i), r = 0.93 + 0.06 * sh(i, 1), y = top - 0.06 + 0.08 * sh(i, 2), s = 0.05 + 0.04 * sh(i, 3);
+    m.limb([Math.sin(a) * r, y, Math.cos(a) * r], [Math.sin(a) * (r + 0.02), y + s * 1.2, Math.cos(a) * (r + 0.02)], s, s * 0.45, 5, [barnacle, barnacleDark]); }
+  for (let i = 0; i < 9; i++) { const a = i * 2.39996, r = 0.25 + 0.5 * sh(i, 7), s = 0.04 + 0.03 * sh(i, 8); m.limb([Math.sin(a) * r, top, Math.cos(a) * r], [Math.sin(a) * r, top + s * 1.1, Math.cos(a) * r], s, s * 0.4, 5, [barnacle, barnacleDark]); }
+  // the sea fan: a flat spray from one side of the top, standing across
+  const base = [-0.35, top, 0.1], spray = (from, a, len, depth) => { const to = [from[0] + Math.sin(a) * len, from[1] + Math.cos(a) * len, from[2] + 0.03 * Math.sin(a * 5)]; m.limb(from, to, 0.016 * (depth + 1.5), 0.013 * (depth + 1.5), 4, depth > 1 ? tint(fan, '#4b2a3c', 0.25) : fan); if (depth > 0) for (const da of [-0.62, 0.05, 0.58]) spray(to, a + da, len * 0.66, depth - 1); else m.limb(to, [to[0] + Math.sin(a) * 0.06, to[1] + Math.cos(a) * 0.06, to[2]], 0.016, 0.004, 4, fanTip); };
+  spray(base, -0.05, 0.36, 3); // (a flat spray, standing across, three ways at each fork)
+  // a tube sponge, open and darker inside
+  { const r0 = ringY(top, 0.11, 7, { x: 0.38, z: -0.3 }), r1 = ringY(top + 0.42, 0.14, 7, { x: 0.4, z: -0.3 }), r2 = ringY(top + 0.3, 0.1, 7, { x: 0.4, z: -0.3 }); m.skin([r0, r1], sponge); m.skin([r1, r2], spongeIn); m.cap(r2, [0, 1, 0], spongeIn, 0); }
+  // sea grass round the leg, up out of the sand
+  for (let i = 0; i < 16; i++) { const a = i * 2.39996 + 0.4, r = 0.35 + 0.35 * sh(i, 11), x = Math.sin(a) * r, z = Math.cos(a) * r, h = 0.55 + 0.45 * sh(i, 12), w = 0.035, lean = 0.25 * (sh(i, 13) - 0.5);
+    m.tri([x - w, 0, z], [x + w, 0, z], [x + lean, h, z + lean * 0.5], [grass, grass, grassTip]); m.tri([x, 0, z - w], [x, 0, z + w], [x + lean, h, z + lean * 0.5], [grass, grass, grassTip]); }
+  return m.geometry();
+}
+// A big cushion star asleep across the top of a bare table, and a few pale shell bits the puffer has left there; laid on a table top (y 0 is its top)
+export function tableStar(pal) {
+  const m = mesher(), { star, starPale, knob, bitA, bitB } = pal, arms = 5, R = 0.48, r0 = 0.2;
+  const C = [0, 0.13, 0], ring = Array.from({ length: arms * 2 }, (_, k) => { const a = (k / (arms * 2)) * Math.PI * 2 + 0.3, r = k % 2 ? r0 : R; return [Math.sin(a) * r, k % 2 ? 0.05 : 0.025, Math.cos(a) * r]; });
+  for (let k = 0; k < ring.length; k++) { const a = ring[k], b = ring[(k + 1) % ring.length]; m.out(C, a, b, [0, -1, 0], [star, k % 2 ? star : starPale, k % 2 ? starPale : star]); m.out([0, 0.005, 0], b, a, [0, 1, 0], dim(star, 0.6)); }
+  for (let i = 0; i < arms; i++) { const a = (i / arms) * Math.PI * 2 + 0.3; for (const d of [0.12, 0.24, 0.35]) m.add(new THREE.IcosahedronGeometry(0.022, 0), new THREE.Matrix4().makeTranslation(Math.sin(a) * d, 0.13 - d * 0.25, Math.cos(a) * d), knob); }
+  for (let i = 0; i < 6; i++) { const a = 1.9 + i * 0.5, d = 0.62 + 0.15 * sh(i, 21), x = Math.sin(a) * d, z = Math.cos(a) * d; m.add(new THREE.TetrahedronGeometry(0.04 + 0.02 * sh(i, 22), 0), new THREE.Matrix4().compose(new THREE.Vector3(x, 0.02, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(sh(i, 23), sh(i, 24) * 6, 0)), new THREE.Vector3(1, 0.5, 1)), i % 2 ? bitA : bitB); }
+  return m.geometry();
+}

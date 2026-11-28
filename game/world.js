@@ -60,6 +60,10 @@ export const CLEAN = { reach: 3.5, grow: 0.3, from: 3.55, still: 0.9, time: 7, u
 // number is drawn as before and nothing else in the band moves (what it would have stopped stops nothing; its solid is taken out only once the
 // whole band is built). Its tall sea grass is kept to `grass` metres. Puzzles, fragments and the like that stand there are left as they are.
 export const KEEPER_GROUND = { leash: 13, edge: 5, reach: 6.6, grass: 1.1 };
+// The sand flat's market tables that nobody keeps (QUIET.sandflat.tables.roles; the crabs' stall is whole). fallen: the top slid `slide` of its
+// radius off the leg, tilted `tilt` and sunk `sink` m at its middle, the leg broken to `stump` of its height and leaning `lean`; buried: how deep the
+// coins of the others are sunk at their feet
+export const SANDTABLE = { fallen: { slide: 0.95, tilt: 0.5, sink: 0.22, stump: 0.42, lean: 0.3 }, buried: 0.06 };
 export const cleanReach = (len) => CLEAN.reach + CLEAN.grow * Math.max(0, (len || 0) - CLEAN.from);
 // How much of a body is inside a ring of radius r round (cx, cz): the share of its points (the snout and every joint) inside, and the points outside, into `out`.
 export function bodyIn(snout, joints, cx, cz, r, out) { let n = 0, inn = 0; if (out) out.length = 0;
@@ -643,6 +647,14 @@ float seaLight(vec2 p, float t) {
       return cutY(x / SUB - gx, z / SUB - gz, (gx + gz) & 1, smallVertexY(gx, gz), smallVertexY(gx, gz + 1), smallVertexY(gx + 1, gz), smallVertexY(gx + 1, gz + 1)); }
     return cutY(fx - ix, fz - iz, (ix + iz) & 1, vertexY(ix, iz), vertexY(ix, iz + 1), vertexY(ix + 1, iz), vertexY(ix + 1, iz + 1));
   }
+  // The same, worked out afresh without filling the store of corners (whose values depend a little on when each is first asked for, so a new
+  // question during the build moves whatever asks after it by a billionth of a metre, and every fingerprint with it). For what is laid where
+  // nothing was asked before (the sand flat's ruined tables); near a rift, where the drawn bed is fine, it is the bed as meant
+  function drawnNow(x, z) {
+    const fx = x / CELL, fz = z / CELL, ix = Math.floor(fx), iz = Math.floor(fz); if (fineCell(ix, iz)) return height(x, z);
+    const v = (a, b) => height(a * CELL, b * CELL) + (hash2(a, b) - 0.5) * 0.36;
+    return cutY(fx - ix, fz - iz, (ix + iz) & 1, v(ix, iz), v(ix, iz + 1), v(ix + 1, iz), v(ix + 1, iz + 1));
+  }
   let tcx = 1e9, tcz = 1e9;
   function rebuildTerrain(fx, fz) {
     const cx = Math.round(fx / CELL), cz = Math.round(fz / CELL);
@@ -860,7 +872,24 @@ float seaLight(vec2 p, float t) {
     spots.biters.push([x + Math.sin(yaw) * 1.6, z + Math.cos(yaw) * 1.6]);
   }
   // a stone table with the day's takings on it
-  function table(x, z, size, stack) { const y = drawnY(x, z) - 0.1; drums.push({ x, y, z, q: qY(0), s: S(0.5, 0.75, 0.5), color: pick(stoneTones) }, { x, y: y + 0.75, z, q: qY(rand()), s: S(size * 2, 0.16, size * 2), color: pick(stoneTones) }); colliders.push({ x, z, r: size, top: y + 1 }); discSpots.push({ k: 'table', x, z, y: y + 0.915, r: size }); /* (the slab is laid from y + 0.75, 0.16 thick) */ coinStack(x, y + 0.96, z, stack); { const a = drand() * 6.28; jarAt(x + Math.sin(a) * (size + 0.6), z + Math.cos(a) * (size + 0.6)); shardsAt(x, z, size + 1.2, 3); } }
+  function table(x, z, size, stack, role = 'stall') { const y = drawnY(x, z) - 0.1, c0 = pick(stoneTones), yaw = rand(), c1 = pick(stoneTones); // (drawn in the order they always were)
+    colliders.push({ x, z, r: size, top: y + 1 });
+    if (role === 'stall') { drums.push({ x, y, z, q: qY(0), s: S(0.5, 0.75, 0.5), color: c0 }, { x, y: y + 0.75, z, q: qY(yaw), s: S(size * 2, 0.16, size * 2), color: c1 }); discSpots.push({ k: 'table', x, z, y: y + 0.915, r: size }); /* (the slab is laid from y + 0.75, 0.16 thick) */ coinStack(x, y + 0.96, z, stack); }
+    else { // what is left of a market table nobody keeps (the sand flat's, SANDTABLE; George, 28 Nov: four alike, and only one of them trades, confused). The same
+      // numbers are drawn as for a whole one, so nothing laid after it moves; where its pieces lie comes from where it stands (no number drawn)
+      const T = SANDTABLE, h = (k) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); }, a = h(1) * 6.28, ux = Math.sin(a), uz = Math.cos(a), n0 = coins.length;
+      coinStack(x, y + 0.96, z, stack); // (its numbers drawn; the coins are then laid where this table's story puts them)
+      if (role === 'fallen') { // the leg snapped short and leaning, the top slid off it onto the sand on one side, its far edge sunk
+        const F = T.fallen, sx = x + ux * size * F.slide, sz = z + uz * size * F.slide;
+        drums.push({ x: x - ux * 0.08, y: y - 0.05, z: z - uz * 0.08, q: qY(a, F.lean, 0), s: S(0.5, F.stump, 0.5), color: c0 }, { x: sx, y: drawnNow(sx, sz) - F.sink, z: sz, q: qY(a, F.tilt, 0), s: S(size * 2, 0.16, size * 2), color: c1 });
+        discSpots.push({ k: 'table', x: sx, z: sz, y: drawnNow(sx, sz) + 0.02, r: size * 1.3 }); // its discs lie on the sand where its top came down
+        for (let i = n0; i < coins.length; i++) { const k = i - n0, b = a + 1.2 + k * 2.1 + h(10 + k), d = size * (0.9 + 0.5 * h(20 + k)), cx = x + Math.sin(b) * d, cz = z + Math.cos(b) * d; Object.assign(coins[i], { x: cx, y: drawnNow(cx, cz) + 0.02, z: cz, q: qY(b, 0.15 * h(30 + k), 0.15 * h(40 + k)) }); } // spilled, lying flat
+      } else { // overgrown, or bare: whole, but its coins long gone into the sand at its foot; sandflat.js lays what has grown on it, or what uses it now
+        drums.push({ x, y, z, q: qY(0), s: S(0.5, 0.75, 0.5), color: c0 }, { x, y: y + 0.75, z, q: qY(yaw), s: S(size * 2, 0.16, size * 2), color: c1 }); discSpots.push({ k: 'table', x, z, y: y + 0.915, r: size });
+        for (let i = n0; i < coins.length; i++) { const k = i - n0, b = a + k * 2.4, d = 0.55 + 0.25 * h(50 + k), cx = x + Math.sin(b) * d, cz = z + Math.cos(b) * d; Object.assign(coins[i], { x: cx, y: drawnNow(cx, cz) + 0.1 - T.buried, z: cz, q: qY(b, 1.2, 0.4 * h(60 + k)) }); } // sunk on edge in the sand under it
+      }
+    }
+    { const a = drand() * 6.28; jarAt(x + Math.sin(a) * (size + 0.6), z + Math.cos(a) * (size + 0.6)); shardsAt(x, z, size + 1.2, 3); } }
   const along = (d, side = 0) => { const [x, z] = polar(goalAngle, d); return [x + Math.cos(goalAngle) * side, z - Math.sin(goalAngle) * side]; }; // a point on the way to the goal
   const goalDist = Math.hypot(goal.x - SPAWN.x, goal.z - SPAWN.z);
 
@@ -1201,7 +1230,7 @@ float seaLight(vec2 p, float t) {
       for (let i = 0; i < n; i++) { if (drand() < 0.2) continue; const a = (i / n) * Math.PI * 2 + dr(-0.03, 0.03), x = M.x + Math.sin(a) * M.r, z = M.z + Math.cos(a) * M.r, down = drand() < 0.15;
         blocks.push({ x, y: drawnY(x, z) - (down ? 0.3 : 0.14), z, q: qY(a + dr(-0.06, 0.06), down ? dr(0.25, 0.5) : 0, dr(-0.04, 0.04)), s: S(dr(1.0, 1.2), dr(0.38, 0.55), 0.46), color: stoneLike(dpick(stoneTones)) });
         if (i % 7 === 3) blocks.push({ x, y: drawnY(x, z) + 0.36, z, q: qY(a), s: S(1.05, 0.08, 0.5), color: district }); } // a painted coping stone here and there
-      for (const t of S2.tables) table(t.x, t.z, t.size, 2 + Math.floor(rand() * 3));
+      for (const t of S2.tables) table(t.x, t.z, t.size, 2 + Math.floor(rand() * 3), t.role || 'stall');
       const grass = [], [g0, g1] = QUIET_GRASS;
       for (let i = 0, want = Math.round(Math.PI * ((S2.R + g1) ** 2 - (S2.R + g0) ** 2) * 0.5); i < want * 2 && grass.length < want; i++) {
         const a = drand() * 6.28, d = Math.sqrt(dr((S2.R + g0) ** 2, (S2.R + g1) ** 2)), x = S2.x + Math.sin(a) * d, z = S2.z + Math.cos(a) * d;

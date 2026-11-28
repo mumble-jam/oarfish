@@ -4,6 +4,8 @@
 //   node tools/digest.mjs --ref main 1,2,3,777,4242 1,2,3,4        the game as it was at a commit (bands count from 0, as in the code)
 //   node tools/digest.mjs --without hunters 4242 0                   leaves those parts out of the line (the first band's young Tail-biters, since
 //                                                                     58001aa, are in `hunters`; everything else in it must still be the same)
+//   node tools/digest.mjs --leave tables 4242 0                      leaves out every piece and instance within 2.6 m of a sand-flat market table (the three
+//                                                                     nobody keeps were laid as ruins on 28 Nov, garden2; everything else must still be the same)
 // One line to a world. What goes into it: the world's size, start and way down; the bed (its height, the height as drawn, and the mesh that is
 // drawn, from five places); every piece that is scattered, with its turn and its tint; every other instanced thing, cloud and swarm fish included;
 // what is solid; the ground that places claim; swarms, puzzles, fragments, cleaning stations, the mural, jars, pilot fish, chimes, hunters' seats;
@@ -13,7 +15,7 @@ import crypto from 'node:crypto';
 import { load } from './headless.mjs';
 
 const args = process.argv.slice(2), take = (flag) => { const i = args.indexOf(flag); return i < 0 ? null : args.splice(i, 2)[1]; };
-const ref = take('--ref'), without = (take('--without') || '').split(',').filter(Boolean), parts = args.includes('--parts'); if (parts) args.splice(args.indexOf('--parts'), 1);
+const ref = take('--ref'), leave = (take('--leave') || '').split(',').filter(Boolean), without = (take('--without') || '').split(',').filter(Boolean), parts = args.includes('--parts'); if (parts) args.splice(args.indexOf('--parts'), 1);
 const seeds = (args[0] || '4242').split(',').map(Number), bands = (args[1] || '0,1,2,3,4').split(',').map(Number);
 const game = await load({ ref }), { THREE } = game;
 const [Foes, Shells, Guards, Boss] = await Promise.all(['foes.js', 'shells.js', 'guards.js', 'boss.js'].map(game.mod));
@@ -27,6 +29,8 @@ const tried = (fn) => { try { return fn(); } catch (e) { return `could not be ma
 
 for (const seed of seeds) for (const band of bands) {
   const { scene, world: w, size, spawn, solids, sites } = game.build(seed, band), r = w.rift, out = {};
+  const wrapD = (d) => d - size * Math.round(d / size), skipAt = leave.includes('tables') ? (w.quiet?.sandflat?.tables || []).map((t) => [t.x, t.z]) : [];
+  const skip = (x, z) => skipAt.some(([tx, tz]) => Math.hypot(wrapD(x - tx), wrapD(z - tz)) < 2.6);
   out.frame = text({ size, spawn: v3(spawn), goal: plain(w.goal), hall: w.hall && plain(w.hall), rift: r && { ...plain(r), ins: [-30, -8, 0, 8, 30].flatMap((u) => [-20, -6, 0, 6, 20].map((a) => r.in(r.x + r.tx * u + r.nx * a, r.z + r.tz * u + r.nz * a))), w: [-30, -8, 0, 8, 30].map(r.w), mid: [-30, -8, 0, 8, 30].map(r.mid) } });
   // the bed: as it is meant, as it is drawn, and the mesh itself with its colours (the green patches are colours)
   { const hs = []; for (let x = 0.7; x < size; x += 3.7) for (let z = 1.1; z < size; z += 3.7) hs.push(w.height(x, z), w.drawn(x, z));
@@ -36,9 +40,11 @@ for (const seed of seeds) for (const band of bands) {
     for (const [x, z] of grid) { const at = new THREE.Vector3(x, w.height(x, z) + 3, z); w.update(0, at, at, cam, null); w.dress(at);
       const bed = scene.children.find((o) => o.isMesh && !o.isInstancedMesh), n = bed.geometry.drawRange.count * 3;
       meshes.push(bed.geometry.attributes.position.array.subarray(0, n), bed.geometry.attributes.color.array.subarray(0, n));
-      scene.traverse((o) => { if (!o.isInstancedMesh) return; everything.push(new Float32Array([o.count]), o.instanceMatrix.array.slice()); if (o.instanceColor) everything.push(o.instanceColor.array.slice()); }); }
+      scene.traverse((o) => { if (!o.isInstancedMesh) return; let m = o.instanceMatrix.array.slice(), c = o.instanceColor ? o.instanceColor.array.slice() : null;
+        if (skipAt.length) { const keep = []; for (let i = 0; i < m.length / 16; i++) if (!skip(m[i * 16 + 12], m[i * 16 + 14])) keep.push(i); m = Float32Array.from(keep.flatMap((i) => [...m.subarray(i * 16, i * 16 + 16)])); if (c) c = Float32Array.from(keep.flatMap((i) => [...c.subarray(i * 3, i * 3 + 3)])); }
+        everything.push(new Float32Array([o.count]), m); if (c) everything.push(c); }); }
     out.bed = text(hs) + bytes(meshes); out.instances = bytes(everything); }
-  out.pieces = text(w.pieces().map((p) => [p.name, p.x, p.y, p.z, p.sx, p.sy, p.sz, p.tilt])); // (how each is turned, and its tint, are in `instances`)
+  out.pieces = text(w.pieces().filter((p) => !skip(p.x, p.z)).map((p) => [p.name, p.x, p.y, p.z, p.sx, p.sy, p.sz, p.tilt])); // (how each is turned, and its tint, are in `instances`)
   out.solids = text(solids.map((c) => [c.x, c.y, c.z, c.r, c.top, !!c.off]));
   out.sites = text(sites);
   out.swarms = text(w.schools.map((s) => [s.tier, s.kind, s.n, s.hx, s.hz, s.hy, s.r, s.ph, s.clock, s.tone, s.ball, s.slack, s.tall, s.gap]));

@@ -27,7 +27,8 @@ export const QUIET = {
   // made level out to R, and eased back into the bed over `blend` more metres (that ground has to be clear too, so that nothing placed before it moves)
   sandflat: { rel: [Math.PI - 0.5, Math.PI + 0.5], dist: [86, 100], R: 17, blend: 8,
     meadow: { r: 8, at: [-2, -3.5] }, // the cistern rim: its radius, and where its middle is from the place's middle (u toward the arrival side, v to its right)
-    tables: { n: 4, v: 11.5, u: [-7, 7], size: [0.95, 1.2] }, // the market tables, in an arc at one edge (which edge is by chance)
+    tables: { n: 4, v: 11.5, u: [-7, 7], size: [0.95, 1.2], // the market tables, in an arc at one edge (which edge is by chance)
+      stall: 1, roles: ['fallen', 'stall', 'overgrown', 'bare'] }, // which one is the hermit crabs' stall (sandflat.js reads it), and what is left of the others (world.js `table`: George, 28 Nov, four alike confused)
     burrows: [[7.5, -10], [-12.5, -8]], puffer: { at: [-11.5, 6.5], r: 2 }, grass: [-1.5, 3.5] }, // grass: the band of sea grass at the edge, from R+a to R+b
   reef: { rel: [1.75, 2.35], dist: [76, 88], R: 15,
     station: 4.5, // the clear middle, where the cleaning station will stand
@@ -84,12 +85,12 @@ export function layQuiet({ seed, spawn, goalAngle, size, wrap, height, sites, fi
     if (!at) { const [x, z] = P(Math.PI, 94); at = { x, z, R: S.R * 0.7, fallback: true }; } // nowhere clear: straight behind the start, smaller (never seen in a thousand worlds)
     const { x, z, R } = at, facing = bearing(x, z, spawn.x, spawn.z), f = frame(x, z, facing), k = R / S.R, side = r() < 0.5 ? 1 : -1, V = (v) => v * side * k;
     const [mx, mz] = f.at(S.meadow.at[0] * k, V(S.meadow.at[1]));
-    const tables = Array.from({ length: S.tables.n }, (_, i) => { const u = (S.tables.u[0] + (S.tables.u[1] - S.tables.u[0]) * (i / (S.tables.n - 1))) * k, v = V(S.tables.v - Math.abs(u) * 0.12); const [tx, tz] = f.at(u, v); return { x: tx, z: tz, size: rr(S.tables.size[0], S.tables.size[1]), yaw: rr(0, TAU) }; });
+    const tables = Array.from({ length: S.tables.n }, (_, i) => { const u = (S.tables.u[0] + (S.tables.u[1] - S.tables.u[0]) * (i / (S.tables.n - 1))) * k, v = V(S.tables.v - Math.abs(u) * 0.12); const [tx, tz] = f.at(u, v); return { x: tx, z: tz, size: rr(S.tables.size[0], S.tables.size[1]), yaw: rr(0, TAU), role: S.tables.roles[i] || 'bare' }; });
     const burrows = S.burrows.map(([u, v]) => { const [bx, bz] = f.at(u * k, V(v)); return { x: bx, z: bz }; });
     const [px, pz] = f.at(S.puffer.at[0] * k, V(S.puffer.at[1]));
     const [gx, gz] = f.at(R - 1.2, 0);
     out.sandflat = { name: 'sandflat', x, z, R, facing, fx: f.fx, fz: f.fz, level: height(x, z), blend: S.blend, fallback: !!at.fallback, side,
-      meadow: { x: mx, z: mz, r: S.meadow.r * k }, tables, burrows, puffer: { x: px, z: pz, r: S.puffer.r },
+      meadow: { x: mx, z: mz, r: S.meadow.r * k }, tables, stall: S.tables.stall, burrows, puffer: { x: px, z: pz, r: S.puffer.r },
       gate: { x: gx, z: gz, yaw: facing, span: QUIET.gate.span, tall: QUIET.gate.tall } };
     claimed.push([x, z, R]); }
 

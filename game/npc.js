@@ -340,3 +340,28 @@ for (const [id, role] of Object.entries({
   puffer: 'Not food, and no danger. It ploughs a circle on the sand flat, a stage further each dive. Shell fragments carried over it are set on its ridges and hurry it on; a careless body flattens it. Finished, its middle is calm: rest there and your breath comes back, and the nest remembers it.',
   sandcircle: 'The puffer’s work on the sand flat, a stage further each dive, kept in the nest between dives. A new one is begun beside the last when it is done.',
 })) Object.assign(NPC[id], { group: 'Company', bands: [0], role });
+// The hermit crabs' stall and the sand flat's old tables (sandflat.js lays them; George, 28 Nov: 'they have 4 almost identical tables while only
+// one of them is working... diversify their surroundings a bit and don't hesitate to add a few new 3d models'). Things, in their own colours.
+for (const spec of [
+  { id: 'stallfan', name: 'The stall’s windbreak', length: 2.6, build: (pal) => model.stallFan(pal), show: { scale: 1, n: 1 },
+    about: 'The flat valve of a great scallop, propped on two driftwood posts behind the hermit crabs’ table and leaning back from it, its ribs fanned up. Seen from across the sand flat it says which table is the stall; from above it is a fan behind the table and leaves the top clear.',
+    palette: { shell: '#f4a08e', rib: '#e27f72', rim: '#ffe0cf', inner: '#fff1e6', post: '#9a7a5c', postDark: '#6a523f' } },
+  { id: 'shellrack', name: 'The stall’s display step', length: 1.5, build: (pal) => model.shellRack(pal), show: { scale: 1, n: 1 },
+    about: 'A stepped stone beside the stall with shells set out on its steps to be seen, each step edged in paint.',
+    palette: { stone: '#dcd8c2', stoneDark: '#cbc8b2', paint: '#f2b6c3' } },
+  { id: 'shellsign', name: 'The stall’s sign', length: 2.5, build: (pal) => model.shellSign(pal), show: { scale: 1, n: 1 },
+    about: 'Two posts with a cord sagging between them, small shells hung along it and a bigger one on each post: a shop sign without a word on it.',
+    palette: { post: '#9a7a5c', postDark: '#6a523f', cord: '#c9b48e', shellA: '#fff1dc', shellB: '#f6b3a6', band: '#c48a5c' } },
+  { id: 'shellheap', name: 'A heap of empty shells', length: 1.7, build: (pal) => model.shellHeap(pal), show: { scale: 1, n: 1 },
+    about: 'The houses the crabs have moved out of, heaped on a low mound of sand behind the stall.',
+    palette: { sand: '#dcd9b8', sandDark: '#c7c6a4', shellA: '#fff1dc', shellB: '#f2c2a4', band: '#c48a5c', scallop: '#f4a08e' } },
+  { id: 'discbasket', name: 'The crabs’ basket', length: 0.76, build: (pal) => model.discBasket(pal), show: { scale: 1, n: 1 },
+    about: 'A woven basket by the stall, heaped with the discs the crabs have taken.',
+    palette: { reed: '#c9a66e', reedDark: '#a07e4f', rim: '#7a5c3b' } },
+  { id: 'tablegrowth', name: 'An overgrown table', length: 2, build: (pal) => model.tableGrowth(pal), show: { scale: 1, n: 1 },
+    about: 'What has grown over a market table nobody keeps: barnacles crusting the rim of its top, a sea fan and a tube sponge up out of it, sea grass round its leg.',
+    palette: { barnacle: '#ece6d2', barnacleDark: '#8b8576', fan: '#b47be0', fanTip: '#e6c8ff', sponge: '#f6d040', spongeIn: '#a8801e', grass: '#7fa36f', grassTip: '#b9d39a' } },
+  { id: 'tablestar', name: 'A sea star asleep on a table', length: 1.2, build: (pal) => model.tableStar(pal), show: { scale: 1, n: 1 },
+    about: 'A big cushion star asleep across the top of an old market table, and a few pale bits of shell the puffer has left beside it: the table is used by something, but not for trade.',
+    palette: { star: '#f08a4b', starPale: '#f7b07a', knob: '#fff0d8', bitA: '#fff6ea', bitB: '#ffb3a8' } },
+]) register({ ...spec, group: 'Stonework', bands: [0], baked: true, role: 'Stands at the sand flat in the first band. Nothing to the fish but something to swim round.' });

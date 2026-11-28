@@ -41,13 +41,28 @@ export const OCTOGARDEN = {
   // ---- where: rel, radians round from the way to the rift, in three sectors that leave out the way to the rift and the nursery's way (NURSE_TURN,
   // 1.6, in world.js); dist, metres from the start; R, the ground it claims (radius); room: how far clear of everything else beyond R
   rel: [[0.45, 1.1], [2.1, 3.14], [-3.14, -0.45]], dist: [72, 100], R: 5.4, room: 2,
-  // ---- what is in it (metres from its middle; a bearing 0 is toward the start, the side the fish arrives from)
-  ring: { r: 4.55, n: 22, stone: [0.2, 0.3], tall: [0.16, 0.3], every: 4, high: [0.9, 1.25] }, // the outer ring: pale stones and shells by turns, one place left open (he moves them); every `every`-th stone stands `high` m (seen from further off)
-  discs: { r: 3.05, n: 46 }, // the ring of collected discs, laid flat
-  dishes: { r: 1.95, n: 8, size: [0.36, 0.24], first: 0.42 }, // one dish for each place a shell can ride; `first`: the bearing of the first (the head's)
-  head: { r: 2.75, tall: 2.4 }, // the tall pale stone by the first dish (the tallest thing in it: what is seen of it from afar)
-  hoard: { at: Math.PI, r: 3.05, size: 0.85, pile: 26 }, // his hoard stone, behind the den: the fee as rings, and his pile of discs
-  den: { size: 0.85 }, // the den: a low kerb of pale stones round the back of his spot, this far out
+  // ---- what is in it. Everything is laid in the garden's own frame: `u` across (toward +u is the right of a fish arriving from the start), `v` toward
+  // the start (the open side, where the fish comes in from), metres from its middle. Second pass (George, 28 Nov): the dishes in a line as the shells
+  // lie on the body, with a wordless hint of the head end; and the den tucked into a hideout, walls at his back, the garden at his door.
+  // line: the dishes, one for each place a shell can ride, head first: `gap` apart along u, the first at u = -(n-1)/2 gap + `shift` (the head end,
+  // to the left as the fish arrives), on a gentle bow: `v` at the middle, `bow` m further back at the far end (so the ends come round toward him)
+  line: { n: 8, gap: 1.5, shift: 0.35, v: 0.95, bow: 0.85, size: [0.36, 0.24] },
+  // the hint of the head: a low spine of flat stones under the line, widening past the first dish to a head (a pale pointed flag, a dark eye, a crest of
+  // short red rays standing, as the oarfish's own) and thinning past the last to a forked tail: how far each reaches past its dish, and the crest
+  head: { past: 1.0, wide: 0.42, crest: 5, tall: [0.32, 0.6] }, tail: { past: 0.75 },
+  den: { u: 0, v: -2.1, size: 0.85 }, // his den: tucked into the hideout, facing the line (the offer's round, as before)
+  work: { u: 0, v: -0.55 }, // where he waits while he has the shells, between his den and the line
+  hoard: { u: 1.7, v: -0.9, size: 0.85, pile: 26 }, // his hoard stone, beside the den on the tail's side: the fee as rings, and his pile of discs
+  // the hideout at his back: a broken ruin corner round the den, `r` m out from it, from `from` to `to` radians round from straight behind it
+  // (both sides), tallest behind; a broken column standing at one back corner (`column`: its turn and height, the tallest thing in the garden, what
+  // is seen of it from afar); a stump at the other; a big jar lying behind his spot with its mouth to him, and a flat stone on two rocks over it
+  wall: { r: 3.6, to: 1.75, n: 12, tall: [2.5, 0.65], column: { at: -0.8, tall: 4.4 }, stump: { at: 0.95, tall: 1.5 } },
+  jar: { back: 0.95, long: 1.8, wide: 0.62 }, ledge: { back: 1.05, wide: 2.5, deep: 1.5, high: 1.2 },
+  midden: { n: 14 }, // at his door, as a real octopus keeps: broken shells and small stones heaped to one side of his den
+  // his ring of stones and shells, on the open side, closing on the wall: an ellipse (`a` across, `b` along, its middle `v0`) from -`to` to `to`
+  // radians round from the front; every `every`-th stone stands `high` m (seen from further off); one place open (he moves the others along it)
+  ring: { a: 6.6, b: 3.8, v0: -0.6, to: 2.4, n: 21, stone: [0.2, 0.3], tall: [0.16, 0.3], every: 4, high: [0.9, 1.25] },
+  discs: { n: 34, r: [1.05, 1.75] }, // his collected discs, laid flat in a spill round his hoard stone, catching the light (not in front of the line, where they read as a second line)
   // ---- the service. fee: discs, each time something was moved (a small steady fee, the same every time). What is asked of him is asked with the
   // interact key (interact.js: the nearest of his den, his hoard and his dishes within INTERACT.reach of the head; it was a stop over it, the market's
   // gesture, until 28 Nov). leave: the head this far past R and the shells go back as they were. fly: seconds a shell takes to fly between the body
@@ -55,6 +70,10 @@ export const OCTOGARDEN = {
   fee: 5, leave: 4, fly: 0.85, gap: 0.22, refuse: 2.5,
   // ---- how he moves (metres a second; seconds): walk, carrying and working; idle, when tidying alone; reach, the time to take a thing up; down, to set it down
   walk: 0.62, idle: 0.32, reachT: 1.25, downT: 0.55, watch: 14, fast: 3.2,
+  // with the line the walks are longer, and a move may take no longer than it did round the ring (7 s; George found that slow already): `leg`, the
+  // seconds a walk to a dish is meant to take, at no less than `walk` and no more than `hurry` m/s; and a shell going further than `toss` m is thrown
+  // (Octopus tetricus throws shells: Godfrey-Smith et al. 2022; octopus.js has the throw): `tossT` the throw, the shell's flight `fly0` + `flyM` a metre
+  leg: 1.5, hurry: 2, toss: 2.4, tossT: 0.95, fly0: 0.35, flyM: 0.07,
   // ---- the coat of discs (discs.js STYLES), in the order he cycles through them; how long between two restyles
   coat: { styles: ['stripes', 'collar', 'sorted', 'rows', 'scattered'], every: 2.2 },
   // ---- the shells' size in the dishes and in his arms (as kit.mesh's scale)
@@ -93,14 +112,35 @@ export function layGarden(w, seed, band, shells = []) {
   if (!found.length) return null;
   found.sort((a, b) => a.c - b.c);
   const { x, z, c } = found[0], facing = Math.atan2(s0.x - x, s0.z - z);
-  const at = (bearing, d) => ({ x: x + Math.sin(facing + bearing) * d, z: z + Math.cos(facing + bearing) * d });
-  const D = G.dishes, dishes = Array.from({ length: D.n }, (_, i) => ({ ...at(D.first + (i / D.n) * TAU, D.r), r: D.size[0] + (D.size[1] - D.size[0]) * (i / (D.n - 1)), i, bearing: facing + D.first + (i / D.n) * TAU }));
-  const head = { ...at(D.first - 0.32, G.head.r), tall: G.head.tall };
-  const hoard = { ...at(G.hoard.at, G.hoard.r), r: G.hoard.size };
-  const ring = Array.from({ length: G.ring.n }, (_, i) => { const p = at((i / G.ring.n) * TAU + 0.07, G.ring.r), high = i % 2 === 0 && (i / 2) % G.ring.every === 0; return { ...p, i, kind: i % 2 ? 'shell' : 'stone', size: rr(G.ring.stone[0], G.ring.stone[1]), tall: high ? rr(G.ring.high[0], G.ring.high[1]) : rr(G.ring.tall[0], G.ring.tall[1]), yaw: rr(0, TAU), tone: r(), high }; });
-  let open = Math.floor(r() * G.ring.n); if (ring[open].high) open = (open + 1) % G.ring.n; // the one place in the ring left open: he moves the others round it (never a standing stone)
-  const discs = []; for (let i = 0; i < G.discs.n; i++) { const b = (i / G.discs.n) * TAU, p = at(b, G.discs.r); if (Math.hypot(p.x - hoard.x, p.z - hoard.z) < hoard.r + 0.35) continue; discs.push({ ...p, yaw: rr(0, TAU), kind: r() }); }
-  return { x, z, R, facing, dishes, head, hoard, den: { x, z, yaw: facing }, ring, open, discs, clutter: c, band };
+  // (from here on the garden's own run is drawn from only for its look: where the garden stands is decided above)
+  const fx = Math.sin(facing), fz = Math.cos(facing), ux = Math.cos(facing), uz = -Math.sin(facing);
+  const at = (u, v) => ({ x: x + ux * u + fx * v, z: z + uz * u + fz * v }), local = (u, v) => ({ u, v, ...at(u, v) });
+  // the line of dishes, head first, on its bow; each dish knows which way the line runs there (toward the head) for the shell lying in it
+  const L = G.line, end = (L.n - 1) / 2 * L.gap + L.shift, uOf = (i) => (i - (L.n - 1) / 2) * L.gap + L.shift, vOf = (u) => L.v - L.bow * (u / end) ** 2;
+  const along = (u) => { const du = -1, dv = (2 * L.bow * u) / (end * end); return Math.atan2(ux * du + fx * dv, uz * du + fz * dv); }; // the way along the line toward its head end, at u
+  const dishes = Array.from({ length: L.n }, (_, i) => { const u = uOf(i), v = vOf(u); return { ...at(u, v), u, v, r: L.size[0] + (L.size[1] - L.size[0]) * (i / (L.n - 1)), i, bearing: along(u) }; });
+  // the spine under it, the head past the first dish and the tail past the last (along the bow, continued)
+  const spine = []; for (let k = 0; k <= (L.n - 1) * 3; k++) { if (k % 3 === 0) continue; const u = uOf(0) + (k / 3) * L.gap, v = vOf(u); spine.push({ ...at(u, v), u, v, s: 0.16 + 0.07 * (1 - k / ((L.n - 1) * 3)), yaw: along(u) + rr(-0.3, 0.3) }); }
+  const hu = uOf(0) - G.head.past, tu = uOf(L.n - 1) + G.tail.past;
+  const head = { ...at(hu, vOf(hu)), u: hu, v: vOf(hu), yaw: along(hu), neck: at(uOf(0) - 0.45, vOf(uOf(0) - 0.45)), wide: G.head.wide,
+    crest: Array.from({ length: G.head.crest }, (_, k) => ({ ...at(uOf(0) - 0.25 - k * 0.11, vOf(uOf(0) - 0.25 - k * 0.11) - 0.16), tall: G.head.tall[1] - (G.head.tall[1] - G.head.tall[0]) * (k / (G.head.crest - 1)), lean: 0.35 + 0.1 * k })) };
+  const tail = { ...at(tu, vOf(tu)), u: tu, v: vOf(tu), yaw: along(tu), pebbles: [0.25, 0.48].map((d) => at(uOf(L.n - 1) + d, vOf(uOf(L.n - 1) + d))) };
+  const den = { ...at(G.den.u, G.den.v), yaw: facing, r: G.den.size }, work = at(G.work.u, G.work.v);
+  const hoard = { ...at(G.hoard.u, G.hoard.v), r: G.hoard.size };
+  // the hideout: a broken wall round the back of the den, a column at one back corner and a stump at the other, the jar he lives in and its ledge
+  const W = G.wall, wallAt = (a, r = W.r) => at(G.den.u + Math.sin(a) * r, G.den.v - Math.cos(a) * r); // a: radians round from straight behind the den
+  const wall = []; for (let k = 0; k < W.n; k++) { const a = -W.to + (2 * W.to * k) / (W.n - 1), e = Math.abs(a) / W.to, h = W.tall[1] + (W.tall[0] - W.tall[1]) * (1 - e * e) * rr(0.8, 1.05);
+    wall.push({ ...wallAt(a, W.r + rr(-0.15, 0.2)), a, h, w: rr(0.95, 1.2), d: rr(0.55, 0.75), yaw: facing + a + rr(-0.12, 0.12), tilt: rr(-0.06, 0.06), top: e < 0.6 && r() < 0.6 }); }
+  const column = { ...wallAt(W.column.at, W.r + 0.55), tall: W.column.tall }, stump = { ...wallAt(W.stump.at, W.r + 0.45), tall: W.stump.tall };
+  const J = G.jar, jar = { ...at(G.den.u, G.den.v - J.back - J.long / 2), yaw: facing, long: J.long, wide: J.wide }, ledge = { ...at(G.den.u, G.den.v - G.ledge.back - G.ledge.deep / 2 + 0.2), yaw: facing, ...G.ledge };
+  const midden = Array.from({ length: G.midden.n }, (_, k) => { const a = k * 2.39996, d = 0.38 * Math.sqrt((k + 0.5) / G.midden.n); return { ...at(G.den.u - 1.15 + Math.sin(a) * d, G.den.v + 0.25 + Math.cos(a) * d), k, s: rr(0.07, 0.13), yaw: rr(0, TAU), shell: k % 3 !== 0 }; });
+  // his ring on the open side: slots along an arc, each a stone or a shell; one left open
+  const RG = G.ring, ring = Array.from({ length: RG.n }, (_, i) => { const t = -RG.to + (2 * RG.to * i) / (RG.n - 1), p = at(RG.a * Math.sin(t), RG.v0 + RG.b * Math.cos(t)), high = i % 2 === 0 && (i / 2) % RG.every === 1;
+    return { ...p, i, kind: i % 2 ? 'shell' : 'stone', size: rr(RG.stone[0], RG.stone[1]), tall: high ? rr(RG.high[0], RG.high[1]) : rr(RG.tall[0], RG.tall[1]), yaw: rr(0, TAU), tone: r(), high }; });
+  let open = Math.floor(r() * RG.n); if (ring[open].high) open = (open + 1) % RG.n; // the one place in the ring left open: he moves the others along it (never a standing stone)
+  const D = G.discs, discs = []; for (let i = 0; i < D.n; i++) { const t = i * 2.39996, d = D.r[0] + (D.r[1] - D.r[0]) * Math.sqrt((i + 0.5) / D.n), u = G.hoard.u + Math.sin(t) * d, v = G.hoard.v + Math.cos(t) * d * 0.8;
+    if (v > vOf(u) - 0.55 || Math.hypot(u - G.den.u, v - G.den.v) < G.den.size + 0.3 || Math.hypot(u - G.work.u, v - G.work.v) < 0.5 || wall.some((w) => { const q = at(u, v); return Math.hypot(q.x - w.x, q.z - w.z) < Math.max(w.w, w.d) * 0.5 + 0.2; })) { rr(0, 1); r(); continue; } discs.push({ ...at(u, v), yaw: rr(0, TAU), kind: r() }); }
+  return { x, z, R, facing, dishes, spine, head, tail, den, work, hoard, wall, column, stump, jar, ledge, midden, ring, open, discs, clutter: c, band, at, extent: Math.max(RG.a + 0.35, W.r + 0.8 - G.den.v) };
 }
 
 // ================================================================ the garden in the dive
@@ -126,13 +166,44 @@ export function createGarden(scene, world, plan, hooks) {
 
   // ---------------------------------------------------------------- what is built (nothing in the world moves: all of it is the garden's own)
   // the den: his own low wall of stones round the back of his spot (octopus.js `den`, laid with him below), and a low pale kerb round it, so it is
-  // seen; nothing tall in the middle, for his ways out to the dishes go across it
-  { const n = 14, r0 = G.den.size; for (let i = 0; i < n; i++) { const b = P.facing + Math.PI * 0.35 + (i / n) * Math.PI * 1.3, px = P.x + Math.sin(b) * r0, pz = P.z + Math.cos(b) * r0;
+  // seen; nothing tall in front of it, for his ways out to the dishes go across it
+  const DN = P.den, solids = []; // solids: [x, z, r, top over the bed], what of the hideout the fish cannot swim through (pushOut, below)
+  { const n = 14, r0 = G.den.size; for (let i = 0; i < n; i++) { const b = P.facing + Math.PI * 0.35 + (i / n) * Math.PI * 1.3, px = DN.x + Math.sin(b) * r0, pz = DN.z + Math.cos(b) * r0;
       solid(new THREE.DodecahedronGeometry(0.14 + 0.04 * hsh(i, 7), 0), '#e9e1cb', px, bed(px, pz) + 0.06, pz, hsh(i, 8) * 6, 1, 0.6, 1); } }
-  // the head stone: tall and pale, by the first dish
-  { const h = P.head, lit = own(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: '#fff4dc', emissiveIntensity: 0.32 })); // a little light of its own, so it reads pale from every side
-    const s1 = solid(new THREE.CylinderGeometry(0.17, 0.27, h.tall, 6), '#f1ead6', h.x, bed(h.x, h.z) + h.tall / 2 - 0.05, h.z, 0.3); s1.rotation.z = 0.05; s1.material = lit;
-    solid(new THREE.DodecahedronGeometry(0.2, 0), '#f6f1e4', h.x, bed(h.x, h.z) + h.tall - 0.02, h.z, 0.9, 1, 0.7, 1).material = lit; }
+  // the hideout: a broken ruin corner at his back (squared blocks, tallest behind him, a second course here and there), a broken column standing at one
+  // back corner with a little light of its own on its break (what is seen of the garden from afar), a stump at the other
+  const ruin = ['#e6dfc8', '#dcd5bd', '#d2cbb2', '#e9e3cf'], lit = own(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: '#fff4dc', emissiveIntensity: 0.3 }));
+  P.wall.forEach((w, i) => { const y = bed(w.x, w.z), c = ruin[i % ruin.length]; solid(new THREE.BoxGeometry(1, 1, 1), c, w.x, y + w.h / 2 - 0.08, w.z, w.yaw, w.w, w.h, w.d).rotation.z = w.tilt;
+    if (w.top) solid(new THREE.BoxGeometry(1, 1, 1), ruin[(i + 2) % ruin.length], w.x, y + w.h + 0.17, w.z, w.yaw + 0.15 * (hsh(i, 3) - 0.5), w.w * 0.8, 0.34, w.d * 0.9);
+    solids.push([w.x, w.z, Math.max(w.w, w.d) * 0.5, w.h + (w.top ? 0.34 : 0)]); });
+  const shaftAt = (q, k) => { const y = bed(q.x, q.z), drums = Math.ceil(q.tall / 1.1); solid(new THREE.CylinderGeometry(0.48, 0.52, 0.3, 10), ruin[0], q.x, y + 0.1, q.z, 0.2); // its base
+    for (let d = 0; d < drums; d++) { const h = Math.min(1.1, q.tall - d * 1.1), m = solid(new THREE.CylinderGeometry(0.38 - d * 0.02, 0.4 - d * 0.02, h, 8), ruin[(d + k) % 2 + 1], q.x, y + 0.25 + d * 1.1 + h / 2, q.z, d * 0.4 + k); if (d === drums - 1 && k === 0) m.material = lit; }
+    const top = y + 0.25 + q.tall; solid(new THREE.DodecahedronGeometry(0.3, 0), ruin[1], q.x + 0.05, top, q.z, 0.4, 1.2, 0.5, 1).material = k === 0 ? lit : stoneMat; // the break
+    solids.push([q.x, q.z, 0.45, q.tall + 0.3]); };
+  shaftAt(P.column, 0); shaftAt(P.stump, 1);
+  // his den proper: a big jar on its side behind his spot, its mouth to him, its neck broken off; a flat stone over it on two rocks (not over him)
+  { const J = P.jar, y = bed(J.x, J.z), prof = [[0.12, -0.5], [0.42, -0.42], [0.5, -0.15], [0.46, 0.2], [0.3, 0.42], [0.22, 0.5]].map(([r0, h]) => new THREE.Vector2(r0 * J.wide * 1.6, h * J.long));
+    const m = solid(new THREE.LatheGeometry(prof, 10), '#c9946f', J.x, y + J.wide * 0.62, J.z, 0); m.rotation.set(Math.PI / 2, J.yaw, 0, 'YXZ'); m.material = own(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
+    solids.push([J.x, J.z, J.wide * 0.8, J.wide * 1.3]);
+    const L = P.ledge, ly = bed(L.x, L.z), sx = Math.cos(L.yaw), sz = -Math.sin(L.yaw);
+    for (const k of [-1, 1]) { const rx = L.x + sx * k * (L.wide / 2 - 0.25), rz = L.z + sz * k * (L.wide / 2 - 0.25); solid(new THREE.DodecahedronGeometry(0.45, 0), ruin[2], rx, bed(rx, rz) + L.high / 2 - 0.1, rz, k, 0.75, L.high / 0.9, 0.9); solids.push([rx, rz, 0.4, L.high]); }
+    solid(new THREE.BoxGeometry(1, 1, 1), ruin[3], L.x, ly + L.high + 0.06, L.z, L.yaw + 0.05, L.wide, 0.16, L.deep).rotation.x = -0.06; }
+  // the midden at his door: broken shells and small stones in a low heap
+  { const kinds = Object.keys(SHELLS); P.midden.forEach((q) => { const y = bed(q.x, q.z);
+      if (q.shell) { const m = hooks.kit.mesh(kinds[q.k % kinds.length], 0.34); m.position.set(q.x, y + 0.06, q.z); m.rotation.set(1.1 + hsh(q.k, 2), q.yaw, 0.3); m.castShadow = true; root.add(m); }
+      else solid(new THREE.DodecahedronGeometry(q.s, 0), '#d8d0b8', q.x, y + q.s * 0.4, q.z, q.yaw, 1, 0.6, 1); }); }
+  // the hint of where the head is: a low spine of pale flat stones along the line, under the dishes, widening past the first dish to a head (a pointed
+  // flag, a dark eye, a crest of short red rays, as on the oarfish itself) and thinning past the last to a forked tail. Wordless, and flat but for the crest
+  const flag = (x, z, yaw, sx, sz, colour, lift = 0.02) => solid(new THREE.CylinderGeometry(0.5, 0.55, 0.06, 6), colour, x, bed(x, z) + lift, z, yaw, sx, 1, sz);
+  for (const q of P.spine) flag(q.x, q.z, q.yaw, q.s * 1.3, q.s, '#eee7d2');
+  { const h = P.head, fx = Math.sin(h.yaw), fz = Math.cos(h.yaw), y = bed(h.x, h.z);
+    const pts = [[0, 0.55], [-h.wide, -0.15], [-h.wide * 0.7, -0.55], [h.wide * 0.7, -0.55], [h.wide, -0.15]], shape = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b)));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false }); g.rotateX(-Math.PI / 2); // flat on the bed, its point toward +z (the head's way)
+    const m = solid(g, '#f3eddb', h.x, y + 0.0, h.z, h.yaw); m.receiveShadow = true;
+    for (const sd of [-1, 1]) { const ex = h.x + fx * 0.12 + Math.cos(h.yaw) * sd * h.wide * 0.45, ez = h.z + fz * 0.12 - Math.sin(h.yaw) * sd * h.wide * 0.45; solid(new THREE.DodecahedronGeometry(0.075, 0), '#2e2a36', ex, y + 0.1, ez, 0, 1, 0.55, 1); }
+    h.crest.forEach((c, k) => { const ray = solid(new THREE.CylinderGeometry(0.018, 0.045, c.tall, 4), k % 2 ? '#e2566b' : '#f0708a', c.x, bed(c.x, c.z) + c.tall / 2 + 0.03, c.z, h.yaw); ray.rotation.set(-c.lean, h.yaw, 0, 'YXZ'); }); }
+  { const t = P.tail, y = bed(t.x, t.z); t.pebbles.forEach((q, k) => flag(q.x, q.z, t.yaw, 0.22 - k * 0.06, 0.16 - k * 0.04, '#eee7d2'));
+    for (const sd of [-1, 1]) { const w = solid(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 3), '#eee7d2', t.x, y + 0.02, t.z, t.yaw + sd * 0.5, 0.32, 1, 0.14); w.position.x += Math.sin(t.yaw + Math.PI + sd * 0.5) * 0.12; w.position.z += Math.cos(t.yaw + Math.PI + sd * 0.5) * 0.12; } }
   // the dishes: a low pale rim and a darker hollow, smaller toward the tail; `lit` is how much each is lit (the body reaches it)
   const dishes = P.dishes.map((d) => { const y = bed(d.x, d.z), g = new THREE.Group(); g.position.set(d.x, y, d.z); root.add(g);
     const rimMat = own(new THREE.MeshLambertMaterial({ color: '#efe6cf', flatShading: true, emissive: '#fff2d6', emissiveIntensity: 0 })), hollow = own(new THREE.MeshLambertMaterial({ color: '#7d7467', flatShading: true }));
@@ -167,15 +238,15 @@ export function createGarden(scene, world, plan, hooks) {
     if (q.kind === 'stone') { mesh = new THREE.Mesh(own(flat(new THREE.DodecahedronGeometry(1, 0), q.tone < 0.5 ? '#ece3cc' : '#e0d6bc')), stoneMat); mesh.scale.set(q.size, q.tall, q.size * 0.85); }
     else { mesh = hooks.kit.mesh(shellKinds[q.i % shellKinds.length], 0.7); }
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.rotation.y = q.yaw; root.add(mesh);
-    const it = { ...q, mesh, home: { x: q.x, z: q.z }, at: { x: q.x, z: q.z } }; return it; });
-  const ringOpen = { i: P.open, x: P.ring[P.open].x, z: P.ring[P.open].z }; ring[P.open].mesh.visible = false; ring[P.open].gone = true;
+    const it = { ...q, mesh, slot: q.i, home: { x: q.x, z: q.z }, at: { x: q.x, z: q.z } }; return it; });
+  const ringOpen = { i: P.open, dir: 1, x: P.ring[P.open].x, z: P.ring[P.open].z }; ring[P.open].mesh.visible = false; ring[P.open].gone = true;
   const placeRing = (it) => { const y = bed(it.at.x, it.at.z); it.mesh.position.set(it.at.x, y + (it.kind === 'stone' ? it.tall * 0.55 : 0.12), it.at.z); };
   ring.forEach(placeRing);
 
   // ---------------------------------------------------------------- the octopus
   const a = hooks.make('octopus'), R = a.rig; root.add(a.object); R.ownProps = true;
   const sz = R.pose.size;
-  const O = { x: P.x, z: P.z, yaw: P.facing, mood: 'den', k: 0, skin: '', job: null, tidy: null, blanch: 0, tidyWait: 6, carried: null };
+  const O = { x: DN.x, z: DN.z, yaw: P.facing, mood: 'den', k: 0, skin: '', job: null, tidy: null, blanch: 0, tidyWait: 6, carried: null };
   const watch = new THREE.Vector3();
   // the shells in his dishes and his arms: { type, mesh, dish (where it lies, or -1 held, -2 aside), x, z, y, fly }
   const items = [];
@@ -225,7 +296,7 @@ export function createGarden(scene, world, plan, hooks) {
     // every shell flies back up to the place it now has on the body; the body's own are hidden until each lands
     const segs = new Set(newList.map((s) => s.seg)); state.hidden = segs; hooks.hide(segs);
     const left = [...newList];
-    for (const it of items) { const k = left.findIndex((s) => s.type === it.type); const s = k >= 0 ? left.splice(k, 1)[0] : null; it.fly = { seg: s ? s.seg : null, t: 0, dir: 'up', from: { x: it.mesh.position.x, y: it.mesh.position.y, z: it.mesh.position.z } }; }
+    for (const it of items) { it.toss = null; const k = left.findIndex((s) => s.type === it.type); const s = k >= 0 ? left.splice(k, 1)[0] : null; it.fly = { seg: s ? s.seg : null, t: 0, dir: 'up', from: { x: it.mesh.position.x, y: it.mesh.position.y, z: it.mesh.position.z } }; }
     items.sort((p, q) => (p.fly.seg ?? 99) - (q.fly.seg ?? 99)).forEach((it, k) => { it.fly.t = -k * G.gap; });
     state.mode = 'closing'; state.sel = null; state.jobs = []; O.job = null; R.drop(); state.result = { how, changed }; note(how, { changed });
   }
@@ -246,7 +317,7 @@ export function createGarden(scene, world, plan, hooks) {
   // (interact.js; George could not place a shell by stopping over the dishes, 1.5 m apart). The nearest thing in reach is the one named; if it has
   // nothing to be done with it now (an empty dish with no shell picked, a dish past the body's end, his den while the shells are on their way), nothing
   // is offered, rather than the next thing along
-  const things = () => { const out = [{ kind: 'den', x: P.x, z: P.z, r: G.den.size }, { kind: 'hoard', x: H.x, z: H.z, r: G.hoard.size }];
+  const things = () => { const out = [{ kind: 'den', x: DN.x, z: DN.z, r: G.den.size }, { kind: 'hoard', x: H.x, z: H.z, r: G.hoard.size }];
     if (state.mode === 'open' || state.mode === 'laying') for (const d of dishes) out.push({ kind: 'dish', i: d.i, x: d.x, z: d.z, r: d.r });
     return out; };
   function verbOf(q) {
@@ -284,41 +355,53 @@ export function createGarden(scene, world, plan, hooks) {
   function workStep(dt) {
     if (!O.job && state.jobs.length) { const j = state.jobs.shift(); O.job = { ...j, phase: 'go', t: 0, item: itemIn(j.from) }; if (!O.job.item) O.job = null; }
     const J = O.job; if (!J) { // waiting: back by his den, facing the fish
-      if (walk(dt, P.x, P.z, G.walk, 0.08)) { O.mood = 'den'; O.yaw = turnTo(O.yaw, Math.atan2(head.x - O.x, head.z - O.z), 1.5 * dt); }
+      if (walk(dt, P.work.x, P.work.z, pace(P.work.x, P.work.z), 0.08)) { O.mood = 'den'; O.yaw = turnTo(O.yaw, Math.atan2(head.x - O.x, head.z - O.z), 1.5 * dt); } // (waiting where the line is near)
       if (state.closing && state.mode === 'open') { state.closing = false; closeService('done'); }
       return; }
-    J.t += dt; const it = J.item;
-    if (J.phase === 'go') { const d = dishOf(J.at ?? J.from), tx = J.aside ? J.aside.x : d.x, tz = J.aside ? J.aside.z : d.z, b = Math.atan2(tx - O.x, tz - O.z), stand = 2.1 * sz;
-      if (walk(dt, tx - Math.sin(b) * stand, tz - Math.cos(b) * stand, G.walk, 0.05)) { J.phase = 'reach'; J.t = 0; R.lay(it.mesh.position.x, it.mesh.position.z, 'shell'); it.dish = -1; O.reachYaw = b - OCTO_ARM0; } }
-    else if (J.phase === 'reach') { O.mood = 'reach'; O.k = clamp(J.t / G.reachT, 0, 1); O.yaw = turnTo(O.yaw, O.reachYaw, 3 * dt); if (J.t >= G.reachT) { J.phase = 'carry'; J.t = 0; } }
-    else if (J.phase === 'carry') { const d = dishOf(J.back ? J.from : J.to), b = Math.atan2(d.x - O.x, d.z - O.z), ahead = AHEAD();
-      if (walk(dt, d.x - Math.sin(b) * ahead, d.z - Math.cos(b) * ahead, G.walk, 0.05, 'carry')) { J.phase = 'down'; J.t = 0;
-        // a swap: the shell lying there is nudged out of the dish, toward his den, to be taken back next
-        if (!J.back && J.swap) { const other = itemIn(J.to); if (other) { const ax = d.x + (P.x - d.x) * 0.3, az = d.z + (P.z - d.z) * 0.3; other.dish = -2; other.hop = { from: { x: other.mesh.position.x, z: other.mesh.position.z }, to: { x: ax, z: az }, t: 0 }; J.other = other; J.aside = { x: ax, z: az }; } } }
+    J.t += dt; const it = J.item, target = () => dishOf(J.back ? J.from : J.to);
+    if (J.phase === 'go') { const d = dishOf(J.at ?? J.from), tx = J.aside ? J.aside.x : d.x, tz = J.aside ? J.aside.z : d.z, b = Math.atan2(tx - O.x, tz - O.z), stand = 2.1 * sz, gx = tx - Math.sin(b) * stand, gz = tz - Math.cos(b) * stand;
+      J.v ??= pace(gx, gz); // (the speed is set as he sets off, so a long walk takes no longer than `leg`)
+      if (walk(dt, gx, gz, J.v, 0.05)) { J.phase = 'reach'; J.t = 0; J.v = null; R.lay(it.mesh.position.x, it.mesh.position.z, 'shell'); it.dish = -1; O.reachYaw = b - OCTO_ARM0; } }
+    else if (J.phase === 'reach') { O.mood = 'reach'; O.k = clamp(J.t / G.reachT, 0, 1); O.yaw = turnTo(O.yaw, O.reachYaw, 3 * dt);
+      if (J.t >= G.reachT) { const d = target(); J.phase = Math.hypot(d.x - O.x, d.z - O.z) > G.toss ? 'toss' : 'carry'; J.t = 0; } }
+    else if (J.phase === 'toss') { // a long way: he turns to the dish and throws the shell into it from under his web (and a shell lying there is knocked out)
+      const d = target(), b = Math.atan2(d.x - O.x, d.z - O.z); O.yaw = turnTo(O.yaw, b, 4 * dt); O.mood = 'throw'; O.k = clamp(0.25 + (0.75 * J.t) / G.tossT, 0, 1);
+      if (!J.flung && O.k >= 0.5) { J.flung = true; const th = R.thing.pos, far = Math.hypot(d.x - th.x, d.z - th.z), other = !J.back && J.swap ? items.find((o) => o !== it && o.dish === d.i) : null;
+        J.knock = other; if (other) J.aside = { x: d.x + (P.work.x - d.x) * 0.3, z: d.z + (P.work.z - d.z) * 0.3 };
+        it.dish = -3; it.toss = { from: { x: th.x, y: th.y, z: th.z }, to: d.i, t: 0, T: G.fly0 + G.flyM * far, h: 0.45 + 0.12 * far, knock: other, aside: J.aside }; R.drop(); }
+      if (J.flung && !it.toss && J.t >= G.tossT) { O.k = 1; hooks.gulp(0, 3, 0.25);
+        if (J.aside && !J.back) { O.job = { ...J, phase: 'go', t: 0, item: J.knock || null, knock: null, back: true, at: null, flung: false, v: null }; if (!O.job.item) O.job = null; } else O.job = null; } }
+    else if (J.phase === 'carry') { const d = target(), b = Math.atan2(d.x - O.x, d.z - O.z), ahead = AHEAD(), gx = d.x - Math.sin(b) * ahead, gz = d.z - Math.cos(b) * ahead;
+      J.v ??= pace(gx, gz);
+      if (walk(dt, gx, gz, J.v, 0.05, 'carry')) { J.phase = 'down'; J.t = 0; J.v = null;
+        // a swap: the shell lying there is nudged out of the dish, toward where he waits, to be taken back next
+        if (!J.back && J.swap) { const other = itemIn(J.to); if (other) { const ax = d.x + (P.work.x - d.x) * 0.3, az = d.z + (P.work.z - d.z) * 0.3; other.dish = -2; other.hop = { from: { x: other.mesh.position.x, z: other.mesh.position.z }, to: { x: ax, z: az }, t: 0 }; J.other = other; J.aside = { x: ax, z: az }; } } }
       else O.mood = 'carry'; }
-    else if (J.phase === 'down') { O.mood = 'den'; if (J.t >= G.downT) { const d = dishOf(J.back ? J.from : J.to); it.dish = d.i; it.settle = { from: { x: it.mesh.position.x, z: it.mesh.position.z, y: it.mesh.position.y }, t: 0 }; R.drop(); hooks.gulp(0, 3, 0.25);
-        if (J.other && !J.back) { O.job = { ...J, phase: 'go', t: 0, item: J.other, back: true, at: null, other: null }; } else { O.job = null; } } }
+    else if (J.phase === 'down') { O.mood = 'den'; if (J.t >= G.downT) { const d = target(); it.dish = d.i; it.settle = { from: { x: it.mesh.position.x, z: it.mesh.position.z, y: it.mesh.position.y }, t: 0 }; R.drop(); hooks.gulp(0, 3, 0.25);
+        if (J.other && !J.back) { O.job = { ...J, phase: 'go', t: 0, item: J.other, back: true, at: null, other: null, v: null }; } else { O.job = null; } } }
   }
+  // how fast he goes to (x, z): quick enough that the walk takes `leg` seconds, never slower than his walk nor faster than `hurry`
+  const pace = (x, z) => clamp(Math.hypot(x - O.x, z - O.z) / G.leg, G.walk, G.hurry);
   const OCTO_ARM0 = Math.PI / 8; // the arm he reaches with (his first, a little to his left: octopus.js holds with it)
 
   // ---------------------------------------------------------------- his own life when no one asks: tidying his ring, watching, resting
   function lifeStep(dt) {
-    const fishNear = Math.hypot(head.x - P.x, head.z - P.z) < G.watch;
+    const fishNear = Math.hypot(head.x - DN.x, head.z - DN.z) < G.watch;
     if (O.tidy) { const td = O.tidy, it = td.item; td.t += dt;
       if (td.phase === 'go') { const b = Math.atan2(it.at.x - O.x, it.at.z - O.z), st = 2.1 * sz; if (walk(dt, it.at.x - Math.sin(b) * st, it.at.z - Math.cos(b) * st, G.idle, 0.05)) { td.phase = 'reach'; td.t = 0; R.lay(it.at.x, it.at.z, it.kind); O.reachYaw = b - OCTO_ARM0; } }
       else if (td.phase === 'reach') { O.mood = 'reach'; O.k = clamp(td.t / (G.reachT * 1.3), 0, 1); O.yaw = turnTo(O.yaw, O.reachYaw, 2 * dt); if (td.t >= G.reachT * 1.3) { td.phase = 'carry'; td.t = 0; it.held = true; } }
       else if (td.phase === 'carry') { const to = td.to, b = Math.atan2(to.x - O.x, to.z - O.z), ah = AHEAD(); if (walk(dt, to.x - Math.sin(b) * ah, to.z - Math.cos(b) * ah, G.idle, 0.05, 'carry')) { td.phase = 'down'; td.t = 0; } else O.mood = 'carry'; }
       else if (td.phase === 'down') { O.mood = 'den'; if (td.t >= G.downT * 1.4) { placeTidy(); } }
-      else if (td.phase === 'home') { if (walk(dt, P.x, P.z, G.idle, 0.08)) { O.tidy = null; O.tidyWait = 10 + 8 * hsh(state.t, 1); } } }
-    else { O.mood = 'den'; if (walk(dt, P.x, P.z, G.idle, 0.08)) O.mood = 'den';
+      else if (td.phase === 'home') { if (walk(dt, DN.x, DN.z, G.idle, 0.08)) { O.tidy = null; O.tidyWait = 10 + 8 * hsh(state.t, 1); } } }
+    else { O.mood = 'den'; if (walk(dt, DN.x, DN.z, G.idle, 0.08)) O.mood = 'den';
       const want = fishNear ? Math.atan2(head.x - O.x, head.z - O.z) : P.facing; O.yaw = turnTo(O.yaw, want, (fishNear ? 1.2 : 0.4) * dt);
       O.tidyWait -= dt; if (O.tidyWait <= 0 && !fishNear) { // the stone or shell next to the open place, round the ring one way, is moved into it: he is never done tidying
-        const ao = Math.atan2(ringOpen.x - P.x, ringOpen.z - P.z); let item = null, best = 9;
-        for (const it of ring) { if (it.gone || it.high) continue; const da = ((Math.atan2(it.at.x - P.x, it.at.z - P.z) - ao) % TAUf + TAUf) % TAUf; if (da > 0.05 && da < best) { best = da; item = it; } }
-        if (item) O.tidy = { item, phase: 'go', t: 0, to: { x: ringOpen.x, z: ringOpen.z }, from: { x: item.at.x, z: item.at.z } }; } }
+        // the ring is an arc: the stone or shell in the next place along from the open one, the way he is going, and he turns back at an end or at a standing stone
+        let item = null; for (let k = 0; k < 2 && !item; k++) { const j = ringOpen.i + ringOpen.dir, q = ring.find((it) => it.slot === j && !it.gone); if (q && !q.high) item = q; else ringOpen.dir = -ringOpen.dir; }
+        if (item) O.tidy = { item, phase: 'go', t: 0, to: { x: ringOpen.x, z: ringOpen.z }, from: { x: item.at.x, z: item.at.z }, slot: item.slot }; } }
   }
   function placeTidy() { const td = O.tidy, it = td.item; it.held = false; R.drop(); it.at = { x: td.to.x, z: td.to.z };
-    it.settle = { from: { x: it.mesh.position.x, z: it.mesh.position.z, y: it.mesh.position.y }, t: 0 }; ringOpen.x = td.from.x; ringOpen.z = td.from.z; // the open place is where it came from
+    it.settle = { from: { x: it.mesh.position.x, z: it.mesh.position.z, y: it.mesh.position.y }, t: 0 }; it.slot = ringOpen.i; ringOpen.i = td.slot; ringOpen.x = td.from.x; ringOpen.z = td.from.z; // the open place is where it came from
     td.phase = 'home'; td.t = 0; state.tidied = (state.tidied || 0) + 1; }
   function dropTidy() { const td = O.tidy; if (!td) return; if (td.phase === 'carry' || td.phase === 'down' || td.item.held) { placeTidy(); } O.tidy = null; R.drop(); }
 
@@ -334,6 +417,11 @@ export function createGarden(scene, world, plan, hooks) {
           hooks.shellAt(f.seg, _p); _p.x -= off.x; _p.z -= off.z; const e = ease(clamp(f.t, 0, 1));
           m.position.set(lerp(f.from.x, _p.x, e), lerp(f.from.y, _p.y, e) + Math.sin(Math.PI * e) * 0.9, lerp(f.from.z, _p.z, e)); m.rotation.set(-e * 2.4, e * 3.1, 0); m.scale.setScalar(hooks.kit.size(it.type) * lerp(shellSize, 0.27, e));
           if (f.t >= 1) { state.hidden.delete(f.seg); hooks.hide(state.hidden); root.remove(m); items.splice(k, 1); } }
+        continue; }
+      if (it.toss) { const f = it.toss, d = dishes[f.to]; f.t += dt / f.T; const e = clamp(f.t, 0, 1); // thrown: an arc from under his web into the dish, spinning
+        m.position.set(lerp(f.from.x, d.x, e), lerp(f.from.y, d.top + 0.05, e) + Math.sin(Math.PI * e) * f.h, lerp(f.from.z, d.z, e)); m.rotation.set(e * 6.3, e * 2.2, 0);
+        if (f.t >= 1) { it.toss = null; it.dish = f.to; m.rotation.set(0, d.bearing, 0); m.position.set(d.x, d.top + 0.05, d.z);
+          if (f.knock) { const o = f.knock; o.dish = -2; o.hop = { from: { x: o.mesh.position.x, z: o.mesh.position.z }, to: { x: f.aside.x, z: f.aside.z }, t: 0 }; } }
         continue; }
       if (it.dish === -1) { const th = R.thing; m.position.set(th.pos.x, th.pos.y + 0.02, th.pos.z); m.rotation.set(1.25, O.yaw + 0.6, 0, 'YXZ'); continue; } // lying on its side under the web, not standing up through him // in his arms, under the web
       if (it.hop) { const h = it.hop; h.t += dt / 0.45; const e = ease(clamp(h.t, 0, 1)); m.position.set(lerp(h.from.x, h.to.x, e), bed(lerp(h.from.x, h.to.x, e), lerp(h.from.z, h.to.z, e)) + 0.1 + Math.sin(Math.PI * e) * 0.25, lerp(h.from.z, h.to.z, e)); if (h.t >= 1) it.hop = null; continue; }
@@ -363,13 +451,13 @@ export function createGarden(scene, world, plan, hooks) {
     head.set(rig.snout.x - off.x, rig.snout.y, rig.snout.z - off.z);
     const dist = Math.hypot(head.x - P.x, head.z - P.z);
     state.near = dist < 60;
-    root.visible = state.near || !!(sight && Math.hypot(P.x + off.x - eye.x, P.z + off.z - eye.z) < sight + P.R);
+    root.visible = state.near || !!(sight && Math.hypot(P.x + off.x - eye.x, P.z + off.z - eye.z) < sight + P.extent);
     if (!state.near && state.mode === 'idle') { state.offer = null; return; }
     if (!state.seen && dist < G.watch && hooks.playing()) { state.seen = true; hooks.say('garden', WORDS.seen); note('seen'); }
     // the shells out of his dishes go back as they were when the fish leaves, or anything about the body changes under them (a bite, growth)
     if ((state.mode === 'laying' || state.mode === 'open') && (dist > P.R + G.leave || sig() !== state.sig || !hooks.playing())) closeService('cancel');
     offerStep(dt);
-    if (state.mode === 'open' || state.mode === 'laying') workStep(dt); else if (state.mode === 'idle') lifeStep(dt); else { O.mood = 'den'; walk(dt, P.x, P.z, G.walk, 0.08); }
+    if (state.mode === 'open' || state.mode === 'laying') workStep(dt); else if (state.mode === 'idle') lifeStep(dt); else { O.mood = 'den'; walk(dt, DN.x, DN.z, pace(DN.x, DN.z), 0.08); }
     itemsStep(dt); ringStep(dt);
     // a fast fish close by: he blanches and draws in (he does not leave his garden, and nothing hurts him)
     if (rig.speed > G.fast && Math.hypot(head.x - O.x, head.z - O.z) < 3) O.blanch = 0.7;
@@ -379,7 +467,7 @@ export function createGarden(scene, world, plan, hooks) {
     watch.set(head.x, head.y, head.z); const looking = dist < G.watch * 1.6;
     R.thingScale = O.job || O.tidy?.item?.kind === 'shell' ? 1.5 : O.tidy ? 2 : 1;
     R.update(Math.min(dt, 0.05), { x: O.x, z: O.z, yaw: O.yaw, mood, k: O.k, ground: bed, watch: looking ? watch : null, skin });
-    if (!state.denLaid) { state.denLaid = true; R.den(P.x, P.z, P.facing); } // (once it knows the bed)
+    if (!state.denLaid) { state.denLaid = true; R.den(DN.x, DN.z, P.facing); } // (once it knows the bed)
     // the dishes: lit while his dishes are open and the body reaches them; the price on his hoard
     const n = slots(), open = state.mode === 'open' || state.mode === 'laying';
     for (const d of dishes) { const reach = d.i < n; d.rimMat.emissiveIntensity = damp(d.rimMat.emissiveIntensity, open ? (reach ? 0.35 : 0) : reach ? 0.08 : 0, 4, dt); d.rimMat.color.set(reach ? '#efe6cf' : '#a39a88');
@@ -389,17 +477,21 @@ export function createGarden(scene, world, plan, hooks) {
   }
   function dispose() { if (state.mode !== 'idle') { hooks.hide(new Set()); } board.dispose(); root.remove(a.object); a.dispose(); for (const o of owned) o.dispose?.(); scene.remove(root); }
   // for the checks, the pictures and the testing tools
-  const debug = { octo: O, rig: R, items, ring, dishes, board, slots, get cur() { return state.cur; }, orderChanged, plan: P, ringOpen,
+  const debug = { octo: O, rig: R, items, ring, dishes, board, slots, solids, get cur() { return state.cur; }, orderChanged, plan: P, ringOpen,
     // the head put over one of his things, as the checks' fish would be (they move the fish there and let it go; this only says where)
-    where: (kind, i = 0) => (kind === 'den' ? { x: P.x, z: P.z } : kind === 'hoard' ? { x: H.x, z: H.z } : { x: dishes[i].x, z: dishes[i].z }), off };
-  return { update, dispose, world, state, debug, plan: P, holds: () => state.mode !== 'idle' || Math.hypot(head.x - P.x, head.z - P.z) < P.R + 1 };
+    where: (kind, i = 0) => (kind === 'den' ? { x: DN.x, z: DN.z } : kind === 'hoard' ? { x: H.x, z: H.z } : { x: dishes[i].x, z: dishes[i].z }), off };
+  // the hideout's walls, the column, the jar and its ledge stand solid (main.js asks, as it asks the keeper): a part of the body is pushed out, or lifted over
+  function pushOut(p, radius) { const x = p.x - off.x, z = p.z - off.z; if (Math.abs(x - P.x) > P.extent + 2 || Math.abs(z - P.z) > P.extent + 2) return; const by = world.height(x, z);
+    for (const [cx, cz, r0, top] of solids) { const R0 = r0 + radius, dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz; if (d2 >= R0 * R0 || p.y > by + top + radius) continue;
+      if (p.y > by + top - 0.25) { p.y = by + top + radius; continue; } const d = Math.sqrt(d2) || 1e-4; p.x += (dx / d) * (R0 - d); p.z += (dz / d) * (R0 - d); } }
+  return { update, dispose, pushOut, world, state, debug, plan: P, holds: () => state.mode !== 'idle' || Math.hypot(head.x - P.x, head.z - P.z) < P.extent + 1 };
 }
 const ease = (t) => t * t * (3 - 2 * t);
 const KINDS_PILE = ['copper', 'copper', 'copper', 'pearl', 'gold', 'coral'];
 // what is said, once each, in the game's voice
 export const WORDS = {
   seen: 'An octopus keeps this garden, the one tidy place in the ruins. For a few discs he will move the shells on your body: bring your head to his den and press the key that shows there.',
-  work: 'Your shells lie in his dishes as they ride on you, the first by the tall stone. Pick a shell, then the dish it should go to. Back at his den, take them back when you are done; swim away and he puts them back as they were.',
+  work: 'Your shells lie in his dishes as they ride on you, from the head end of the line, where the stone head is. Pick a shell, then the dish it should go to. Back at his den, take them back when you are done; swim away and he puts them back as they were.',
   poor: `He wants ${OCTOGARDEN.fee} discs for his work. Each empty ring on his stone is a disc you do not have yet.`,
   coat: 'He loves touching money. At his hoard stone he lays your discs another way, for nothing, each time you ask.',
 };

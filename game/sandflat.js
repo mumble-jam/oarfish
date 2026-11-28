@@ -33,8 +33,10 @@ import { make, geometry } from './npc.js';
 import { CIRCLE, GARDEN, HERMIT, shellBit } from './critters.js';
 import { SHELLS, shellMaterial } from './shells.js';
 import { rng, clamp, lerp, damp, glowTexture } from './geo.js';
-import { createBoard } from './discs.js';
+import { createBoard, discMesh, paint, dirty } from './discs.js';
+import { SHELLRACK } from './critters.js';
 import { INTERACT, reachOf } from './interact.js';
+import { QUIET } from './quiet.js';
 
 // ---------------------------------------------------------------- every number, in one place
 export const SANDFLAT = {
@@ -73,7 +75,18 @@ export const SANDFLAT = {
   // With too few discs the empty places on the table blink and nothing is taken, and
   // the market waits `refuse` seconds before it reads the fish again; with no room on the body for one more shell, likewise. trades: in a dive (the
   // prices are DISCS.price, one for each). The price is laid on the table without words: createBoard in discs.js.
-  market: { table: 1, scale: 2, gap: 0.27, foot: 0.75, slow: 1.4, trades: 6, shy: 2.6, probe: 0.9, turn: 0.8, fall: 0.8, glow: 0.55, lift: 0.9, stock: { out: 0.8, size: 0.2 }, refuse: 2.5,
+  // THE STALL (George, 28 Nov: four almost identical tables, only one trading, confused): round the crabs' table, behind it and to its sides so the
+  // line of crabs and the table top stay clear, a windbreak (a great scallop on posts), a display step with shells on it, a sign of shells on a cord,
+  // a heap of empty shells and a basket of discs. Each { back, side, yaw, r, top }: metres behind the table's edge (away from the flat's middle) and
+  // to its side (along the line's first way), the turn from facing the flat's middle, and the round it keeps clear and stands solid to (`top` m).
+  // turns: how far the whole of it may be turned about the table to keep off a jar or anything else there, tried in order. The other three tables
+  // are laid as ruins by world.js (QUIET.sandflat.tables.roles, SANDTABLE); what grows on the overgrown one and sleeps on the bare one is laid here.
+  stall: { fan: { back: 0.75, side: 0, yaw: 0, top: 2.3, parts: [[-0.85, 0, 0.45], [0, 0, 0.5], [0.85, 0, 0.45]] }, rack: { back: -0.1, side: -1.6, yaw: 0.35, top: 0.9, parts: [[-0.4, 0.1, 0.45], [0.4, 0.1, 0.45]] },
+    sign: { back: 0.6, side: 1.5, yaw: -0.55, top: 2.1, parts: [[-1.25, 0, 0.16], [1.25, 0, 0.16]] }, heap: { back: 1.85, side: -1.3, yaw: 0, top: 0.45, parts: [[0, 0, 0.82]] },
+    basket: { back: -0.2, side: 1.35, yaw: 0, top: 0.46, parts: [[0, 0, 0.4]], discs: 34 },
+    turns: [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05], room: 0.3, shells: 5,
+    moves: [[0.6, 0], [1.2, 0], [0, 0.7], [0, -0.7], [0.6, 0.7], [0.6, -0.7], [1.2, 0.9], [1.2, -0.9], [-0.4, 0.9], [-0.4, -0.9]] }, // (back, side) metres tried for one thing on its own
+  market: { table: QUIET.sandflat.tables.stall, scale: 2, gap: 0.27, foot: 0.75, slow: 1.4, trades: 6, shy: 2.6, probe: 0.9, turn: 0.8, fall: 0.8, glow: 0.55, lift: 0.9, stock: { out: 0.8, size: 0.2 }, refuse: 2.5,
     clear: 0.2, swing: [0, Math.PI, 0.5, Math.PI - 0.5, 1, Math.PI - 1, Math.PI / 2] }, // clear: how far out from under any table's edge each crab of the line stands, in its own size. swing: the turns the line is tried at about the head of it, in order (as it was, the other way along, then swung out toward the flat's middle); the first that stands clear is taken
   // THE BURROWS. scale: of the model (already four times the real pair). A fright: a dash within `dash` m, or any part of the body nearer than `close`,
   // or nearer than `scare` and faster than `fast` m/s: both go down, and stay down till the body has been gone or still `hide` seconds. Nearer than
@@ -129,13 +142,42 @@ export function circleSites(S) {
 // Where the market's line stands. The head of it is at the foot of its table, toward the flat's middle; the line runs from there, each crab a
 // size down. A line laid straight along the table's side could run in under the next table (George, 28 Nov: 'the 3rd crab, and a bit of the 4th,
 // is under the table'), so the line is turned about its head until every crab stands clear of every table. Geometry alone: draws no numbers.
-export function marketLine(S) {
+// Where the stall's things stand round the crabs' table: geometry alone, no numbers drawn. avoid: [[x, z, r]] what else stands there (the table's own
+// jar, which world.js lays at a turn of its own). The whole of it is turned about the table (`turns`) until each thing keeps `room` off every other
+// table, what is in `avoid`, the meadow's rim, the burrows, the puffer's two circles and the way in under the arch; the clearest turn if none does.
+export function stallPlan(S, avoid = []) {
+  const K = SANDFLAT.market, P = SANDFLAT.stall, table = S.tables[Math.min(K.table, S.tables.length - 1)], names = ['fan', 'rack', 'sign', 'heap', 'basket'];
+  const mid = { x: S.x - table.x, z: S.z - table.z }, ml = Math.hypot(mid.x, mid.z) || 1; mid.x /= ml; mid.z /= ml;
+  const others = [...S.tables.filter((t) => t !== table).map((t) => [t.x, t.z, t.size]), [table.x, table.z, table.size - P.room] /* its own table: beside it, never over its top */, ...avoid, ...S.burrows.map((b) => [b.x, b.z, 0.9]), ...circleSites(S).map((c) => [c.x, c.z, S.puffer.r + 0.3]), [S.gate.x, S.gate.z, 3.5]];
+  // turn: about the table; flip: the two sides swapped (the rack and the heap on the other side, the sign and the basket on this one)
+  const lay = (turn, flip) => { const c = Math.cos(turn), sn = Math.sin(turn), bx = -(mid.x * c - mid.z * sn), bz = -(mid.x * sn + mid.z * c), sx = -bz, sz = bx; // back: away from the middle; side: across
+    return Object.fromEntries(names.map((k) => { const q = P[k], d = table.size + q.back, x = table.x + bx * d + sx * q.side * flip, z = table.z + bz * d + sz * q.side * flip, yaw = Math.atan2(-bx, -bz) + q.yaw * flip;
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), parts = q.parts.map(([lx, lz, r]) => [x + cy * lx + sy * lz, z - sy * lx + cy * lz, r]); // (as a model turned by yaw lays its local x and z)
+      return [k, { x, z, r: Math.max(...q.parts.map(([lx, lz, r]) => Math.hypot(lx, lz) + r)), top: q.top, yaw, parts, bx, bz, sx: sx * flip, sz: sz * flip }]; })); };
+  const clearOf = (L) => Math.min(...names.flatMap((k) => L[k].parts.map(([px, pz, pr]) => Math.min(...others.map(([x, z, r]) => Math.hypot(px - x, pz - z) - r - pr), Math.hypot(px - S.meadow.x, pz - S.meadow.z) - S.meadow.r - pr))));
+  let best = null;
+  for (const turn of P.turns) { for (const flip of [1, -1]) { const L = lay(turn, flip), c = clearOf(L); if (!best || c > best.clear) best = { ...L, turn, flip, clear: c }; if (c >= P.room) break; } if (best.clear >= P.room) break; }
+  // what still stands in something is moved on its own: further out from the table, then along its side; and left out if nowhere will do
+  const one = (q) => Math.min(...q.parts.map(([px, pz, pr]) => Math.min(...others.map(([x, z, r]) => Math.hypot(px - x, pz - z) - r - pr), Math.hypot(px - S.meadow.x, pz - S.meadow.z) - S.meadow.r - pr)));
+  for (const k of names) { const q = best[k]; if (one(q) >= P.room) continue;
+    let pick = null; for (const [db, ds] of P.moves) { const dx = q.bx * db + q.sx * ds, dz = q.bz * db + q.sz * ds, m = { ...q, x: q.x + dx, z: q.z + dz, parts: q.parts.map(([x, z, r]) => [x + dx, z + dz, r]) }, c = one(m); if (c >= P.room) { pick = m; break; } }
+    best[k] = pick || { ...q, gone: true, parts: [] }; }
+  best.clear = Math.min(...names.filter((k) => !best[k].gone).map((k) => one(best[k])));
+  return best;
+}
+// what else stands round the crabs' table in the band (the jar world.js laid beside it, broken or whole): [[x, z, r]]
+export function stallAvoid(world, S) {
+  const t = S.tables[Math.min(SANDFLAT.market.table, S.tables.length - 1)];
+  return (world.pieces ? world.pieces() : []).filter((p) => (p.name === 'jar' || p.name === 'jarBroken' || p.name === 'jarbroken') && Math.hypot(p.x - t.x, p.z - t.z) < t.size + 2).map((p) => [p.x, p.z, 0.45]);
+}
+export function marketLine(S, stall = stallPlan(S)) {
   const K = SANDFLAT.market, table = S.tables[Math.min(K.table, S.tables.length - 1)];
   const mid = { x: S.x - table.x, z: S.z - table.z }, ml = Math.hypot(mid.x, mid.z) || 1; mid.x /= ml; mid.z /= ml; // from the table toward the flat's middle
   const foot = { x: table.x + mid.x * (table.size + K.foot), z: table.z + mid.z * (table.size + K.foot) }; // where a shell set down lands: the head of the line
   const sizes = [...HERMIT.sizes].reverse(), ds = []; { let d = 0; sizes.forEach((k0, i) => { const k = k0 * K.scale; if (i) d += K.gap * (k + sizes[i - 1] * K.scale); else d = 0.2 * k; ds.push({ d, k }); }); } // the biggest first, at the head of the line
   const tan0 = { x: mid.z, z: -mid.x }, turned = (a) => ({ x: tan0.x * Math.cos(a) - tan0.z * Math.sin(a), z: tan0.x * Math.sin(a) + tan0.z * Math.cos(a) }); // a turn of +90 degrees points at the flat's middle
-  const clearOf = (u) => Math.min(...ds.map(({ d, k }) => Math.min(...S.tables.map((t) => Math.hypot(foot.x + u.x * d - t.x, foot.z + u.z * d - t.z) - t.size - K.clear * k))));
+  const solid = [...S.tables.map((t) => [t.x, t.z, t.size]), ...(stall ? ['fan', 'rack', 'sign', 'heap', 'basket'].flatMap((k) => stall[k].parts) : [])]; // every table, and the stall's things
+  const clearOf = (u) => Math.min(...ds.map(({ d, k }) => Math.min(...solid.map(([x, z, r]) => Math.hypot(foot.x + u.x * d - x, foot.z + u.z * d - z) - r - K.clear * k))));
   let tan = tan0, clear = clearOf(tan0), swing = 0;
   if (clear < 0) for (const a of K.swing) { const u = turned(a), c = clearOf(u); if (c > clear) { tan = u; clear = c; swing = a; } if (c >= 0) break; }
   return { table, mid, foot, tan, ds, clear, swing, was: clearOf(tan0) };
@@ -232,7 +274,28 @@ export function createSandflat(scene, world, hooks) {
   }
 
   // ================================================================ the market
-  const K = SANDFLAT.market, { table, mid, foot, tan } = marketLine(S); // tan: along the line, turned clear of every table
+  // the stall: its things laid round the crabs' table, clear of the jar world.js stood beside it (and of anything else lying there)
+  const stall = stallPlan(S, stallAvoid(world, S));
+  const K = SANDFLAT.market, { table, mid, foot, tan } = marketLine(S, stall); // tan: along the line, turned clear of every table and of the stall's things
+  const solids = []; // what of the stall stands solid to the fish: [x, z, r, top over the bed] (pushOut, below)
+  { const put = (id, p, y = world.drawn(p.x, p.z) - 0.03) => { const a = mk(id); a.object.name = id; a.object.position.set(p.x, y, p.z); a.object.rotation.y = p.yaw; return a; };
+    for (const [k, id] of [['fan', 'stallfan'], ['rack', 'shellrack'], ['sign', 'shellsign'], ['heap', 'shellheap'], ['basket', 'discbasket']]) { if (stall[k].gone) continue; put(id, stall[k]); for (const [x, z, r0] of stall[k].parts) solids.push([x, z, r0, stall[k].top]); }
+    // shells set out on the display step, of the kinds this dive can turn up (picked by place, no number drawn), and discs heaped in the basket
+    if (!stall.rack.gone) { const R0 = stall.rack, pool = [...(hooks.pool() || Object.keys(SHELLS))], y0 = world.drawn(R0.x, R0.z) - 0.03, c = Math.cos(R0.yaw), sn = Math.sin(R0.yaw), n = Math.min(SANDFLAT.stall.shells, pool.length);
+      for (let i = 0; i < n; i++) { const step = SHELLRACK.steps[i % 3], across = (i < 3 ? 0.38 : -0.42) * (i % 2 ? -1 : 1) + (i >= 3 ? 0.15 : 0), lx = across, lz = step[1] - 0.2, kind = pool[(i * 7 + Math.floor(hsh(R0.x, 3) * pool.length)) % pool.length];
+        const mesh = new THREE.Mesh(geometry(`shell-${kind}`), own(shellMaterial())); mesh.scale.setScalar(0.42); mesh.position.set(R0.x + c * lx + sn * lz, y0 + step[0] + 0.07, R0.z - sn * lx + c * lz); mesh.rotation.set(0.2, R0.yaw + i * 1.3, 0.15); mesh.castShadow = true; root.add(mesh); } }
+    if (hooks.discMat && !stall.basket.gone) { const B = stall.basket, n = SANDFLAT.stall.basket.discs, m = discMesh(n, hooks.discMat), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), y0 = world.drawn(B.x, B.z) - 0.03;
+      for (let i = 0; i < n; i++) { const a = i * 2.39996, d = 0.27 * Math.sqrt((i + 0.5) / n); Q.setFromEuler(E.set((hsh(i, 2) - 0.5) * 0.6, a, (hsh(i, 3) - 0.5) * 0.6)); m.setMatrixAt(i, M4.compose(V.set(B.x + Math.sin(a) * d, y0 + 0.4 + 0.07 * (1 - d / 0.3) + hsh(i, 4) * 0.03, B.z + Math.cos(a) * d), Q, new THREE.Vector3(0.06, 0.06, 0.06)));
+        paint(m, i, hsh(i, 5) < 0.75 ? 'copper' : hsh(i, 5) < 0.93 ? 'pearl' : 'gold', i * 0.1, hsh(i, 6), 0.05); }
+      m.count = n; m.instanceMatrix.needsUpdate = true; dirty(m); root.add(m); own({ dispose: () => m.geometry.dispose() }); }
+    // the other tables: what has grown over the overgrown one, and the sea star asleep on the bare one (world.js lays the ruins themselves)
+    for (const t of S.tables) { const y = world.drawn(t.x, t.z);
+      if (t.role === 'overgrown') { const a = mk('tablegrowth'); a.object.name = 'tablegrowth'; a.object.position.set(t.x, y - 0.09, t.z); a.object.scale.set(t.size, 1, t.size); a.object.rotation.y = hsh(t.x, 8) * 6.28; }
+      if (t.role === 'bare') { const a = mk('tablestar'); a.object.name = 'tablestar'; a.object.position.set(t.x, y + 0.815, t.z); a.object.rotation.y = hsh(t.z, 9) * 6.28; noShadow(a.object); } } }
+  // the stall's things stand solid (main.js asks, as it asks the keeper): a part of the body is pushed out of each, or lifted over a low one
+  function pushOut(p, radius) { const x = p.x - off.x, z = p.z - off.z, by = world.height(x, z);
+    for (const [cx, cz, r, top] of solids) { const R = r + radius, dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz; if (d2 >= R * R || p.y > by + top + radius) continue;
+      if (p.y > by + top - 0.25) { p.y = by + top + radius; continue; } const d = Math.sqrt(d2) || 1e-4; p.x += (dx / d) * (R - d); p.z += (dz / d) * (R - d); } }
   const kinds = []; { const pool = [...(hooks.pool() || Object.keys(SHELLS))]; for (let i = 0; i < HERMIT.sizes.length && pool.length; i++) kinds.push(pool.splice(Math.floor(r() * pool.length), 1)[0]); }
   const lineYaw = yawTo(-tan.x, -tan.z); // each faces up the line, toward the head of it
   const crabs = []; { let d = 0; const sizes = [...HERMIT.sizes].reverse(); // the biggest first, at the head of the line
@@ -470,7 +533,7 @@ export function createSandflat(scene, world, hooks) {
     if (mark) world.react?.nest?.group.remove(mark);
   }
   // for the checks and the pictures
-  const debug = { get board() { return board; }, get stock() { return stock; }, price: priceNow, tableTop, off, patches, allEels, crabs, foot, table, kinds, burrows: state.burrows, circle: circ, old, fish, sites, placed, noise, C0, RC, get mark() { return mark; },
+  const debug = { stall, solids, get board() { return board; }, get stock() { return stock; }, price: priceNow, tableTop, off, patches, allEels, crabs, foot, table, kinds, burrows: state.burrows, circle: circ, old, fish, sites, placed, noise, C0, RC, get mark() { return mark; },
     fragment: () => { const f = fragment(); state.carry = f; return f; }, stageOf };
-  return { update, dispose, world, state, debug, plan: S };
+  return { update, dispose, pushOut, world, state, debug, plan: S };
 }

@@ -6,6 +6,7 @@ import { mixChecks } from './mix_checks.mjs';
 import { feelChecks } from './feel_checks.mjs';
 import { magnetChecks } from './magnet_checks.mjs';
 import { tradeChecks, gaugeChecks } from './interact_checks.mjs';
+import { garden2Checks } from './garden2_checks.mjs';
 import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -1525,6 +1526,7 @@ check('the garden eels fill the cistern rim (thirteen colonies, some holes empty
 // (the goby's and the puffer's checks below need the sand flat as these leave it), and the length gauge as shell slots
 await tradeChecks(ev, check);
 await gaugeChecks(ev, check);
+await garden2Checks(ev, check); // the garden's dishes in a line and its hideout; the hermit crabs' stall (garden2)
 
 // the goby and the pistol shrimp: a fast approach sends both down for a while; a slow one near by brings the goby's flick; a fish holding still near by
 // lets the shrimp dig, and after a while it pushes up a shell fragment, which the head takes up; two a burrow in a dive
@@ -2163,7 +2165,7 @@ await ev(() => { const box = document.getElementById('f-crater'); if (box.checke
   check('sinking into the rift\'s cloud the backdrop fades into the fog\'s colour', s.murk.fade < 0.01, JSON.stringify(s.murk)); }
 // nothing laid in any band changed: all five bands of three worlds fingerprint as at the commit before the backdrop (fc9fc84)
 { const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '4242,7,99', '0,1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let before = '', now = ''; try { before = run('--ref', 'fc9fc84', '--without', 'hunters'); now = run('--without', 'hunters'); } catch (e) { before = `could not be read: ${e.message}`; } // (the hunters: the first band's young Tail-biters were laid again since; see their check)
+  let before = '', now = ''; try { before = run('--ref', 'fc9fc84', '--without', 'hunters', '--leave', 'tables'); now = run('--without', 'hunters', '--leave', 'tables'); } catch (e) { before = `could not be read: ${e.message}`; } // (the hunters: the first band's young Tail-biters were laid again since; see their check)
   check('the crater backdrop lays nothing: all five bands of three worlds fingerprint the same as before it (commit fc9fc84), the hunters left out', before === now && now.split('\n').length === 15, before === now ? '' : `${before}\n----\n${now}`); }
 
 await page.close();
@@ -2178,12 +2180,20 @@ if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.ev
   check('the quiet side moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 5428c39)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
 // the octopus's garden changed nothing the world is built of: every band of three worlds fingerprints the same as before it (09401c4)
 { const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '4242,7,99', '0,1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let before = '', now = ''; try { before = run('--ref', '09401c4', '--without', 'hunters'); now = run('--without', 'hunters'); } catch (e) { before = `could not be read: ${e.message}`; } // (the hunters: see the young Tail-biters' check, next)
+  let before = '', now = ''; try { before = run('--ref', '09401c4', '--without', 'hunters', '--leave', 'tables'); now = run('--without', 'hunters', '--leave', 'tables'); } catch (e) { before = `could not be read: ${e.message}`; } // (the hunters: see the young Tail-biters' check, next)
   check('the octopus\'s garden moved nothing: all five bands of three worlds fingerprint the same as before it (commit 09401c4)', before === now && now.split('\n').length === 15, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
+// the garden's second pass and the crabs' stall (garden2): in 240 worlds the stall keeps clear of everything round it and the line of crabs of it, the
+// garden stands where it stood, its dishes each picked out by a 2 m reach; and the ruined tables changed nothing else in the band (bands 2 to 5 to the letter)
+{ const { garden2Audit } = await import('./garden2_fn.mjs'); const { fail, worst } = await garden2Audit({ worlds: 120 });
+  check('garden2 in 240 worlds: the stall keeps clear of the other tables, the jar, the meadow, the puffer\'s circles, the burrows and the way in, the line of crabs of every table and every thing of the stall, the garden stands where it stood, its dishes run head first and each (and his den and hoard) is the nearest in reach over it, nothing of the hideout stands on what he uses', !fail.length, `${JSON.stringify(worst)} ${fail.slice(0, 6).join('; ')}`);
+  const run = (bands, ...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,7,99,777,4242', bands], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
+  let deep = ['', ''], first = ['', '']; try { deep = [run('1,2,3,4', '--ref', 'a6de0e5'), run('1,2,3,4')]; first = [run('0', '--ref', 'a6de0e5', '--leave', 'tables'), run('0', '--leave', 'tables')]; } catch (e) { deep[0] = `could not be read: ${e.message}`; }
+  check('the sand flat\'s three ruined tables moved nothing else: bands 2 to 5 of seven worlds fingerprint as at a6de0e5, and the first band too once what lies within 2.6 m of a market table is left out',
+    deep[0] === deep[1] && deep[1].split('\n').length === 28 && first[0] === first[1] && first[1].split('\n').length === 7, `${deep[0] === deep[1] ? '' : `deep before:\n${deep[0]}\nnow:\n${deep[1]}`} ${first[0] === first[1] ? '' : `first before:\n${first[0]}\nnow:\n${first[1]}`}`); }
 // the first band's young Tail-biters moved nothing: against the commit before them (58001aa), bands 2 to 5 fingerprint the same to the letter, hunters and all,
 // and the first band the same with its hunters left out; and in it the two hooks hang where they hung (the young ones draw from a run of their own)
 { const run = (bands, ...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', bands], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let deep = ['', ''], first = ['', ''], hooks = null; try { deep = [run('1,2,3,4', '--ref', '58001aa'), run('1,2,3,4')]; first = [run('0', '--ref', '58001aa', '--without', 'hunters'), run('0', '--without', 'hunters')];
+  let deep = ['', ''], first = ['', ''], hooks = null; try { deep = [run('1,2,3,4', '--ref', '58001aa'), run('1,2,3,4')]; first = [run('0', '--ref', '58001aa', '--without', 'hunters', '--leave', 'tables'), run('0', '--without', 'hunters', '--leave', 'tables')];
     hooks = execFileSync('node', [path.join(import.meta.dirname, 'biters_fn.mjs'), '--hooks'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().trim(); } catch (e) { deep[0] = `could not be read: ${e.message}`; }
   check('the young Tail-biters moved nothing else: bands 2 to 5 of five worlds fingerprint as at 58001aa (hunters and all), the first band as there but for its hunters, and its hooks hang where they hung',
     deep[0] === deep[1] && deep[1].split('\n').length === 20 && first[0] === first[1] && first[1].split('\n').length === 5 && hooks === 'hooks same in 40 worlds', `${deep[0] === deep[1] ? '' : `deep before:\n${deep[0]}\nnow:\n${deep[1]}`} ${first[0] === first[1] ? '' : `first before:\n${first[0]}\nnow:\n${first[1]}`} ${hooks}`); }

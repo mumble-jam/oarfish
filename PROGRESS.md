@@ -1,3 +1,25 @@
+# The octopus's garden, second pass, and the hermit crabs' stall (branch garden2, from squid-play at a6de0e5): progress
+
+Briefs: /home/claude/brief/garden-second-pass.md, /home/claude/brief/market/README.md (George, 28 Nov). Sheet: /home/claude/garden2-sheet.jpg.
+
+- [x] Garden: the eight dishes in a line, head first from the left as the fish arrives, 1.5 m apart on a gentle bow; a spine of flat stones under it with a stone head (eyes, a red crest) past the first dish and a forked tail past the last; the head stone is gone.
+- [x] Garden: a hideout: the den 2.1 m back in a big jar on its side under a flat stone, a broken ruin corner round its back, a 4.4 m column with a faint light at one back corner, a stump at the other, a midden at the door; his ring of stones an arc on the open side; his discs spilled round his hoard. Walls, column, stump, jar solid (`garden.pushOut`, asked by `arena.pushOut` in main.js).
+- [x] Garden: where it stands is unchanged (same spot and facing, R 5.4 for everything that keeps clear of it). He waits between den and line, walks at the pace that takes 1.5 s (0.62 to 2 m/s), throws a shell going further than 2.4 m. Tail to head 4.2 s, neighbours' swap 7.6 s, far ends' swap 9.4 s.
+- [x] Market: the stall (scallop windbreak, display step with shells, sign of shells, heap of empty shells, basket of discs), placed by geometry clear of everything round it and turned/mirrored where a jar is in the way; the crabs' line clear of it. Other three: fallen, overgrown (barnacles, sea fan, sponge, grass), bare with a sea star asleep.
+- [x] Seven new models (critters.js, npc.js under Stonework).
+- [x] Checks: tools/garden2_fn.mjs (Node, 240 worlds), tools/garden2_checks.mjs (page; in test_game), runner tools/garden2_check.mjs; interact_check trade passes; the harmless check now allows his wider ground (`plan.extent`).
+- [x] Fingerprints: bands 2 to 5 as at a6de0e5 to the letter (seven worlds); band 1 the same with `digest.mjs --leave tables` (what lies within 2.6 m of a market table). The suites' older band-1 comparisons (fc9fc84, 09401c4, 58001aa, b767049) and kelp_fn now leave the tables out, and pass in Node.
+
+## Decisions (made without George, with the reason)
+- The head end is on the left as the fish arrives from the start (reads like a fish lying head left); the hint is a stone fish head, not a light.
+- He throws long moves instead of walking faster than 2 m/s: the real octopus throws shells, and a carried 8 m walk would be 13 s.
+- The ruined tables keep their colliders exactly (a fallen top still holds the fish off at the old height); changing them risked moving what is laid after.
+- One world in 240 has no room for the display step; it is left out there rather than squeezed.
+
+## Not known
+- Nobody has played either. The crest, the column's light and the scallop's colour were judged in stills from a software renderer.
+- From the plate camera at 30 m the garden is still out of the picture (as before).
+
 # The interact button, and the length gauge as shell slots (branch interact, from squid-play at 2c2bb0f): progress
 
 Briefs: `/home/claude/brief/interact-button.md` (George, 28 Nov 14:35, bundled 16:53) and `/home/claude/brief/hud/` (George, 14:18; his pick `george-pick.png`, without "3 of 4 slots"). Worktree `/home/claude/oarfish-interact`; logs `/tmp/interact-*.log`; sheet `/home/claude/interact-sheet.jpg`.
