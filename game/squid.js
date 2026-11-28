@@ -37,7 +37,9 @@ const Z = new THREE.Vector3(0, 0, 1), C = new THREE.Vector3(), D1 = new THREE.Ve
 // wave (how far the slow curves swing), rate (how fast the curves run down them), curl (how far round the tips turn), out (1: every tip curls
 // away from the mouth; 0: each its own way), four (how much of `open` the fourth pair takes). Tentacles: tOpen, tWave, tCurl, stretch, club (1: open).
 // quick: the springs made harder. Fins: ripple (radians), beat (how fast it runs), fold (turned down round the mantle). pulse: the mantle swollen (+) or squeezed.
-const BASE = { open: 0.34, relax: 0.4, wave: 0.8, rate: 1.1, curl: 2.4, out: 0, four: 1, tOpen: 0.2, tWave: 0.55, tCurl: 1.5, stretch: 1, club: 0, quick: 1, ripple: 0.5, beat: 5, fold: 0.04, blanch: 0 };
+// flick: the skin strobes between its own red and white this many times a second (the Humboldt squid hunting; 0: it does not), from `flash` (how dark
+// the red goes, as a blanch below 0) to `blanch` held as the white.
+const BASE = { open: 0.34, relax: 0.4, wave: 0.8, rate: 1.1, curl: 2.4, out: 0, four: 1, tOpen: 0.2, tWave: 0.55, tCurl: 1.5, stretch: 1, club: 0, quick: 1, ripple: 0.5, beat: 5, fold: 0.04, blanch: 0, flick: 0 };
 const MOODS = {
   hover: {},
   swim: { open: 0.16, relax: 0.5, wave: 0.45, rate: 2.2, curl: 1.4, tOpen: 0.08, tWave: 0.35, tCurl: 0.8, ripple: 0.4, beat: 8.5, fold: 0.1 },
@@ -48,7 +50,16 @@ const MOODS = {
   bluff: { open: 1.05, relax: 0.2, wave: 0.1, rate: 2, curl: 1.3, out: 1, four: 1.15, tOpen: 0.5, tWave: 0.12, tCurl: 1.6, stretch: 0.85, ripple: 0.25, beat: 9, fold: -0.12, pulse: 0.12, blanch: -0.8 },
 };
 MOODS.flee = { ...MOODS.jet, blanch: 0.9 }; // jetting away, pale all over
-const KEYS = Object.keys(BASE), SETTLE = { strike: 22, alarm: 12, jet: 7, flee: 7, bluff: 10 };
+// The Humboldt squid's hunt (npc.js 'humboldt'; foes.js says when): it goes about the fish in jets, strobing red and white as the real ones do when they
+// hunt together (`dart`, `circle`); the tell before a strike is the strobe stopping and the whole animal going white and still, arms drawn to a point
+// at what it will strike, the mantle swollen (`tell`, with the component's glare); the strike is the squid's own (`strike`); spent after it, it hangs
+// dull, a greyish pink, arms loose and low, fins barely working (`spent`).
+MOODS.dart = { ...MOODS.jet, flick: 3.2, jet: true };
+MOODS.circle = { ...MOODS.swim, flick: 2.4 };
+MOODS.tell = { ...MOODS.aim, blanch: 1, pulse: 0.16, stretch: 0.75 };
+MOODS.spent = { open: 0.55, relax: 0.15, wave: 0.25, rate: 0.5, curl: 0.5, out: 0.6, tOpen: 0.35, tWave: 0.2, tCurl: 0.4, ripple: 0.12, beat: 2.2, fold: -0.04, pulse: -0.07, blanch: 0.38 };
+const KEYS = Object.keys(BASE), SETTLE = { strike: 22, alarm: 12, jet: 7, flee: 7, bluff: 10, dart: 7, tell: 14, spent: 5 };
+let NTH = 0; // each rig strobes on a phase of its own
 const FEEL = { arm: { stiff: [2.6, 0.6], drag: [1.2, 3.6], ease: 0.85 }, tentacle: { stiff: [2.4, 0.5], drag: [1.2, 4.2], ease: 0.8 } };
 
 // The squid's own material is taught three things more: the mantle swells and squeezes, the fins ripple and fold, the skin goes pale.
@@ -73,12 +84,13 @@ function soft(material, pale) {
 }
 
 // a: the creature as npc.js makes it (a.body is the mantle and head, in its material). Returns the rig; a.object becomes the whole animal.
-export function squidRig(a, pal) {
-  const group = new THREE.Group(), body = a.body, mat = body.material, u = soft(mat, pal.pale || '#fff1ee');
+// form: the creature's measures (critters.js SQUID, the default, or HUMBOLDT): which arms hang on it
+export function squidRig(a, pal, form = SQUID) {
+  const group = new THREE.Group(), body = a.body, mat = body.material, u = soft(mat, pal.pale || '#fff1ee'), ph = frac(NTH++ * 0.618);
   group.name = 'squid'; group.rotation.order = 'YXZ'; group.add(body);
   let triangles = body.geometry.attributes.position.count / 3;
   // the ten of them, each with a way of its own: where its curves are in their swing, how many it holds, which way its tip curls and how far
-  const arms = SQUID.arms.map((def, i) => {
+  const arms = form.arms.map((def, i) => {
     const geo = squidArm(pal, def), st = createStrand(geo, mat, def.cuts, def.club ? FEEL.tentacle : FEEL.arm); a.owned.push(geo, st); group.add(st.mesh); triangles += geo.attributes.position.count / 3;
     const out = new THREE.Vector3(def.out[0], def.out[1], 0), across = new THREE.Vector3().crossVectors(Z, out), lean = (frac(i * 0.381 + 0.2) - 0.5) * 2;
     return { def, st, out, root: new THREE.Vector3(...def.root), plane: out.clone().multiplyScalar(Math.cos(lean)).addScaledVector(across, Math.sin(lean)), ph: i * 2.399, waves: 0.9 + 0.45 * frac(i * 0.618), sign: i % 3 === 1 ? -1 : 1, amt: 0.65 + 0.6 * frac(i * 0.77 + 0.1), wide: 0.55 + 0.9 * frac(i * 0.53 + 0.3), bow: (frac(i * 0.29 + 0.6) - 0.5) * 1.1 };
@@ -113,13 +125,14 @@ export function squidRig(a, pal) {
     const sc = group.scale.x, mood = MOODS[s.mood] ? s.mood : 'hover', L = MOODS[mood];
     for (const k of KEYS) G[k] = L[k] ?? BASE[k];
     let pulse = L.pulse ?? 0.045 * Math.sin(p.t * 2.3), thrust = 0; // holding still, it breathes
-    if (mood === 'jet' || mood === 'flee') { // one jet: a quick squeeze, a hold, and a slow filling while it glides. The fins wrap down on the squeeze and the arms come together; gliding, both ease
-      if (p.mood !== 'jet' && p.mood !== 'flee') p.jet = 0;
+    if (mood === 'jet' || mood === 'flee' || L.jet) { // one jet: a quick squeeze, a hold, and a slow filling while it glides. The fins wrap down on the squeeze and the arms come together; gliding, both ease
+      if (p.mood !== 'jet' && p.mood !== 'flee' && !MOODS[p.mood]?.jet) p.jet = 0;
       p.jet = (p.jet + dt * (s.rate || 1.05)) % 1; const q = p.jet, glide = q < 0.2 ? 0 : (q - 0.2) / 0.8;
       if (q < 0.2) { pulse = lerp(0.18, -0.26, ease(q / 0.2)); thrust = Math.sin((Math.PI * q) / 0.2); } else if (q < 0.38) pulse = -0.26; else pulse = lerp(-0.26, 0.18, ease((q - 0.38) / 0.62));
       G.open += 0.16 * glide; G.wave += 0.4 * glide; G.tWave += 0.3 * glide; G.fold = lerp(1.0, 0.35, glide); G.ripple = 0.22 * glide;
     }
     if (mood === 'alarm') G.blanch = clamp(0.5 + 1.2 * Math.sin(p.t * 9), 0.08, 0.95); // pale, and back, four or five times a second
+    if (G.flick) G.blanch = frac(p.t * G.flick + ph) < 0.5 ? 0.92 : -0.55; // red, white, red: the whole skin at once
     const settle = SETTLE[mood] || 4;
     for (const k of KEYS) p[k] = damp(p[k], G[k], k === 'blanch' ? 30 : k === 'stretch' || k === 'club' ? (mood === 'strike' ? 40 : 5) : settle, dt);
     p.pulse = damp(p.pulse, pulse, 18, dt); p.thrust = thrust; p.mood = mood;
@@ -140,7 +153,10 @@ export function squidRig(a, pal) {
   function show(dt, state, speed) {
     stand.time += dt;
     const sc = group.scale.x, id = state.id, t = stand.time; let mood = 'hover', x = 0, y = 0, z = 0, yaw = 0, pitch = 0, v = 0;
-    if (id === 'jet' || id === 'flee') { const q = p.jet; mood = id; z = -0.3 * (q < 0.2 ? ease(q / 0.2) : 1 - ease((q - 0.2) / 0.8)); v = speed * (0.3 + 1.25 * (q < 0.2 ? ease(q / 0.2) : Math.exp(-(q - 0.2) * 4.5))); pitch = -0.05; } // it darts back on each squeeze, and is let come forward again as it fills
+    if (id === 'jet' || id === 'flee' || id === 'dart') { const q = p.jet; mood = id; z = -0.3 * (q < 0.2 ? ease(q / 0.2) : 1 - ease((q - 0.2) / 0.8)); v = speed * (0.3 + 1.25 * (q < 0.2 ? ease(q / 0.2) : Math.exp(-(q - 0.2) * 4.5))); pitch = -0.05; } // it darts back on each squeeze, and is let come forward again as it fills
+    else if (id === 'tell') { mood = 'tell'; pitch = 0.05; z = -0.12 * ease(Math.min(1, (t % 2.4) / 0.6)); } // white and still, drawn back a little, arms to a point
+    else if (id === 'spent') { mood = 'spent'; pitch = 0.32 + 0.04 * Math.sin(t * 0.6); y = -0.04 * Math.sin(t * 0.5); }
+    else if (id === 'circle') { mood = 'circle'; yaw = 0.95 * Math.sin(t * 1.15); v = speed; pitch = 0.08; }
     else if (id === 'turn') { mood = 'swim'; yaw = 0.95 * Math.sin(t * 1.15); v = speed; pitch = 0.1 + 0.06 * Math.sin(t * 0.8); }
     else if (id === 'alarm') { mood = 'alarm'; pitch = -0.14; z = -0.06 + 0.012 * Math.sin(t * 23); }
     else if (id === 'bluff') { mood = 'bluff'; pitch = -0.2 + 0.04 * Math.sin(t * 1.3); z = -0.05 * (1 + Math.sin(t * 0.7)); } // held, edging back

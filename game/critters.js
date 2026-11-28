@@ -592,15 +592,29 @@ const squidLimb = (side, pair, deg, long, thick, club) => { const a = (deg * Mat
 export const SQUID = { mantle: 1, length: 2.4,
   // down each side from the back to the belly: the pair, where round the mouth it hangs (degrees from the top), how long, how thick at the root. Pair 0 is the tentacle
   arms: [1, -1].flatMap((s) => [[1, 24, 0.86, 0.03], [2, 68, 1.02, 0.034], [3, 112, 1.18, 0.038], [0, 134, 1.5, 0.016], [4, 156, 1.04, 0.034]].map(([pair, deg, long, thick]) => squidLimb(s, pair, deg, long, thick, pair === 0))) };
-export function squid(pal) {
+// The Humboldt squid (Dosidicus gigas), the Tail-biters' mega grade (npc.js 'humboldt', foes.js BITERS.mega), is made by the same two functions with a
+// shape of its own (`shape`: mantle, fin, girth, arms). True of it (Wikipedia, "Humboldt squid"; FAO species catalogue, Dosidicus gigas; MBARI): a big
+// ommastrephid, mantle commonly to about 1.2 m and weighing up to 50 kg, muscular and thick; large rhomboidal fins at the back of the mantle only, so
+// from above its end is an arrowhead, where the reef squid's run all down it; strong arms crowded with toothed suckers, and two tentacles with clubs;
+// big eyes; dark red to maroon, able to flash between red and white in an instant (chromatophores), which it does when it hunts, and in groups; it
+// hunts in shoals, often at night, and is quick (jets in bursts, said to over 20 km/h). From description only: the girth used here (1.22 of the reef
+// squid's), the fin's outline, the colours as drawn.
+const HUMBOLDT_MANTLE = [[0.03, 0.152, 0.14, 0.128], [-0.08, 0.195, 0.18, 0.162], [-0.3, 0.203, 0.186, 0.168], [-0.54, 0.176, 0.162, 0.146], [-0.76, 0.118, 0.108, 0.096], [-0.92, 0.052, 0.048, 0.044], [-1.0, 0.005, 0.005, 0.005]];
+const HUMBOLDT_FIN = [[-0.5, 0.0], [-0.58, 0.09], [-0.67, 0.2], [-0.76, 0.31], [-0.84, 0.35], [-0.91, 0.27], [-0.965, 0.13], [-0.998, 0]];
+export const HUMBOLDT = { mantle: 1, length: 2.2, girth: 1.22, mantleRings: HUMBOLDT_MANTLE, finRows: HUMBOLDT_FIN,
+  // its arms: the reef squid's, a little shorter and much thicker, hung round a broader head; the tentacles shorter for a big squid
+  arms: [1, -1].flatMap((s) => [[1, 24, 0.78, 0.042], [2, 68, 0.92, 0.047], [3, 112, 1.02, 0.052], [0, 134, 1.22, 0.022], [4, 156, 0.94, 0.047]].map(([pair, deg, long, thick]) => {
+    const d = squidLimb(s, pair, deg, long, thick, pair === 0); d.root = [d.root[0] * 1.22, -0.005 + (d.root[1] + 0.005) * 1.22, d.root[2]]; return d; })) };
+export function squid(pal, shape = null) {
+  const SM = shape?.mantleRings || SQUID_MANTLE, SF = shape?.finRows || SQUID_FIN, gi = shape?.girth || 1;
   const m = mesher(), { back, flank, belly, fin, finUnder, fleck, eye, pupil } = pal, low = tint(flank, belly, 0.45);
   const paint = (i, k, n) => (k === 0 || k === n - 1 ? back : k === n / 2 - 1 || k === n / 2 ? belly : k === 1 || k === n - 2 ? flank : low);
-  const at = (z) => { let i = 0; while (i < SQUID_MANTLE.length - 2 && SQUID_MANTLE[i + 1][0] > z) i++; const a = SQUID_MANTLE[i], b = SQUID_MANTLE[i + 1], t = Math.min(1, Math.max(0, (a[0] - z) / (a[0] - b[0]))); return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }; // the mantle's half-width and height at z
-  hull(m, SQUID_MANTLE, paint, 8);
+  const at = (z) => { let i = 0; while (i < SM.length - 2 && SM[i + 1][0] > z) i++; const a = SM[i], b = SM[i + 1], t = Math.min(1, Math.max(0, (a[0] - z) / (a[0] - b[0]))); return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }; // the mantle's half-width and height at z
+  hull(m, SM, paint, 8);
   // the fins: a wedge down each side, thick where it joins and thin at the edge, pink on top and lilac underneath
   const finFrom = m.triangles;
   both((s) => { const top = [], bot = [], edge = [];
-    for (const [z, d] of SQUID_FIN) { const [w] = at(z), th = 0.024 * Math.min(1, w / 0.1) * (d > 0 ? 1 : 0.2); top.push([s * w * 0.8, 0.012 + th, z]); bot.push([s * w * 0.8, 0.012 - th, z]); edge.push([s * (w + d), -0.05 * d, z]); }
+    for (const [z, d] of SF) { const [w] = at(z), th = 0.024 * Math.min(1, w / 0.1) * (d > 0 ? 1 : 0.2); top.push([s * w * 0.8, 0.012 + th, z]); bot.push([s * w * 0.8, 0.012 - th, z]); edge.push([s * (w + d), -0.05 * d, z]); }
     for (let k = 0; k + 1 < edge.length; k++) { const c = k % 2 ? fin : tint(fin, back, 0.5);
       m.tri(top[k], top[k + 1], edge[k + 1], [flank, flank, c]).tri(top[k], edge[k + 1], edge[k], [flank, c, c]).quad(bot[k], bot[k + 1], edge[k + 1], edge[k], k % 2 ? finUnder : dim(finUnder, 0.94)); } });
   const finTo = m.triangles;
@@ -610,16 +624,16 @@ export function squid(pal) {
     m.tri([x, y, z + l], [x, y, z - l], [x + s * 0.011, y - 0.0046, z - l * 0.3], fleck); }
   const fleckTo = m.triangles;
   // the head, narrow where it goes into the mantle, and the web the arms hang round
-  const HEAD = [[-0.08, 0.08, 0.075, 0.07, -0.005], [0, 0.092, 0.082, 0.076, -0.005], [0.085, 0.12, 0.1, 0.09, -0.005], [0.17, 0.108, 0.09, 0.082, -0.005], [0.245, 0.076, 0.068, 0.064, -0.005]];
-  hull(m, HEAD, paint, 8); m.cap(ringZ(0.245, 0.076, 0.068, 0.064, -0.005, 8), [0, 0, 1], belly, 0.03);
-  for (const [x, z] of [[0.03, 0.12], [-0.045, 0.06], [0.01, 0.19]]) m.tri([x, 0.093, z + 0.014], [x, 0.093, z - 0.014], [x + 0.011, 0.091, z], fleck);
+  const HEAD = [[-0.08, 0.08, 0.075, 0.07, -0.005], [0, 0.092, 0.082, 0.076, -0.005], [0.085, 0.12, 0.1, 0.09, -0.005], [0.17, 0.108, 0.09, 0.082, -0.005], [0.245, 0.076, 0.068, 0.064, -0.005]].map(([z, w, u, d, y]) => [z, w * gi, u * gi, d * gi, y]);
+  hull(m, HEAD, paint, 8); m.cap(ringZ(0.245, 0.076 * gi, 0.068 * gi, 0.064 * gi, -0.005, 8), [0, 0, 1], belly, 0.03);
+  for (const [x, z] of [[0.03, 0.12], [-0.045, 0.06], [0.01, 0.19]]) m.tri([x, 0.093 * gi, z + 0.014], [x, 0.093 * gi, z - 0.014], [x + 0.011, 0.091 * gi, z], fleck);
   // the eyes: big, on a stalk of their own so they stand out from the head. A pale ring, a dark pupil, a highlight
   const disc = (c, q, r, colour, glow, seg = 8) => m.add(new THREE.CircleGeometry(r, seg), new THREE.Matrix4().compose(new THREE.Vector3(...c), q, new THREE.Vector3(1, 1, 1)), colour, glow);
-  both((s) => { const n = new THREE.Vector3(s, 0.14, 0.12).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n), c = [s * 0.136, 0.014, 0.094], on = (lift, dy = 0, dz = 0) => [c[0] + n.x * lift, c[1] + n.y * lift + dy, c[2] + n.z * lift + dz];
-    m.limb([s * 0.09, 0.008, 0.088], c, 0.092, 0.083, 6, [flank, back]);
+  both((s) => { const n = new THREE.Vector3(s, 0.14, 0.12).normalize(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n), c = [s * 0.136 * gi, 0.014 * gi, 0.094], on = (lift, dy = 0, dz = 0) => [c[0] + n.x * lift, c[1] + n.y * lift + dy, c[2] + n.z * lift + dz];
+    m.limb([s * 0.09 * gi, 0.008, 0.088], c, 0.092, 0.083, 6, [flank, back]);
     disc(on(0.001), q, 0.082, eye, false, 10); disc(on(0.008), q, 0.056, pupil, true); disc(on(0.014, 0.024, 0.02), q, 0.013, '#ffffff', true, 5); }); // (the pupil is marked as lit, though it gives off next to nothing, so that it stays dark when the skin goes pale)
   // the funnel it jets through, under the head
-  m.limb([0, -0.068, -0.05], [0, -0.118, 0.15], 0.05, 0.03, 5, [belly, finUnder]).cap(m.last, [0, -0.25, 1], dim(finUnder, 0.45), -0.03);
+  m.limb([0, -0.068 * gi, -0.05], [0, -0.118 * gi, 0.15], 0.05 * gi, 0.03 * gi, 5, [belly, finUnder]).cap(m.last, [0, -0.25, 1], dim(finUnder, 0.45), -0.03);
   const g = m.geometry(), P = g.attributes.position, F = new Float32Array(P.count * 4);
   // What squid.js needs to move it, for each corner: how far the corner goes (x, y) when the mantle swells by all of its own width; and, on a fin, how far
   // out from the mantle's side it is (to the animal's left, or minus that to its right), which is how much it ripples and folds
