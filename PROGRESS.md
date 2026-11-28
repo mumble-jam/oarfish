@@ -9,6 +9,7 @@ Brief: /home/claude/brief/idle-polish.md (George's screenshot: the upright eight
 - [x] Freeze causes and fixes: a figure that no longer fitted (only one hand was tried; things move) left the fish resting on the spot rest after rest in its last pose; `hover` held it dead still 6 s at a time. Now both hands, every figure, then a new anchor, then drifting as a fish left alone does. The upright eight's joining ring was scaled with the eight, so a short body spent most of the act on a level ring metres wide.
 - [x] Checks in `test_game.mjs`: idle_motion over every act (and made small, nowhere to dance, the whole show in bands 1 and 3), and the show measured in the dive itself for minutes at 4, 10 and 26 segments. `idle_fn`'s cover rule relaxed for the upright eight and the knot (drawn bigger now).
 - [x] Contact sheets: `tools/strip_idle.mjs` (a frame every 0.5 s, cropped on the body), `tools/strip_sheet.py`.
+- [x] Suites (each under the lock): test_game 194 pass, test_library pass, test_leaf pass, test_controls 62 pass. (One run of test_controls failed its clipboard Copy check, the frames-a-second line missing from the copied text, a timing race outside the idle show; it passed on the re-run with the same code.)
 
 ## Open / not watched
 - The hang's held moment (1.2 s still, a 10 s turn about its own axis, 1.2 s still) is as planned and passes the check, but from the camera the straight upright body turning reads as hardly moving for about 13 s: the likeliest thing George calls freezing that is left. Not changed (planned pose); needs his word.
