@@ -1,7 +1,7 @@
 // Photographs each band's far backdrop (crater.js): from the band's start, the adventure camera toward the drop (the side the rift lies on),
 // toward the wall (behind), and looking up toward the opening; and the plate camera toward the drop.
 //   node tools/shot_crater.mjs [prefix] [band…] [--off] [--lap]     writes out/shots/<prefix>-<band>-<drop|wall|up|plate>.png
-//   --off: with the "Crater backdrop" switch off (the look as it was); --lap: also from the same heading after a lap round the band and back
+//   --off: with the "Crater backdrop" switch turned off in the page, as a player would (the look as it was); --stored: off from the start (saved so); --lap: also from the same heading after a lap round the band and back
 //   GAME_ROOT=<another checkout> photographs the game there
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, r));
 const url = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
-const args = process.argv.slice(2), off = args.includes('--off'), lap = args.includes('--lap');
+const args = process.argv.slice(2), off = args.includes('--off'), stored = args.includes('--stored'), lap = args.includes('--lap');
 const rest = args.filter((a) => !a.startsWith('--')), prefix = rest.find((a) => !/^\d$/.test(a)) || 'crater', bands = rest.filter((a) => /^\d$/.test(a)).map(Number);
 const out = (n) => path.resolve(import.meta.dirname, `../out/shots/${prefix}-${n}.png`);
 fs.mkdirSync(path.resolve(import.meta.dirname, '../out/shots'), { recursive: true });
@@ -26,10 +26,11 @@ const page = await (await browser.newContext({ viewport: { width: 1280, height: 
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 await page.addInitScript(() => { window.__noNursery = true; });
 await page.addInitScript(() => { let x = 12345; Math.random = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; }; }); // the same chance every run, so two runs (or two checkouts, GAME_ROOT) can be compared pixel for pixel
-await page.addInitScript((off) => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode: f.mode || 'point', ...(off ? { crater: false } : {}) })); } catch {} }, off);
+await page.addInitScript((off) => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode: f.mode || 'point', ...(stored ? { crater: false } : {}) })); } catch {} }, stored);
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__ready === true', null, { timeout: 90000 });
 await page.evaluate(() => { window.__hold = true; window.__game.startRun(4242); });
+if (off) console.log('switched off:', await page.evaluate(() => { const box = document.getElementById('f-crater'); if (box.checked) box.click(); return !window.__game.crater.on && !box.checked; }));
 if (!process.env.HUD) await page.addStyleTag({ content: '#stage > *:not(canvas) { visibility: hidden !important; }' }); // the picture alone (HUD=1 keeps the plate and the lettering)
 const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 // the fish at the band's start (or `shift` whole bands round, which is the same place), facing `face` ('drop' or 'wall'); the camera behind it
