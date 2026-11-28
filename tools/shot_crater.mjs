@@ -29,6 +29,7 @@ await page.addInitScript((off) => { try { const f = JSON.parse(localStorage.getI
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__ready === true', null, { timeout: 90000 });
 await page.evaluate(() => { window.__hold = true; window.__game.startRun(4242); });
+if (!process.env.HUD) await page.addStyleTag({ content: '#stage > *:not(canvas) { visibility: hidden !important; }' }); // the picture alone (HUD=1 keeps the plate and the lettering)
 const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 // the fish at the band's start (or `shift` whole bands round, which is the same place), facing `face` ('drop' or 'wall'); the camera behind it
 const stand = (band, face, mode, pitch, laps = 0) => page.evaluate(([band, face, mode, pitch, laps]) => {
@@ -42,7 +43,8 @@ const stand = (band, face, mode, pitch, laps = 0) => page.evaluate(([band, face,
   put(); g.sim(0.3, none); put(); g.sim(0.02, none); put();
   return { band, face, mode, cam: g.camera.position.toArray().map((v) => +v.toFixed(1)) };
 }, [band, face, mode, pitch, laps]);
-const views = [['drop', 'drop', 'look', 0.1], ['wall', 'wall', 'look', 0.1], ['up', 'drop', 'look', -0.3], ['plate', 'drop', 'point', 0.56], ['plate-low', 'drop', 'point', 0.16]];
+// drop, wall: the adventure camera tilted a little up from where it settles (0.1); up: as far up as it goes (-0.3); level: where it settles behind the fish (0.34)
+const views = [['drop', 'drop', 'look', 0.1], ['wall', 'wall', 'look', 0.1], ['up', 'drop', 'look', -0.3], ['level', 'drop', 'look', 0.34], ['plate', 'drop', 'point', 0.56], ['plate-low', 'drop', 'point', 0.16]];
 for (const band of bands.length ? bands : [0, 1, 2, 3, 4]) {
   for (const [name, face, mode, pitch] of views) { const at = await stand(band, face, mode, pitch); await frame(); await page.locator('canvas').first().screenshot({ path: out(`${band}-${name}`) }); console.log(JSON.stringify(at)); }
   if (lap) { const at = await stand(band, 'drop', 'look', 0.1, 1); await frame(); await page.locator('canvas').first().screenshot({ path: out(`${band}-drop-lap`) }); console.log('lap', JSON.stringify(at)); }
