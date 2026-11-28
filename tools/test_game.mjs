@@ -2043,6 +2043,9 @@ await magnetChecks(ev, check);
 await kitefinChecks(ev, check);
 await stoneLayoutCheck(check);
 
+// ---- the Tail-biters' three grades: the young one's cookiecutter look, the Humboldt squid's pack (tools/mega_checks.mjs; alone: node tools/mega_check.mjs)
+{ const { megaNodeChecks, megaPageChecks } = await import('./mega_checks.mjs'); await megaNodeChecks(check); await megaPageChecks(ev, check); }
+
 // ---- the first band's young Tail-biters (foes.js, BITERS.young; the component 'youngbiter' in npc.js)
 { const { youngLayout } = await import('./biters_fn.mjs'); const r = await youngLayout({ worlds: 60 }), G = r.grade;
   check('the first band has six young Tail-biters in every world (sixty, each with and without the nursery), in three pairs along the way to the rift, the first pair about 30 m out; none within its reach and 6 m of the nursery (its lessons and its way from the first hoop), the octopus\'s garden out of its reach, the Keeper\'s stone out of where it roams, 30 m or more from the middle of the Keeper\'s ground; the nearest to the start is reported',
@@ -2055,9 +2058,9 @@ s = await ev(() => { const g = window.__game; const look = (b) => { const geo = 
   g.startRun(4242); g.sim(0.2); const young = g.foes.biters.map(look), stations = g.world.react.stations.length, reef = !!g.world.quiet?.reef;
   const deep = []; for (const band of [1, 2, 3, 4]) { g.enterFloor(band, false); g.sim(0.1); deep.push({ band, n: g.foes.biters.length, ids: [...new Set(g.foes.biters.map((b) => b.actor.id))].join(), grades: [...new Set(g.foes.biters.map((b) => Object.keys(g.BITERS).find((k) => g.BITERS[k] === b.grade)))].join(), stations: g.world.react.stations.length }); }
   g.enterFloor(1, false); g.sim(0.1); const grown = look(g.foes.biters[0]); return { young, grown, stations, reef, deep }; });
-check('a young Tail-biter is a young cookiecutter shark of its own (about 0.56 m nose to tail tip, 0.16 m tall), much paler than the grown one, which is now a kitefin shark of about the old length (within 10%) with a jaw of its own; the first band keeps its one station, the reef\'s; bands 2 to 5 have their grown ones as before, each with its station',
+check('a young Tail-biter is a young cookiecutter shark of its own (about 0.56 m nose to tail tip, 0.16 m tall), much paler than the grown one, which is now a kitefin shark of about the old length (within 10%) with a jaw of its own; the first band keeps its one station, the reef\'s; bands 2 and 3 have their grown ones as before, the 4th a pack of Humboldt squid and three grown ones, the 5th two packs, each band with its station',
   s.young.length === 6 && s.young.every((y) => y.id === 'youngbiter' && y.grade === 'young' && Math.abs(y.len - 0.56) < 0.02 && Math.abs(y.tall - 0.16) < 0.02 && y.light > s.grown.light * 1.2) && s.grown.id === 'biter' && Math.abs(s.grown.len / 1.1 - 1) < 0.1 && s.grown.jaw
-  && s.stations === 0 && s.reef && s.deep.map((d) => `${d.n}${d.ids}${d.grades}${d.stations}`).join(' ') === '3bitergrown1 5bitergrown1 6bitergrown1 6bitergrown1', JSON.stringify(s));
+  && s.stations === 0 && s.reef && s.deep.map((d) => `${d.n}${d.ids}${d.grades}${d.stations}`).join(' ') === '3bitergrown1 5bitergrown1 6humboldt,bitermega,grown1 6humboldtmega1', JSON.stringify(s));
 // not hunted in the band's first 20 s: a fish that swims straight from the start to the nearest one's home and waits by it is not hunted until the band is `wake` old, and then is
 s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.hush = 0; g.run.safe = 0; for (const h of g.foes.hooks) h.pos.y += 500;
   const y = g.foes.biters.reduce((a, b) => (b.home.distanceTo(g.rig.pos) < a.home.distanceTo(g.rig.pos) ? b : a)), segs = g.run.segs; let firstHunt = null, near = Infinity, arrived = null;

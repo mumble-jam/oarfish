@@ -99,7 +99,7 @@ export const NPCS = [
   // (`biter` in critters.js) is kept, worn by nothing.
   { id: 'youngbiter', group: 'Hunters', name: 'Young Tail-biter', bands: [0], length: model.COOKIE.length, role: 'Goes for the back half of the body, as the grown ones do, but takes one segment where they take two, chases a little faster than a swimming body (slower than a grown one, and nothing like a sprint) and soon gives up. A dash head-first breaks it.',
     about: 'A young cookiecutter shark, the kitefin\u2019s small cousin: a pale stubby cigar, a big round head with big eyes, a dark collar round its throat and a faint green light under its belly that stops at the collar. Its mouth is a round sucking lip: it fastens on and twists a plug out of the tail. A little over half a metre long. Six keep in pairs along the way to the rift, the first pair not far from where the dive begins.',
-    palette: { back: '#a397ad', flank: '#c2b4c6', belly: '#e6dbe6', fins: '#e48fa6', edge: '#fff2f4', collar: '#33222f', lum: '#9fe8c8', mouth: '#2a1620', lip: '#e0a9b8', eye: '#eaff7c' },
+    palette: { back: '#8a7b99', flank: '#ab9bb6', belly: '#e6dbe6', fins: '#ee86a2', edge: '#fff2f4', collar: '#33222f', lum: '#9fe8c8', mouth: '#2a1620', lip: '#e0a9b8', eye: '#eaff7c' },
     build: (pal) => model.cookiecutter(pal), swim: { amp: 0.035, waves: 2.2, nose: 0.27, length: 0.55 }, beat: [5, 3.5],
     states: [{ id: 'roam', name: 'Roaming', speed: 1 }, { id: 'hunt', name: 'Hunting', speed: 3 }, { id: 'stun', name: 'Stunned', speed: 0, wobble: true }] },
   { id: 'angler', group: 'Hunters', name: 'Angler', bands: [2, 3, 4], length: 1.6, role: 'Hangs behind one warm light and lunges at what comes to it. It swallows a bait whole.',
@@ -192,12 +192,17 @@ NPCS.push({ id: 'humboldt', group: 'Hunters', name: 'Humboldt squid', bands: [3,
   about: 'A big dark-red squid, heavier than the pink ones of the bloom water, its fins a single arrowhead at the back of the mantle, its arms thick and crowded with suckers. Hunting, it flashes its whole body red and white, as the real ones do when they hunt together. It lives in the fourth band beside the kitefin, and in the fifth in its place.',
   palette: { back: '#6e1a28', flank: '#8a2434', belly: '#c4636c', fin: '#7c1f2d', finUnder: '#b04f5b', fleck: '#d77f86', arm: '#85222f', armUnder: '#c35c66', sucker: '#f3d6d2', eye: '#ffe4cf', pupil: '#130b10', pale: '#fff6f0', glare: '#fff0e6' },
   build: (pal) => model.squid(pal, model.HUMBOLDT), swim: null, beat: [0, 0], material: { flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.1 },
-  assemble(a, pal) { const rig = squidRig(a, pal, model.HUMBOLDT), glare = sprite(a, pal.glare, 1); a.object.add(glare); glare.position.set(0, 0.05, -0.25); glare.visible = false; a.parts.glare = glare;
+  // its skin's own light follows the skin: a dull red glow when red (so it reads red, not grey, in the deep bands' blue dark, where a white glow made
+  // it a flat grey shape), white and brighter when it flashes white (`glow`: [red, white] intensities)
+  glow: [0.32, 0.5],
+  assemble(a, pal) { const rig = squidRig(a, pal, model.HUMBOLDT), glare = sprite(a, pal.glare, 1), mat = a.body.material, red = new THREE.Color(pal.flank), white = new THREE.Color(pal.pale), G = a.spec.glow;
+    a.object.add(glare); glare.position.set(0, 0.05, -0.25); glare.visible = false; a.parts.glare = glare;
     a.object.scale.multiplyScalar(HUMBOLDT_SIZE); let lit = 0;
-    a.drive = (dt, st) => { const mood = HUMBOLDT_MOOD[st.state] || 'hover'; lit += ((mood === 'tell' ? 1 : 0) - lit) * (1 - Math.exp(-12 * dt));
-      glare.visible = lit > 0.02; glare.material.opacity = lit; glare.scale.setScalar(2.6 * lit + 0.4);
-      rig.update(dt, { x: st.x, y: st.y, z: st.z, yaw: st.yaw, pitch: st.pitch || 0, mood, rate: st.rate || 1.4 }); return mood; };
-    const show = rig.show; rig.show = (dt, state, speed) => { lit += ((state.id === 'tell' ? 1 : 0) - lit) * (1 - Math.exp(-12 * dt)); glare.visible = lit > 0.02; glare.material.opacity = lit; glare.scale.setScalar(2.6 * lit + 0.4); show(dt, state, speed); }; },
+    const tone = (dt, tell) => { lit += ((tell ? 1 : 0) - lit) * (1 - Math.exp(-12 * dt)); glare.visible = lit > 0.02; glare.material.opacity = lit; glare.scale.setScalar(2.6 * lit + 0.4);
+      const k = Math.min(1, Math.max(0, rig.pose.blanch)); mat.emissive.copy(red).lerp(white, k); mat.emissiveIntensity = G[0] + (G[1] - G[0]) * k; };
+    a.drive = (dt, st) => { const mood = HUMBOLDT_MOOD[st.state] || 'hover';
+      rig.update(dt, { x: st.x, y: st.y, z: st.z, yaw: st.yaw, pitch: st.pitch || 0, mood, rate: st.rate || 1.4 }); tone(dt, mood === 'tell'); return mood; };
+    const show = rig.show; rig.show = (dt, state, speed) => { show(dt, state, speed); tone(dt, state.id === 'tell'); }; },
   states: [{ id: 'hover', name: 'Roaming', speed: 0 }, { id: 'dart', name: 'Hunting: jetting, flashing red and white', speed: 3 }, { id: 'circle', name: 'Holding its place in the pack', speed: 1.2 }, { id: 'tell', name: 'About to strike: white and still', speed: 0 }, { id: 'reach', name: 'Striking', speed: 0 }, { id: 'spent', name: 'Spent after a strike', speed: 0 }] });
 // Four jellyfish, made the same way and first made to be looked at. Each is a bell part clear over what is inside it, with every arm and tentacle
 // a piece of its own (jelly.js, strands.js). The moon jelly and the sea nettle live at the bloom water in the first band, the box jelly in the kelp forest's clearing

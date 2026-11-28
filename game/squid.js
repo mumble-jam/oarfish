@@ -132,7 +132,7 @@ export function squidRig(a, pal, form = SQUID) {
       G.open += 0.16 * glide; G.wave += 0.4 * glide; G.tWave += 0.3 * glide; G.fold = lerp(1.0, 0.35, glide); G.ripple = 0.22 * glide;
     }
     if (mood === 'alarm') G.blanch = clamp(0.5 + 1.2 * Math.sin(p.t * 9), 0.08, 0.95); // pale, and back, four or five times a second
-    if (G.flick) G.blanch = frac(p.t * G.flick + ph) < 0.5 ? 0.92 : -0.55; // red, white, red: the whole skin at once
+    if (G.flick) G.blanch = frac(p.t * G.flick + ph) < 0.5 ? 0.92 : -0.35; // red, white, red: the whole skin at once
     const settle = SETTLE[mood] || 4;
     for (const k of KEYS) p[k] = damp(p[k], G[k], k === 'blanch' ? 30 : k === 'stretch' || k === 'club' ? (mood === 'strike' ? 40 : 5) : settle, dt);
     p.pulse = damp(p.pulse, pulse, 18, dt); p.thrust = thrust; p.mood = mood;
