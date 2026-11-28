@@ -2279,8 +2279,8 @@ s = await ev(async () => { const g = window.__game, C = g.crater, none = window.
   check('sinking into the rift\'s cloud the backdrop fades into the fog\'s colour', s.murk.fade < 0.01, JSON.stringify(s.murk)); }
 // nothing laid in any band changed: all five bands of three worlds fingerprint as at the commit before the backdrop (fc9fc84)
 { const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '4242,7,99', '0,1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let before = '', now = ''; try { before = run('--ref', 'fc9fc84'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
-  check('the crater backdrop lays nothing: all five bands of three worlds fingerprint the same as before it (commit fc9fc84)', before === now && now.split('\n').length === 15, before === now ? '' : `${before}\n----\n${now}`); }
+  let before = '', now = ''; try { before = run('--ref', 'fc9fc84', '--without', 'hunters'); now = run('--without', 'hunters'); } catch (e) { before = `could not be read: ${e.message}`; } // (the hunters: the first band's young Tail-biters were laid again since; see their check)
+  check('the crater backdrop lays nothing: all five bands of three worlds fingerprint the same as before it (commit fc9fc84), the hunters left out', before === now && now.split('\n').length === 15, before === now ? '' : `${before}\n----\n${now}`); }
 
 await page.close();
 
