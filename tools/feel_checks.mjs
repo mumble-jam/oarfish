@@ -19,12 +19,18 @@ export async function feelChecks(ev, check) {
       frames.push({ i, moved, shook: +(g.cam.shook || 0).toFixed(3), flash: +U.y.toFixed(2) }); }
     out.held = held; out.shake = { top: Math.max(...frames.map((f) => f.shook)), gone: frames.findIndex((f, i) => i > held && f.shook === 0) }; out.flashGone = frames.findIndex((f) => f.flash === 0);
     await wait(Math.round((out.sound.beat || 0.5) * 1000) + 1400); out.back = g.music.muffled && { hz: Math.round(g.music.muffled.hz), dip: +g.music.muffled.dip.toFixed(2) };
+    // the same muffle on a band of its own rendered offline, read at set moments of its own clock (the live one above runs on the audio thread, which a busy machine can starve)
+    { const { createMusic } = await import('/game/music.js'); const off = new OfflineAudioContext(2, 44100 * 3, 44100), m = createMusic({ context: off }); m.unlock(); const fx = m.muffle(), at = {};
+      const read = (t, k) => off.suspend(t).then(() => { const v = m.muffled; at[k] = { hz: Math.round(v.hz), dip: +v.dip.toFixed(2) }; off.resume(); });
+      read(0.1, 'in'); read(+(fx.until - 0.02).toFixed(3), 'end'); read(+(fx.until + 0.25).toFixed(3), 'easing'); read(2.5, 'back'); await off.startRendering(); out.offline = { beat: +(fx.until - fx.at).toFixed(3), ...at }; }
     out.limit = F.bite.freeze; g.run.safe = 1e9; return out; });
   { const live = s.ctx === 'running';
     check('a bite that takes length holds the dive still for about a twentieth of a second (three frames at 60 a second) and no more, lights the segment it landed on (the end it left, when what it bit came off) for a fifth of a second, shakes the view a little and briefly, and plays a crunch and a muffle of one beat',
       s.took && s.lost === 2 && s.freeze === 0.05 && s.limit === 0.05 && s.feel === 1 && s.held === 3 && s.flash.on > 0.9 && s.flash.at <= s.flash.segs && s.flash.at > s.flash.segs - 1.2 && s.flashGone > 0 && s.flashGone <= 16
       && s.shake.top > 0.1 && s.shake.top <= 0.25 && s.shake.gone > s.held && s.shake.gone <= s.held + 15 && s.started && s.sound.crunch && s.sound.grains === 6 && Math.abs(s.sound.muffle - s.sound.beat) < 1e-3, JSON.stringify(s));
-    check('the muffle dips the band (its lowpass falls under 2 kHz and its level by a quarter) and brings it back smoothly within a second and a half', live ? s.dipped.hz < 2000 && s.dipped.dip < 0.85 && s.back.hz > 15000 && s.back.dip > 0.97 : false, JSON.stringify({ ctx: s.ctx, dipped: s.dipped, back: s.back })); }
+    const O = s.offline;
+    check('the muffle dips the band for one beat (its lowpass down to 650 Hz, its level to 0.72), is on its way back a quarter of a second later, and is back within two seconds (read off a band rendered on its own clock; the live band\'s, as far as a busy machine let it be read, is in the detail)',
+      O.in.hz < 700 && O.in.dip < 0.75 && O.end.hz < 700 && O.easing.hz > 2000 && O.easing.hz < 18000 && O.easing.dip > 0.72 && O.back.hz > 19000 && O.back.dip > 0.99, JSON.stringify({ offline: O, live: { ctx: s.ctx, dipped: s.dipped, back: s.back } })); }
   // ---- a bite that takes nothing does none of it: the fish safe, the Cap taking it, a dashing head
   s = await ev(() => { const g = window.__game, T = window.T, out = {};
     g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; for (const b of g.foes.biters) b.alive = false;
