@@ -55,6 +55,11 @@ export const FIG = {
   // up or down (over a swarm the anchor is lifted over its reach, and there the hang rose into the surface) where it fits, no further from where the
   // player left the fish than the swims' leash less `margin`, and never steeper than `climb` (a way down three metres in seven was swum
   // nearly straight down, and the body rolled over on itself); with none, it is left out as before
+  // THE WORKBENCH'S STEPPING (`Show the idle figures`, main.js): each press goes on to the next act of `order` (all seven dances and the four swims, the hang
+  // first) and that act begins at once, where the head is and from the speed it has, and is named as it begins; a dance that does not fit there is
+  // swum to in the nearest open water (FIG.seek, within the leash, the way there at `speed` m/s), and the presses that come meanwhile wait for it; one
+  // that has nowhere is said in words, and the next press goes on. An act is shown at least `least` seconds before a waiting press cuts it
+  tool: { order: ['hang', 'eight', 'upright', 'coil', 'corkscrew', 'ring', 'knot', 'swim-eight', 'swim-rise', 'swim-coil', 'swim-wave'], speed: 3, ease: 0.4, least: 1, carry: 3.5, level: 0.3, ahead: [2.5, 4] }, // carry: the most of the head's speed a dance begun at once goes on from (it eases to its own over FIG.ramp); level: begun at once only where the head points no more steeply than this (the sine), else swum to `ahead`; ease: seconds to come to `speed` on the way
   seek: { acts: ['hang'], ring: [3, 5, 7.5, 10, 13, 16], turns: 12, up: [0, -1.5, 1.5, -3, 3, -4.5], margin: 2 },
   often: { hang: 1 }, // how many more times a round a figure is dealt than the others (George, 28 Nov: the hang 'a bit more often than all other figures': it is how the real fish holds itself). A round is every figure once, and these again
   // THE SWIMS: the show as it was before the dances (George: 'I still very much like our current idle state'), steered by pretend input as a player
@@ -70,7 +75,9 @@ export const FIG = {
   // lag: radians the way it wants may run ahead of the way it heads
   swim: { acts: { 'swim-eight': 15, 'swim-rise': 8, 'swim-coil': 4.5, 'swim-wave': 8 }, every: [2, 3], stray: 7, leash: 18, reach: 6, high: 4.5, solid: 0, ahead: 4, wide: 1.6, shy: 4, turn: 2.4, ease: 2.5, lead: 1.5, hook: 4, feel: 4, give: 0.85, side: 0.5, slow: 0.5, over: 0.8, lag: 1 },
 };
-// what an act is called, for the testing tool's message
+// what an act is called, for the testing tool's message; and, where one cannot be placed, what it needs ('The hang needs more open water here')
+export const ACT_ROOM = { eight: 'The figure of eight', upright: 'The figure of eight on end', coil: 'The coil', corkscrew: 'The corkscrew', hang: 'The hang', ring: 'The ring',
+  knot: 'The knot', 'swim-eight': 'A ring each way', 'swim-rise': 'A ring that climbs', 'swim-coil': 'The swim drawn up into a coil', 'swim-wave': 'The long wave' };
 export const ACT_NAMES = { eight: 'Dance: figure of eight', upright: 'Dance: figure of eight on end', coil: 'Dance: the coil', corkscrew: 'Dance: the corkscrew', hang: 'Dance: the hang',
   ring: 'Dance: the ring', knot: 'Dance: the knot', 'swim-eight': 'Swim: a ring each way', 'swim-rise': 'Swim: a ring that climbs', 'swim-coil': 'Swim: drawn up into a coil', 'swim-wave': 'Swim: a long wave' };
 
@@ -242,6 +249,12 @@ function profile(D, v0, vc, ramp) {
   };
 }
 
+// the testing tool's quick way to an anchor: from the speed it has to `vc` over FIG.tool.ease seconds, and on at that speed to the end, not slowing
+// (the dance there is begun from it, FIG.tool), so a way there takes about its length over vc and not the three and a half seconds of two eases
+function glide(D, v0, vc) {
+  const r = FIG.tool.ease, d1 = ((v0 + vc) / 2) * r, T = D <= d1 ? (2 * D) / (v0 + vc) : r + (D - d1) / vc;
+  return { T, D, end: vc, at(t) { if (t >= T) return { s: D, v: vc }; if (t < r) { const v = v0 + ((vc - v0) * t) / r; return { s: Math.min(D, ((v0 + v) / 2) * t), v }; } return { s: Math.min(D, d1 + vc * (t - r)), v: vc }; } };
+}
 // a cubic from where the fish is, the way it is going, to the anchor, heading f0: how it arrives, and how it goes back to start a figure early.
 // A short way to an anchor behind or beside the fish turned it on the spot, the body folding across itself where it followed (measured over the whole show,
 // tools/idle_motion.mjs): the ends are drawn out further, a step at a time, until no bend on the way is tighter than `least` metres (or as wide as it gets)
@@ -283,7 +296,7 @@ function transit(p0, d0, p1, f1, least = FIG.transit) {
 export function createShow(game) {
   const { rig, run } = game;
   const show = {
-    names: ACT_NAMES, on: false, allow: typeof navigator === 'undefined' || navigator.webdriver !== true, forced: false, FIG,
+    names: ACT_NAMES, room: ACT_ROOM, onSay: null, said: [], on: false, allow: typeof navigator === 'undefined' || navigator.webdriver !== true, forced: false, FIG,
     anchor: new THREE.Vector3(), home: new THREE.Vector3(), swim: null, f0: new THREE.Vector3(0, 0, 1), focus: new THREE.Vector3(),
     fig: null, phase: 'off', t: 0, played: [], skipped: [], sought: [], found: null, // played: every figure begun, in order (the checks read it)
     debug: { place: (name, scale = 1, hand = 1) => place(name, rig.length, show.anchor, show.f0, hand, scale), fits: (f) => fits(f), raw, along, deal: () => deal(), next: () => nextAct(), path: () => path, queue: (name) => { queued = name; }, // (queue: the act that comes after this rest, for the pictures)
@@ -366,12 +379,12 @@ export function createShow(game) {
     danced++; return deal();
   }
   // can a swim be done from where the fish is: all the water it may cover clear, and inside the leash
-  function swimSafe() {
-    const W = game.world(), Sw = FIG.swim, p = rig.pos, at = new THREE.Vector3(), wrap = W.wrap || ((d) => d);
+  function swimSafe(p = rig.pos) {
+    const W = game.world(), Sw = FIG.swim, at = new THREE.Vector3(), wrap = W.wrap || ((d) => d);
     things = keepOff();
     for (const r of [0, Sw.reach / 3, (Sw.reach * 2) / 3, Sw.reach]) for (let a = 0; a < (r ? 12 : 1); a++) for (const up of [0, Sw.high / 2, Sw.high]) {
       at.set(p.x + Math.sin(a * 0.5236) * r, 0, p.z + Math.cos(a * 0.5236) * r);
-      at.y = Math.max(p.y + up, W.height(at.x, at.z) + FIG.clear.bed);
+      at.y = Math.min(Math.max(p.y + up, W.height(at.x, at.z) + FIG.clear.bed), W.ceiling - FIG.clear.top - 0.01); // (the surface does not stop a swim: the rig keeps it under it; only the water under it is looked at)
       if (Math.hypot(wrap(at.x - show.home.x), wrap(at.z - show.home.z)) > Sw.leash - Sw.stray + 3) return false; // a swim may wander about `stray` from where it begins (the leash turns it back before that)
       if (!clearAt(at, Sw.solid)) return false;
     }
@@ -394,7 +407,7 @@ export function createShow(game) {
     return null;
   }
   // open water for a figure that does not fit at the anchor (FIG.seek): where it does, within the leash, nearest first; or null. Changes nothing
-  function roomFor(name) {
+  function roomFor(name, test = () => sized(name)) { // (test: whether the act can be placed at show.anchor; a swim's is swimSafe there)
     const K = FIG.seek, W = game.world(), wrap = W.wrap || ((d) => d), was = show.anchor.clone(), wasF = show.f0.clone(), p0 = rig.pos, tries = [];
     for (const r of K.ring) for (let k = 0; k < K.turns; k++) for (const up of K.up) if (Math.abs(up) * FIG.climb <= r) tries.push([r, (k / K.turns) * TAU, up, Math.hypot(r, Math.abs(up) * FIG.climb)]);
     tries.sort((a, b) => a[3] - b[3]);
@@ -404,7 +417,7 @@ export function createShow(game) {
       if (Math.hypot(wrap(at.x - show.home.x), wrap(at.z - show.home.z)) > FIG.swim.leash - K.margin || !clearAt(at)) continue;
       way.set(at.x - p0.x, 0, at.z - p0.z).normalize(); // (it faces the way it goes there, as an anchor moved out does)
       show.anchor.copy(at); show.f0.copy(way);
-      if (sized(name)) { found = { at: at.clone(), f0: way.clone(), name, from: p0.clone() }; break; }
+      if (test(at)) { found = { at: at.clone(), f0: way.clone(), name, from: p0.clone() }; break; }
     }
     show.anchor.copy(was); show.f0.copy(wasF);
     return found;
@@ -423,15 +436,19 @@ export function createShow(game) {
     // standing still in its last pose for rest after rest (George: 'the fish freezes in some poses some time'); it takes a new anchor, and goes there
     // (and where the new anchor is where it already is, it drifts on as a fish left alone does, and looks again: see 'hover')
     if (!fig) { _was.copy(show.anchor); settle(); if (show.phase === 'arrive' && show.anchor.distanceToSquared(_was) < 1) { show.phase = 'hover'; show.t = 0; show.focus.copy(rig.pos); } return; }
+    perform(fig);
+  }
+  // a placed figure begun: from rest, or (the testing tool, begun where the head is) from the speed the head has
+  function perform(fig, v0 = 0) {
     const v = clamp(Math.max(speedFor(), fig.len / FIG.least), FIG.speed.min, FIG.speed.max); // a figure bigger than the body (a short one's) is drawn a little quicker
     fig.laps = fig.name === 'hang' ? 1 : fig.name === 'ring' ? FIG.ring.laps : clamp(Math.round((FIG.least * v) / fig.len), 1, FIG.laps); fig.v = v;
     const H = FIG.hang, hold = fig.name === 'hang' ? H.still * 2 + H.spin : 0;
     // the moves: along the curve from s0 to s1 (with an ease in and out), or held still at s (the hang's turn)
     fig.moves = fig.name === 'hang'
-      ? [{ s0: 0, p: profile(fig.hold, 0, v, FIG.ramp) }, { s0: fig.hold, hold, spin: true }, { s0: fig.hold, p: profile(fig.len - fig.hold, 0, v, FIG.ramp) }]
-      : [{ s0: 0, p: profile(fig.len * fig.laps, 0, v, FIG.ramp) }];
+      ? [{ s0: 0, p: profile(fig.hold, v0, v, FIG.ramp) }, { s0: fig.hold, hold, spin: true }, { s0: fig.hold, p: profile(fig.len - fig.hold, 0, v, FIG.ramp) }]
+      : [{ s0: 0, p: profile(fig.len * fig.laps, v0, v, FIG.ramp) }];
     fig.total = fig.moves.reduce((a, m) => a + (m.spin ? m.hold : m.p.T), 0); fig.done = 0; // seconds it takes, and has taken (show.progress)
-    show.fig = fig; show.phase = 'fig'; show.t = 0; spun = 0; mi = 0; show.played.push(fig.name);
+    show.fig = fig; show.phase = 'fig'; show.t = 0; spun = 0; mi = 0; show.played.push(fig.name); named(fig.name);
     show.focus.copy(fig.centre);
   }
   let mi = 0;
@@ -443,7 +460,7 @@ export function createShow(game) {
     fig.moves.splice(mi, fig.moves.length - mi, { s0: s, p: profile(lap - s, now.v, Math.max(fig.v * 1.8, now.v), FIG.ramp * 0.6) });
     show.t = 0; spun = 0;
   }
-  function arrive() { // from wherever the fish is to the anchor, the first time
+  function arrive(cruise = 0) { // from wherever the fish is to the anchor, the first time (cruise: as fast as this, the testing tool's way to open water)
     path = transit(rig.pos, rig.forward, show.anchor, show.f0);
     // a way that still bends the body past what it takes (an anchor close behind, after a swim): the figures there face another way, the one with the
     // widest way in (each figure is fitted again as it begins, so a heading that does not suit one leaves it out)
@@ -454,7 +471,7 @@ export function createShow(game) {
         const p = transit(rig.pos, rig.forward, show.anchor, f); if (p.tightest > path.tightest) { path = p; show.f0.copy(f); }
       }
     }
-    move = profile(path.len, rig.speed, Math.max(speedFor(), Math.min(rig.speed, 2.5)), FIG.ramp); // from the speed it has (after a swim, it is moving)
+    move = cruise ? glide(path.len, rig.speed, cruise) : profile(path.len, rig.speed, Math.max(speedFor(), Math.min(rig.speed, 2.5)), FIG.ramp); // from the speed it has (after a swim, it is moving)
     show.phase = 'arrive'; show.t = 0; show.focus.copy(show.anchor);
     lead.side.copy(rig.lean.w > 0 ? rig.lean.side : path.side); arriveLean = rig.lean.w;
   }
@@ -478,7 +495,7 @@ export function createShow(game) {
     show.fig = null;
     if (show.found) { show.anchor.copy(show.found.at); show.f0.copy(show.found.f0); arrive(); } else { show.anchor.copy(rig.pos); show.phase = 'hover'; show.t = 0; show.focus.copy(rig.pos); } // nowhere clear: it drifts on, and looks again
   }
-  show.stop = () => { show.on = false; show.forced = false; show.phase = 'off'; }; // given back as it is: no grace, as there was no protection
+  show.stop = () => { show.on = false; show.forced = false; show.phase = 'off'; tool.want = 0; tool.going = null; }; // (where the testing tool's cycle is, is kept) // given back as it is: no grace, as there was no protection
   let queued = null, forcedAt = 0;
   // the testing tool: start at once, or go on to the next figure
   show.next = () => {
@@ -490,6 +507,38 @@ export function createShow(game) {
     else if (show.phase === 'swim') swimEnd();
     return ACT_NAMES[queued] || queued;
   };
+  // the Workbench's button (FIG.tool): the next act of the cycle, begun at once and named as it begins (it used to name the act it would go on to and
+  // play it only once the one under way had finished and the fish had swum to a new anchor, so presses quicker than that named one act and showed another)
+  const tool = { i: 0, want: 0, going: null, since: Infinity, began: [] }; show.tooling = tool; // began: every act the tool began, in order (the checks read it)
+  show.tool = () => {
+    show.forced = true; forcedAt = Date.now();
+    if (!show.on) show.start();
+    show.home.copy(rig.pos); tool.want++; toolStep();
+  };
+  function named(name) { if (show.forced) say(null, ACT_NAMES[name]); }
+  function say(name, text = `${ACT_ROOM[name]} needs more open water here`) { show.said.push(text); if (show.onSay) show.onSay(text); }
+  function toolStep() {
+    if (tool.going || tool.since < FIG.tool.least) return; // on its way to open water for the act named next, or the one just begun shown for a moment
+    const T = FIG.tool.order, name = T[tool.i % T.length]; tool.i++; tool.want--; queued = null; things = keepOff();
+    if (FIG.swim.acts[name]) {
+      if (swimSafe()) { if (show.phase === 'swim') show.lastSwim = show.swim; swimStart(name); tool.since = 0; tool.began.push(name); return; }
+      const room = roomFor(name, (at) => swimSafe(at)); // (its water not clear here: the nearest that is, as for a dance)
+      if (room) { show.swim = null; show.anchor.copy(room.at); show.f0.copy(room.f0); tool.going = name; arrive(FIG.tool.speed); return; }
+      say(name); return;
+    }
+    // a dance: where the head is, the way it heads on the level, from the speed it has; where the head is pointing up or down (cut in an upright loop,
+    // or the hang) a dance begun level there turned the body's line on the spot, and the corner ran down the body as a kick: it is swum to a little
+    // ahead instead (`ahead` metres, at the head's height), quickly, as to open water
+    show.f0.copy(rig.forward).setY(0); if (show.f0.lengthSq() < 1e-6) show.f0.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw)); show.f0.normalize();
+    show.anchor.copy(rig.pos); show.swim = null; show.focus.copy(rig.pos);
+    const level = Math.abs(rig.forward.y) < FIG.tool.level, fig = level && sized(name);
+    if (fig) { perform(fig, Math.min(rig.speed, FIG.tool.carry)); tool.since = 0; tool.began.push(name); return; }
+    if (!level) for (const d of FIG.tool.ahead) { show.anchor.copy(rig.pos).addScaledVector(show.f0, d); if (clearAt(show.anchor) && sized(name)) { tool.going = name; arrive(FIG.tool.speed); return; } }
+    show.anchor.copy(rig.pos);
+    const room = roomFor(name);
+    if (room) { show.anchor.copy(room.at); show.f0.copy(room.f0); tool.going = name; arrive(FIG.tool.speed); return; }
+    say(name);
+  }
   if (typeof window !== 'undefined') for (const type of ['keydown', 'pointerdown', 'wheel']) window.addEventListener(type, () => { if (show.forced && Date.now() > forcedAt) show.forced = false; }, { capture: true, passive: true });
   // run by main.js every frame: whether the show should be on. quiet: { long (nothing touched for QUIET.away), free (in a dive, nothing paused or open) }
   show.act = () => (show.phase === 'swim' ? show.swim.name : show.fig?.name || null); // what it is doing now
@@ -505,6 +554,7 @@ export function createShow(game) {
 
   // one step: where the head goes this frame. Returns the input rig.update takes.
   show.step = (dt) => {
+    tool.since += dt; if (tool.want) toolStep();
     if (show.phase === 'swim') { if (run.segs < show.segs) { show.hurt = true; show.stop(); return null; } show.t += dt; return swimStep(dt); }
     if (run.segs < show.segs) { show.hurt = true; show.stop(); return null; } // hurt between two frames' watching: given back at once (step falls to the player's input)
     show.t += dt; lead.spin = 0; lead.calm = FIG.calm;
@@ -520,7 +570,10 @@ export function createShow(game) {
       // and on a way that climbed or turned back that side came to lie along the body, which then rolled over on itself)
       along(path, Math.min(m.s, path.len - 1e-6), lead.pos, lead.dir); lead.speed = m.v; lead.lean = Math.max(0, arriveLean - show.t * 2);
       turnSide(lead.side, _p.crossVectors(UP, lead.dir).lengthSq() > 1e-6 ? _p.normalize() : path.side, lead.dir, 4 * dt);
-      if (show.t >= move.T) { lead.pos.copy(show.anchor); lead.dir.copy(f0); show.phase = 'rest'; show.t = FIG.rest - FIG.first; }
+      if (show.t >= move.T) { lead.pos.copy(show.anchor); lead.dir.copy(f0); show.phase = 'rest'; show.t = FIG.rest - FIG.first;
+        if (tool.going) { const n = tool.going; tool.going = null; queued = null; things = keepOff(); // (the testing tool: no rest, it begins as it arrives)
+          if (FIG.swim.acts[n]) { show.home.copy(rig.pos); if (swimSafe()) { swimStart(n); tool.since = 0; tool.began.push(n); return swimStep(dt); } say(n); }
+          else { const fig = sized(n); if (fig) { perform(fig, move.end || 0); tool.since = 0; tool.began.push(n); } else say(n); } } }
       return { lead };
     }
     if (show.phase === 'rest') {
@@ -549,7 +602,7 @@ export function createShow(game) {
   const swimInp = { dir: { x: 0, y: 0, z: 1 }, amount: 1, vertical: 0, sprint: false, gentle: true, coil: 0, tight: false, bite: false, aim: null, bank: FIG.bank };
   function swimStart(name) {
     show.swim = { name, t: 0, T: FIG.swim.acts[name], at: rig.pos.clone(), turn: rig.yaw, path: [] };
-    show.phase = 'swim'; show.t = 0; show.fig = null; show.played.push(name); things = keepOff(); show.focus.copy(rig.pos);
+    show.phase = 'swim'; show.t = 0; show.fig = null; show.played.push(name); things = keepOff(); show.focus.copy(rig.pos); named(name);
   }
   function swimEnd() { show.lastSwim = show.swim; show.swim = null; settle(); } // the next dance takes its anchor where the fish now is
   function swimStep(dt) {

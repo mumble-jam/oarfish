@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 
 export async function idleFigures({ lengths = [10, 18, 26], seed = 4242 } = {}) {
   const game = await load(), THREE = game.THREE;
-  const { buildOarfish } = await game.mod('oarfish.js'), { OarfishRig } = await game.mod('rig.js'), { createShow, FIG } = await game.mod('figures.js');
+  const { buildOarfish } = await game.mod('oarfish.js'), { OarfishRig } = await game.mod('rig.js'), { createShow, FIG, ACT_ROOM } = await game.mod('figures.js');
   const { world, spawn } = game.build(seed, 0), ORDER = FIG.order.slice(), rows = [];
   const seg = new THREE.Line3(), q = new THREE.Vector3();
   let rs = 11; const rnd = Math.random; Math.random = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
@@ -84,7 +84,23 @@ export async function idleFigures({ lengths = [10, 18, 26], seed = 4242 } = {}) 
         for (let t = 0; t < 120; t += 1 / 60) rig.update(1 / 60, show.step(1 / 60), world);
         Object.assign(none, { played: show.played.slice(), sought: show.sought.length, skipped: show.skipped.filter((a) => a === 'hang').length });
       } finally { FIG.swim.leash = leash; FIG.order = ORDER.slice(); } }
-    return { rows, order: { twice, rounds, first: dealt.slice(0, 14) }, mixed, none, leash: FIG.swim.leash, seekMargin: FIG.seek.margin, swims: Object.keys(FIG.swim.acts) };
+    // the Workbench's button (show.tool, FIG.tool): N presses at a pace from 0.3 s to 10 s apart, in the open and beside the swarm (where the hang
+    // does not fit where the fish is): the acts it began, in order, what it said, and the largest move of any joint in a frame
+    const tool = [];
+    for (const [dx, dz, gap, n, none] of [[-30, 30, 0.3, 11], [-30, 30, 0.8, 11], [-30, 30, 3, 11], [10, 50, 10, 11], [-10, 10, 0.3, 4], [-10, 10, 5, 4], [-30, 30, 1, 2, true]]) { // (none: no dance fits anywhere, every size made smaller than it may be: each press says so)
+      const shrink = FIG.shrink; if (none) FIG.shrink = [0.01];
+      const rig = new OarfishRig(); rig.attach(buildOarfish({ bones: 14, merge: false, clip: false }).group);
+      const run = { segs: 14 }, show = createShow({ rig, run, world: () => world, guard: () => null, sum: () => null }); const x = spawn.x + dx, z = spawn.z + dz;
+      rig.reset(new THREE.Vector3(x, world.height(x, z) + 3, z), 0.6);
+      const said = [], last = rig.joints.map((j) => j.clone()); let jump = 0, fastest = 0, t = 0, pressed = 0; show.onSay = (text) => said.push(text);
+      const step = () => { rig.update(1 / 60, show.step(1 / 60), world); t += 1 / 60; fastest = Math.max(fastest, rig.speed); rig.joints.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); };
+      for (; pressed < n; pressed++) { show.tool(); for (let k = 0; k < Math.round(gap * 60); k++) step(); }
+      for (let k = 0; k < 3600 && (show.tooling.want || show.tooling.going); k++) step(); // (the last presses answered)
+      const began = show.tooling.began.slice(), needs = said.filter((x) => / needs more open water here$/.test(x));
+      FIG.shrink = shrink;
+      tool.push({ from: [dx, dz], gap, presses: n, none: !!none, began, needs, said: said.slice(0, 30), named: began.every((a) => said.includes(show.names[a])), jump: +jump.toFixed(3), fastest: +fastest.toFixed(2), cycle: FIG.tool.order.slice(0, n) });
+    }
+    return { rows, order: { twice, rounds, first: dealt.slice(0, 14) }, mixed, none, tool, room: ACT_ROOM, leash: FIG.swim.leash, seekMargin: FIG.seek.margin, swims: Object.keys(FIG.swim.acts) };
   } finally { FIG.order = ORDER; Math.random = rnd; }
 }
 
@@ -116,6 +132,16 @@ export function judge({ rows, order }, cover = { 10: 0.4, 18: 0.6, 26: 0.6 }) {
     if (!(m.hangs >= 2)) bad.push(`${at}: the hang played ${m.hangs} times in five minutes (gone to open water for it ${m.sought.length} times, left out ${m.skippedHang})`);
     if (m.sought.some((d) => d > arguments[0].leash - arguments[0].seekMargin + 0.01)) bad.push(`${at}: went to open water for the hang ${m.sought.join(', ')} m from where it was left`);
   }
+  for (const T of arguments[0].tool || []) { // every press answered in turn: the act of the cycle begun (and named), or in words what it needs; the hang first
+    const at = `the Workbench's button from ${T.from}, ${T.presses} presses ${T.gap} s apart`, got = []; let b = 0, k = 0;
+    for (const want of T.cycle) { if (T.began[b] === want) { got.push(want); b++; } else if (T.needs[k] && T.needs[k].startsWith(arguments[0].room?.[want] ?? '')) { got.push(`needs:${want}`); k++; } else got.push(`missing:${want}`); }
+    if (got.some((g) => g.startsWith('missing')) || b !== T.began.length) bad.push(`${at}: began ${T.began.join(' ')}; said ${T.said.join(' / ')}`);
+    if (!T.named) bad.push(`${at}: not every act begun was named (${T.said.join(' / ')})`);
+    if (!T.none && T.gap <= 3 && T.from.join() === '-30,30' && T.began.length !== T.presses) bad.push(`${at}: in open water every one of the eleven should be reached (${T.began.join(' ')}; ${T.needs.join(' / ')})`);
+    if (T.began[0] && T.began[0] !== 'hang' && !T.needs[0]?.startsWith('The hang')) bad.push(`${at}: the first press was not the hang`);
+    if (T.none && !(T.needs.join() === 'The hang needs more open water here,The figure of eight needs more open water here' && !T.began.length)) bad.push(`${at}, nowhere for a dance: said ${T.said.join(' / ')}, began ${T.began.join(' ')}`);
+    if (!(T.jump < T.fastest / 60 + 0.03)) bad.push(`${at}: a joint moved ${T.jump} m in a frame, the head at most ${(T.fastest / 60).toFixed(3)}`);
+  }
   const N = arguments[0].none;
   if (N && (N.sought || !N.skipped || N.played.length < 3)) bad.push(`no open water within the leash: went for the hang ${N.sought} times, left it out ${N.skipped} times, then played ${N.played.join(' ')}`);
   return bad;
@@ -124,6 +150,6 @@ export function judge({ rows, order }, cover = { 10: 0.4, 18: 0.6, 26: 0.6 }) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const lengths = (process.argv[2] || '10,18,26').split(',').map(Number), res = await idleFigures({ lengths });
   for (const r of res.rows) console.log(JSON.stringify(r));
-  console.log('order', JSON.stringify(res.order)); for (const m of res.mixed) console.log('mixed', JSON.stringify(m)); console.log('none', JSON.stringify(res.none));
+  console.log('order', JSON.stringify(res.order)); for (const m of res.mixed) console.log('mixed', JSON.stringify(m)); console.log('none', JSON.stringify(res.none)); for (const T of res.tool) console.log('tool', JSON.stringify({ ...T, said: undefined, cycle: undefined }));
   const bad = judge(res); console.log(bad.length ? bad.join('\n') : 'all good');
 }
