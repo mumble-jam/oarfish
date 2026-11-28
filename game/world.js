@@ -88,6 +88,7 @@ export const canWrap = (total, room) => (0.9 * total) / GATE.sweep >= room * GAT
 //         lost to the Keeper begins again
 // What is scattered by chance (reefs, rocks, kelp, coral, what lives on the bed) is counted for a BASE square and made in proportion to the band's
 // area, so a wider band is as thickly grown, not thinner. What is counted for the dive (swarms, hunters, ruins, puzzles, shells) is as written.
+// `biters` is how many tail-biters a band has, and `grade` which kind (BITERS in foes.js: 'grown' where it says nothing; the first band's are 'young').
 // `ruins` names what is built at a place drawn by chance (the builders: gate, remains, arch). 'ring', in the first band and the third, has no builder
 // and is passed over, drawing nothing: it is older than this file's history, and by what stands there now it was a ring of columns before the hero's
 // rings were given their own places in each band. It is left in the lists as it was found. Give it a builder and both bands would gain a ruin and be laid out anew.

@@ -401,3 +401,29 @@ Done. All five suites pass (library, game, boss, teach, controls, each run alone
 - The sand patches (burrow, eel colony, circle) take the bed's own sand colours and no light of their own, are tilted to the bed's slope where brought, and have an edge that sinks below the bed; on the stand a skirt hides what goes down the holes.
 - Garden eels: the brief's "two thirds out" is the most; the reading says about a third, which is the strong-current pose.
 - The commit attribution lines are the ones the session's system gave (Claude Opus 5.5), not the ones in the brief.
+
+# Young Tail-biters: a lighter grade for the first band
+
+Branch `young-biters`, from `squid-play` at 58001aa. The owner's decision of 28 Nov (night order item 7): the first band was too easy and had no biters.
+
+- [x] The grade as one tunable thing: `BITERS` in `foes.js` (`grown`, as before; `young`), `grade` in `FLOORS` (`world.js`), the look in `npc.js` (`youngbiter`, `YOUNG`).
+- [x] Two young ones in the first band, laid by `layYoung` from a run of their own; no world moved (digest against 58001aa: bands 2 to 5 whole, band 1 but for its hunters; hooks the same in 40 worlds).
+- [x] Teaching lines on first meeting; no deeper-band station in the first band (the reef's stays its one).
+- [x] Checks: game suite (seven new), teach suite (one), library suite (one, and the count 79 to 80). Workbench `Go to a young Tail-biter`.
+- [x] Stills: `/home/claude/biters-sheet.jpg` (`node tools/shot_young.mjs young 4242`; maps with `shot_map.mjs 4242 0 … --nursery`, `7 0`, `99 0`).
+
+## Numbers (young against grown)
+bite 1 / 2 segments; hunt 3.0 / 3.8 m/s (the fish swims 3.3, sprints 6.4); roam 1.0 / 1.2; starts and keeps a chase within 10 / 14 m; gives up after 4 s / never, then rests 5 s; hunts only once the band is 60 s old / at once; size 0.6 of the model (0.54 m / 0.9 m); palette 0.45 of the way to a pale lilac.
+Measured (game suite, the same biter given one grade and then the other, 1.5 m behind the tail): behind a plain swim the young one tops out at 3.0 m/s, never closes and gives up at 4.0 s, 3.5 m behind; the grown one bites at 4.9 s. Behind a sprint the young one drops off at 2.6 s and 10 m, the grown one at 4.9 s and 14 m.
+Where (400 worlds, with and without the nursery): always two; 42 to 60 m from the start; at least 37 m from anything of the nursery (its reach is 26 m); at least 30 m from the middle of the Keeper's ground (40 m in about nineteen worlds in twenty).
+
+## Decisions (made without George, with the reason)
+- No second cleaning station in the first band. The deeper bands' kind feeds a whole fish, which would make the first band easier, against the point of the job; CLAUDE.md calls the reef's station the band's one place to recover; and laying one draws from `xrand`, which would move the mural. The reef's rule (mends, does not feed) stands; no young one lives near it.
+- `wake` (60 s): placement alone cannot keep a fish swimming straight at them (3.3 m/s) from meeting them inside a minute, so they do not hunt before the band is a minute old.
+- Both sides of the way to the rift: the far side from the nursery is mostly the kelp forest, so there is rarely room for two there.
+- The teaching lines in the first band wait for the first young one met (within `sense + 8` m): said at the band's opening they would land on top of the nursery's first lesson about biters nobody can see.
+- The danger and the muted trumpet read young ones as grown ones; nothing was scaled down for them.
+
+## Traps
+- A biter put down by hand right after the fish was put at its home is still fleeing from that: set `state = 'roam'`, `t = 0` before measuring.
+- After a bite the body is shorter: re-read `rig.joints` each step in a loop that measures distance to the back half.
