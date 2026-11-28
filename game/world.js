@@ -92,7 +92,9 @@ export const canWrap = (total, room) => (0.9 * total) / GATE.sweep >= room * GAT
 //         lost to the Keeper begins again
 // What is scattered by chance (reefs, rocks, kelp, coral, what lives on the bed) is counted for a BASE square and made in proportion to the band's
 // area, so a wider band is as thickly grown, not thinner. What is counted for the dive (swarms, hunters, ruins, puzzles, shells) is as written.
-// `biters` is how many tail-biters a band has, and `grade` which kind (BITERS in foes.js: 'grown' where it says nothing; the first band's are 'young').
+// `biters` is how many tail-biters' seats a band has, and `grade` which kind sits in them (BITERS in foes.js: 'grown' where it says nothing; the first band's
+// are 'young'), or a mix, { grade: how many, ... }, seat by seat in that order (foes.js gradesOf): the fourth band has a pack of three Humboldt squid
+// ('mega') and three kitefin, the fifth two packs. A seat is laid with the numbers it always drew, whatever sits in it, so nothing else moves.
 // `ruins` names what is built at a place drawn by chance (the builders: gate, remains, arch). 'ring', in the first band and the third, has no builder
 // and is passed over, drawing nothing: it is older than this file's history, and by what stands there now it was a ring of columns before the hero's
 // rings were given their own places in each band. It is left in the lists as it was found. Give it a builder and both bands would gain a ruin and be laid out anew.
@@ -104,9 +106,9 @@ export const FLOORS = [
   { name: 'The twilight zone', depth: 450, water: '#12426a', sky: '#7fb4d8', bed: '#173f5e', hemi: 0.85, sun: 0.4, lamp: 10, lampReach: 24, fog: [0.62, 28], seaLight: 0.03, shafts: 0, fishGlow: 0.7, finGlow: 0.3,
     rocks: 200, kelp: 14, coral: 40, glow: 110, schools: 'sssmmllh', kinds: '.gbtg.t.', biters: 5, hooks: 4, anglers: 3, ruins: ['ring', 'remains'] },
   { name: 'Deep twilight', depth: 800, water: '#0a2444', sky: '#4d7fb0', bed: '#0d2a4a', hemi: 0.42, sun: 0, lamp: 16, lampReach: 21, fog: [0.55, 22], seaLight: 0, shafts: 0, fishGlow: 1, finGlow: 0.5,
-    rocks: 210, kelp: 0, coral: 14, glow: 170, schools: 'ssmmllh', kinds: '.gbtg..', biters: 6, hooks: 2, anglers: 5, ruins: ['gate', 'remains', 'arch'] },
+    rocks: 210, kelp: 0, coral: 14, glow: 170, schools: 'ssmmllh', kinds: '.gbtg..', biters: 6, grade: { mega: 3, grown: 3 }, hooks: 2, anglers: 5, ruins: ['gate', 'remains', 'arch'] },
   { name: 'Ryūgū, the palace below', depth: 1000, water: '#07142e', sky: '#3c6aa0', bed: '#0a1c3a', hemi: 0.3, sun: 0, lamp: 17, lampReach: 19, fog: [0.5, 20], seaLight: 0, shafts: 0, fishGlow: 1, finGlow: 0.6,
-    rocks: 190, kelp: 0, coral: 30, glow: 200, schools: 'smmllh', kinds: '.btg..', biters: 6, hooks: 0, anglers: 6, ruins: ['remains'] },
+    rocks: 190, kelp: 0, coral: 30, glow: 200, schools: 'smmllh', kinds: '.btg..', biters: 6, grade: { mega: 6 }, hooks: 0, anglers: 6, ruins: ['remains'] },
 ];
 
 // a number from 0 to 1 for a cell of the bed, the same on every copy of a world that comes round every `NCELL` cells

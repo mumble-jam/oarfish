@@ -1,3 +1,42 @@
+# The Tail-biters in three grades: the young one as a cookiecutter, the Humboldt squid in packs (branch biters3, from squid-play at 708b114): progress
+
+Brief: /home/claude/brief/enemy-grades.md, JOB T (George, 28 Nov). Sheet: /home/claude/biters3-sheet.jpg.
+
+- [x] Part 1: the young Tail-biter is a young cookiecutter shark (`cookiecutter`, `COOKIE` in critters.js; `youngbiter` in npc.js): pale stubby cigar, big head and eyes, dark collar, a faint green belly that stops at the collar, a round sucking lip, pink fins; 0.56 m, 294 triangles. `BITERS.young` and `BITERS.grown` held against 708b114 by a check. Library entry reworded.
+- [x] Part 2, model: the Humboldt squid (`HUMBOLDT`, `squid(pal, shape)` in critters.js; `humboldt` in npc.js; moods `dart`, `circle`, `tell`, `spent` and the strobe `flick` in squid.js): heavier, arrowhead fins at the back only, thick arms, dark red, 1.25 times the model (2.75 m). Strobes red and white hunting; white, still and lit (`glare`) in its tell; dull pink when spent. Its own light follows the skin. The bloom's squid is drawn exactly as before (its model hashes the same as at 708b114).
+- [x] Part 2, pack: `BITERS.mega` (every number), `updatePack` / `updateSquid` in foes.js: three to a pack; a presser 4 m behind the tail, two flankers 3 m ahead of the head and 5 m to each side; a round of strikes in quick turns (0.65 s), each a 0.8 s tell and a lunge at where the aimed joint will be; three segments; spent 1.8 s; 8 s held off between rounds. A strike takes only the part it aimed at (a dash in the tell dodges it). Fear of the head, a dash (1.25 m), a loop (room 0.5), a bait drawing off one, a stun, a burst, a station's truce: all work.
+- [x] Where: `FLOORS` `grade` may be a mix: 4th `{ mega: 3, grown: 3 }`, 5th `{ mega: 6 }`; seats drawn as ever (`gradesOf`). Fingerprints: bands 1 to 3 as before to the letter, bands 4 and 5 only `hunters` (worlds 1, 2, 3, 777, 4242); in 40 worlds every hook, angler, drifter and leech where it was and the squid on the kitefin's seats (`tools/mega_fn.mjs layout`).
+- [x] Counted: the danger (a closing squid as a stalking biter, a tell as an angler's flare), the music's cast (the muted trumpet, loudest while a pack hunts), the activity, the station's truce (one place a squid). One teaching line when a pack first closes.
+- [x] Workbench: `Bring a Humboldt pack`, beside `Bring a grown Tail-biter`. Library: the Humboldt squid among the Hunters, six poses.
+- [x] Measured (`node tools/mega_fn.mjs swims 40 [--ref 708b114]`), below. Checks: `tools/mega_checks.mjs` (Node + page; in test_game), the library entry (test_library), alone `tools/mega_check.mjs`. Updated: test_game's young look and band list, kitefin_checks' light check (the 5th band has no kitefin: one is brought).
+
+## How hard, measured (40 worlds a row; a fish of 18 segments, two minutes; only Tail-biters' bites; segments lost, in the first minute in brackets; worlds of 40 where it died)
+
+| band | route | 708b114 (six kitefin) | now | | band | route | 708b114 | now |
+|---|---|---|---|---|---|---|---|---|
+| 4 | straight across | 3.5 (3.5), 0 | 4.3 (4.3), 0 | | 5 | straight across | 0.8 (0.8), 0 | 0.2 (0.2), 0 |
+| 4 | looking about | 17.1 (15.0), 38 | 17.1 (14.9), 38 | | 5 | looking about | 17.9 (7.9), 39 | 18 (11.6), 40 |
+| 4 | stopping 4 s at each place | 18 (16.0), 40 | 17.6 (15.6), 38 | | 5 | stopping | 18 (12.0), 40 | 18 (7.7), 40 |
+| 4 | dashing on when threatened | 2.1 (2.0), 0 | 3.9 (3.6), 0 | | 5 | dashing on | 0.7 (0.4), 0 | 4.2 (1.2), 1 |
+| 4 | turning on the white one and dashing at it | 2.1 (2.0), 0 | 2.9 (2.6), 0 | | 5 | turning on it | 0.7 (0.4), 0 | 3.0 (1.1), 0 |
+
+(At 708b114 there are no tells, so its last two rows are the same swim.) One round of tuning: the rest between rounds 5 s to 8 s took the 5th band's answering fish from 5.1 to 3.0 and the dashing one from 4.6 to 4.2.
+
+## Decisions (made without George, with the reason)
+- Three to a pack, not four: three is one role each (behind, and both sides ahead); a fourth has no role of its own, and a bait drawing off one of four leaves a full pack, which would make the shed tail worthless against them.
+- The 4th band: one pack on the first three seats, three kitefin on the last three (two of them by the station, as before): it teaches the pack with the kitefin still about. The 5th: two packs on its six seats.
+- A strike takes only the part it aimed at: the body runs along its own trail, so a strike anywhere on the trail always lands; aiming at a part is what makes the tell something to answer (dash on, or turn on it).
+- White means only the tell: a fleeing squid jets off red, not pale like the bloom's squid, so white is never ambiguous.
+- At a station each squid takes one of its three places (a pack fills the ring), as a biter does.
+- The squid pass 'biter' as the kind of their bite, so the Cap, the thorns and the bite's words treat them as Tail-biters.
+
+## Not known
+- Nobody has played it. Is it fair? Against a passive fish the pack is as deadly as six kitefin (both kill it in two minutes); against a fish that answers it costs about 3 segments in two minutes where the kitefin cost 1 to 2. The answers (dash on, or turn on the white one) are taught by one line only.
+- The presser's tell is often out of the adventure camera's picture (behind the tail): its strike comes second in a round so a flanker's comes first, in view.
+- The strobe has been seen in stills only; moving, a few times a second on a real screen, it may be too busy.
+- The young cookiecutter is small over the bright sand (its collar, fins and eye read more than its colour).
+- The sources were not opened again in this job (no web reading): the animals' traits are as they are usually described.
+
 # The octopus's garden, second pass, and the hermit crabs' stall (branch garden2, from squid-play at a6de0e5): progress
 
 Briefs: /home/claude/brief/garden-second-pass.md, /home/claude/brief/market/README.md (George, 28 Nov). Sheet: /home/claude/garden2-sheet.jpg.

@@ -1040,7 +1040,7 @@ export async function start(saved = {}) {
   // Who is close enough to sit in with the band (music.js, CAST): each kind of hunter by its nearest, this band's keeper, the Sum
   function castNear() {
     const c = {}, most = (id, v) => { if (v > (c[id] || 0)) c[id] = v; };
-    for (const b of foes.biters) if (b.alive) most('biter', nearBy(b.pos, 22) * (b.state === 'hunt' ? 1 : 0.75));
+    for (const b of foes.biters) if (b.alive) most('biter', nearBy(b.pos, 22) * (b.state === 'hunt' || (b.pack && b.pack.phase !== 'roam') ? 1 : 0.75)); // a Humboldt squid is a Tail-biter too: the muted trumpet, at its loudest while its pack hunts
     for (const f of foes.anglers) if (f.alive) most('angler', nearBy(f.pos, 22));
     for (const l of foes.leeches) if (l.alive !== false) most('leech', nearBy(l.pos, 18));
     for (const m of foes.mines) if (m.alive) most('drifter', nearBy(m.pos, 14));
@@ -1779,7 +1779,11 @@ export async function start(saved = {}) {
     const k = document.createElement('button'); k.type = 'button'; k.id = 'dev-grownbiter'; k.textContent = 'Bring a grown Tail-biter';
     k.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); if (!foes.bring) return showDev('No hunters in this place.');
       const f = rig.forward, n = Math.hypot(f.x, f.z) || 1, x = rig.snout.x + (f.x / n) * 12, z = rig.snout.z + (f.z / n) * 12; foes.bring(x, z); run.safe = 1.5; stir(); setPaused(false); if (e.isTrusted) grab(true); });
-    row.append(b, k); $('dev-msg').before(row);
+    // a pack of the mega grade (the Humboldt squid, BITERS.mega), brought 14 m ahead of the fish, awake; it closes as soon as it senses the body
+    const h = document.createElement('button'); h.type = 'button'; h.id = 'dev-humboldt'; h.textContent = 'Bring a Humboldt pack';
+    h.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); if (!foes.bringPack) return showDev('No hunters in this place.');
+      const f = rig.forward, n = Math.hypot(f.x, f.z) || 1, x = rig.snout.x + (f.x / n) * 14, z = rig.snout.z + (f.z / n) * 14; foes.bringPack(x, z); run.safe = 1.5; stir(); setPaused(false); if (e.isTrusted) grab(true); });
+    row.append(b, k, h); $('dev-msg').before(row);
   }
   { // ---- the Leech's second grade (foes.js, LEECHES.swallower): a black swallower brought into this band, 8 m ahead and hunting; or put straight on the tail tip
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-swallower';
@@ -2365,6 +2369,7 @@ export async function start(saved = {}) {
     ctx.fear = clamp(0.45 * rig.length, 0.6, 1.75); // a short body cannot hide its tail behind its own head
     foes.update(dt, ctx);
     if (run.state === 'play' && !said.has('ram') && foes.biters.some((b) => b.alive && b.grade?.lay && b.pos.distanceTo(rig.snout) < b.grade.sense + 8)) teachBiters(); // the first young Tail-biter met
+    if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'Humboldt squid hunt as a pack: one behind you, two ahead at your sides. The one that goes white strikes next: turn on it, or change your pace.', 9); // the first pack that closes
     bloom?.update(dt, camera);
     fryStep(dt);
     reef?.update(dt);
