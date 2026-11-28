@@ -34,7 +34,9 @@ export const FIG = {
   },
   // the seven. per: curve length for a body of 1 m (so a body covers about 1/per of it); and the shape's own numbers
   eight: { per: 1.25, apart: 1.6, over: 0.46 }, // a flat figure of eight: two round lobes whose middles are `apart` lobe-radii from the crossing; the second pass through the crossing is `over` metres higher than the first (the body passes over itself, its height and its fin, and does not go through)
-  upright: { per: 1.25, apart: 1.6, join: 0.6, bend: 0.8, squeeze: 1, over: 0.4 }, // the same stood on end, across the way the fish heads, rising from the bottom of its lower lobe; `join`: the radius of the little level ring that joins it to the anchor.
+  upright: { per: 1.25, apart: 1.6, join: 1.1, bend: 0.8, squeeze: 1, over: 0.4 }, // the same stood on end, across the way the fish heads, rising from the bottom of its lower lobe; `join`: the radius of the little level ring that joins it to the anchor
+  // (1.1, as wide as any way to an anchor, FIG.transit: at 0.6 the ring's quarter turn out from the rest folded a long body's tail, 26 segments, joint 23 about
+  // 90 degrees, once the hang dealt twice a round had put an upright eight straight after a flat one; tools/idle_motion.mjs --whole).
   // bend: its lobes turn the body across its height (the way it pinches, and one lobe of the two has the back and the fin inside), so they are never tighter than this, made smaller for room or not (squeeze 1);
   // over: the two passes through the crossing are this far apart across the way the fish was heading (the body's width, and a margin), so it passes beside itself
   coil: { per: 1.7, inner: 0.4, rise: [0.35, 0.6, 2.2] }, // wound in one turn and out one, to `inner` of its radius; the way out `rise` higher (of the body, at least, at most)
@@ -55,8 +57,12 @@ export const FIG = {
   // from where the player left the fish; reach, high: the water looked over before a swim (round where it begins, and as high as a swim climbs);
   // solid: the margin kept from anything standing, in that look (0: stone does not stop a swim, which turns from it as it comes, `ahead`); ahead, wide: how far ahead of the head a swim feels for anything standing, and how wide, to turn from it (and rise over it);
   // shy: hazards are steered away from within their keep-off and this much more, turning at most `turn` radians a second; ease: seconds at the end of a
-  // swim spent going back toward where it began, slower, before the next dance takes its anchor there; lead: seconds it swims out straight at the start. hook: how far a hook's line is kept off.
-  swim: { acts: { 'swim-eight': 15, 'swim-rise': 8, 'swim-coil': 4.5, 'swim-wave': 8 }, every: [2, 3], stray: 7, leash: 18, reach: 6, high: 4.5, solid: 0, ahead: 4, wide: 1.6, shy: 4, turn: 2.4, ease: 2.5, lead: 1.5, hook: 4 },
+  // swim spent going back toward where it began, slower, before the next dance takes its anchor there; lead: seconds it swims out straight at the start. hook: how far a hook's line is kept off. feel: the points felt for stone, from the head
+  // out to `ahead`; give: how much its own figure and the way back at its end give way while it turns from stone (1: wholly); side: met this nearly head on (the push across the way under
+  // `side` of the whole push), it goes round on the side the leash or the way back pulls to; slow: how much slower it
+  // swims then, at the most; over: how hard it rises where what is ahead has a top it would pass low over (the swim's coil was drawn up on top of two columns);
+  // lag: radians the way it wants may run ahead of the way it heads
+  swim: { acts: { 'swim-eight': 15, 'swim-rise': 8, 'swim-coil': 4.5, 'swim-wave': 8 }, every: [2, 3], stray: 7, leash: 18, reach: 6, high: 4.5, solid: 0, ahead: 4, wide: 1.6, shy: 4, turn: 2.4, ease: 2.5, lead: 1.5, hook: 4, feel: 4, give: 0.85, side: 0.5, slow: 0.5, over: 0.8, lag: 1 },
 };
 // what an act is called, for the testing tool's message
 export const ACT_NAMES = { eight: 'Dance: figure of eight', upright: 'Dance: figure of eight on end', coil: 'Dance: the coil', corkscrew: 'Dance: the corkscrew', hang: 'Dance: the hang',
@@ -528,14 +534,33 @@ export function createShow(game) {
     else if (kind === 'swim-rise') { rate = 0.9; o.vertical = Math.sin((t / S.T) * Math.PI * 2) * 0.8; } // a ring that climbs and comes down again
     else if (kind === 'swim-coil') { rate = 0.5; o.coil = t > 0.4 && t < 3.6 ? 1 : 0; } // drawn up into itself, and let go
     else rate = 1.3 * Math.sin(t * 2.1); // a long wave
-    S.turn += rate * dt * smooth(0, Sw.lead, t); // swum out straight at first, so the body is drawn out of the dance's last bends before it turns
     if (t < Sw.lead + rig.length / Math.max(rig.speed, 1)) rig.calm = Math.min(rig.calm, FIG.calm); // and the wave stays gentle until the tail is out of them too
+    // something standing ahead, felt first because it comes first: along the way the head will really go if nothing changes (from rig.yaw and the rate it
+    // is turning at: the wanted way runs ahead of the head in a turn, and a ring curving onto a column never saw it straight ahead), at the head and at
+    // `feel` steps out to `ahead`, how far each point is pushed out of anything standing within `wide`, and to which side. Only the push across the way
+    // counts: a point past a column's middle is pushed on ahead, which said nothing. A column met head on, or the leash pulling home past one, had the
+    // head driven into it and held there by the rig, the body wrapping round it (tools/idle_fn.mjs, the mixed show from -40,10)
+    let across = 0, push = 0, stone = 0;
+    { let h = rig.yaw, x = p.x, z = p.z; const step = Sw.ahead / Sw.feel, w = clamp(rig.yawRate, -3, 3) / Math.max(rig.speed, 1);
+      for (let i = 0; i <= Sw.feel; i++) {
+        if (i) { h += w * step; x += Math.sin(h) * step; z += Math.cos(h) * step; }
+        const hx = Math.sin(h), hz = Math.cos(h), f = _p.set(x, p.y, z), q = _q.copy(f); W.pushOut(q, Sw.wide);
+        const dx = q.x - f.x, dz = q.z - f.z, dy = q.y - f.y; if (dx * dx + dz * dz < 1e-8) { if (dy > 1e-4) { o.vertical = Math.max(o.vertical, Sw.over); o.coil = 0; } continue; } // (over a column's top: up, and no coiling down onto it)
+        const near = 1 - (i / Sw.feel) * 0.6, lat = dx * hz - dz * hx; // across the way: + is the way S.turn grows
+        across += (Math.abs(lat) > 1e-3 ? lat : Math.hypot(dx, dz) * (across >= 0 ? 1 : -1)) * near; push += Math.hypot(dx, dz) * near; stone = Math.max(stone, near * Math.min(1, Math.hypot(dx, dz) / Sw.wide + 0.5));
+        o.vertical = Math.max(o.vertical, 0.5); } }
     const toward = (x, z, k) => { const a = Math.atan2(wrap(x - p.x), wrap(z - p.z)); S.turn += clamp(Math.atan2(Math.sin(a - S.turn), Math.cos(a - S.turn)), -1, 1) * k * dt; };
-    const far = Math.hypot(wrap(S.at.x - p.x), wrap(S.at.z - p.z));
+    const far = Math.hypot(wrap(S.at.x - p.x), wrap(S.at.z - p.z)), home = Math.hypot(wrap(show.home.x - p.x), wrap(show.home.z - p.z));
+    if (stone) { // turned aside from what stands ahead, slower, and its own figure gives way. Met nearly head on while the leash or the way back is pulling
+      // it round, it goes round on the side they pull to: turned the other way, the two cancelled and the head was driven into the column
+      const back = home > Sw.leash - 6 ? show.home : far > Sw.stray ? S.at : null;
+      let way = Math.sign(across || 1);
+      if (back && Math.abs(across) < push * Sw.side) { const a = Math.atan2(wrap(back.x - p.x), wrap(back.z - p.z)) - rig.yaw; way = Math.sign(Math.sin(a)) || way; }
+      S.turn += way * Sw.turn * clamp(Math.abs(across) * 3, 0.6, 1.5) * dt; o.coil = 0; o.amount = Math.min(o.amount, 1 - Sw.slow * stone); }
+    S.turn += rate * dt * smooth(0, Sw.lead, t) * (1 - Sw.give * stone); // swum out straight at first, so the body is drawn out of the dance's last bends before it turns
     if (far > Sw.stray) toward(S.at.x, S.at.z, 1.6); // it does not wander off (as it always did)
-    const home = Math.hypot(wrap(show.home.x - p.x), wrap(show.home.z - p.z));
     if (home > Sw.leash - 6) toward(show.home.x, show.home.z, Sw.turn * clamp((home - Sw.leash + 6) / 3, 0, 2)); // the leash
-    if (home > Sw.leash - 2) { o.coil = 0; o.amount = 0.5; }
+    if (home > Sw.leash - 2) { o.coil = 0; o.amount = Math.min(o.amount, 0.5); }
     // shy: away from anything within its keep-off and `shy` more, harder the nearer
     let ax = 0, az = 0;
     for (const h of things) {
@@ -543,17 +568,17 @@ export function createShow(game) {
       if (d >= r || (h[4] === 'ball' && Math.abs(p.y - h[1]) > r) || (h[4] === 'low' && p.y > W.height(p.x, p.z) + FIG.clear.high)) continue;
       const k = (r - d) / Sw.shy; ax += (hx / (d || 1)) * k; az += (hz / (d || 1)) * k;
     }
-    for (const k of [0.5, 1]) { // something standing ahead: turn the way it pushes
-      const f = _p.set(p.x + Math.sin(S.turn) * Sw.ahead * k, p.y, p.z + Math.cos(S.turn) * Sw.ahead * k), q = _q.copy(f); W.pushOut(q, Sw.wide);
-      if (q.distanceToSquared(f) > 1e-8) { ax += (q.x - f.x) * 4; az += (q.z - f.z) * 4; o.vertical = Math.max(o.vertical, 0.5); } }
     // and nothing standing over it, ahead or where it is (a lintel): rising into one, the head was pushed down onto the body behind it, which folded
     for (const k of [0, 0.5, 1]) { const f = _p.set(p.x + Math.sin(S.turn) * Sw.ahead * k, p.y + 1.2, p.z + Math.cos(S.turn) * Sw.ahead * k), q = _q.copy(f); W.pushOut(q, 0.6);
       if (q.distanceToSquared(f) > 1e-8) { o.vertical = -0.4; S.under = 0.6; } }
     if (S.under > 0) { S.under -= dt; o.vertical = Math.min(o.vertical, -0.4); }
     if (ax || az) { const a = Math.atan2(ax, az), k = Math.min(1.5, Math.hypot(ax, az)); S.turn += clamp(Math.atan2(Math.sin(a - S.turn), Math.cos(a - S.turn)), -1, 1) * Sw.turn * k * dt; o.coil = 0; }
     const ending = t > S.T - Sw.ease; // the end of a swim: back toward clear water where it began, slower
-    if (ending) { toward(S.at.x, S.at.z, 1.2); o.coil = 0; o.amount = clamp((S.T - t) / Sw.ease, 0.25, 1); }
+    if (ending) { toward(S.at.x, S.at.z, 1.2 * (1 - Sw.give * stone)); o.coil = 0; o.amount = Math.min(o.amount, clamp((S.T - t) / Sw.ease, 0.25, 1)); }
     o.vertical = o.vertical || clamp((S.at.y - p.y) * 0.5, -0.6, 0.6);
+    // the way it wants never runs more than `lag` ahead of the way it heads: the rig turns as hard as it can from about a radian off, and what was wound
+    // up past that had to be unwound before a column ahead could turn it the other way (it was a radian and a half ahead when one was met head on)
+    { const d = Math.atan2(Math.sin(S.turn - rig.yaw), Math.cos(S.turn - rig.yaw)); S.turn = rig.yaw + clamp(d, -Sw.lag, Sw.lag); }
     o.dir.x = Math.sin(S.turn); o.dir.z = Math.cos(S.turn);
     if (t >= S.T) swimEnd();
     return o;
