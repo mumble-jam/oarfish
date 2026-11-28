@@ -84,6 +84,44 @@ export function biter(pal) {
   return m.geometry();
 }
 
+// ---------------------------------------------------------------- the young tail-biter: a young cookiecutter shark (Isistius brasiliensis)
+// True of the cookiecutter (Wikipedia, "Cookiecutter shark"; FishBase, Isistius brasiliensis): a small cigar of a shark, at most about half a metre;
+// a short, rounded snout; large eyes set forward on the head; a dark collar round the throat over the gill slits; its belly covered in photophores that
+// give off a green light, all but the collar, which stays dark (it is thought to look like a small fish from below, as a lure); suctorial lips: it fastens
+// on with them, sinks its saw of lower teeth and twists, cutting out a round plug of flesh; two small spineless dorsal fins far back, the first a little
+// smaller; small pectorals; no anal fin; a short tail whose lower lobe is nearly as long as the upper. The kitefin (below) is its larger relative, of the
+// same family (Dalatiidae). Here, a young one, made stubbier than the kitefin and with a bigger head than a grown cookiecutter (as young sharks are):
+// the trait is the collar against the pale body, with the faint green belly under it; the round lip is under the snout. Modelled at its own size
+// (0.54 m nose to the tail's root, about 0.62 m to the tail's tip), pale, so that it reads small and light over the first band's sand, where the grown
+// one is a dark kitefin. Its eyes glow as the old one's did.
+const CC_BODY = [[0.27, 0.014, 0.014, 0.012, -0.006], [0.262, 0.036, 0.034, 0.03, -0.002], [0.244, 0.052, 0.05, 0.044, 0], [0.214, 0.061, 0.058, 0.052, 0], [0.17, 0.064, 0.06, 0.056, 0],
+  [0.128, 0.063, 0.059, 0.057, 0], [0.07, 0.06, 0.057, 0.055, 0], [0.005, 0.054, 0.052, 0.05, 0.002], [-0.065, 0.045, 0.045, 0.041, 0.004], [-0.125, 0.033, 0.034, 0.029, 0.006],
+  [-0.17, 0.021, 0.023, 0.018, 0.008], [-0.2, 0.014, 0.017, 0.012, 0.009]];
+export const COOKIE = { collar: [4, 5], length: 0.54 }; // the rings between which the collar runs (z 0.17 to 0.07: over the gills, behind the eyes)
+export function cookiecutter(pal) {
+  const m = mesher(), { back, flank, belly, fins: fin, edge, collar, lum, mouth, lip } = pal, pale = tint(fin, edge, 0.55);
+  const rings = CC_BODY.map(([z, w, up, dn, y]) => ringZ(z, w, up, dn, y, 8)), [c0, c1] = COOKIE.collar;
+  m.skin(rings, (i, k) => (i >= c0 && i <= c1 && k !== 0 && k !== 7 ? collar : k === 0 || k === 7 ? back : k === 1 || k === 6 ? flank : k === 2 || k === 5 ? [flank, belly] : belly));
+  // its light: the belly (the two faces underneath), all along it but under the collar, a skin of self-lit faces just off the body
+  for (let i = 1; i + 1 < rings.length - 1; i++) { if (i >= c0 && i <= c1) continue;
+    const out = (p) => [p[0] * 1.05, p[1] * 1.05, p[2]];
+    for (const k of [3, 4]) m.quad(out(rings[i][k]), out(rings[i][k + 1]), out(rings[i + 1][k + 1]), out(rings[i + 1][k]), lum, true); }
+  // the round sucking lip under the snout, a dark mouth in it
+  { const at = [0, -0.032, 0.236], n = [0, -0.75, 0.66]; m.limb([at[0] - n[0] * 0.006, at[1] - n[1] * 0.006, at[2] - n[2] * 0.006], [at[0] + n[0] * 0.008, at[1] + n[1] * 0.008, at[2] + n[2] * 0.008], 0.019, 0.022, 8, lip).cap(m.last, n, mouth, -0.008); }
+  both((s) => { // the eyes, big and set forward; five small gill slits under the collar (seen as darker on dark); short pectorals; pelvics
+    m.eye([s * 0.05, 0.022, 0.222], [s, 0.3, 0.55], 0.024, { iris: pal.eye, glow: true });
+    m.tri([s * 0.059, -0.022, 0.12], [s * 0.057, -0.034, 0.075], [s * 0.13, -0.07, 0.06], fin).tri([s * 0.057, -0.034, 0.075], [s * 0.1, -0.066, 0.025], [s * 0.13, -0.07, 0.06], [fin, pale, pale]);
+    m.tri([s * 0.03, -0.046, -0.09], [s * 0.022, -0.04, -0.135], [s * 0.075, -0.072, -0.15], [fin, fin, pale]); });
+  // two small dorsals far back, the second a little the larger; no anal fin
+  m.tri([0, 0.047, -0.06], [0, 0.085, -0.095], [0, 0.044, -0.11], fin).tri([0, 0.044, -0.11], [0, 0.085, -0.095], [0, 0.04, -0.125], [fin, pale, pale]);
+  m.tri([0, 0.03, -0.14], [0, 0.078, -0.172], [0, 0.024, -0.18], fin).tri([0, 0.024, -0.18], [0, 0.078, -0.172], [0, 0.02, -0.192], [fin, pale, pale]);
+  // the tail: short, both lobes nearly as long, a paddle
+  const C = [0, 0.009, -0.215], T = [[0, 0.02, -0.19], [0, 0.06, -0.24], [0, 0.088, -0.282], [0, 0.058, -0.29], [0, 0.012, -0.26], [0, -0.04, -0.285], [0, -0.066, -0.27], [0, -0.04, -0.225], [0, -0.004, -0.19]];
+  const TC = [fin, fin, pale, pale, fin, pale, pale, fin, fin];
+  for (let i = 0; i + 1 < T.length; i++) m.tri(C, T[i], T[i + 1], [fin, TC[i], TC[i + 1]]);
+  return m.geometry();
+}
+
 // ---------------------------------------------------------------- the grown tail-biter: a kitefin shark (Dalatias licha)
 // The owner's design brief (28 Nov) gives the hunters real animals: the young Tail-biters of the first band are cookiecutter sharks (their look, `biter`
 // above, is not changed yet), the grown one of the deeper bands is a kitefin shark. True of the kitefin (Wikipedia, "Kitefin shark", and FishBase,

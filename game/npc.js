@@ -52,8 +52,8 @@ const swarmStates = [{ id: 'calm', name: 'Loose', threat: 0, pack: 1 }, { id: 'b
   { id: 'sheet', name: 'In the dark', threat: 0, pack: 1, slack: TEMPER.glow.slack, tall: TEMPER.glow.flat }];
 const swarmOf = (kind) => ({ group: 'Swarms', role: 'Food. A swarm is taken whole, by a body long enough to go round it.', swarm: true, length: 0.43, swim: { amp: 0.022, waves: 2.6, nose: 0.16, length: 0.43 }, beat: [11, 0], build: (pal) => model.swarmFish(kind, pal), states: swarmStates, place });
 
-// The young Tail-biter of the first band (`youngbiter`): its size against the old Tail-biter model (`biter` in critters.js), and how far its colours were taken toward a pale
-// lilac (#f1e6f2) to make its palette below. (How it hunts is foes.js's BITERS.young.)
+// What the young Tail-biter of the first band (`youngbiter`) was until 28 Nov (biters3): the old Tail-biter model at this size, its colours this far toward a pale
+// lilac. It is now a young cookiecutter shark (`cookiecutter` in critters.js) at its own size; this is kept for the tools that photograph the old look.
 export const YOUNG = { size: 0.6, pale: 0.45 };
 export const NPCS = [
   { id: 'sprat', name: 'Sprat', bands: [0, 1], about: 'The small silver fish of the two bands that have light. A yellow line down the flank; the back takes a cool shadow so a swarm reads from above.', ...swarmOf(0),
@@ -93,13 +93,14 @@ export const NPCS = [
           a.mood(dt, { state: state.id, near: state.id === 'hunt' ? G.close + (G.near + 0.6 - G.close) * (0.5 + 0.5 * Math.cos(t * 1.6)) : Infinity }); } };
     },
     states: [{ id: 'roam', name: 'Roaming', speed: 1.2 }, { id: 'hunt', name: 'Hunting', speed: 3.8 }, { id: 'stun', name: 'Stunned', speed: 0, wobble: true }] },
-  // The lighter grade of the first band (BITERS.young in foes.js says how it hunts): the Tail-biter's old model (`biter` in critters.js, the invented fish the
-  // grown one was until it became a kitefin shark, 28 Nov) at YOUNG.size, in its colours taken YOUNG.pale of the way to a pale lilac. The brief makes the young
-  // ones cookiecutter sharks; until that is built they keep this look. The palette is written out so the library can change it.
-  { id: 'youngbiter', group: 'Hunters', name: 'Young Tail-biter', bands: [0], length: +(0.9 * YOUNG.size).toFixed(2), role: 'Goes for the back half of the body, as the grown ones do, but takes one segment where they take two, chases a little faster than a swimming body (slower than a grown one, and nothing like a sprint) and soon gives up. A dash head-first breaks it.',
-    about: 'A Tail-biter not yet grown: deep-chested, with an underbite and a tall fin, about half a metre long, pale lilac with pink fins. Six keep in pairs along the way to the rift, the first pair not far from where the dive begins.',
-    palette: { back: '#8f7c99', flank: '#a88bb3', bar: '#9d84a7', belly: '#c9aecf', fins: '#e997a8', finDark: '#d28598', jaw: '#85768d', eye: '#eaff7c' },
-    build: (pal) => model.biter(pal).scale(YOUNG.size, YOUNG.size, YOUNG.size), swim: { amp: 0.055 * YOUNG.size, waves: 2.4, nose: 0.44 * YOUNG.size, length: 0.9 * YOUNG.size }, beat: [5, 3.5],
+  // The lighter grade of the first band (BITERS.young in foes.js says how it hunts): a young cookiecutter shark (`cookiecutter` in critters.js, with its
+  // sources), the kitefin's small cousin of the same family: pale, stubby, a big head and big eyes, the dark collar round its throat and a faint green
+  // light under its belly that stops at the collar. Until 28 Nov (biters3) it wore the Tail-biter's old invented model, smaller and paler; that model
+  // (`biter` in critters.js) is kept, worn by nothing.
+  { id: 'youngbiter', group: 'Hunters', name: 'Young Tail-biter', bands: [0], length: model.COOKIE.length, role: 'Goes for the back half of the body, as the grown ones do, but takes one segment where they take two, chases a little faster than a swimming body (slower than a grown one, and nothing like a sprint) and soon gives up. A dash head-first breaks it.',
+    about: 'A young cookiecutter shark, the kitefin\u2019s small cousin: a pale stubby cigar, a big round head with big eyes, a dark collar round its throat and a faint green light under its belly that stops at the collar. Its mouth is a round sucking lip: it fastens on and twists a plug out of the tail. A little over half a metre long. Six keep in pairs along the way to the rift, the first pair not far from where the dive begins.',
+    palette: { back: '#a397ad', flank: '#c2b4c6', belly: '#e6dbe6', fins: '#e48fa6', edge: '#fff2f4', collar: '#33222f', lum: '#9fe8c8', mouth: '#2a1620', lip: '#e0a9b8', eye: '#eaff7c' },
+    build: (pal) => model.cookiecutter(pal), swim: { amp: 0.035, waves: 2.2, nose: 0.27, length: 0.55 }, beat: [5, 3.5],
     states: [{ id: 'roam', name: 'Roaming', speed: 1 }, { id: 'hunt', name: 'Hunting', speed: 3 }, { id: 'stun', name: 'Stunned', speed: 0, wobble: true }] },
   { id: 'angler', group: 'Hunters', name: 'Angler', bands: [2, 3, 4], length: 1.6, role: 'Hangs behind one warm light and lunges at what comes to it. It swallows a bait whole.',
     about: 'A globe of a fish, all mouth, with a rod over its head. It sits on the old lamp plinths, where the lamps used to be.',

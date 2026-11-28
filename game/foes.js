@@ -11,7 +11,7 @@ import { shellSpots } from './shells.js';
 
 // ---------------------------------------------------------------- the grades of tail-biter: every number of how each hunts, in one place
 // A band says which grade its biters are in FLOORS (world.js, `grade`; 'grown' where it says nothing) and how many (`biters`).
-//   look    the component it wears (npc.js: 'biter', the kitefin shark; or 'youngbiter', the Tail-biter's old model at YOUNG.size and paler)
+//   look    the component it wears (npc.js: 'biter', the kitefin shark; or 'youngbiter', a young cookiecutter shark, pale; or 'humboldt', the Humboldt squid)
 //   bite    segments a bite takes
 //   hunt    how fast it chases (m/s); the fish swims at 3.3 and sprints at 6.4 (rig.js SPEED)
 //   roam    how fast it wanders about its home
