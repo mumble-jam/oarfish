@@ -1040,6 +1040,17 @@ check('the lighter picture is off until it is asked for, and is kept when it is 
     for (const m of r.mixed) console.log(`      the whole show from ${m.from}: ${m.acts.join(' ')} (swims went at most ${m.leash} m from where it was left)`);
   check('each of the seven idle dances starts and ends at the anchor, strays no further than its own size, keeps the head on its curve, moves no joint further in a frame than the head goes, and has the body lying along most of it at 10, 18 and 26 segments (the hang: hanging upright); the order never repeats a figure twice running; the whole show mixes dances and swims one at a time, never the same act twice running, every swim inside its leash and clear of every hazard, no joint jumping at a join; beside a swarm it only dances',
     bad.length === 0, bad.join(' | ') + ` order ${JSON.stringify(r.order.first)}`); }
+// How it moves, frame by frame over the whole of every act (tools/idle_motion.mjs; George, 27 Nov: the body pinched and twisted where a tight loop
+// closes, and the fish froze in some poses, and six stills had not caught either): every dance and swim at 4, 10, 16 and 26 segments, at its own size and
+// at the smallest it may be made for room; with nowhere to dance; and the whole show from places all over two bands, joins and arrivals included
+{ const { idleMotion, judgeMotion, LIMIT } = await import('./idle_motion.mjs');
+  const a = await idleMotion(), b = await idleMotion({ tight: true, acts: ['eight', 'upright', 'coil', 'corkscrew', 'hang', 'ring', 'knot'] }), bad = [...judgeMotion(a), ...judgeMotion(b).map((x) => `made small: ${x}`)];
+  for (const band of [0, 2]) { process.env.BAND = String(band); const w = await idleMotion({ lengths: [4, 10, 26], acts: ['eight'], seconds: 150, spread: 6 }); bad.push(...judgeMotion({ rows: [], whole: w.whole }).map((x) => `band ${band + 1}: ${x}`)); }
+  delete process.env.BAND;
+  const worst = (k, f) => a.rows.reduce((m, r) => (f(r[k], m[0]) ? [r[k], `${r.name} ${r.segs}`] : m), [a.rows[0][k], '']);
+  console.log(`      worst bend ${worst('bend', (x, y) => x < y).join(' ')} of the limit, worst twist ${worst('twist', (x, y) => x > y).join(' ')} deg, longest stop ${worst('stop', (x, y) => x > y).join(' ')} s; nowhere to dance: ${a.nowhere.map((n) => `${n.segs}: ${n.stop} s`).join(', ')}`);
+  check(`the idle show never bends the body past what it can take (belly in ${LIMIT.bend.belly}, back in ${LIMIT.bend.back}, flank ${LIMIT.bend.flank} radii of its inside), never twists it more than ${LIMIT.twist} deg from bone to bone, never puts it through itself, and never stands still longer than a planned rest (${LIMIT.rest} s) or the hang's held moment (${LIMIT.hold} s): every act start to finish at 4, 10, 16 and 26 segments, made small, with nowhere to dance, and the whole show from places all over two bands`,
+    bad.length === 0, bad.slice(0, 12).join(' | ')); }
 await ev(() => { const g = window.__game;
   // a spot where the show needs neither to lift nor to move the anchor
   window.IDLE = { spot(segs = 10) { g.startRun(4242); g.run.segs = segs; g.buildFish(segs); g.run.safe = 0; g.run.hush = 0; for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
@@ -1048,6 +1059,33 @@ await ev(() => { const g = window.__game;
     watch(secs) { const J = g.rig.joints, last = J.map((j) => j.clone()), cam = g.camera.position.clone(); let jump = 0, camMoved = 0, headMoved = 0; const h0 = g.rig.pos.clone();
       for (let t = 0; t < secs; t += 1 / 60) { g.sim(1 / 60); J.forEach((j, i) => { jump = Math.max(jump, j.distanceTo(last[i])); last[i].copy(j); }); camMoved = Math.max(camMoved, g.camera.position.distanceTo(cam)); headMoved = Math.max(headMoved, g.rig.pos.distanceTo(h0)); }
       return { jump: +jump.toFixed(3), camMoved: +camMoved.toFixed(2), headMoved: +headMoved.toFixed(2) }; } }; });
+// the same, in the dive itself with the world going on round it (swarms moving, the camera, the real step): the show left to itself for minutes beside the
+// start, where the swarms are, and at a clear spot; every frame measured as tools/idle_motion.mjs measures it
+{ const { LIMIT } = await import('./idle_motion.mjs');
+  s = await ev(async (LIMIT) => { const g = window.__game, { BODY_H, BODY_W } = await import('/game/oarfish.js'), SEG = 0.312, Z = g.rig.pos.clone().set(0, 0, 1), v = Z.clone(), P = g.rig.pos.clone(), M = P.clone(), S = P.clone(), out = [];
+    for (const [segs, dx, dz, secs] of [[10, -10, 10, 150], [26, null, null, 120], [4, 12, -12, 90]]) {
+      let at; if (dx === null) at = IDLE.spot(segs); else { IDLE.spot(segs); const s0 = g.world.spawn; window.T.put(s0.x + dx, g.world.height(s0.x + dx, s0.z + dz) + 3, s0.z + dz, 0.6); at = [dx, dz]; }
+      g.run.hush = 0; g.setPaused(false); const away = g.QUIET.away; g.QUIET.away = 0; g.adrift.allow = true;
+      const r = { segs, at, bend: Infinity, bendAt: '', twist: 0, twistAt: '', stop: 0, stopAt: '', acts: [] }; let still = 0, from = '', was = null, hang = false;
+      P.copy(g.rig.pos); M.copy(g.rig.joints[g.rig.joints.length >> 1]); S.copy(g.rig.lean.side);
+      for (let t = 0; t < secs; t += 1 / 60) {
+        g.sim(1 / 60); const R = g.rig, N = R.spine.length, L = R.length, a = g.adrift.act(); if (a && a !== was) { r.acts.push(a); was = a; }
+        if (!g.adrift.on) { r.off = `${t.toFixed(1)} s`; break; }
+        for (let k = 0; k < N; k++) { const q = R.spine[k].quaternion; v.copy(Z).applyQuaternion(q); const tw = Math.abs(2 * Math.atan2(q.z, q.w)), twist = (Math.min(tw, 2 * Math.PI - tw) * 180) / Math.PI;
+          const u = (k * SEG) / L, h = (BODY_H(u) * 0.4) / 2, w = (BODY_W(u) * 0.4) / 2, up = Math.atan2(v.y, v.z), side = Math.atan2(v.x, v.z), inner = up > 0 ? h : h + (0.56 - 0.1 * u) * BODY_H(u) * 0.4;
+          const nUp = Math.abs(up) > 1e-6 ? SEG / Math.abs(up) / inner / (up > 0 ? LIMIT.bend.belly : LIMIT.bend.back) : Infinity, nSide = Math.abs(side) > 1e-6 ? SEG / Math.abs(side) / w / LIMIT.bend.flank : Infinity, n = Math.min(nUp, nSide);
+          if (n < r.bend) { r.bend = +n.toFixed(2); r.bendAt = `${a} ${g.adrift.phase} joint ${k} at ${t.toFixed(1)} s`; } if (twist > r.twist) { r.twist = +twist.toFixed(1); r.twistAt = `${a} ${g.adrift.phase} joint ${k} at ${t.toFixed(1)} s`; } }
+        const mid = R.joints[R.joints.length >> 1], speed = Math.max(R.pos.distanceTo(P), mid.distanceTo(M), Math.acos(Math.min(1, Math.max(-1, R.lean.side.dot(S)))) * 0.2) * 60;
+        P.copy(R.pos); M.copy(mid); S.copy(R.lean.side);
+        if (speed < LIMIT.still) { if (!still) { from = `${g.adrift.phase} ${a || ''} at ${t.toFixed(1)} s`; hang = a === 'hang' && g.adrift.phase === 'fig'; } still += 1 / 60; if (still > (hang ? LIMIT.hold : LIMIT.rest) && still > r.stop) { r.stop = +still.toFixed(2); r.stopAt = from; } }
+        else still = 0;
+      }
+      g.QUIET.away = away; g.adrift.allow = false; g.adrift.stop(); out.push(r);
+    }
+    return out; }, LIMIT);
+  for (const r of s) console.log(`      in the dive, ${r.segs} segments, ${r.acts.length} acts (${r.acts.join(' ')}): worst bend ${r.bend} (${r.bendAt}), worst twist ${r.twist} (${r.twistAt}), unplanned stop ${r.stop} s ${r.stopAt}${r.off ? `, given back at ${r.off}` : ''}`);
+  check('in the dive itself, the show left to itself for minutes (beside the start among the swarms, and at a clear spot, at 4, 10 and 26 segments) never pinches, over-twists or stands still longer than planned, and goes on through several acts',
+    s.every((r) => r.bend >= 1 && r.twist <= LIMIT.twist && r.stop === 0 && !r.off && r.acts.length >= 4), JSON.stringify(s.map((r) => ({ segs: r.segs, bend: r.bend, bendAt: r.bendAt, twist: r.twist, twistAt: r.twistAt, stop: r.stop, stopAt: r.stopAt, off: r.off, acts: r.acts.length })))); }
 // left alone, it performs in place: started by the quiet, not blinking, not protected, taking nothing; the view rests on the figure; a key gives it back at once
 s = await ev(async () => { const g = window.__game, wait = (ms) => new Promise((r) => setTimeout(r, ms)), F = g.adrift.FIG, order = F.order;
   const at = IDLE.spot(10); g.setPaused(false); F.order = ['eight'];

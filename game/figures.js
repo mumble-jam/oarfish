@@ -105,6 +105,9 @@ function raw(name, L) {
     // edge on. It is joined to the anchor by a small level ring beside it: a quarter of the ring out to the foot of the eight, now heading sideways,
     // the eight, and the other three quarters back. Only the eight carries its own side (lean): the ring is swum upright.
     const eight = pts.splice(0), r = F.join, lean = [];
+    // the eight drawn at the size its own bend asks (the ring that joins it is level, the thin way, and stays its own size: scaled with the eight, a
+    // short body's ring was metres across and took most of the act)
+    const own = tightest(eight); if (own < F.bend) for (const e of eight) { e[0] *= F.bend / own; e[1] *= F.bend / own; e[2] *= F.bend / own; }
     for (let i = 0; i <= 30; i++) { const f = (i / 30) * (Math.PI / 2); add(r * Math.sin(f), r - r * Math.cos(f), 0); lean.push(0); }
     const core = [pts.length];
     // begun at the bottom of a lobe, it passes the crossing a quarter and three quarters of the way round: there it is `over` apart across, eased in and out
