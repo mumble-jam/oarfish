@@ -1,3 +1,24 @@
+# The disc magnet, and the offering's discs (branch disc-magnet, from squid-play at b29c39d): progress
+
+The owner, 28 Nov: "on the coins: can we actually magnet those to the oarfish's body, not teleporting them? In future, when we'll be adding more shell perks, I think we can do one of them as a stronger magnet". Then (12:08, 12:13): the offering's discs went into the rift; "I'd throw the money in the air... let the player still lose some of them, but also give a chance to gather all of them". Worktree `/home/claude/oarfish-magnet`; logs `/tmp/magnet-*.log`; strip `/home/claude/magnet-strip.jpg`.
+
+- [x] The magnet (`DISCS.magnet`, `launch`, `land`, `landAll` in `discs.js`): a disc in reach flies to its place on the coat and counts when it lands; a patter; a bite, a death, a band change land the flights first.
+- [x] The hook: `hooks.magnet()` → `{ range, pull }`; `discMagnet()` in `main.js` is where a shell perk would return more. Workbench `Disc magnet: ×1 / ×3 / ×6`, this dive only.
+- [x] Nothing paid lost to the rift (`paid` discs in the rift are pulled to the fish from 30 m, `rescue`).
+- [x] The offering's discs thrown up over the rift (`DISCS.offering`): swept up, all six; left, all lost, seen sinking.
+- [x] Checks (`tools/magnet_checks.mjs`, in test_game; `tools/test_magnet.mjs` alone), the strip (`tools/shot_magnet.mjs`).
+
+## Decisions
+- A flying disc in a bite, a death or a band change lands at once (then a bite or a death may knock it off like any other). A new dive drops it with the coat.
+- In the scattered coat a disc's place is the nearest to the joint that caught it of three chances, so it flies to the part of the body that drew it. The coat leans a little toward where discs are met (mostly the front half) more than before; restyled coats are as they were.
+- The base reach is an ellipsoid (1.2 m across, 2.6 m up or down) where it was a box (0.8 by 1.8): a little more generous to about 1.95 m under the body, less past it.
+- The rescue is a flight to the fish (not a throw back onto the bank), from up to 30 m; farther, the disc waits in the rift until the fish comes within 30 m (or goes onto the coat if the fish goes down the rift).
+- The offering's `wait` is 0.8 s (a burst's is 0.7): it was lengthened, not shortened, so the discs are out of reach above a fish that swims off at once.
+
+## Not known
+- Nobody has played it. The patter's sound is the old coin run (one tink a landing, up the chord); not heard here.
+- With the glass seal the offering's discs that sink go under the sheet and are hidden by it (it writes depth), so "going down" is seen down to the seal, about a body-height under the fish, not into the cloud.
+
 # The Keeper's bribe (branch keeper-bribe, from squid-play at af95a86): progress
 
 Brief: the owner's decisions of 28 Nov, item (9) of /home/claude/brief/NIGHT-ORDER.md. Worktree `/home/claude/oarfish-bribe`; logs `/tmp/bribe-*.log`; sheet `/home/claude/bribe-sheet.jpg`.
