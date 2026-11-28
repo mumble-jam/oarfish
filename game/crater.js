@@ -118,6 +118,7 @@ export function createCrater(scene) {
         const eb = es[es.length - 1]; quad([a0, eb, hz(tone, eb, a0)], [a1, eb, hz(tone, eb, a1)], [a1, t1, hz(tone, t1, a1)], [a0, t0, hz(tone, t0, a0)]); }
     }
     // 2. the opening: a faceted disc round its middle, toward the drop, `elev` up, brightest in the middle; its ring of light outside it
+    { const m = sky(1); state.open = { size: B.open.size, elev: B.open.elev, light: +(0.2126 * m.r + 0.7152 * m.g + 0.0722 * m.b).toFixed(5) }; } // for the checks: how big and how bright the opening is
     const up = mix(B.up, R), O = B.open, hidden = Math.min(...tops[0]) - 1.5; // under this, the farthest terrace stands in front of everything
     { r = CRATER.radius - 4;
       const C = new THREE.Vector3(0, Math.sin(O.elev * D), Math.cos(O.elev * D));
@@ -150,7 +151,7 @@ export function createCrater(scene) {
   // closing round (the backdrop fades with it), `vista` the last hall's view from far above, `water` the fog's colour this frame
   function update(camera, world, murk = 0, vista = 0, water = null) {
     const band = world && world.index >= 0 && world.floor && world.goal && world.spawn ? world.index : -1;
-    if (!state.on || band < 0) { mesh.visible = false; state.world = world; return; }
+    if (!state.on || band < 0) { mesh.visible = false; state.world = world; if (band < 0) { state.band = -1; state.key = ''; } return; } // (the surface: nothing, and the sun as it was)
     const key = `${band}|${state.light}`;
     if (world !== state.world || key !== state.key) {
       state.world = world; state.key = key; state.band = band;
