@@ -109,6 +109,15 @@ s = await ev(async () => { const g = window.__game, L = g.lib, held = () => { le
   return { ...out, most, kelpTuck: !!N.NPC.kelp.build().attributes.tuck, give: N.NPC.kelp.material.give, shy: N.NPC.anemone.material.shy }; });
 check('on the stand, an anemone can be shown shut and kelp leaning, each opening again slowly; the pilot fish and the chime are there with the rest',
   s.anemone.states.length === 2 && s.anemone.open === 0 && s.anemone.near > 0.95 && s.anemone.back < 0.05 && s.kelp.near > 0.95 && s.most > 0.8 && !s.kelpTuck && s.give > 0 && s.shy === 1 && s.pilot.name === 'Pilot fish' && s.pilot.states.length === 2 && s.pilot.tris > 60 && s.pilot.tris < 200 && s.chime === 'Chime', JSON.stringify(s));
+// ---- the Leech's two grades (leech2): the plain Leech now lives from the 2nd band; the black swallower, among the hunters, in the 4th and 5th, its belly swelling with each segment
+s = await ev(async () => { const g = window.__game, L = g.lib, N = await import('/game/npc.js'); L.pick('leech'); L.frame(0.2); const leech = document.getElementById('lib-where').textContent;
+  L.pick('swallower'); L.frame(0.3); const btn = document.querySelector('#lib-list [data-id="swallower"]'); let head = btn?.previousElementSibling; while (head && head.tagName !== 'H3') head = head.previousElementSibling;
+  const a = N.make('swallower'), sizes = [0, 1, 2, 3].map((n) => { a.fill(n, 50); return [+a.parts.sac.scale.y.toFixed(2), +a.parts.sac.material.opacity.toFixed(2), a.parts.inside.filter((m) => m.visible).length]; }); a.dispose();
+  return { leech, name: document.getElementById('lib-name').textContent, where: document.getElementById('lib-where').textContent, group: head?.textContent, states: document.querySelectorAll('[data-set="state"] button').length, about: /swallow/.test(document.getElementById('lib-about').textContent), sizes }; });
+check('the library: the Leech lives from the edge of light; the black swallower is a hunter of deep twilight and Ryūgū, its belly swelling and turning see-through with one, two, three segments in it',
+  /edge of light/i.test(s.leech) && s.name === 'Black swallower' && /Deep twilight/.test(s.where) && /Ryūgū/.test(s.where) && s.group === 'Hunters' && s.states === 7 && s.about
+  && s.sizes.every((z, i) => i === 0 || (z[0] > s.sizes[i - 1][0] && z[1] <= s.sizes[i - 1][1] && z[2] === i)), JSON.stringify(s));
+
 // ---- the squid: a rival in the first band, the only one of its group. On the stand each arm is a piece of its own and trails by itself; a shoal of five lives in the first band and in no other
 s = await ev(async () => { const g = window.__game, L = g.lib, N = await import('/game/npc.js'), M = await import('/game/music.js'); L.pick('squid'); L.frame(0.3);
   const btn = document.querySelector('#lib-list [data-id="squid"]'); let head = btn.previousElementSibling; while (head && head.tagName !== 'H3') head = head.previousElementSibling;

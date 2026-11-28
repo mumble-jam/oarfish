@@ -405,7 +405,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     if (l.eat <= 0) swallow(l, N);
     const c = scrapeContact(world, at, tipV, S.near), rub = !!c && c.along > S.speed;
     l.scrape = rub ? l.scrape + c.along * dt : Math.max(0, l.scrape - S.fade * dt); l.rub = rub ? c.along : 0;
-    if (rub) { l.sparkT = (l.sparkT || 0) - dt; if (l.sparkT <= 0) { l.sparkT = S.spark; spark(c.at, l.pos, l.scrape / S.need); game.swallower?.('rasp', l, l.scrape / S.need); } }
+    if (rub) { l.sparkT = (l.sparkT || 0) - dt; if (l.sparkT <= 0) { l.sparkT = S.spark; spark(c.at, l.pos, l.scrape / S.need); l.rasps = (l.rasps || 0) + 1; game.swallower?.('rasp', l, l.scrape / S.need); } l.touch = c.c; }
     if (l.scrape >= S.need) { // scraped off: it tumbles away stunned, and a ram takes it now
       l.state = 'stun'; l.t = S.stun; l.cool = S.cool; l.scrape = 0; l.tipOk = false; l.vel.copy(dirV).multiplyScalar(2.2).add(v2.set(rr(-1, 1), 1.6, rr(-1, 1)));
       for (let i = 0; i < 6; i++) spark(c.at, l.pos, 1);

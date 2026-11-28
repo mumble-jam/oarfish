@@ -7,6 +7,7 @@ import { feelChecks } from './feel_checks.mjs';
 import { magnetChecks } from './magnet_checks.mjs';
 import { tradeChecks, gaugeChecks } from './interact_checks.mjs';
 import { garden2Checks } from './garden2_checks.mjs';
+import { swallowerChecks } from './swallower_checks.mjs';
 import { kitefinChecks, stoneLayoutCheck } from './kitefin_checks.mjs';
 import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -1528,6 +1529,7 @@ check('the garden eels fill the cistern rim (thirteen colonies, some holes empty
 await tradeChecks(ev, check);
 await gaugeChecks(ev, check);
 await garden2Checks(ev, check); // the garden's dishes in a line and its hideout; the hermit crabs' stall (garden2)
+await swallowerChecks(ev, check); // the Leech's two grades: two plain Leeches on the 2nd band, the black swallower on the 4th and 5th (leech2)
 
 // the goby and the pistol shrimp: a fast approach sends both down for a while; a slow one near by brings the goby's flick; a fish holding still near by
 // lets the shrimp dig, and after a while it pushes up a shell fragment, which the head takes up; two a burrow in a dive

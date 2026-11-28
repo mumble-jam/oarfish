@@ -133,7 +133,8 @@ export const NPCS = [
       const sac = new THREE.Mesh(sacGeo, sacMat); sac.position.set(...S.belly.at); sac.renderOrder = 3; a.body.add(sac);
       const segMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.12 }), segGeo = gulpGeo(), inside = [];
       for (let i = 0; i < 5; i++) { const g = new THREE.Mesh(segGeo, segMat); g.visible = false; g.renderOrder = 2; a.body.add(g); inside.push(g); }
-      a.owned.push(jawGeo, sacGeo, sacMat, segMat); a.parts = { jaw: pivot, sac, inside };
+      const eyes = [1, -1].map((x) => { const e = sprite(a, pal.eye, 0.09); e.position.set(x * 0.045, 0.03, 0.235); e.material.opacity = 0.7; a.body.add(e); return e; }); // a faint light round each eye, so it can be found in the dark
+      a.owned.push(jawGeo, sacGeo, sacMat, segMat); a.parts = { jaw: pivot, sac, inside, eyes };
       const dark = new THREE.Color('#5a4852'), white = new THREE.Color('#ffffff');
       let gape = G.rest, t = Math.random() * 9, shown = 0, want = 0;
       // how full it is: the sac swells down and out and thins until it is see-through, and the segments show in it (up to five drawn; the count itself is foes.js's)
