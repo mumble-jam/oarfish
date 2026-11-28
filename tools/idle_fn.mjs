@@ -54,7 +54,7 @@ export async function idleFigures({ lengths = [10, 18, 26], seed = 4242 } = {}) 
     const rig = new OarfishRig(); rig.attach(buildOarfish({ bones: 18, merge: false, clip: false }).group);
     const show = createShow({ rig, run: { segs: 18 }, world: () => world, guard: () => null, sum: () => null }), dealt = [];
     for (let i = 0; i < 200; i++) dealt.push(show.debug.deal());
-    const twice = dealt.filter((n, i) => i && n === dealt[i - 1]).length, rounds = Array.from({ length: Math.floor(dealt.length / 7) }, (_, i) => new Set(dealt.slice(i * 7, i * 7 + 7)).size === 7).every(Boolean);
+    const twice = dealt.filter((n, i) => i && n === dealt[i - 1]).length, more = Object.values(FIG.often || {}).reduce((a, b) => a + b, 0), per = 7 + more, rounds = Array.from({ length: Math.floor(dealt.length / per) }, (_, i) => { const r = dealt.slice(i * per, i * per + per); return new Set(r).size === 7 && Object.entries(FIG.often || {}).every(([n, k]) => r.filter((x) => x === n).length === 1 + k); }).every(Boolean); // a round: every one of the seven, and those dealt more often (FIG.often) that many times more
     // the whole show, dances and swims mixed, from two places (one in the open, one beside a small swarm): which acts, in what order, how far each
     // swim went from where the player left the fish, what it came near, and the largest move of any joint in a frame, joins included
     const mixed = [];

@@ -48,6 +48,7 @@ export const FIG = {
   transit: 1.1, // metres: the tightest bend on the way to an anchor (see transit)
   climb: 2.6, // lifted, the anchor is also moved on ahead this many metres for each metre up, so the way up to it is a slope and not a wall (it was 1.3: an S that steep bent the body across its height past what it takes, tools/idle_motion.mjs)
   order: ['eight', 'upright', 'coil', 'corkscrew', 'hang', 'ring', 'knot'],
+  often: { hang: 1 }, // how many more times a round a figure is dealt than the others (George, 28 Nov: the hang 'a bit more often than all other figures': it is how the real fish holds itself). A round is every figure once, and these again
   // THE SWIMS: the show as it was before the dances (George: 'I still very much like our current idle state'), steered by pretend input as a player
   // would, now one act each between the dances. acts: name and seconds. every: after this many dances (one of them, by chance) a swim comes, when one
   // can be swum safely from where the fish is. stray: past this far from where the swim began it turns back (as it always did); leash: never this far
@@ -364,11 +365,13 @@ export function createShow(game) {
     }
     return true;
   }
-  function deal() { // the next figure: a shuffled round of all seven, never the same twice running
-    if (!bag.length) {
-      bag = FIG.order.slice();
-      for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
-      if (bag[0] === dealt) [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]];
+  function deal() { // the next figure: a shuffled round of all seven (and those of `often` again), never the same twice running
+    if (!bag.length) { // (shuffled again, a few times at most, until no figure follows itself, in the round or across from the last one)
+      for (let tries = 0; tries < 24; tries++) {
+        bag = FIG.order.slice(); for (const [n, k] of Object.entries(FIG.often || {})) if (bag.includes(n)) for (let i = 0; i < k; i++) bag.push(n);
+        for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+        if (bag[0] !== dealt && bag.every((n, i) => !i || n !== bag[i - 1])) break;
+      }
     }
     return (dealt = bag.shift());
   }
