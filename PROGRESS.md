@@ -18,6 +18,7 @@ The owner, 28 Nov: "on the coins: can we actually magnet those to the oarfish's 
 ## Not known
 - Nobody has played it. The patter's sound is the old coin run (one tink a landing, up the chord); not heard here.
 - With the glass seal the offering's discs that sink go under the sheet and are hidden by it (it writes depth), so "going down" is seen down to the seal, about a body-height under the fish, not into the cloud.
+
 # The crater, the look: a far backdrop for every band (branch crater-look, from squid-play at fc9fc84): progress
 
 Brief: `/home/claude/brief/crater-look.md` (George's go, 28 Nov, 10:35) and the owner's addition of 10:40 (one switch between the look as it was and the crater). Worktree `/home/claude/oarfish-crater`; logs `/tmp/crater-*.log`; stills `out/shots/before-*`, `after-*`; sheet `/home/claude/crater-sheet.jpg`.
