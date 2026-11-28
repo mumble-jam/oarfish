@@ -247,7 +247,7 @@ s = await ev(() => { const g = window.__game, pad = window.fakePad; g.cam.ease =
   g.cam.yaw += 2; window.tap(11); g.sim(1.5); const off = Math.atan2(Math.sin(g.cam.yaw - g.rig.yaw - Math.PI), Math.cos(g.cam.yaw - g.rig.yaw - Math.PI));
   return { dyaw, dpitch, zoom, off, p0, mode: g.feel.mode }; });
 check('the right stick turns the view, the D-pad zooms, R3 brings the view behind', Math.abs(s.dyaw + 1.3) < 0.15 && s.dpitch < -0.15 && s.zoom < 0.7 && Math.abs(s.off) < 0.15, JSON.stringify(s));
-s = await ev(() => { const g = window.__game; window.T.start(3); g.sim(0.3); const y0 = g.rig.pos.y; window.B(5, 1); g.sim(1); window.B(5, 0); const up = g.rig.pos.y - y0; const y1 = g.rig.pos.y; window.B(4, 1); g.sim(1); window.B(4, 0); return { up, down: g.rig.pos.y - y1 }; });
+s = await ev(() => { const g = window.__game; window.T.start(3); g.sim(0.3); const y0 = g.rig.pos.y; window.B(0, 1); g.sim(1); window.B(0, 0); const up = g.rig.pos.y - y0; const y1 = g.rig.pos.y; window.B(1, 1); g.sim(1); window.B(1, 0); return { up, down: g.rig.pos.y - y1 }; });
 check('R1 rises and L1 dives', s.up > 0.4 && s.down < -0.3, JSON.stringify(s));
 // L2 wraps the nearest swarm, choosing its own side
 s = await ev(() => { const g = window.__game, T = window.T; g.sim(0.05); const out = [];
