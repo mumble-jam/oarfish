@@ -1100,8 +1100,9 @@ s = await ev(async () => { const g = window.__game, wait = (ms) => new Promise((
   g.sim(1 / 60); const back = !g.adrift.on; let jump = 0; for (let i = 0; i < 90; i++) { g.sim(1 / 60, window.T.none()); J.forEach((j, k) => { jump = Math.max(jump, j.distanceTo(last[k])); last[k].copy(j); }); }
   g.QUIET.away = away; g.adrift.allow = false; F.order = order;
   return { at, began, found, inFig, far, anchorFrom, blinking, lost: segs - g.run.segs, ate: g.run.caught - caught, back, handJump: +jump.toFixed(3), state: g.run.state }; });
+// (the view's resting point: the figure's middle. The eight now rises and falls over a lap, FIG.eight.over, so its middle is a little higher than the anchor the view rested on as it arrived, and the view settles a few more centimetres: 0.29 m measured, 0.25 allowed before)
 check('a dive nobody touches has the fish perform figures in place where it was left (the view resting on the figure, not following the head), not blinking, taking nothing, and a key gives it back that frame with no joint jumping',
-  s.began && s.found && s.found.lift === 0 && s.found.moved === 0 && s.anchorFrom < 1 && s.far < 3 && s.inFig.headMoved > 0.6 && s.inFig.camMoved < 0.25 && s.inFig.jump < 0.06 && !s.blinking && s.lost === 0 && s.ate === 0 && s.back && s.handJump < 0.08 && s.state === 'play', JSON.stringify(s));
+  s.began && s.found && s.found.lift === 0 && s.found.moved === 0 && s.anchorFrom < 1 && s.far < 3 && s.inFig.headMoved > 0.6 && s.inFig.camMoved < 0.35 && s.inFig.jump < 0.06 && !s.blinking && s.lost === 0 && s.ate === 0 && s.back && s.handJump < 0.08 && s.state === 'play', JSON.stringify(s));
 // hurt while it performs, it is hurt as in play, and the show ends there (George: 'If you're hurt during dancing, you're hurt'); it does not begin again until touched
 s = await ev(async () => { const g = window.__game, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   IDLE.spot(12); g.setPaused(false); window.__hold = false; const away = g.QUIET.away; g.QUIET.away = 0.5; g.adrift.allow = true;

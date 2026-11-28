@@ -1,3 +1,22 @@
+# Idle show: fine polishing, no pinches and no freezes (branch idle-polish2): progress
+
+Brief: /home/claude/brief/idle-polish.md (George's screenshot: the upright eight's loop closing on itself, belly pinched, fin wrapped). Worktree `/home/claude/oarfish-idlepolish`; logs `/tmp/idle-*.log`; work files `/home/claude/idle-work/` (before/after tables `before.txt`, `after.txt`, the JSONs); contact sheets `/home/claude/idle-strip-1.jpg` … `-10.jpg` (page 1 opens with George's moment before and after).
+
+## Done
+- [x] Measured, not chosen stills: `tools/idle_motion.mjs` steps every act frame by frame (4, 10, 16, 26 segments; `--tight` at the smallest it may be made; `--whole` the whole show from places over a band; `REF=` the old game) and reads, between every two bones, the bend split into across the height (belly in / back and fin in) and across the width, the roll, the body passing through itself, and the head / middle / turn speed for stops.
+- [x] Limits from stills of the body bent by set amounts at every joint (`tools/shot_bend.mjs`, `out/shots/bend-sheet.jpg`): belly in 2.5 (clean 30 deg a bone, crumpling 40), back with fin in 1.7 (fin rays crossing from 30 deg), flank 2.2 (clean to 80 deg), twist 30 deg (waist narrowing at 45), two parts 0.85 of their sizes apart; stops: rest 3.4 s, hang hold 3.4 s.
+- [x] Pinch causes and fixes: the lean into turns (0.5 rad) tipped the tightest level lobes across the body's height (`FIG.bank` 0.15, also for the swims via the rig's input); the upright eight, the hang, the knot, the corkscrew were tighter across the height than the body takes (`bend` 0.8, 0.8, 0.56, 0.46; squeeze 1); figures made smaller for room put the body through itself or pinched it (`FIG.small`: only the coil a step, the upright eight, hang and knot keep their bends); the eights went through their own crossing (`over`), the coil's ways crossed too close (climbs more); arrivals turned on the spot behind the fish and climbed in a steep S (level turn first, drawn-out cubic, `transit` 1.1 m, `climb` 2.6, anchor faces the way there, swum upright); a carried side and an uncarried one were added evenly in rig.js and flipped the bone; swims rose into lintels.
+- [x] Freeze causes and fixes: a figure that no longer fitted (only one hand was tried; things move) left the fish resting on the spot rest after rest in its last pose; `hover` held it dead still 6 s at a time. Now both hands, every figure, then a new anchor, then drifting as a fish left alone does. The upright eight's joining ring was scaled with the eight, so a short body spent most of the act on a level ring metres wide.
+- [x] Checks in `test_game.mjs`: idle_motion over every act (and made small, nowhere to dance, the whole show in bands 1 and 3), and the show measured in the dive itself for minutes at 4, 10 and 26 segments. `idle_fn`'s cover rule relaxed for the upright eight and the knot (drawn bigger now).
+- [x] Contact sheets: `tools/strip_idle.mjs` (a frame every 0.5 s, cropped on the body), `tools/strip_sheet.py`.
+
+## Open / not watched
+- The hang's held moment (1.2 s still, a 10 s turn about its own axis, 1.2 s still) is as planned and passes the check, but from the camera the straight upright body turning reads as hardly moving for about 13 s: the likeliest thing George calls freezing that is left. Not changed (planned pose); needs his word.
+- The planned rest between acts reads as about 3 s of stillness (2.4 s and the easing either side).
+- The dorsal fin's and the crest's rays are not in the pass-through measure (only the body is); in a few frames of the coil the crest's rays stand in front of / near the body above.
+- Swims: the camera does not follow a swim, so in the sheets the fish leaves the picture for a second or two.
+- Only seen as contact sheets and in the software renderer, never played, never at full frame rate.
+
 # The mural pays: each carving lightens the rift's toll; the third carving is an offering (branch mural-toll): progress
 
 Brief: /home/claude/brief/rift-toll-and-offering.md. Worktree `/home/claude/oarfish-mural`; logs `/tmp/mural-*.log`; sheet `/home/claude/mural-sheet.jpg`.
