@@ -27,6 +27,7 @@ import { FEEL } from './feel.js';
 import { createShow } from './figures.js';
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
+import { createBribe, BRIBE } from './bribe.js';
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
@@ -372,6 +373,15 @@ export async function start(saved = {}) {
     if (!garden && world && world.spawn && !world.gardenTried) { world.gardenTried = true; const plan = layGarden(world, run.seed, run.floor, shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 })); if (plan) garden = createGarden(scene, world, plan, gardenHooks); }
     garden?.update(dt, camera); }
   Object.defineProperty(window, '__garden', { get: () => garden, configurable: true }); // for the checks: window.__garden
+  // ---- the Keeper's stone (bribe.js): his price, BRIBE.price discs, laid on it as rings; paid, he steps aside and the rift opens with no fight. Made with
+  // the band's keeper (only those in BRIBE.kinds take one), thrown away with it: so a new dive's Keeper must be paid or beaten again
+  let bribe = null;
+  const bribeHooks = { rig, playing: () => run.state === 'play', purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), pay: (n, to) => discs.take(n, to), discMat: discs.material,
+    say: (id, text) => say(id, text, 9), tell: (t, h, o) => tell(t, h, o), moment: (k, v) => moment(k, v) };
+  function bribeStep(dt) { if (bribe && (bribe.world !== world || bribe.guard !== guard)) { bribe.dispose(); bribe = null; }
+    if (!bribe && guard && world && !guard.bribeTried) { guard.bribeTried = true; bribe = createBribe(scene, world, guard, bribeHooks); if (bribe) bribe.guard = guard; }
+    bribe?.update(dt); }
+  Object.defineProperty(window, '__bribe', { get: () => bribe, configurable: true }); // for the checks: window.__bribe
   function sandStep(dt) { if (sand && sand.world !== world) { sand.dispose(); sand = null; }
     if (!sand && world?.quiet?.sandflat && run.floor === 0) { sand = createSandflat(scene, world, { ...sandHooks, seed: run.seed, fresh: sandDive !== session.dives }); sandDive = session.dives; }
     sand?.update(dt, camera); }
@@ -1677,6 +1687,10 @@ export async function start(saved = {}) {
     // (put down 6 m out from the rift's near edge, 10 m along from its middle: clear of the two pillars that mark the middle)
     mk('dev-mural-haul', 'A fragment, by the rift', () => { const F = world.react?.fragments?.find((f) => !f.gone && !f.held), r = world.rift; if (!F || !r) return 'No fragment left here, or no rift.'; if (run.haul) letGo('end');
       const u = 10, x = r.x + r.tx * u + r.nx * (r.mid(u) - r.w(u) - 6), z = r.z + r.tz * u + r.nz * (r.mid(u) - r.w(u) - 6); rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), Math.atan2(r.nx, r.nz)); focus.copy(rig.joints[0]); takeUp(F); run.safe = 3; });
+    // the Keeper's stone (bribe.js): the fish put down 9 m outside it, on the side away from his ground, facing it, with at least his price in discs
+    mk('dev-keeperstone', `Go to the Keeper’s stone, with ${BRIBE.price} discs`, () => { if (run.floor !== 0) enterFloor(0, false); bribeStep(0); const b = bribe; if (!b) return 'This band’s keeper takes no bribe.'; if (guard?.done) return guard.bribed ? 'He has been paid already: the rift is open.' : 'He is beaten already: the rift is open.';
+      if (discs.count < BRIBE.price) discs.give(BRIBE.price - discs.count); const P = b.plan, a = P.yaw + Math.PI, R = b.debug.R + 9, x = P.x + Math.sin(a) * R, z = P.z + Math.cos(a) * R;
+      rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.6, z), P.yaw); focus.copy(rig.joints[0]); run.safe = 1.5; });
     $('dev-msg').before(row);
   }
   { // ---- testing tools for the octopus's garden (garden.js): go there, and shells to have him move
@@ -2280,6 +2294,7 @@ export async function start(saved = {}) {
       Object.assign(sctx, { rig, pos: rig.pos, joints: rig.joints, pieces: foes.pieces, total: bodyMetres() - 0.05, focus, time: world.time.value, playing: run.state === 'play' });
       sum?.update(dt, sctx); guard?.update(dt, sctx);
     }
+    bribeStep(dt);
     if (hitView.on) hitView.draw(guard && guard.shapes ? guard.shapes(sctx) : []); // the testing tool: what the fight believes, drawn over the picture
 
     // caught things streak to the mouth
@@ -2405,7 +2420,7 @@ export async function start(saved = {}) {
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
     get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, activity, castNear, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
-    get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, hitView, sctx, devSee, tutTarget,
+    get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read
