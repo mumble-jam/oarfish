@@ -7,6 +7,7 @@ import { feelChecks } from './feel_checks.mjs';
 import { magnetChecks } from './magnet_checks.mjs';
 import { tradeChecks, gaugeChecks } from './interact_checks.mjs';
 import { garden2Checks } from './garden2_checks.mjs';
+import { kitefinChecks, stoneLayoutCheck } from './kitefin_checks.mjs';
 import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -2038,6 +2039,10 @@ check('a tail shed on purpose keeps its discs (they move up onto the body); the 
 await magnetChecks(ev, check);
 
 
+// ---- the grown Tail-biter as a kitefin shark, and where the Keeper's stone stands (tools/kitefin_checks.mjs)
+await kitefinChecks(ev, check);
+await stoneLayoutCheck(check);
+
 // ---- the first band's young Tail-biters (foes.js, BITERS.young; the component 'youngbiter' in npc.js)
 { const { youngLayout } = await import('./biters_fn.mjs'); const r = await youngLayout({ worlds: 60 }), G = r.grade;
   check('the first band has six young Tail-biters in every world (sixty, each with and without the nursery), in three pairs along the way to the rift, the first pair about 30 m out; none within its reach and 6 m of the nursery (its lessons and its way from the first hoop), the octopus\'s garden out of its reach, the Keeper\'s stone out of where it roams, 30 m or more from the middle of the Keeper\'s ground; the nearest to the start is reported',
@@ -2046,12 +2051,12 @@ await magnetChecks(ev, check);
   check('a young Tail-biter hunts a little faster than the fish\'s plain swim and slower than a grown one, from 20 s into the band, takes one segment a bite, and still gives up after 4 s and rests 5',
     G.hunt > G.swim && G.hunt < G.grownHunt && G.hunt < G.sprint && G.wake === 20 && G.bite === 1 && G.chase === 4 && G.rest === 5, JSON.stringify(G)); }
 s = await ev(() => { const g = window.__game; const look = (b) => { const geo = b.actor.body.geometry; geo.computeBoundingBox(); const bb = geo.boundingBox, c = geo.attributes.color; let l = 0; for (let i = 0; i < c.count; i++) l += 0.2126 * c.getX(i) + 0.7152 * c.getY(i) + 0.0722 * c.getZ(i);
-    return { id: b.actor.id, len: +(bb.max.z - bb.min.z).toFixed(3), tall: +(bb.max.y - bb.min.y).toFixed(3), light: +(l / c.count).toFixed(3), grade: Object.keys(g.BITERS).find((k) => g.BITERS[k] === b.grade) }; };
+    return { id: b.actor.id, len: +(bb.max.z - bb.min.z).toFixed(3), tall: +(bb.max.y - bb.min.y).toFixed(3), light: +(l / c.count).toFixed(3), jaw: !!b.actor.parts.jaw, grade: Object.keys(g.BITERS).find((k) => g.BITERS[k] === b.grade) }; };
   g.startRun(4242); g.sim(0.2); const young = g.foes.biters.map(look), stations = g.world.react.stations.length, reef = !!g.world.quiet?.reef;
   const deep = []; for (const band of [1, 2, 3, 4]) { g.enterFloor(band, false); g.sim(0.1); deep.push({ band, n: g.foes.biters.length, ids: [...new Set(g.foes.biters.map((b) => b.actor.id))].join(), grades: [...new Set(g.foes.biters.map((b) => Object.keys(g.BITERS).find((k) => g.BITERS[k] === b.grade)))].join(), stations: g.world.react.stations.length }); }
   g.enterFloor(1, false); g.sim(0.1); const grown = look(g.foes.biters[0]); return { young, grown, stations, reef, deep }; });
-check('a young Tail-biter is the grown one\'s model at about 60% of its size and paler; the first band keeps its one station, the reef\'s; bands 2 to 5 have their grown ones as before, each with its station',
-  s.young.length === 6 && s.young.every((y) => y.id === 'youngbiter' && y.grade === 'young' && Math.abs(y.len / s.grown.len - 0.6) < 0.01 && Math.abs(y.tall / s.grown.tall - 0.6) < 0.01 && y.light > s.grown.light * 1.2) && s.grown.id === 'biter'
+check('a young Tail-biter is the Tail-biter\'s old model (1.10 m long, 0.67 m tall) at 60% of its size, much paler than the grown one, which is now a kitefin shark of about the old length (within 10%) with a jaw of its own; the first band keeps its one station, the reef\'s; bands 2 to 5 have their grown ones as before, each with its station',
+  s.young.length === 6 && s.young.every((y) => y.id === 'youngbiter' && y.grade === 'young' && Math.abs(y.len - 0.66) < 0.007 && Math.abs(y.tall - 0.402) < 0.005 && y.light > s.grown.light * 1.2) && s.grown.id === 'biter' && Math.abs(s.grown.len / 1.1 - 1) < 0.1 && s.grown.jaw
   && s.stations === 0 && s.reef && s.deep.map((d) => `${d.n}${d.ids}${d.grades}${d.stations}`).join(' ') === '3bitergrown1 5bitergrown1 6bitergrown1 6bitergrown1', JSON.stringify(s));
 // not hunted in the band's first 20 s: a fish that swims straight from the start to the nearest one's home and waits by it is not hunted until the band is `wake` old, and then is
 s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.hush = 0; g.run.safe = 0; for (const h of g.foes.hooks) h.pos.y += 500;

@@ -1,11 +1,12 @@
 // The Keeper's bribe (the owner's design, 28 Nov: the first band's Keeper stays a crazy-hard boss that a player normally pays, and can beat if tough).
-// At the edge of the Keeper's ground, on the side the fish comes from, stands his stone: a round stone table, its top dark slate with the price laid on it
+// On the rift's bank, to one side of the Keeper's ground (since 28 Nov: from its old place out toward the start what paying does, the seal opening, could
+// not be seen), stands his stone: a round stone table, its top dark slate with the price laid on it
 // as rings (createBoard, as the hermit crabs' table and the octopus's hoard show theirs), one ring a disc, each filled with a disc for each one the fish
-// carries; all filled, they breathe. It stands out of his reach (`BRIBE.out` from the middle of his ground: he takes up with a body only within 18 m
-// of him and within his leash and 7 m of the middle of his ground, so a fish can stop over it without the fight beginning, and one already fighting
-// him can swim out to it).
+// carries; all filled, they breathe. It stands out of his reach (at least `BRIBE.out` from the middle of his ground: he takes up with a body only within
+// 18 m of him and within his leash and 7 m of the middle of his ground, so a fish can stop at it without the fight beginning, and one already fighting
+// him can swim out to it), and far enough from the rift's line that nothing laid on it can go in. A fish comes to it from inland, facing the rift.
 //   the head brought to it and the interact key pressed (interact.js; it was the market's stop, the body let be over it), carrying `price` discs: the discs fly off the body onto the stone (`discs.take`), the rift's seal opens as it does when he
-//   falls, and he comes over, takes them up into his mouth, walks off to one side and settles there, tucked, for the rest of this dive (guards.js,
+//   falls, and he comes over, takes them up into his mouth, walks off away from it and from the rift and settles there, tucked, for the rest of this dive (guards.js,
 //   `bribe`, the `paid` / `take` / `aside` / `settled` states). He fights no more, cannot be hurt, and nothing of the beaten Keeper's is given.
 //   with too few: nothing is taken, the empty rings blink (the crabs' and the octopus's refusal) and a line says the rings are discs still to find;
 //   the stone waits `refuse` seconds before it reads the fish again.
@@ -22,9 +23,16 @@ import { INTERACT, reachOf } from './interact.js';
 export const BRIBE = {
   price: 40, // THE price, in discs (the hermit crabs' dearest shell is 40; a beaten Keeper pays out 24)
   kinds: ['keeper'], // which keepers take one (guards.js KINDS). The other three are as they were
-  // where the stone stands: `out` metres from the middle of his ground, toward the start (the side a fish comes from), turned round from that by the first
-  // of `turns` (radians) that is clear, and further out by `more` if none is; `scale`: the stone is modelled at half size and drawn twice that (so its rings read)
-  out: 24.5, more: [0, 2.5, 5], turns: [0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7, 0.95, -0.95, 1.2, -1.2],
+  // where the stone stands (the owner, 28 Nov: from the old place, 24.5 m out toward the start, what paying does could not be seen): on the rift's
+  // bank, to one side of his ground, so that the seal over the rift opens beside the fish that pays. `along`: metres along the rift from its
+  // middle, tried in turn, the side away from the mural first; `bank`: metres from the rift's line to the stone's rim (on level bank, never on the
+  // lip, so nothing laid on it can roll in); `out`: the least it may stand from the middle of his ground (nothing of it nearer than out less its
+  // radius: he takes up only with a body within his leash and 7 m of that middle, 20 m); `wide`: the least half-width of the rift beside it, so
+  // there is a seal to see; `ends`: metres it keeps back from the rift's ends. If no place on either bank is clear (none in 200 worlds tried), it
+  // stands where it stood before (stoneBefore: `before` metres toward the start, turned by the first of `turns` that is clear, and further out by
+  // `more` if none is), and the plan says `inland`.
+  out: 26, along: [23, 24.5, 26, 27.5, 29, 30.5, 32], bank: 2.4, wide: 5, ends: 7,
+  before: 24.5, more: [0, 2.5, 5], turns: [0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7, 0.95, -0.95, 1.2, -1.2],
   scale: 2, top: 1.15, foot: 0.5, tall: 0.5, post: 1.6, // in the model's size: the top's radius, the drum's radius, the drum's height, the four posts' height (drawn at `scale`)
   // the offer is the interact button (interact.js: the head within INTERACT.reach of the stone's edge, and the key pressed; it was a stop over it,
   // which George found rigid: he paid while only resting on it). refuse: seconds before a refused stone offers again
@@ -37,17 +45,41 @@ export const BRIBE = {
   },
 };
 
-// Where the stone stands (pure: reads the world, changes nothing). Returns { x, z, yaw, W: the middle of the keeper's ground } or null.
+// Where the stone stands (pure: reads the world, changes nothing). Returns { x, z, yaw, W: the middle of the keeper's ground, u: metres along the
+// rift (signed), side: +1 or -1 along it, bank: metres from the rift's line to its rim, from: metres from W } or null. yaw is the way the stone
+// faces: toward the rift, so a fish comes to it from yaw + PI (inland) and has the rift, and its seal, straight ahead beyond it.
 export function layStone(world) {
   const B = BRIBE, kg = world.keeperGround, rift = world.rift; if (!kg || !rift) return null;
-  const W = { x: kg.x, z: kg.z }, sp = world.spawn, base = Math.atan2(sp.x - W.x, sp.z - W.z), R = B.top * B.scale, wrap = world.wrap || ((d) => d);
+  const W = { x: kg.x, z: kg.z }, sp = world.spawn, R = B.top * B.scale, wrap = world.wrap || ((d) => d);
+  const far = (x, z, a, b, r) => Math.hypot(wrap(x - a), wrap(z - b)) >= r;
+  const mural = world.react?.mural, frags = world.react?.fragments || [];
+  const clear = (x, z, pad = 3) => rift.in(x, z) < -(R + pad) && world.solids.every((c) => c.off || far(x, z, c.x, c.z, c.r + R + 0.8)) && (world.sites || []).every(([sx, sz, r]) => far(x, z, sx, sz, r * 0.75 + R))
+    && (!mural || far(x, z, mural.x, mural.z, R + 4)) && frags.every((f) => far(x, z, f.x, f.z, R + 2)) && (world.urns || []).every((u) => far(x, z, u.x, u.z, R + 0.8)) && far(x, z, sp.x, sp.z, 12);
+  // on the bank: the side of the rift away from the mural first (so the two are seen apart), each `along` in turn
+  const muralSide = mural ? Math.sign(wrap(mural.x - rift.x) * rift.tx + wrap(mural.z - rift.z) * rift.tz) || 1 : 1;
+  for (const side of [-muralSide, muralSide]) for (const s of B.along) {
+    const u = side * s; if (Math.abs(u) > rift.half - B.ends || rift.w(u) < B.wide) continue;
+    const a = rift.mid(u) - rift.w(u) - R - B.bank, x = rift.x + rift.tx * u + rift.nx * a, z = rift.z + rift.tz * u + rift.nz * a;
+    const from = Math.hypot(wrap(x - W.x), wrap(z - W.z)); if (from < B.out) continue;
+    let rim = -Infinity; for (let i = 0; i < 12; i++) { const t = (i / 12) * Math.PI * 2; rim = Math.max(rim, rift.in(x + Math.sin(t) * R, z + Math.cos(t) * R)); } // the rift's line is ragged: measured round its rim
+    if (rim > -B.bank * 0.5 || !clear(x, z, -1e9)) continue;
+    return { x, z, yaw: Math.atan2(rift.nx, rift.nz), W, u, side, bank: +(-rim).toFixed(2), from }; }
+  // nowhere on either bank: where it stood before, out toward the start
+  return { ...stoneBefore(world), inland: true };
+}
+// Where the stone stood until 28 Nov (pure): `out` (24.5 m, BRIBE.before) from the middle of his ground toward the start, turned by the first of `turns` that is
+// clear. layStone falls back on it; and the first band's young Tail-biters (foes.js layYoung) are still laid clear of it as well as of the stone, so that their
+// homes, which are drawn one try after another, stand where they stood in every world (moving it freed ground in their way, and moved them in 135 worlds of 200).
+export function stoneBefore(world) {
+  const B = BRIBE, kg = world.keeperGround, rift = world.rift; if (!kg || !rift) return null;
+  const W = { x: kg.x, z: kg.z }, sp = world.spawn, base = Math.atan2(sp.x - W.x, sp.z - W.z), R = B.top * B.scale, wrap = world.wrap || ((d) => d), out = B.before;
   const far = (x, z, a, b, r) => Math.hypot(wrap(x - a), wrap(z - b)) >= r;
   const mural = world.react?.mural, frags = world.react?.fragments || [];
   const clear = (x, z) => rift.in(x, z) < -(R + 3) && world.solids.every((c) => c.off || far(x, z, c.x, c.z, c.r + R + 0.8)) && (world.sites || []).every(([sx, sz, r]) => far(x, z, sx, sz, r * 0.75 + R))
     && (!mural || far(x, z, mural.x, mural.z, R + 4)) && frags.every((f) => far(x, z, f.x, f.z, R + 2)) && (world.urns || []).every((u) => far(x, z, u.x, u.z, R + 0.8)) && far(x, z, sp.x, sp.z, 12);
-  for (const more of B.more) for (const turn of B.turns) { const a = base + turn, x = W.x + Math.sin(a) * (B.out + more), z = W.z + Math.cos(a) * (B.out + more);
-    if (clear(x, z)) return { x, z, yaw: Math.atan2(W.x - x, W.z - z), W, turn, more }; }
-  const x = W.x + Math.sin(base) * B.out, z = W.z + Math.cos(base) * B.out; return { x, z, yaw: Math.atan2(W.x - x, W.z - z), W, turn: 0, more: 0, crowded: true }; // nothing clear: where it was meant to be
+  for (const more of B.more) for (const turn of B.turns) { const a = base + turn, x = W.x + Math.sin(a) * (out + more), z = W.z + Math.cos(a) * (out + more);
+    if (clear(x, z)) return { x, z, yaw: Math.atan2(W.x - x, W.z - z), W, turn, more, from: out + more }; }
+  const x = W.x + Math.sin(base) * out, z = W.z + Math.cos(base) * out; return { x, z, yaw: Math.atan2(W.x - x, W.z - z), W, turn: 0, more: 0, crowded: true, from: out }; // nothing clear: where it was meant to be
 }
 
 // The stone in the dive. hooks, from main.js: rig; playing(); purse(); kinds(); pay(n, to(i)); discMat; say(id, text); tell(text, secs, o); moment(kind)

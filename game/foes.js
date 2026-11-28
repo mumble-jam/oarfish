@@ -5,13 +5,13 @@ import * as THREE from 'three';
 import { rng, clamp, soup, M, glowTexture } from './geo.js';
 import { alive } from './kit.js';
 import { make, geometry } from './npc.js';
-import { layStone } from './bribe.js';
+import { layStone, stoneBefore } from './bribe.js';
 import { layGarden } from './garden.js';
 import { shellSpots } from './shells.js';
 
 // ---------------------------------------------------------------- the grades of tail-biter: every number of how each hunts, in one place
 // A band says which grade its biters are in FLOORS (world.js, `grade`; 'grown' where it says nothing) and how many (`biters`).
-//   look    the component it wears (npc.js: 'biter', or 'youngbiter', the same model at YOUNG.size and paler)
+//   look    the component it wears (npc.js: 'biter', the kitefin shark; or 'youngbiter', the Tail-biter's old model at YOUNG.size and paler)
 //   bite    segments a bite takes
 //   hunt    how fast it chases (m/s); the fish swims at 3.3 and sprints at 6.4 (rig.js SPEED)
 //   roam    how fast it wanders about its home
@@ -33,7 +33,7 @@ export const BITERS = {
     // there is room, else both on one); apart: metres between any two; nursery: metres clear of the nursery's way from its first lesson (`from` m out:
     // the first hoop) to past its jar, and of every lesson on it, measured whether or not this dive opens in the nursery (the start itself is not
     // counted: the first pair is nearer it than that, and `wake` keeps the opening quiet); keeper: metres from the middle of the Keeper's ground
-    // (the first; the second where a world has no room at the first); stone: metres from the Keeper's stone (bribe.js layStone: it never roams over it);
+    // (the first; the second where a world has no room at the first); stone: metres from the Keeper's stone (bribe.js layStone: it never roams over it), and from where it stood before 28 Nov (stoneBefore: so the homes did not move when it did);
     // garden: metres clear of the octopus's garden past its own ground (garden.js layGarden: out of its reach); rift: metres back from the rift's
     // edge; room: metres clear of the bloom and the quiet side's places (the kelp forest lies on the far side from the nursery); wider: metres a
     // pair's window is widened by, both ways (once, then twice), in a world with no room for it in its own (counted by tools/biters_fn.mjs)
@@ -55,11 +55,11 @@ export function layYoung(w, seed) {
   const toWay = (x, z) => { const dx = wrap(x - s0.x), dz = wrap(z - s0.z), t = Math.max(L.from, Math.min(56, dx * nux + dz * nuz)); return Math.hypot(dx - nux * t, dz - nuz * t); };
   // and its lessons, off the middle of the way (world.js: the hoops, the pens, the carved coil, the jar; metres out from the start, metres aside)
   const lessons = [[12.5, 0], [18.5, 1.8], [24.5, -1.8], [31, 0], [31, 3.6], [38, 5.2], [38, -5.2], [46, 0], [53.5, 0]].map(([t, side]) => [s0.x + nux * t + nuz * side, s0.z + nuz * t - nux * side]);
-  const kg = w.keeperGround, bloom = w.bloom, quiet = w.quiet, stone = layStone(w);
+  const kg = w.keeperGround, bloom = w.bloom, quiet = w.quiet, stone = layStone(w), before = stoneBefore(w);
   const garden = layGarden(w, seed, w.index, shellSpots(w, { seed, floor: w.index, count: w.hall ? 2 : 3 })); // where main.js lays it, from the same numbers
   let kd = L.keeper[0];
   const free = (x, z) => toWay(x, z) > L.nursery && lessons.every(([lx, lz]) => far(x, z, lx, lz, L.nursery)) && w.rift.in(x, z) < -L.rift && (!kg || far(x, z, kg.x, kg.z, kd))
-    && (!stone || far(x, z, stone.x, stone.z, L.stone)) && (!garden || far(x, z, garden.x, garden.z, garden.R + L.garden))
+    && (!stone || far(x, z, stone.x, stone.z, L.stone)) && (!before || far(x, z, before.x, before.z, L.stone)) && (!garden || far(x, z, garden.x, garden.z, garden.R + L.garden))
     && (!bloom || far(x, z, bloom.x, bloom.z, bloom.R + L.room))
     && (!quiet || quiet.places.every((p) => far(x, z, p.x, p.z, p.R + L.room)))
     && (w.solids || []).every((c) => far(x, z, c.x, c.z, c.r + 2));
@@ -115,17 +115,24 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   for (let i = 0; i < (laid ? laid.length : F.biters); i++) {
     let [x, z] = laid ? laid[i] : world.spots.biters[i] || world.openSpot(26); // in the shearing stalls, where there are any
     const st = world.react?.stations?.[0]; if (st && i >= F.biters - 2) { const a = st.yaw + (i - F.biters) * 2.4; x = st.x + Math.sin(a) * 15; z = st.z + Math.cos(a) * 15; } // and two of them keep near the cleaning station, where things hold still
-    const actor = cast(GR.look), mesh = actor.object;
+    biter(x, z, GR, !!laid, () => (laid ? laid[i][2] : rand() * 6));
+  }
+  // one tail-biter of a grade, at home at (x, z); wig: its own phase (a function, so the run of numbers is drawn where it always was)
+  function biter(x, z, GR, laid, wig) {
+    const actor = cast(GR.look), mesh = actor.object; actor.depth?.(world.index); // (a kitefin's own light, by band: npc.js)
     const pos = new THREE.Vector3(x, world.height(x, z) + 2.6, z);
     const mark = sprite('#ff9db8', laid ? actor.spec.length : 0.9); mark.position.y = laid ? actor.spec.length / 2 : 0.45; mark.visible = false; mesh.add(mark); // lit while a bait has it
-    biters.push({ mesh, actor, mark, pos, home: pos.clone(), vel: new THREE.Vector3(), wander: pos.clone(), state: 'roam', t: 0, cool: 2, alive: true, lured: null, grade: GR, chase: 0, wake: GR.wake, wig: laid ? laid[i][2] : rand() * 6 });
+    const b = { mesh, actor, mark, pos, home: pos.clone(), vel: new THREE.Vector3(), wander: pos.clone(), state: 'roam', t: 0, cool: 2, alive: true, lured: null, grade: GR, chase: 0, wake: GR.wake, wig: wig() };
+    biters.push(b); return b;
   }
+  // the Workbench's 'Bring a grown Tail-biter' (main.js): one more of the grown grade, at home at (x, z), in any band; it draws nothing from the band's run
+  const bring = (x, z) => { const b = biter(x, z, BITERS.grown, false, () => Math.random() * 6); b.wake = 0; b.cool = 0; b.brought = true; return b; };
   function updateBiter(b, dt, ctx) {
     near(b.pos, ctx.focus); near(b.home, ctx.focus); near(b.wander, ctx.focus);
     const J = ctx.joints, N = J.length - 1;
     b.t -= dt; b.cool -= dt;
     const G = b.grade;
-    let speed = G.roam;
+    let speed = G.roam, gap = Infinity; // gap: how far the part of the body it hunts is (its look drops its jaw as it closes: npc.js `mood`)
     const aim = v;
     const decoy = pieces.find((p) => p.kind === 'decoy' && p.life > 0.3 && p.pos.distanceTo(b.pos) < p.pull);
     if (b.lured && (b.lured.dead || (b.state !== 'decoy' && b.state !== 'chew'))) b.lured = null;
@@ -158,7 +165,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
       for (let j = Math.ceil(N * 0.5); j <= N; j++) { const d = b.pos.distanceToSquared(J[j]); if (d < bd) { bd = d; best = j; } }
       bd = Math.sqrt(bd);
       if (b.cool <= 0 && bd < G.sense && !game.safe() && ctx.time >= b.wake) {
-        b.state = 'hunt'; aim.copy(J[best]); speed = G.hunt; b.chase += dt;
+        b.state = 'hunt'; aim.copy(J[best]); speed = G.hunt; b.chase += dt; gap = bd;
         if (bd < 0.42 && game.bite(G.bite, best, b.pos, 'biter')) {
           b.state = 'chew'; b.t = 3.5; b.chase = 0;
           b.wander.subVectors(b.pos, ctx.snout).setLength(6).add(b.pos);
@@ -177,7 +184,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     world.pushOut(b.pos, 0.3);
     b.pos.y = clamp(b.pos.y, world.height(b.pos.x, b.pos.z) + 0.5, world.ceiling);
     b.wig += dt * (4 + b.vel.length() * 3);
-    b.mesh.position.copy(b.pos); b.actor.tick(dt, b.vel.length());
+    b.mesh.position.copy(b.pos); b.actor.tick(dt, b.vel.length()); b.actor.mood?.(dt, { state: b.state, near: gap });
     if (b.vel.lengthSq() > 1e-4) {
       b.mesh.rotation.y = Math.atan2(b.vel.x, b.vel.z) + Math.sin(b.wig) * 0.05;
       b.mesh.rotation.x = -Math.atan2(b.vel.y, Math.hypot(b.vel.x, b.vel.z));
@@ -432,5 +439,5 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
 
   // something has made the tail-biters near `pos` start back: for `seconds` they make off from the head
   function startle(pos, radius, seconds) { let n = 0; for (const b of biters) if (b.alive && b.state !== 'stun' && b.state !== 'chew' && b.pos.distanceTo(pos) < radius) { b.state = 'flee'; b.t = seconds; n++; } return n; }
-  return { update, catchWith, ram, stun, startle, blast, kill, spawnPiece, dispose, state, biters, anglers, hooks, pieces, mines, leeches };
+  return { update, catchWith, ram, stun, startle, blast, kill, spawnPiece, dispose, state, biters, anglers, hooks, pieces, mines, leeches, bring };
 }

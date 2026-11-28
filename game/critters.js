@@ -64,7 +64,8 @@ export function pilot(pal) {
   return m.geometry();
 }
 
-// ---------------------------------------------------------------- the tail-biter: a deep-chested thing with an underbite
+// ---------------------------------------------------------------- the tail-biter as it was: a deep-chested thing with an underbite. Since 28 Nov only the young
+// Tail-biters of the first band wear it (npc.js 'youngbiter'); the grown one is the kitefin shark, below
 export function biter(pal) {
   const m = mesher(), { back, flank, bar, belly, fins: red, finDark: redDark, jaw: dark } = pal;
   hull(m, [[0.44, 0.014, 0.022, 0.022, -0.02], [0.36, 0.06, 0.075, 0.06, -0.01], [0.24, 0.1, 0.14, 0.12], [0.08, 0.125, 0.2, 0.18], [-0.1, 0.11, 0.17, 0.15], [-0.26, 0.06, 0.09, 0.08], [-0.36, 0.025, 0.045, 0.045]],
@@ -80,6 +81,65 @@ export function biter(pal) {
   both((s) => { m.fin([[s * 0.11, -0.03, 0.12], [s * 0.115, -0.11, 0.06]], [[s * 0.23, -0.1, -0.06], [s * 0.15, -0.2, -0.02]], [red]);
     m.tri([s * 0.105, 0.1, 0.19], [s * 0.118, -0.06, 0.16], [s * 0.116, 0.02, 0.13], dark); // the gill
     m.eye([s * 0.079, 0.055, 0.285], [s, 0.2, 0.35], 0.034, { iris: pal.eye, glow: true, slit: true }); });
+  return m.geometry();
+}
+
+// ---------------------------------------------------------------- the grown tail-biter: a kitefin shark (Dalatias licha)
+// The owner's design brief (28 Nov) gives the hunters real animals: the young Tail-biters of the first band are cookiecutter sharks (their look, `biter`
+// above, is not changed yet), the grown one of the deeper bands is a kitefin shark. True of the kitefin (Wikipedia, "Kitefin shark", and FishBase,
+// Dalatias licha): a moderately long, stocky, cigar-shaped body, uniformly dark brown to grey; a very short, rounded snout; large eyes and spiracles;
+// thick, fringed lips; small spike-like upper teeth and much larger knife-like lower teeth, serrated, whose bases interlock into one cutting edge, with
+// which it takes chunks out of animals bigger than itself, as the cookiecutter does; two small dorsal fins with no spines, the first starting behind the
+// pectorals' free rear tips and a little smaller than the second, which starts over the pelvic fins; short rounded pectorals; no anal fin; a tail with a
+// long upper lobe notched near its tip and a lower lobe barely there; the fins' trailing edges white or see-through, the tail's tip black; most are
+// 1 to 1.4 m long. It is the largest known luminous vertebrate: its light comes from photophores on its belly and flanks, blue-green (Mallefet et al.
+// 2021, Frontiers in Marine Science). Here: the length of the old Tail-biter (1.15 m nose to tail tip), dark, the trait the lower jaw's row of teeth,
+// shown as the jaw drops on the way in; the light a speckle of self-lit faces on the belly and lower flanks, whose brightness its component turns up
+// band by band (npc.js, `deep`), so that it is a dark shape in the light and faintly lit in the deep. The lower jaw is a piece of its own
+// (`kitefinJaw`), modelled where it sits so that the swim bends it as it bends the head, and hinged at KITEFIN.hinge.
+export const KITEFIN = { hinge: [0, -0.068, 0.29] };
+const KF_BODY = [[0.448, 0.022, 0.022, 0.016, -0.004], [0.432, 0.062, 0.058, 0.04, 0], [0.4, 0.092, 0.086, 0.054, 0], [0.35, 0.112, 0.108, 0.066, 0], [0.29, 0.124, 0.122, 0.086, 0],
+  [0.2, 0.132, 0.132, 0.112, 0], [0.08, 0.132, 0.134, 0.118, 0], [-0.04, 0.122, 0.124, 0.11, 0], [-0.15, 0.104, 0.106, 0.094, 0.004], [-0.26, 0.078, 0.08, 0.068, 0.008],
+  [-0.35, 0.05, 0.054, 0.044, 0.012], [-0.42, 0.028, 0.034, 0.026, 0.014], [-0.45, 0.02, 0.028, 0.02, 0.016]];
+// the body's section at z, between the rings above: [half-width, up, down, lift]
+const kfAt = (z) => { const S = KF_BODY; if (z >= S[0][0]) return S[0].slice(1); for (let i = 0; i + 1 < S.length; i++) { const a = S[i], b = S[i + 1]; if (z <= a[0] && z >= b[0]) { const t = (a[0] - z) / (a[0] - b[0]); return [1, 2, 3, 4].map((k) => a[k] + (b[k] - a[k]) * t); } } return S[S.length - 1].slice(1); };
+// a point on the body's skin at z, `ang` round from the back by the animal's left, `out` metres off it
+const kfSkin = (z, ang, out = 0) => { const [w, up, dn, y] = kfAt(z), c = Math.cos(ang), r = c >= 0 ? up : dn; return [Math.sin(ang) * (w + out), y + c * (r + out), z]; };
+export function kitefin(pal) {
+  const m = mesher(), { back, flank, belly, fins: fin, edge, mouth, lum } = pal, pale = tint(fin, edge, 0.6), spot = dim(back, 0.8), tip = dim(fin, 0.4);
+  m.skin(KF_BODY.map(([z, w, up, dn, y]) => ringZ(z, w, up, dn, y, 8)), (i, k) => (k === 0 || k === 7 ? ((i * 3 + k) % 7 === 0 && i > 3 && i < 9 ? spot : back) : k === 1 || k === 6 ? flank : k === 2 || k === 5 ? [flank, flank] : belly));
+  // the roof of the mouth, just under the head's skin, seen only when the jaw drops, and the small spiked upper teeth round it
+  const H = KITEFIN.hinge, U = (t, y) => [0.074 * Math.sin(t), y, 0.3 + 0.115 * Math.cos(t)], roofY = (z) => kfAt(z)[3] - kfAt(z)[2] - 0.004;
+  for (let i = 0; i < 8; i++) { const t0 = -1.3 + (2.6 * i) / 8, t1 = -1.3 + (2.6 * (i + 1)) / 8, a = U(t0, 0), b = U(t1, 0); m.tri([0, roofY(0.31), 0.31], [a[0], roofY(a[2]), a[2]], [b[0], roofY(b[2]), b[2]], mouth); }
+  for (let i = 0; i < 11; i++) { const t = -1.15 + (2.3 * i) / 10, p = U(t, 0), y = roofY(p[2]); tooth(m, [p[0] * 0.94, y, p[2] - 0.004], [p[0] * 0.9, y - 0.014, p[2] - 0.006], 0.006); }
+  // the eyes, large, and the spiracle behind each; five small gill slits low on the flank
+  both((s) => { m.eye([s * 0.098, 0.048, 0.336], [s, 0.22, 0.38], 0.042, { iris: pal.eye, glow: true });
+    m.tri([s * 0.104, 0.07, 0.275], [s * 0.1, 0.085, 0.262], [s * 0.106, 0.064, 0.255], mouth);
+    for (let g = 0; g < 5; g++) { const z = 0.232 - g * 0.017, [w] = kfAt(z), x = s * (w + 0.002); m.quad([x, 0.03, z], [x, 0.03, z - 0.005], [x, -0.045, z - 0.009], [x, -0.045, z - 0.004], mouth); }
+    // the pectorals, short and rounded, the trailing edge pale
+    m.tri([s * 0.118, -0.05, 0.2], [s * 0.11, -0.075, 0.1], [s * 0.27, -0.14, 0.05], fin).tri([s * 0.11, -0.075, 0.1], [s * 0.2, -0.13, -0.03], [s * 0.27, -0.14, 0.05], [fin, pale, pale]);
+    // the pelvics
+    m.tri([s * 0.05, -0.095, -0.17], [s * 0.042, -0.085, -0.255], [s * 0.13, -0.135, -0.29], [fin, fin, pale]); });
+  // two small dorsals with no spines, set far back, the second a little the larger; no anal fin
+  m.tri([0, 0.13, 0.0], [0, 0.205, -0.085], [0, 0.118, -0.125], fin).tri([0, 0.118, -0.125], [0, 0.205, -0.085], [0, 0.128, -0.16], [fin, pale, pale]);
+  m.tri([0, 0.098, -0.2], [0, 0.19, -0.285], [0, 0.066, -0.335], fin).tri([0, 0.066, -0.335], [0, 0.19, -0.285], [0, 0.076, -0.378], [fin, pale, pale]);
+  // the tail: a long upper lobe notched near its black tip, the lower lobe barely there, the trailing edge pale
+  const C = [0, 0.045, -0.535], T = [[0, 0.034, -0.425], [0, 0.098, -0.52], [0, 0.15, -0.615], [0, 0.192, -0.712], [0, 0.112, -0.72], [0, 0.092, -0.658], [0, 0.034, -0.592], [0, -0.088, -0.535], [0, -0.024, -0.432]];
+  const TC = [fin, fin, fin, tip, tip, pale, pale, pale, fin];
+  for (let i = 0; i + 1 < T.length; i++) m.tri(C, T[i], T[i + 1], [fin, TC[i], TC[i + 1]]);
+  // its light: a speckle of photophores over the belly and the lower flanks, thicker underneath, each a little self-lit face just off the skin
+  for (let i = 0; i < 96; i++) { const h = (n) => { const x = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
+    const z = 0.3 - h(1) * 0.68, under = h(2) < 0.6, ang = Math.PI + (h(3) - 0.5) * (under ? 1.3 : 0.5) + (under ? 0 : (h(4) < 0.5 ? -1 : 1) * 1.05);
+    if (z < -0.36) continue; const r = 0.008 + h(5) * 0.008, p = kfSkin(z, ang, 0.003), q = kfSkin(z - r * 1.4, ang + r * 4, 0.003), o = kfSkin(z - r * 0.4, ang - r * 5, 0.003); m.tri(p, q, o, lum, true); }
+  return m.geometry();
+}
+// the kitefin's lower jaw: thick lips, and the row of big knife-like teeth set edge to edge along its rim. Modelled where it sits on the head (so the
+// swim bends it as it bends the head); the component hangs it on a pivot at KITEFIN.hinge and turns it down to bite
+export function kitefinJaw(pal) {
+  const m = mesher(), { mouth } = pal, lip = tint(pal.flank, pal.edge, 0.22), lipPale = tint(pal.flank, pal.edge, 0.34);
+  hull(m, [[0.285, 0.098, 0.012, 0.03, -0.072], [0.34, 0.088, 0.014, 0.032, -0.07], [0.395, 0.064, 0.014, 0.028, -0.062], [0.428, 0.032, 0.012, 0.02, -0.056], [0.442, 0.008, 0.006, 0.01, -0.054]], (i, k, n) => (k === 0 || k === n - 1 ? mouth : (i + k) % 2 ? lip : lipPale), 6);
+  for (let i = 0; i < 11; i++) { const t0 = -1.2 + (2.4 * i) / 11, t1 = -1.2 + (2.4 * (i + 1)) / 11, P = (t) => [0.068 * Math.sin(t), -0.058, 0.305 + 0.118 * Math.cos(t)], a = P(t0), b = P(t1), mid = P((t0 + t1) / 2);
+    m.tri(a, b, [mid[0] * 0.97, -0.024, mid[2] - 0.003], [CREAM, CREAM, '#ffffff']); } // edge to edge, each a broad blade
   return m.geometry();
 }
 

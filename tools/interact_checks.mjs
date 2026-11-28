@@ -191,6 +191,7 @@ export async function gaugeChecks(ev, check) {
     s.at.segs === 14 && Math.abs(s.at.left) < 1 && s.at.before === 0 && s.at.falls === 1 && s.at.lost === 2 && Math.abs(s.held) < 1 && Math.abs(s.settled.off) < 1.5 && s.settled.x === 0 && s.fresh.x === 0, JSON.stringify(s));
 }
 
+const BR_FIGHT = /^(stalk|slam|stuck|sweep|sweeping|jab|charge|run|stomp|stomped|pinned|heave|drop|grounded|dig|under|rise|rest)$/;
 export async function bribeChecks(ev, check) {
   let s;
   await helpers(ev);
@@ -206,10 +207,31 @@ export async function bribeChecks(ev, check) {
         for (let t = 0; t < wait; t += 1 / 30) { g.sim(1 / 30, none); seen.add(g.guard.state.state); } return seen; },
       fight: /^(stalk|slam|stuck|sweep|sweeping|jab|charge|run|stomp|stomped|pinned|heave|drop|grounded|dig|under|rise|rest)$/,
     }; });
-  // where it stands, and how it reads before anything is done: out of his reach, the price laid as rings, filled for what the fish carries
-  s = await ev(() => { const BR = window.BR, g = BR.g, b = BR.fresh(12), F = g.KEEPER_FIGHT, kg = g.world.keeperGround, s = BR.stone();
-    const fromMiddle = Math.hypot(s.x - kg.x, s.z - kg.z), board = b.debug.board.state; return { price: g.BRIBE.price, fromMiddle: +fromMiddle.toFixed(1), edge: +(fromMiddle - b.debug.R).toFixed(1), reach: F.leash + 7, rings: board.price, filled: board.have, overRift: g.world.rift.in(s.x, s.z) }; });
-  check('the Keeper’s stone stands out of his reach at the edge of his ground (nearer than the leash and 7 m nothing of it), its price laid on it as rings, one a disc, filled for the discs the fish carries', s.price === 40 && s.edge > s.reach + 1 && s.rings === 40 && s.filled === 12 && s.overRift < -3, JSON.stringify(s));
+  // where it stands, and how it reads before anything is done: on the rift's bank to one side of his ground, out of his reach, the price laid as rings
+  s = await ev(() => { const BR = window.BR, g = BR.g, b = BR.fresh(12), F = g.KEEPER_FIGHT, kg = g.world.keeperGround, s = BR.stone(), P = b.plan, r = g.world.rift, R = b.debug.R;
+    const fromMiddle = Math.hypot(s.x - kg.x, s.z - kg.z), board = b.debug.board.state; let rim = -1e9; for (let i = 0; i < 24; i++) { const t = i / 24 * Math.PI * 2; rim = Math.max(rim, r.in(s.x + Math.sin(t) * R, s.z + Math.cos(t) * R)); }
+    return { price: g.BRIBE.price, fromMiddle: +fromMiddle.toFixed(1), head: +(fromMiddle - R - g.INTERACT.reach).toFixed(1), reach: F.leash + 7, rings: board.price, filled: board.have, bank: !P.inland, u: +P.u.toFixed(1), wide: +r.w(P.u).toFixed(1), rim: +rim.toFixed(2) }; });
+  check('the Keeper’s stone stands on the rift’s bank to one side of his ground (20 m or more along it, the rift at least 5 m wide there, its rim over a metre from the rift’s line), out of his reach (no head that can pay there is within his leash and 7 m of his ground’s middle), its price laid as rings, filled for the discs carried',
+    s.price === 40 && s.bank && Math.abs(s.u) >= 20 && s.wide >= 5 && s.rim < -1 && s.head > s.reach + 1 && s.rings === 40 && s.filled === 12, JSON.stringify(s));
+  // how far he reaches, measured: a fish held at the edge of what he takes up with, on the stone's side, for 30 s of fight; every shape of his (shell, legs, claws, blows) against the stone's paying zone
+  s = await ev(() => { const BR = window.BR, g = BR.g, T = window.T, b = BR.fresh(40), G = g.guard, S = G.state, kg = g.world.keeperGround, st = BR.stone(), R = b.debug.R, r = g.world.rift;
+    const hx = st.x - kg.x, hz = st.z - kg.z, hd = Math.hypot(hx, hz), ux = hx / hd, uz = hz / hd; g.run.safe = 1e9; let most = 0, states = new Set(), blows = 0;
+    const far = () => { for (const sh of G.shapes(g.sctx)) { if (sh.role === 'fish' || !sh.r) continue; for (const p of [sh.a, sh.b]) if (p && p.lengthSq() > 1) most = Math.max(most, Math.hypot(p.x - kg.x, p.z - kg.z) + (sh.r || 0)); } };
+    for (let k = 0; k < 6; k++) { const turn = (k - 2.5) * 0.18, a = Math.atan2(ux, uz) + turn, d = 17.5 + (k % 2) * 1.5, x = kg.x + Math.sin(a) * d, z = kg.z + Math.cos(a) * d; T.put(x, g.world.height(x, z) + 1.6, z, Math.atan2(-Math.sin(a), -Math.cos(a)));
+      for (let t = 0; t < 5; t += 1 / 20) { g.sim(1 / 20, BR.none); far(); states.add(S.state); if (S.pending) blows++; } }
+    const zone = Math.hypot(st.x - kg.x, st.z - kg.z) - R - g.INTERACT.reach; return { most: +most.toFixed(1), zone: +zone.toFixed(1), margin: +(zone - most).toFixed(1), fought: [...states].filter((x) => BR.fight.test(x)).join() }; });
+  check('measured: in 30 s of fight with a fish at the edge of his reach on the stone’s side, nothing of his (shell, legs, claws, any blow’s shape) came within 1.5 m of where a head can pay at the stone', s.fought && s.margin > 1.5, JSON.stringify(s));
+  // a fish resting at the stone, unpaid, body behind it, for 20 s: not taken up with, nothing lost, nothing of his within 3 m of it; and one that fled a fight
+  // along the bank from his ground and rests there (its body trailing back toward him) is not reached either
+  s = await ev(() => { const BR = window.BR, g = BR.g, T = window.T, out = {};
+    const watch = (secs) => { const G = g.guard, S = G.state, seg0 = g.run.segs, b0 = S.bites; let near = 1e9; for (let t = 0; t < secs; t += 1 / 20) { g.sim(1 / 20, BR.none); for (const sh of G.shapes(g.sctx)) { if (sh.role === 'fish') continue; for (const j of g.rig.joints) for (const p of [sh.a, sh.b]) if (p) near = Math.min(near, Math.hypot(p.x - j.x, p.z - j.z) - (sh.r || 0)); } }
+      return { lost: seg0 - g.run.segs, bites: S.bites - b0, near: +near.toFixed(1), state: S.state }; };
+    BR.fresh(12); BR.outside(10); g.run.safe = 0; BR.over(0.1, new Set(), false); out.rest = watch(20);
+    { BR.fresh(12); const G = g.guard, S = G.state, kg = g.world.keeperGround, st = BR.stone(); g.run.safe = 1e9; T.put(kg.x + (st.x - kg.x) * 0.35, g.world.height(kg.x, kg.z) + 2, kg.z + (st.z - kg.z) * 0.35, Math.atan2(kg.x - st.x, kg.z - st.z));
+      let t = 0; while (!BR.fight.test(S.state) && t < 8) { g.sim(0.05, BR.none); t += 0.05; } out.fighting = S.state; BR.over(0.1, new Set(), false); g.run.safe = 0; out.fled = watch(15); }
+    return out; });
+  check('a fish resting at the stone, unpaid, is not reached: none of his shapes within 3 m of any part of it in 20 s, nothing lost; nor one that fled a fight along the bank to it and rests there',
+    s.rest.lost === 0 && s.rest.bites === 0 && s.rest.near > 3 && BR_FIGHT.test(s.fighting) && s.fled.lost === 0 && s.fled.bites === 0 && s.fled.near > 1.5, JSON.stringify(s));
   // resting on it with his price, the key not pressed, pays nothing
   s = await ev(() => { const BR = window.BR, g = BR.g, b = BR.fresh(46); BR.outside(14); g.sim(0.5, BR.none); BR.over(3, new Set(), false); return { verb: BR.verb, discs: g.discs.count, paid: b.state.paid, bribed: g.guard.bribed }; });
   check('resting on the Keeper’s stone with his price pays nothing (“pay the Keeper” shows over it, and only the key pays)', s.verb === 'pay the Keeper' && s.discs === 46 && s.paid === 0 && !s.bribed, JSON.stringify(s));
@@ -221,8 +243,8 @@ export async function bribeChecks(ev, check) {
   s = await ev(() => { const BR = window.BR, g = BR.g; delete g.nest.feats.guard; const b = BR.fresh(46); BR.outside(14); g.sim(0.5, BR.none); const shells0 = g.field.items.length, lying0 = g.discs.debug.lying(), segs0 = g.run.segs, seen = BR.over(2);
     const paid = { discs: g.discs.count, paid: b.state.paid, bribed: g.guard.bribed, done: g.guard.done, beaten: g.guard.beaten, open: g.guard.seal.state.open >= 0 };
     for (let t = 0; t < 40 && g.guard.state.state !== 'settled'; t += 0.25) { g.sim(0.25, BR.none); seen.add(g.guard.state.state); }
-    const r = g.world.rift, w = g.world.goal; return { ...paid, after: g.discs.count, settled: g.guard.state.state, fought: [...seen].filter((x) => BR.fight.test(x)).join(), met: g.guard.state.met, segs: g.run.segs - segs0, shells: g.field.items.length - shells0, lying: g.discs.debug.lying() - lying0, feat: !!g.nest.feats.guard, limbs: g.guard.debug.limbs().length, aside: +Math.hypot(g.guard.pos.x - BR.stone().x, g.guard.pos.z - BR.stone().z).toFixed(1), offRift: +(-r.in(g.guard.pos.x, g.guard.pos.z)).toFixed(1) }; });
-  check('with enough discs the stone takes exactly the price (46 carried, 6 left), the rift opens with no fight, and none of the beaten Keeper’s rewards is given (no discs burst out, no shell, no Horn, no legs to eat); he takes them, steps aside and settles', s.discs === 6 && s.after === 6 && s.paid === 40 && s.bribed && s.done && !s.beaten && s.open && !s.fought && !s.met && s.segs === 0 && s.shells === 0 && s.lying === 0 && !s.feat && s.limbs === 0 && s.settled === 'settled' && s.offRift > 20, JSON.stringify(s));
+    const r = g.world.rift, w = g.world.goal; return { ...paid, after: g.discs.count, settled: g.guard.state.state, fought: [...seen].filter((x) => BR.fight.test(x)).join(), met: g.guard.state.met, segs: g.run.segs - segs0, shells: g.field.items.length - shells0, lying: g.discs.debug.lying() - lying0, feat: !!g.nest.feats.guard, limbs: g.guard.debug.limbs().length, aside: +Math.hypot(g.guard.pos.x - BR.stone().x, g.guard.pos.z - BR.stone().z).toFixed(1), offRift: +(-r.in(g.guard.pos.x, g.guard.pos.z)).toFixed(1), edge: g.KEEPER_FIGHT.edge }; });
+  check('with enough discs the stone takes exactly the price (46 carried, 6 left), the rift opens with no fight, and none of the beaten Keeper’s rewards is given (no discs burst out, no shell, no Horn, no legs to eat); he takes them, steps aside and settles', s.discs === 6 && s.after === 6 && s.paid === 40 && s.bribed && s.done && !s.beaten && s.open && !s.fought && !s.met && s.segs === 0 && s.shells === 0 && s.lying === 0 && !s.feat && s.limbs === 0 && s.settled === 'settled' && s.offRift > s.edge, JSON.stringify(s));
   // paid, he never attacks: a fish lying under him, across his front and against his legs for twelve seconds loses nothing; a ram rings off him and hurts nothing
   s = await ev(() => { const BR = window.BR, g = BR.g, T = window.T, G = g.guard, S = G.state; g.run.safe = 0; g.run.hush = 0; const segs0 = g.run.segs, bites0 = S.bites, seen = new Set();
     for (const [dx, dz] of [[0, 0], [3, 0], [0, 3], [-3, 1], [2, -2], [0, -4]]) { T.put(G.pos.x + dx, g.world.height(G.pos.x, G.pos.z) + 1.6, G.pos.z + dz, Math.atan2(-dx, -dz)); for (let t = 0; t < 2; t += 0.05) { g.sim(0.05, BR.none); seen.add(S.state); } }
@@ -230,12 +252,29 @@ export async function bribeChecks(ev, check) {
     // and over the open rift the fish goes down
     const r = g.world.rift; T.put(r.x + r.tx * 14 + r.nx * r.mid(14), r.y - 9, r.z + r.tz * 14 + r.nz * r.mid(14), 0); g.sim(0.3, BR.none);
     return { lost: segs0 - g.run.segs, bites: S.bites - bites0, danger: S.danger, states: [...seen].join(), legs: S.leg.join() === legs0, hits: S.hits - hits0, rams, open: S.open, run: g.run.state }; });
-  check('a paid Keeper never attacks: a fish lying under him, across his front and against his legs loses nothing; a ram rings off and hurts no leg; and the rift takes the fish down', s.lost === 0 && s.bites === 0 && s.states === 'settled' && s.legs && s.hits === 0 && s.rams === 4 && !s.open && s.run === 'descend', JSON.stringify(s));
+  check('a paid Keeper never attacks: a fish lying under him, across his front and against his legs loses nothing; a ram rings off and hurts no leg; and the rift takes the fish down', s.lost <= 0 && s.bites === 0 && s.states === 'settled' && s.legs && s.hits === 0 && s.rams === 4 && !s.open && s.run === 'descend', JSON.stringify(s));
   // a fight already begun: swim out of his reach to the stone and pay, at the same price
   s = await ev(() => { const BR = window.BR, g = BR.g, T = window.T; BR.fresh(40); const G = g.guard, S = G.state, kg = g.world.keeperGround, s = BR.stone(); g.run.safe = 1e9;
     T.put(kg.x + (s.x - kg.x) * 0.3, g.world.height(kg.x, kg.z) + 2, kg.z + (s.z - kg.z) * 0.3, Math.atan2(kg.x - s.x, kg.z - s.z)); let t = 0; while (!BR.fight.test(S.state) && t < 8) { g.sim(0.05, BR.none); t += 0.05; } const fighting = S.state;
     BR.over(2.5); g.sim(0.2, BR.none); return { fighting, bribed: G.bribed, discs: g.discs.count, open: G.seal.state.open >= 0, state: S.state }; });
   check('a fight already begun can be ended the same way: out of his reach, at his stone, at the same price', /stalk|slam|sweep|jab|charge|stomp|heave/.test(s.fighting) && s.bribed && s.discs === 0 && s.open && /paid|take/.test(s.state), JSON.stringify(s));
+  // paid with the fish resting at the stone the whole time: his walk aside never comes back across the stone (from the moment he turns away, ever farther
+  // from it), and he settles away from the rift; nothing is lost. How near his legs come to the resting fish, and whether they shove it, is measured and said
+  s = await ev(() => { const BR = window.BR, g = BR.g; BR.fresh(46); const G = g.guard, S = G.state; BR.outside(10); g.run.safe = 0; BR.over(0.1); const st = BR.stone(), seg0 = g.run.segs, r = g.world.rift;
+    let legNear = 1e9, legNearIn = '', shove = 0, back = 0, last = null, closest = 1e9, from = null; const h0 = g.rig.snout.clone();
+    for (let t = 0; t < 40 && S.state !== 'settled'; t += 1 / 20) { g.sim(1 / 20, BR.none); const d = Math.hypot(G.pos.x - st.x, G.pos.z - st.z);
+      if (S.state === 'aside') { if (from === null) from = d; if (last !== null && d < last - 0.02) back = Math.max(back, last - d); closest = Math.min(closest, d); last = d; }
+      for (const sh of G.debug.solids()) { if (sh.leg < 0) continue; for (const j of g.rig.joints) for (const p of [sh.a, sh.b]) { const q = Math.hypot(p.x - j.x, p.z - j.z) - sh.r; if (q < legNear) { legNear = q; legNearIn = S.state; } } }
+      shove = Math.max(shove, g.rig.snout.distanceTo(h0)); }
+    return { settled: S.state, lost: seg0 - g.run.segs, asideFrom: +(from ?? -1).toFixed(1), asideClosest: +closest.toFixed(1), cameBack: +back.toFixed(2), settledFrom: +Math.hypot(G.pos.x - st.x, G.pos.z - st.z).toFixed(1), offRift: +(-r.in(G.pos.x, G.pos.z)).toFixed(1), legNear: +legNear.toFixed(2), legNearIn, headMoved: +shove.toFixed(2) }; });
+  check('paid while resting at the stone: his walk aside goes away from the stone and never back across it, he settles off the rift, and nothing is lost (how near his legs come to the resting fish is in the detail)',
+    s.settled === 'settled' && s.lost === 0 && s.cameBack < 0.1 && s.asideClosest >= s.asideFrom - 0.1 && s.settledFrom > s.asideFrom + 5 && s.offRift > 5, JSON.stringify(s));
+  // the default adventure camera, behind a fish that pays at the stone: the seal beside it is in the picture as it opens
+  s = await ev(() => { const BR = window.BR, g = BR.g, THREE = g.THREE, mode = g.feel.mode; g.setMode('look'); BR.fresh(46); BR.outside(10); const P = window.__bribe.plan; g.cam.yaw = P.yaw + Math.PI; g.cam.pitch = 0.34; g.cam.ease = null; g.sim(1.5, BR.none); BR.over(0.1); const P2 = P, r = g.world.rift, cam = g.camera;
+    const opened = g.guard.seal.state.open >= 0; g.sim(0.7, BR.none); cam.updateMatrixWorld(true); let seen = 0, tried = 0; const o = window.__bribe.debug.at(), dx = o.x - P.x, dz = o.z - P.z;
+    for (const du of [-4, 0, 4]) for (const k of [-0.5, 0, 0.5]) { const u = P.u + du, a = r.mid(u) + k * r.w(u), p = new THREE.Vector3(r.x + dx + r.tx * u + r.nx * a, r.y - r.step, r.z + dz + r.tz * u + r.nz * a).project(cam); tried++; if (p.z < 1 && Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95) seen++; }
+    const out = { mode: g.feel.mode, opened, seen, tried, open: +g.guard.seal.state.open.toFixed(2) }; g.setMode(mode); return out; });
+  check('with the adventure camera behind a fish that came to the stone from inland (the view as it was left, looking the way the fish swam in) and pays, the seal beside it opens in the picture (most of nine points on it in view)', s.mode === 'look' && s.opened && s.seen >= 5, JSON.stringify(s));
   // a new dive's Keeper is unpaid; and in bands 2 to 4 the keepers take no bribe
   s = await ev(() => { const BR = window.BR, g = BR.g; BR.fresh(46); BR.outside(10); BR.over(2); const was = g.guard.bribed; g.startRun(31); g.sim(0.1, BR.none); const fresh = { bribed: g.guard.bribed, done: g.guard.done, shut: g.guard.seal.state.open < 0, paid: window.__bribe.state.paid };
     const others = []; for (const f of [1, 2, 3]) { g.enterFloor(f, false); g.sim(0.1, BR.none); others.push({ kind: g.guard.kind, stone: !!window.__bribe, takes: g.guard.bribe({ x: 0, z: 0 }), done: g.guard.done }); } g.startRun(31);

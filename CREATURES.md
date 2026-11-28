@@ -85,7 +85,8 @@ The library shows the answer as a second pose without being asked. None of this 
 | The Lamplighter | an anglerfish | to be found | To do |
 | The Warden | a moray | to be found | To do |
 | The Sum | made of oarfish tails | to be found | To do |
-| Tail-biter | | | Being redrawn in the soft style, in another branch: leave it |
+| Tail-biter (grown) | the kitefin shark, *Dalatias licha* (Wikipedia, FishBase; its light from Mallefet et al. 2021) | the lower jaw: a row of blade teeth it drops open on the way in, the tell before the bite | Done as a model (`kitefin`, `kitefinJaw`): a stocky dark cigar, spineless dorsals far back, a long-lobed tail; the jaw drops as it closes on a tail and works as it takes its piece; a faint blue-green speckle on the belly and flanks, brighter band by band. Hunts as before (`BITERS.grown`). Seen in stills only |
+| Young Tail-biter | to be the cookiecutter shark (the brief) | | Not done: the old invented fish, smaller and paler. (A soft-style redraw of the Tail-biter was spoken of for another branch) |
 | Angler, Hook, Spined drifter, Leech | | | To do |
 | Sprat, Lanternfish, Ghost fish | | | To do: as swarms, not one by one |
 | Pilot fish | *Naucrates ductor*, which goes about beside sharks | dark bars, and lit white tips to the tail | Done as company: waits, rides the wake, is left behind. One model, five to a band |
