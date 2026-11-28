@@ -72,9 +72,19 @@ export async function idleFigures({ lengths = [10, 18, 26], seed = 4242 } = {}) 
           if (mid) m.swimJump = Math.max(m.swimJump, d); else if (d > m.jump) { m.jump = d; m.jumpAt = `${show.phase} ${show.act()} ${t.toFixed(2)} joint ${i}`; } last[i].copy(j); });
         if (show.phase === 'swim') { m.leash = Math.max(m.leash, Math.hypot(rig.pos.x - show.home.x, rig.pos.z - show.home.z)); if (Math.round(t * 60) % 6 === 0) for (const j of [rig.joints[0], rig.joints[rig.joints.length >> 1], rig.joints[rig.joints.length - 1]]) { const h = show.debug.hazard(j); if (h && m.near.length < 5) m.near.push(`${show.swim.name} ${t.toFixed(1)}: ${h}`); } }
       }
-      m.leash = +m.leash.toFixed(2); m.jump = +m.jump.toFixed(3); m.swimJump = +m.swimJump.toFixed(3); m.fastest = +m.fastest.toFixed(2); mixed.push(m);
+      m.leash = +m.leash.toFixed(2); m.jump = +m.jump.toFixed(3); m.swimJump = +m.swimJump.toFixed(3); m.fastest = +m.fastest.toFixed(2);
+      m.hangs = show.played.filter((a) => a === 'hang').length; m.sought = show.sought.map((o) => +Math.hypot(o.to.x - show.home.x, o.to.z - show.home.z).toFixed(1)); m.skippedHang = show.skipped.filter((a) => a === 'hang').length; mixed.push(m);
     }
-    return { rows, order: { twice, rounds, first: dealt.slice(0, 14) }, mixed, leash: FIG.swim.leash, swims: Object.keys(FIG.swim.acts) };
+    // the hang dealt where it does not fit and no open water for it within the leash (the leash drawn in to the margin kept inside it, so that there is none): left out, as
+    // before, and the show goes on; beside the swarm at -10, 10, where it never fits (FIG.seek)
+    const none = {}; { const leash = FIG.swim.leash; FIG.swim.leash = FIG.seek.margin; FIG.order = ['hang', 'eight', 'ring'];
+      try { const rig = new OarfishRig(); rig.attach(buildOarfish({ bones: 14, merge: false, clip: false }).group);
+        const show = createShow({ rig, run: { segs: 14 }, world: () => world, guard: () => null, sum: () => null }); const x = spawn.x - 10, z = spawn.z + 10;
+        rig.reset(new THREE.Vector3(x, world.height(x, z) + 3, z), 0.6); show.allow = true; show.watch({ free: true, long: true });
+        for (let t = 0; t < 120; t += 1 / 60) rig.update(1 / 60, show.step(1 / 60), world);
+        Object.assign(none, { played: show.played.slice(), sought: show.sought.length, skipped: show.skipped.filter((a) => a === 'hang').length });
+      } finally { FIG.swim.leash = leash; FIG.order = ORDER.slice(); } }
+    return { rows, order: { twice, rounds, first: dealt.slice(0, 14) }, mixed, none, leash: FIG.swim.leash, seekMargin: FIG.seek.margin, swims: Object.keys(FIG.swim.acts) };
   } finally { FIG.order = ORDER; Math.random = rnd; }
 }
 
@@ -102,13 +112,18 @@ export function judge({ rows, order }, cover = { 10: 0.4, 18: 0.6, 26: 0.6 }) {
     if (m.near.length) bad.push(`${at}: a swim came near ${m.near.join('; ')}`);
     if (!(m.jump < m.fastest / 60 + 0.03)) bad.push(`${at}: a joint moved ${m.jump} m in a frame (${m.jumpAt}), the head at most ${(m.fastest / 60).toFixed(3)}`);
     if (!(m.swimJump < m.fastest / 60 + 0.07)) bad.push(`${at}: inside a swim a joint moved ${m.swimJump} m in a frame`); // (looser: today's swims flick the tail a little in the long wave, as they always did)
+    // the hang plays from every place (beside the swarm it never fits where the fish is, and goes to open water for it), never further out than the leash allows
+    if (!(m.hangs >= 2)) bad.push(`${at}: the hang played ${m.hangs} times in five minutes (gone to open water for it ${m.sought.length} times, left out ${m.skippedHang})`);
+    if (m.sought.some((d) => d > arguments[0].leash - arguments[0].seekMargin + 0.01)) bad.push(`${at}: went to open water for the hang ${m.sought.join(', ')} m from where it was left`);
   }
+  const N = arguments[0].none;
+  if (N && (N.sought || !N.skipped || N.played.length < 3)) bad.push(`no open water within the leash: went for the hang ${N.sought} times, left it out ${N.skipped} times, then played ${N.played.join(' ')}`);
   return bad;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const lengths = (process.argv[2] || '10,18,26').split(',').map(Number), res = await idleFigures({ lengths });
   for (const r of res.rows) console.log(JSON.stringify(r));
-  console.log('order', JSON.stringify(res.order)); for (const m of res.mixed) console.log('mixed', JSON.stringify(m));
+  console.log('order', JSON.stringify(res.order)); for (const m of res.mixed) console.log('mixed', JSON.stringify(m)); console.log('none', JSON.stringify(res.none));
   const bad = judge(res); console.log(bad.length ? bad.join('\n') : 'all good');
 }

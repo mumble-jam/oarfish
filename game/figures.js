@@ -50,6 +50,12 @@ export const FIG = {
   transit: 1.1, // metres: the tightest bend on the way to an anchor (see transit)
   climb: 2.6, // lifted, the anchor is also moved on ahead this many metres for each metre up, so the way up to it is a slope and not a wall (it was 1.3: an S that steep bent the body across its height past what it takes, tools/idle_motion.mjs)
   order: ['eight', 'upright', 'coil', 'corkscrew', 'hang', 'ring', 'knot'],
+  // dealt where it does not fit, these go to open water for it rather than being left out (George, 28 Nov: the hang 'a bit more often'; it needs a clear
+  // circle for a long body's swing, and from some places it never played): the nearest anchor `ring` metres out in `turns` directions and `up` metres
+  // up or down (over a swarm the anchor is lifted over its reach, and there the hang rose into the surface) where it fits, no further from where the
+  // player left the fish than the swims' leash less `margin`, and never steeper than `climb` (a way down three metres in seven was swum
+  // nearly straight down, and the body rolled over on itself); with none, it is left out as before
+  seek: { acts: ['hang'], ring: [3, 5, 7.5, 10, 13, 16], turns: 12, up: [0, -1.5, 1.5, -3, 3, -4.5], margin: 2 },
   often: { hang: 1 }, // how many more times a round a figure is dealt than the others (George, 28 Nov: the hang 'a bit more often than all other figures': it is how the real fish holds itself). A round is every figure once, and these again
   // THE SWIMS: the show as it was before the dances (George: 'I still very much like our current idle state'), steered by pretend input as a player
   // would, now one act each between the dances. acts: name and seconds. every: after this many dances (one of them, by chance) a swim comes, when one
@@ -279,7 +285,7 @@ export function createShow(game) {
   const show = {
     names: ACT_NAMES, on: false, allow: typeof navigator === 'undefined' || navigator.webdriver !== true, forced: false, FIG,
     anchor: new THREE.Vector3(), home: new THREE.Vector3(), swim: null, f0: new THREE.Vector3(0, 0, 1), focus: new THREE.Vector3(),
-    fig: null, phase: 'off', t: 0, played: [], skipped: [], found: null, // played: every figure begun, in order (the checks read it)
+    fig: null, phase: 'off', t: 0, played: [], skipped: [], sought: [], found: null, // played: every figure begun, in order (the checks read it)
     debug: { place: (name, scale = 1, hand = 1) => place(name, rig.length, show.anchor, show.f0, hand, scale), fits: (f) => fits(f), raw, along, deal: () => deal(), next: () => nextAct(), path: () => path, queue: (name) => { queued = name; }, // (queue: the act that comes after this rest, for the pictures)
       // what a point is too near, if anything: a keep-off of the dances (`ball`, `col`, `low`), the rift, or something solid (for the checks of the swims)
       hazard(p) { things = keepOff(); const W = game.world(), wrap = W.wrap || ((d) => d), bed = W.height(p.x, p.z);
@@ -289,7 +295,7 @@ export function createShow(game) {
   };
   const lead = { pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), speed: 0, lean: 0, side: new THREE.Vector3(1, 0, 0), calm: 1, yaw: 0, spin: 0, bank: FIG.bank };
   const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _was = new THREE.Vector3(), drift = { dir: null, amount: 0, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
-  let bag = [], move = null, spun = 0, path = null, dealt = null, arriveLean = 0;
+  let bag = [], move = null, spun = 0, path = null, dealt = null, arriveLean = 0, seeking = null; // seeking: the figure it has gone to open water for
 
   const speedFor = () => clamp(FIG.speed.base + FIG.speed.per * rig.length, FIG.speed.min, FIG.speed.max);
   // what the figure must keep clear of, now: [x, z, r, kind] where kind is 'col' (a vertical column), 'low' (a column it may pass over, high enough), or [x, y, z, r, 'ball']
@@ -387,10 +393,31 @@ export function createShow(game) {
     for (const k of FIG.shrink) for (const h of [hand, -hand]) { if (k < (FIG.small[name] ?? 1) - 1e-9) continue; const f = place(name, rig.length, show.anchor, show.f0, h, k); if (fits(f)) return f; }
     return null;
   }
+  // open water for a figure that does not fit at the anchor (FIG.seek): where it does, within the leash, nearest first; or null. Changes nothing
+  function roomFor(name) {
+    const K = FIG.seek, W = game.world(), wrap = W.wrap || ((d) => d), was = show.anchor.clone(), wasF = show.f0.clone(), p0 = rig.pos, tries = [];
+    for (const r of K.ring) for (let k = 0; k < K.turns; k++) for (const up of K.up) if (Math.abs(up) * FIG.climb <= r) tries.push([r, (k / K.turns) * TAU, up, Math.hypot(r, Math.abs(up) * FIG.climb)]);
+    tries.sort((a, b) => a[3] - b[3]);
+    const at = new THREE.Vector3(), way = new THREE.Vector3(); let found = null;
+    for (const [r, a, up] of tries) {
+      at.set(p0.x + Math.sin(a) * r, p0.y + up, p0.z + Math.cos(a) * r);
+      if (Math.hypot(wrap(at.x - show.home.x), wrap(at.z - show.home.z)) > FIG.swim.leash - K.margin || !clearAt(at)) continue;
+      way.set(at.x - p0.x, 0, at.z - p0.z).normalize(); // (it faces the way it goes there, as an anchor moved out does)
+      show.anchor.copy(at); show.f0.copy(way);
+      if (sized(name)) { found = { at: at.clone(), f0: way.clone(), name, from: p0.clone() }; break; }
+    }
+    show.anchor.copy(was); show.f0.copy(wasF);
+    return found;
+  }
   function begin(name) {
     things = keepOff();
     let fig = null;
-    for (let i = 0; i < FIG.order.length && !fig; i++) { const n = i === 0 && name ? name : deal(); fig = sized(n); if (!fig) show.skipped.push(n); }
+    for (let i = 0; i < FIG.order.length && !fig; i++) {
+      const n = i === 0 && name ? name : deal(); fig = sized(n);
+      if (!fig && FIG.seek.acts.includes(n) && seeking !== n) { const room = roomFor(n); if (room) { show.sought.push({ name: n, from: room.from, to: room.at.clone() }); seeking = n; queued = n; show.anchor.copy(room.at); show.f0.copy(room.f0); arrive(); return; } } // off to open water for it
+      if (!fig) show.skipped.push(n);
+    }
+    seeking = null;
     for (const n of FIG.order) if (!fig) fig = sized(n); // (every one of them, before giving up here)
     // nothing fits here any more (something has come near since the anchor was found): it does not rest here again and again, which was the fish
     // standing still in its last pose for rest after rest (George: 'the fish freezes in some poses some time'); it takes a new anchor, and goes there
@@ -440,7 +467,7 @@ export function createShow(game) {
   }
 
   show.start = () => {
-    show.on = true; bag = []; show.skipped = []; queued = null; show.segs = run.segs; show.hurt = false; danced = 0; due = 2; show.home.copy(rig.pos);
+    show.on = true; bag = []; show.skipped = []; show.sought = []; seeking = null; queued = null; show.segs = run.segs; show.hurt = false; danced = 0; due = 2; show.home.copy(rig.pos);
     settle();
   };
   // a dance's anchor, where the fish is now (at the start, and after a swim)
