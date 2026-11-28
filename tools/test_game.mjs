@@ -2224,6 +2224,61 @@ check('a dash head-first breaks a young Tail-biter, a loop closed round it takes
 // ---- how a bite and a shed feel (game/feel.js; tools/feel_checks.mjs)
 await feelChecks(ev, check);
 
+// ---- the crater painted far off (game/crater.js): every band has it, the opening shrinks and dims band by band, it is fixed by compass
+// direction (a lap round the band and across its wrap changes nothing of it), "Lighter picture" draws it simpler, and the switch turns it off whole
+s = await ev(async () => { const g = window.__game, C = g.crater, none = window.T.none();
+  const backdrop = (q) => { // the backdrop drawn alone, the camera turned as `q`, a strip of pixels across its upper part
+    g.camera.quaternion.copy(q); g.camera.updateMatrixWorld(); C.mesh.position.copy(g.camera.position); const hid = []; g.scene.traverse((o) => { if (o !== C.mesh && o.visible && (o.isMesh || o.isPoints || o.isSprite || o.isLine)) { hid.push(o); o.visible = false; } });
+    g.renderer.render(g.scene, g.camera); const gl = g.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * 4 * 3);
+    gl.readPixels(0, Math.floor(h * 0.62), w, 3, gl.RGBA, gl.UNSIGNED_BYTE, px); for (const o of hid) o.visible = true;
+    let sum = 0; for (let i = 0; i < px.length; i += 4) sum += px[i] * 3 + px[i + 1] * 7 + px[i + 2] * 11 + (i % 97); return sum; };
+  const face = (pitch) => { const w = g.world, s = w.spawn, dx = w.wrap(w.goal.x - s.x), dz = w.wrap(w.goal.z - s.z); g.cam.ease = null; g.cam.yaw = Math.atan2(dx, dz) + Math.PI; g.cam.pitch = pitch; g.snap(); };
+  const out = { bands: [] };
+  g.setMode('look'); g.startRun(4242);
+  for (let f = 0; f < 5; f++) { if (g.run.floor !== f || f === 0) g.enterFloor(f, false); g.run.safe = 1e9; g.sim(0.1, none); face(0.1);
+    const w = g.world, s = w.spawn, dx = w.wrap(w.goal.x - s.x), dz = w.wrap(w.goal.z - s.z), sunH = g.sun.position.clone().sub(g.sun.target.position);
+    out.bands.push({ f, vis: C.mesh.visible, band: C.state.band, tris: C.state.tris, yaw: +(C.mesh.rotation.y - Math.atan2(dx, dz)).toFixed(4), open: C.state.open,
+      sun: +((sunH.x * dx + sunH.z * dz) / Math.hypot(sunH.x, sunH.z) / Math.hypot(dx, dz)).toFixed(3), calls: 0 }); }
+  // a lap: band 1, facing the drop, the backdrop drawn alone; then the fish swims straight on, past the band's edge and on round, for one
+  // whole band and a little, checked every second; then it is put back on the same heading and the backdrop drawn again
+  g.enterFloor(0, false); g.run.safe = 1e9; window.T.from(0, 0, 4, 0); g.sim(0.1, none); face(0.1);
+  const look = g.camera.quaternion.clone(), q0 = C.mesh.quaternion.toArray().map((v) => +v.toFixed(6)).join(), px0 = backdrop(look), size = g.world.size;
+  const w0 = g.world, sd = [w0.wrap(w0.goal.x - w0.spawn.x), w0.wrap(w0.goal.z - w0.spawn.z)], sl = Math.hypot(...sd), way = { x: -sd[1] / sl, y: 0, z: sd[0] / sl }; // across the way to the rift, high, clear of it
+  const p0 = g.rig.pos.clone(); let turned = 0, far = 0;
+  for (let t = 0; t < 150 && far < size + 10; t++) { g.sim(1, { ...none, dir: way, sprint: true, vertical: t < 3 ? 1 : 0 }); g.run.safe = 1e9; far = Math.max(far, (g.rig.pos.x - p0.x) * way.x + (g.rig.pos.z - p0.z) * way.z);
+    if (C.mesh.quaternion.toArray().map((v) => +v.toFixed(6)).join() !== q0) turned++; }
+  face(0.1); const px1 = backdrop(look);
+  out.lap = { swum: +far.toFixed(1), size, turned, same: px0 === px1, q: C.mesh.quaternion.toArray().map((v) => +v.toFixed(6)).join() === q0, at: [+g.camera.position.x.toFixed(1), +(C.mesh.position.x - g.camera.position.x).toFixed(3)] };
+  // Lighter picture: the same backdrop, simpler (fewer facets, no lit lips, no ring of light)
+  const full = C.state.tris; g.light.on || document.getElementById('f-light').click(); g.snap(); const light = { on: g.light.on, tris: C.state.tris, vis: C.mesh.visible }; document.getElementById('f-light').click(); g.snap();
+  out.light = { full, ...light, back: C.state.tris };
+  // the switch: off, nothing of it is drawn and the sun is where it always was; kept; on again, it is back
+  const box = document.getElementById('f-crater'), kept = () => JSON.parse(localStorage.getItem('oarfish.feel') || '{}').crater;
+  const first = { box: box.checked, on: C.on };
+  box.click(); g.snap();
+  const sunOff = g.sun.position.clone().sub(g.sun.target.position).toArray().map((v) => +v.toFixed(3));
+  const off = { box: box.checked, on: C.on, vis: C.mesh.visible, kept: kept(), sun: sunOff, drawn: g.scene.children.filter((o) => o.name === 'crater' && o.visible).length };
+  box.click(); g.snap(); const again = { on: C.on, vis: C.mesh.visible, kept: kept() };
+  // the rift's cloud closing round fades it to the fog's colour
+  const R = g.world.rift; window.T.put(R.x, R.ledgeY - 3, R.z); g.cam.murk = 1; g.snap(); const murk = { fade: C.state.fade };
+  return { ...out, first, off, again, murk }; });
+{ const b = s.bands, size = b.map((x) => x.open.size), lit = b.map((x) => x.open.light);
+  check('every band has its far backdrop, turned to the side its rift (the palace, in the last) lies on from the start, and the sun comes from that side',
+    b.length === 5 && b.every((x, i) => x.vis && x.band === i && x.tris > 500 && Math.abs(Math.sin(x.yaw)) < 1e-3 && Math.cos(x.yaw) > 0) && b.slice(0, 3).every((x) => x.sun > 0.99), JSON.stringify(b));
+  check('the opening overhead is smaller and dimmer in every band than in the one above it (the rim wide and bright, the fifth a small dim disc)',
+    size.every((v, i) => i === 0 || v < size[i - 1]) && lit.every((v, i) => i === 0 || v < lit[i - 1]) && size[4] <= 8, `sizes ${size.join(' ')}, light ${lit.join(' ')}`);
+  check('the backdrop does not move with the fish: after swimming a whole band and more, across its wrap, at the same heading it is drawn pixel for pixel the same, and it never turned on the way',
+    s.lap.swum > s.lap.size && s.lap.turned === 0 && s.lap.q && s.lap.same && s.lap.at[1] === 0, JSON.stringify(s.lap));
+  check('"Lighter picture" draws the backdrop simpler (fewer facets, no lit lips, no ring of light), and back as it was when it is off again',
+    s.light.on && s.light.vis && s.light.tris < s.light.full * 0.7 && s.light.back === s.light.full, JSON.stringify(s.light));
+  check('the "Crater backdrop" switch: on as shipped; off, nothing of it is drawn and the sun is where it was before it (9, 34, 7 over the fish), and it is kept; on again, it is back',
+    s.first.box && s.first.on && !s.off.box && !s.off.on && !s.off.vis && s.off.kept === false && s.off.sun.join() === '9,34,7' && s.off.drawn === 0 && s.again.on && s.again.vis && s.again.kept === true, JSON.stringify({ first: s.first, off: s.off, again: s.again }));
+  check('sinking into the rift\'s cloud the backdrop fades into the fog\'s colour', s.murk.fade < 0.01, JSON.stringify(s.murk)); }
+// nothing laid in any band changed: all five bands of three worlds fingerprint as at the commit before the backdrop (fc9fc84)
+{ const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '4242,7,99', '0,1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
+  let before = '', now = ''; try { before = run('--ref', 'fc9fc84'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
+  check('the crater backdrop lays nothing: all five bands of three worlds fingerprint the same as before it (commit fc9fc84)', before === now && now.split('\n').length === 15, before === now ? '' : `${before}\n----\n${now}`); }
+
 await page.close();
 
 if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.evaluate(() => window.__game.sim(1.5, { dir: { x: 0.6, y: 0, z: -0.8 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false })); await snap(m, 'g-mobile'); console.log('mobile overflow', await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)); await m.close(); }

@@ -28,6 +28,7 @@ import { createShow } from './figures.js';
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
 import { createBribe, BRIBE } from './bribe.js';
+import { createCrater, CRATER } from './crater.js';
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
@@ -134,6 +135,8 @@ export async function start(saved = {}) {
   Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 27, bottom: -27, near: 1, far: 90 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.05;
+  const crater = createCrater(scene, { on: typeof store.get('oarfish.feel', {}).crater === 'boolean' ? store.get('oarfish.feel', {}).crater : CRATER.shipped }); // the crater painted far off: the wall, the drop and the opening overhead (crater.js; the "Crater backdrop" switch), sunOff where it puts the sun
+  const sunOff = new THREE.Vector3();
   const lamp = new THREE.PointLight('#ffe6ee', 0, 30, 1); // the fish's own glow, all there is in the deep
   const crest = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffd27a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false })); // the charge a full-grown fish eats into its crest: seen on the fish, not on the plate
   crest.renderOrder = 5; scene.add(crest);
@@ -1143,7 +1146,7 @@ export async function start(saved = {}) {
   // and no more than about sixty frames a second on a screen that would show more
   const light = { on: false, gap: 12.5 };
   function setLight(on, keep = true) {
-    light.on = on; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, on ? 1 : 2));
+    light.on = on; crater.setLight(on); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, on ? 1 : 2));
     const size = on ? 1024 : 2048; if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     if (keep) { fp.light = on; store.set('oarfish.feel', fp); }
     stir();
@@ -1735,6 +1738,12 @@ export async function start(saved = {}) {
     $('f-teach').checked = teach.on;
     $('f-light').checked = !!fp.light; if (fp.light) setLight(true, false);
     $('f-light').addEventListener('change', (e) => setLight(e.target.checked));
+    { const box = $('f-crater'); // "Crater backdrop": the crater painted far off (crater.js), on as shipped; off, every band looks as it did before it
+      const setCrater = (on, keep = true) => { crater.set(on); if (box) box.checked = on; if (keep) { fp.crater = on; store.set('oarfish.feel', fp); }
+        if (world) { crater.update(camera, world, cam.murk || 0, end.vista || 0, scene.fog.color); sun.position.copy(focus).add(crater.sunOffset(SUN_OFFSET, sunOff)); } stir(); }; // (live: paused, the next drawn frame shows it)
+      setCrater(typeof fp.crater === 'boolean' ? fp.crater : CRATER.shipped, false);
+      box?.addEventListener('change', (e) => setCrater(e.target.checked));
+      Object.assign(crater, { switchTo: setCrater }); }
     $('f-teach').addEventListener('change', (e) => setTeach(e.target.checked));
     $('btn-skip').addEventListener('click', (e) => { setTeach(false); if (e.detail > 0) e.currentTarget.blur(); });
     const ks = $('f-shake'); // Screen shake (FEEL.shake): scales every shake of the camera; kept as the other settings are
@@ -2055,7 +2064,8 @@ export async function start(saved = {}) {
       scene.fog.color.set(F.water); if (R) scene.fog.color.lerp(R.murk, cam.murk);
       scene.background.copy(scene.fog.color); cam.murky = cam.murk > 0.002;
     }
-    sun.position.copy(focus).add(SUN_OFFSET);
+    crater.update(camera, world, cam.murk || 0, end.vista || 0, scene.fog.color); // (after the fog and the camera: it fades with the rift's cloud)
+    sun.position.copy(focus).add(crater.sunOffset(SUN_OFFSET, sunOff));
     sun.target.position.copy(focus);
     world.dress?.(focus, dressView()); // (review polish: small things by what the camera can show, sight.js block) (the last hall is a world of its own kind, with no dressing) what casts is whatever stands in the sun's box where it now is: this catches a cut, which moves it all at once
     lamp.position.set(rig.pos.x + sy * 2.4, rig.pos.y + 3, rig.pos.z + cy * 2.4); // above and on the viewer's side, so the flank is lit
@@ -2432,7 +2442,7 @@ export async function start(saved = {}) {
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
     get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, activity, castNear, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
-    get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
+    crater, CRATER, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read

@@ -18,6 +18,44 @@ The owner, 28 Nov: "on the coins: can we actually magnet those to the oarfish's 
 ## Not known
 - Nobody has played it. The patter's sound is the old coin run (one tink a landing, up the chord); not heard here.
 - With the glass seal the offering's discs that sink go under the sheet and are hidden by it (it writes depth), so "going down" is seen down to the seal, about a body-height under the fish, not into the cloud.
+# The crater, the look: a far backdrop for every band (branch crater-look, from squid-play at fc9fc84): progress
+
+Brief: `/home/claude/brief/crater-look.md` (George's go, 28 Nov, 10:35) and the owner's addition of 10:40 (one switch between the look as it was and the crater). Worktree `/home/claude/oarfish-crater`; logs `/tmp/crater-*.log`; stills `out/shots/before-*`, `after-*`; sheet `/home/claude/crater-sheet.jpg`.
+
+## Step 1: what every band shows today (stills `before-<band>-<drop|wall|up|plate|plate-low>`, seed 4242, from the start)
+- **There is no sky and no horizon anywhere.** Behind the fog is `scene.background`, the band's flat water colour (`FLOORS[i].water`), the same in every direction; the fog takes everything to that colour at `fog.far` (about 55 m in band 1, about 32 m in band 5, from the camera). Toward the rift and away from it look the same apart from what stands on the bed.
+- **Band 1** (sunlight zone): bright teal; the god-ray shafts (additive planes, `F.shafts` 0.42) are the only thing overhead, and they read as light from above. The fogged bed meets the flat water a few degrees under eye level; above it, up to the top of the adventure view (about 37 degrees with the camera at its lowest), one flat teal. **Band 2**: the same in a deeper blue, fainter shafts. **Band 3**: dark blue, no shafts; the rift's pale beam is the one vertical light. **Band 4**: near navy; the beam and the glowing flowers. **Band 5** (the palace): near black-blue; the palace's lit gate is the only far light.
+- **The adventure camera** sees eye level and up to about 37 degrees above it (lowest tilt -0.3 rad, field 40 degrees); **the plate camera** at its usual tilt (0.56) sees nothing above about 17 degrees under eye level, so no horizon at all; tilted to its lowest (0.16) the top few degrees of the picture reach eye level.
+
+## Candidates
+1. **A painted dome round the camera, fixed by compass direction (chosen).** One mesh of flat-shaded triangles with a colour (and an alpha) at each corner, like everything in the game: the opening as a faceted disc of the band's sky colour with a soft ring of light round it, the crater's walls as stacked ridge strips (terraces) whose tops are faceted lines, each with a pale lip where its shelf catches the light, all mixed toward the band's water colour (so the band's fog colour is what they dissolve into near eye level) and drawn behind everything at 200 m, following the camera's position and never its turn. One draw call, built when a band opens, nothing per frame but its position and its fade.
+2. **A screen shader for the background** (each pixel works out its direction and paints the crater from noise). Not chosen: smoother and more "painted" than the game (soft noise is not this game's look), and with no graphics card every pixel of the upper half of the screen pays for the noise each frame.
+3. **Real silhouette geometry far off** (big low-poly cliffs placed 150 m out). Not chosen: a band wraps round, so anything placed is reached or repeats; it would have to slide with the fish to stay out of reach, which is the dome again with more triangles and a parallax that lies.
+
+## Done
+- [x] Step 1: stills of every band as it was (`before-*`, with the HUD; `fc9-*` through `GAME_ROOT`, without), candidates, chosen: 1.
+- [x] Step 2: `game/crater.js`, bands 1 and 5 first; revised over about a dozen rounds of stills (`a1`..`b7`): wavy lines that read as stripes; a sky mixed toward the pale sky colour that greyed the whole picture (now the water made brighter in its own hue); terraces hidden because a part-clear two-sided material is drawn back faces first (`forceSinglePass`, later opaque); a colour mutated while building (concentric rings in the opening); the terraces' distances the wrong way round.
+- [x] Step 3: bands 2 to 4 between them (every number per band in `CRATER.bands`).
+- [x] Cost: opaque, drawn last, each part at its own distance, strips start under the terrace in front: band 5, camera tilted up, from +43% to about +12% over the band without it (`tools/crater_cost.mjs`).
+- [x] The owner's switch (10:40): "Crater backdrop" under Picture in Settings, live, kept, on as shipped; off from the start nothing is made.
+- [x] Step 4: checks in test_game (6), test_leaf (1), test_controls (1), test_boss (1).
+- [x] squid-play merged twice (0a64ad6, b29c39d; one conflict in `window.__game`'s list, both kept).
+
+## Decisions
+- The drop is the side the rift lies on from the start (the brief's reading); the last band's is the palace's side. Kept because it makes the way down point at the middle of the crater, and the opening hangs over that side, so looking up toward the rift is looking up the crater.
+- The opening is not straight overhead but toward the drop, `elev` 70 on the rim down to 23 degrees in the fifth band: the adventure camera at its highest tilt sees about 37 degrees above eye level, so an opening straight overhead would never be seen. Read as the mouth of the crater seen up its far side.
+- Silhouettes are darker than the water (rock), the opening lighter (the water made brighter in its own hue, a little toward the band's sky colour). Near eye level everything is the water itself, so the fogged bed's far edge never meets it as a line.
+- The plate camera: at its usual tilt it sees nothing above about 17 degrees under eye level, so none of the backdrop. What it gets is the sun turned to come from the opening's side (shadows fall toward the wall) in bands 1 to 3. At its lowest tilt, the bottom of the terraces along the top of the picture.
+- Lighter picture: simpler, not off (half the facets, no lips, no ring of light), since one draw call costs little and the picture without it is a different place.
+- The switch is live in Settings (no reload): the backdrop lays nothing, so it can come and go.
+
+## Open, and what does not read well
+- At the adventure camera's resting tilt (0.34) the top of the picture is about eye level: the backdrop is a band along the top edge and little more. It is seen when the player looks up. Nobody has played it to say whether players look up.
+- Toward the drop and toward the wall look alike in band 1 (both terraces; the wall's are taller). The drop does not read as a drop: there is no void, only a far wall a little lower and a little darker at its foot.
+- In the deep bands the terraces are a hint (on purpose), and in band 5 toward the wall hardly there at all. The opening in band 5 reads; in band 4 it is big and soft.
+- In band 2, looking up, the lower rim of the opening is a long bright edge that may read as the water's surface.
+- Fogged things at the edge of sight (columns, grass) are the water's colour and the terraces behind them darker, so they show as pale shapes against them: softened by the haze, not gone.
+- Frame time with no graphics card (`tools/crater_cost.mjs`): see CLAUDE.md and the report; not measured on a machine with one.
 
 # The Keeper's bribe (branch keeper-bribe, from squid-play at af95a86): progress
 

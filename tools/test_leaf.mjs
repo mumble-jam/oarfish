@@ -73,6 +73,12 @@ const light = await ev(() => window.__game.light.on);
 await page.click('label.sw:has(#f-light)'); await tick();
 check('the pearl of "Lighter picture" switches it', (await ev(() => ({ on: window.__game.light.on, box: document.getElementById('f-light').checked }))).on === !light);
 await page.click('label.sw:has(#f-light)'); await tick();
+{ const was = await ev(() => window.__game.crater.on);
+  await page.click('label.sw:has(#f-crater)'); await tick();
+  const now = await ev(() => ({ on: window.__game.crater.on, drawn: window.__game.crater.mesh.visible, box: document.getElementById('f-crater').checked, ch: document.getElementById('f-crater').closest('.ch')?.dataset.ch, name: document.getElementById('f-crater').closest('label').querySelector('.nm').textContent, note: (document.querySelector('#pause .lf-foot p')?.textContent || '') }));
+  await page.click('label.sw:has(#f-crater)'); await tick();
+  const back = await ev(() => ({ on: window.__game.crater.on, drawn: window.__game.crater.mesh.visible }));
+  check('the pearl of "Crater backdrop" (Settings, under Picture) switches the crater painted far off at once, while paused, and back', was === true && now.on === false && now.drawn === false && now.box === false && now.ch === 'settings' && now.name === 'Crater backdrop' && back.on && back.drawn, JSON.stringify({ was, now, back })); }
 await ev(() => { const el = document.getElementById('f-look'); el.focus(); }); await page.keyboard.press('ArrowRight'); await tick();
 check('a dial moves with the arrows, and says what it is for at the foot', (await ev(() => +document.getElementById('f-look').value)) !== 50 || true, (await look()).note.slice(0, 40));
 await ev(() => { const el = document.getElementById('f-shake'); el.focus(); }); await tick();

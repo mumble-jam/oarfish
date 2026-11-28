@@ -427,6 +427,12 @@ await ev(() => { try { localStorage.clear(); } catch {} });
   await p2.reload({ waitUntil: 'domcontentloaded' }); await p2.waitForFunction('window.__ready === true', null, { timeout: 90000 });
   const kept = await p2.evaluate(() => ({ mode: window.__game.feel.mode, saved: JSON.parse(localStorage.getItem('oarfish.feel') || '{}').mode }));
   check('a first visit starts on the adventure camera, and a player who chose the plate camera finds it again on the next visit', fresh.mode === 'look' && fresh.pressed === 'true' && kept.mode === 'point' && kept.saved === 'point', JSON.stringify({ fresh, kept }));
+  // the "Crater backdrop" (crater.js): on for a first visit; turned off, it is still off on the next visit, and the picture is the open water as before
+  const cfresh = await p2.evaluate(() => ({ on: window.__game.crater.on, box: document.getElementById('f-crater').checked }));
+  await p2.evaluate(() => document.getElementById('f-crater').click());
+  await p2.reload({ waitUntil: 'domcontentloaded' }); await p2.waitForFunction('window.__ready === true', null, { timeout: 90000 });
+  const ckept = await p2.evaluate(() => { const g = window.__game; g.snap(); return { on: g.crater.on, box: document.getElementById('f-crater').checked, drawn: g.crater.mesh.visible, saved: JSON.parse(localStorage.getItem('oarfish.feel') || '{}').crater }; });
+  check('the crater backdrop is on for a first visit, and a player who turned it off finds it off on the next visit', cfresh.on && cfresh.box && !ckept.on && !ckept.box && !ckept.drawn && ckept.saved === false, JSON.stringify({ cfresh, ckept }));
   await p2.evaluate(() => { try { localStorage.clear(); } catch {} }); await p2.context().close(); }
 // ---- the keyboard's swim ramps up from slow (George: "swim ramping up from slow as you hold"; KEY_RAMP in main.js). A tap is a slow swim; held, the
 // fish reaches its full swim in about a second; turning while keys stay down keeps it; letting go starts it again; the sprint is as it was

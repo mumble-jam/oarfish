@@ -33,6 +33,7 @@ then open http://localhost:8080. Any static server pointed at this folder does t
 | `game/foes.js` | How the hunters behave (biters, anglers, hooks, drifters, leeches) and loose tail pieces. |
 | `game/guards.js` | The four keepers of the rifts. |
 | `game/bribe.js` | The Keeper's stone: his price in discs laid on it as rings; stop over it with enough and he takes them, steps aside and the rift opens with no fight. Every number is in `BRIBE` (the price is `BRIBE.price`). |
+| `game/crater.js` | The crater painted far off, at infinity: the opening of sky overhead (wide on the rim, a small dim disc in the deep), the crater's wall behind and its drop toward the rift, as terraces in the band's own water colour. Lays nothing. Every number is in `CRATER`; the "Crater backdrop" switch turns it off. |
 | `game/legs.js` | Legs that walk by themselves: feet that plant and step in two groups, and a body that rides on them and leans with the ground. Not tied to any one animal. |
 | `game/crab.js` | The Keeper put together: its shell, eight legs and two claws, its eyes on stalks, its mouth and feelers, the cracks its shell takes, and the poses that say what it is about to do and where. |
 | `game/spine.js` | A swimming body that bends: a neck that turns and nods, a body that lies along its turn. Not tied to any one animal. |
