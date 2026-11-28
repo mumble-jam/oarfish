@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { audit } from './audit_fn.mjs';
 import { mixChecks } from './mix_checks.mjs';
 import { feelChecks } from './feel_checks.mjs';
+import { magnetChecks } from './magnet_checks.mjs';
 import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -2052,7 +2053,7 @@ s = await ev(() => { const g = window.__game, T = window.T, D = g.discs, out = {
   const lying = () => D.debug.loose.filter((l) => l.mode === 'lie' && l.placed);
   out.band0 = { lying: lying().length, kinds: [...new Set(lying().map((l) => l.kind))].sort(), count: D.count };
   // swim the body over one: it sticks, the coat shows it
-  { const l = lying().find((x) => x.from === 'column') || lying()[0], segs = g.run.segs; T.put(l.x, l.y + 0.6, l.z, 0); g.sim(0.05, T.none()); const j = g.rig.joints[4]; T.put(g.rig.pos.x + l.x - j.x, l.y + 0.5, g.rig.pos.z + l.z - j.z, 0); g.sim(0.2, T.none());
+  { const l = lying().find((x) => x.from === 'column') || lying()[0], segs = g.run.segs; T.put(l.x, l.y + 0.6, l.z, 0); g.sim(0.05, T.none()); const j = g.rig.joints[4]; T.put(g.rig.pos.x + l.x - j.x, l.y + 0.5, g.rig.pos.z + l.z - j.z, 0); g.sim(0.6, T.none()); // (it flies to the body first: the magnet)
     out.took = { count: D.count, drawn: D.drawn, gone: !D.debug.loose.includes(l), kind: D.debug.coat.some((d) => d.kind === l.kind), segs: g.run.segs === segs, said: g.said?.has?.('disc') ?? null }; }
   // the count and the coat agree, up to the cap; every disc drawn lies on the body
   { const segs = g.run.segs; D.give(49); g.sim(0.1, T.none()); out.fifty = { count: D.count, drawn: D.drawn };
@@ -2062,7 +2063,7 @@ s = await ev(() => { const g = window.__game, T = window.T, D = g.discs, out = {
   { const segs = g.run.segs, had = D.count; g.run.safe = 0; g.run.hush = 0; g.bite(1, 8, null, 'biter'); g.sim(0.3, T.none());
     out.bite = { had, count: D.count, drifting: D.debug.drifting(), segs: g.run.segs, was: segs };
     // swoop back through them: the head and body over where they are
-    g.run.safe = 1e9; g.sim(0.6, T.none()); let back = 0; for (let k = 0; k < 6 && D.debug.drifting(); k++) { const l = D.debug.loose.find((x) => x.settle === 'drift'); if (!l) break; T.put(l.x, l.y, l.z, k); g.sim(0.15, T.none()); }
+    g.run.safe = 1e9; g.sim(0.6, T.none()); let back = 0; for (let k = 0; k < 6 && D.debug.drifting(); k++) { const l = D.debug.loose.find((x) => x.settle === 'drift'); if (!l) break; T.put(l.x, l.y, l.z, k); g.sim(0.4, T.none()); } g.sim(0.6, T.none());
     out.grab = { count: D.count, regained: D.debug.stats.regained, drifting: D.debug.drifting() }; }
   // left alone, they are gone after a few seconds
   { g.run.safe = 0; g.run.hush = 0; g.bite(1, 6, null, 'biter'); g.sim(0.2, T.none()); const left = D.count, n = D.debug.drifting(); g.run.safe = 1e9; T.from(30, 30, 3); g.sim(g.DISCS.bite.life + 1, T.none()); out.gone = { left, drifting: n, after: D.debug.drifting(), count: D.count }; }
@@ -2083,6 +2084,9 @@ check('a bite knocks the discs off the bitten part (a quarter of the coat at lea
   s.bite.count <= s.bite.had * 0.75 && s.bite.drifting === s.bite.had - s.bite.count && s.bite.segs === s.bite.was - 1 && s.grab.regained > 0 && s.grab.count > s.bite.count && s.gone.drifting > 0 && s.gone.after === 0 && s.gone.count === s.gone.left, JSON.stringify(s));
 check('a tail shed on purpose keeps its discs (they move up onto the body); the Keeper\'s fall pays discs out to lie on the bed; the Workbench gives twenty and scatters them; a new dive starts with none',
   s.shed.count === s.shed.had && s.shed.drifting === 0 && s.shed.onBody && s.shed.segs === 13 && s.keeper.done && s.keeper.paid === (await ev(() => window.__game.DISCS.pay.keeper)) && s.tools.give === 20 && s.tools.after < 20 && s.tools.drifting && s.fresh === 0, JSON.stringify(s));
+
+// ---- the disc magnet (discs.js, DISCS.magnet), the offering's thrown discs (DISCS.offering), and nothing paid lost to the rift (tools/magnet_checks.mjs)
+await magnetChecks(ev, check);
 
 // ---- the Keeper's bribe (bribe.js): the Workbench takes the fish to his stone with his price, and a stop there pays exactly it and opens the rift;
 // his fight's own bribe checks are in test_boss.mjs. The stone is not part of the world: every band's fingerprint is checked elsewhere in this suite
