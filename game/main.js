@@ -1728,7 +1728,7 @@ export async function start(saved = {}) {
     $('f-light').addEventListener('change', (e) => setLight(e.target.checked));
     { const box = $('f-crater'); // "Crater backdrop": the crater painted far off (crater.js), on as shipped; off, every band looks as it did before it
       const setCrater = (on, keep = true) => { crater.set(on); if (box) box.checked = on; if (keep) { fp.crater = on; store.set('oarfish.feel', fp); }
-        if (world) { crater.update(camera, world, cam.murk || 0, end.vista || 0); sun.position.copy(focus).add(crater.sunOffset(SUN_OFFSET, sunOff)); } stir(); }; // (live: paused, the next drawn frame shows it)
+        if (world) { crater.update(camera, world, cam.murk || 0, end.vista || 0, scene.fog.color); sun.position.copy(focus).add(crater.sunOffset(SUN_OFFSET, sunOff)); } stir(); }; // (live: paused, the next drawn frame shows it)
       setCrater(typeof fp.crater === 'boolean' ? fp.crater : CRATER.shipped, false);
       box?.addEventListener('change', (e) => setCrater(e.target.checked));
       Object.assign(crater, { switchTo: setCrater }); }
@@ -2052,7 +2052,7 @@ export async function start(saved = {}) {
       scene.fog.color.set(F.water); if (R) scene.fog.color.lerp(R.murk, cam.murk);
       scene.background.copy(scene.fog.color); cam.murky = cam.murk > 0.002;
     }
-    crater.update(camera, world, cam.murk || 0, end.vista || 0); // (after the fog and the camera: it fades with the rift's cloud)
+    crater.update(camera, world, cam.murk || 0, end.vista || 0, scene.fog.color); // (after the fog and the camera: it fades with the rift's cloud)
     sun.position.copy(focus).add(crater.sunOffset(SUN_OFFSET, sunOff));
     sun.target.position.copy(focus);
     world.dress?.(focus, dressView()); // (review polish: small things by what the camera can show, sight.js block) (the last hall is a world of its own kind, with no dressing) what casts is whatever stands in the sun's box where it now is: this catches a cut, which moves it all at once

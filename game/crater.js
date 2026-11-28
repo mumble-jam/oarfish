@@ -40,7 +40,7 @@ export const CRATER = {
     { open: { elev: 58, size: 72, lift: 1.0, pale: 0.12, edge: 0.35, halo: 10, glow: 0.3 }, wall: [18, 12, 7], far: [10, 7.5, 5], ink: [0.26, 0.4, 0.55], up: 0.3, jag: 1.5, swell: 2.5, notch: 0.2, lit: 0.26, drop: 0.3 },
     { open: { elev: 46, size: 34, lift: 1.3, pale: 0.18, edge: 0.4, halo: 9, glow: 0.3 }, wall: [24, 15, 8], far: [11, 8, 5.5], ink: [0.26, 0.42, 0.58], up: 0.32, jag: 1.8, swell: 3.5, notch: 0.2, lit: 0.2, drop: 0.28 },
     { open: { elev: 28, size: 13, lift: 1.6, pale: 0.24, edge: 0.45, halo: 7, glow: 0.3 }, wall: [30, 18, 9], far: [12, 8.5, 6], ink: [0.28, 0.44, 0.6], up: 0.34, jag: 2.1, swell: 4.5, notch: 0.2, lit: 0.15, drop: 0.25 },
-    { open: { elev: 23, size: 6, lift: 1.7, pale: 0.26, edge: 0.5, halo: 6, glow: 0.3 }, wall: [36, 21, 10], far: [13, 9, 6], ink: [0.3, 0.46, 0.62], up: 0.36, jag: 2.4, swell: 5.5, notch: 0.2, lit: 0.1, drop: 0 },
+    { open: { elev: 23, size: 6, lift: 1.7, pale: 0.26, edge: 0.5, halo: 6, glow: 0.3 }, wall: [36, 21, 10], far: [13, 9, 6], ink: [0.3, 0.46, 0.62], up: 0.36, jag: 2.4, swell: 5.5, notch: 0.2, lit: 0.2, drop: 0 },
   ],
 };
 
@@ -60,74 +60,95 @@ function dir(a, e, out) { const c = Math.cos(e * D); out[0] = Math.sin(a * D) * 
 
 export function createCrater(scene) {
   const geo = new THREE.BufferGeometry();
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, depthWrite: false, depthTest: true, fog: false, side: THREE.DoubleSide, forceSinglePass: true }); // one pass, in the order built (a part-clear two-sided material is otherwise drawn back faces first)
+  // Opaque, and drawn after everything else that is opaque (renderOrder): what stands in front of it has already written its depth, so
+  // the backdrop is only worked out where it shows. Its own pieces are at different distances (nearest terrace 180 m, the dome 199 m)
+  // and write depth, so where they overlap only the nearest is worked out. Its one sum per pixel: the colour, faded toward the fog's
+  // colour as the rift's cloud closes round (`uFade`, `uWater`, which is the fog's colour as it is this frame).
+  const uniforms = { uWater: { value: new THREE.Color() }, uFade: { value: 1 } };
+  const mat = new THREE.ShaderMaterial({ uniforms, depthWrite: true, depthTest: true, fog: false, side: THREE.DoubleSide,
+    vertexShader: 'attribute vec3 tint; varying vec3 vTint; void main() { vTint = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uWater; uniform float uFade; varying vec3 vTint; void main() { gl_FragColor = vec4(mix(uWater, vTint, uFade), 1.0);\n#include <colorspace_fragment>\n}' });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.renderOrder = -100; mesh.frustumCulled = false; mesh.visible = false; mesh.matrixAutoUpdate = true;
+  mesh.renderOrder = 100; mesh.frustumCulled = false; mesh.visible = false; mesh.matrixAutoUpdate = true;
   mesh.name = 'crater';
   scene.add(mesh);
   const state = { on: CRATER.shipped, light: false, world: null, key: '', band: -1, yaw: 0, drop: [0, 1], fade: 1, tris: 0 };
 
   function build(F, index) {
-    const B = crater(index, state.light), N = B.steps, step = 360 / N;
+    const B = crater(index, state.light), N = B.steps, step = 360 / N, L = B.wall.length;
     const W = new THREE.Color(F.water), S = new THREE.Color(F.sky), Bed = new THREE.Color(F.bed);
     const R = W.clone().multiplyScalar(CRATER.rock.dark).lerp(Bed.clone().multiplyScalar(CRATER.rock.dark), CRATER.rock.bed);
-    const pos = [], col = [], v = [0, 0, 0], r = CRATER.radius;
-    const corner = (a, e, c, alpha) => { dir(a, e, v); pos.push(v[0] * r, v[1] * r, v[2] * r); col.push(c.r, c.g, c.b, alpha); };
-    const tri = (p, q, s) => { for (const [a, e, c, al] of [p, q, s]) corner(a, e, c, al); };
+    const pos = [], col = [], v = [0, 0, 0];
+    let r = CRATER.radius;
+    const corner = (a, e, c) => { dir(a, e, v); pos.push(v[0] * r, v[1] * r, v[2] * r); col.push(c.r, c.g, c.b); };
+    const tri = (p, q, s) => { for (const [a, e, c] of [p, q, s]) corner(a, e, c); };
     const quad = (p, q, s, t) => { tri(p, q, s); tri(p, s, t); }; // p q s t round the quad
-    const haze = (e) => smooth(CRATER.haze[0], CRATER.haze[1], e), hz = (c, e) => W.clone().lerp(c, haze(e)); // near eye level, everything is the water
+    const haze = (e) => smooth(CRATER.haze[0], CRATER.haze[1], e);
     const mix = (k, to) => W.clone().lerp(to, k);
-    // 1. the upper walls: rock all round, above the terraces, under the opening
-    { const up = mix(B.up, R), rows = [CRATER.base, 0, 8, 20, 40, 65, 89.5];
-      for (let k = 0; k < N; k++) { const a0 = k * step, a1 = a0 + step;
-        for (let j = 0; j + 1 < rows.length; j++) { const e0 = rows[j], e1 = rows[j + 1];
-          quad([a0, e0, hz(up, e0), 1], [a1, e0, hz(up, e0), 1], [a1, e1, hz(up, e1), 1], [a0, e1, hz(up, e1), 1]); } } }
-    // 2. the opening: a faceted disc round its middle, toward the drop, `elev` up; its ring of light outside it, then the disc over that
-    { const O = B.open, C = new THREE.Vector3(0, Math.sin(O.elev * D), Math.cos(O.elev * D));
-      const U = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3().crossVectors(C, U).normalize(), K = O.size < 25 ? 18 : Math.max(18, Math.round(N / 3)); // a small opening is a faceted disc
-      const at = (rad, phi) => { const d = C.clone().multiplyScalar(Math.cos(rad * D)).addScaledVector(U, Math.cos(phi) * Math.sin(rad * D)).addScaledVector(V, Math.sin(phi) * Math.sin(rad * D));
-        return [Math.atan2(d.x, d.z) / D, Math.asin(Math.max(-1, Math.min(1, d.y))) / D]; };
-      const ring = (rad) => Array.from({ length: K + 1 }, (_, i) => at(rad, (i / K) * Math.PI * 2));
-      const skyAt = (k) => W.clone().multiplyScalar(1 + O.lift * k).lerp(S, O.pale * k); // k: 1 the middle's light, 0 the water
-      if (B.halo && O.halo > 0 && O.size < 170) { const inner = ring(O.size), outer = ring(Math.min(179, O.size + O.halo)), c0 = skyAt(O.glow);
-        for (let i = 0; i < K; i++) quad([...inner[i], hz(c0, inner[i][1]), 1], [...inner[i + 1], hz(c0, inner[i + 1][1]), 1], [...outer[i + 1], W, 0], [...outer[i], W, 0]); }
-      // rings every few degrees, so that near eye level (the rim's wide opening reaches it) the sky too dissolves into the water
-      const size = Math.min(O.size, 179), M = Math.max(3, Math.ceil(size / 6)), tone = (f) => skyAt(1 + (O.edge - 1) * f * f);
-      for (let j = 0; j < M; j++) { const f0 = j / M, f1 = (j + 1) / M, r0 = ring(f0 * size), r1 = ring(f1 * size), c0 = tone(f0), c1 = tone(f1);
-        const p = (rr, i, c) => [...rr[i], hz(c, rr[i][1]), 1];
-        for (let i = 0; i < K; i++) { if (j === 0) tri(p(r0, i, c0), p(r1, i, c1), p(r1, i + 1, c1)); else quad(p(r0, i, c0), p(r0, i + 1, c0), p(r1, i + 1, c1), p(r1, i, c1)); } } }
-    // 3. the terraces, farthest first: a strip round the compass from under eye level to a faceted top, and a lit lip under the top
-    const L = B.wall.length;
-    for (let i = 0; i < L; i++) {
-      const tone = mix(B.ink[i], R), lipC = tone.clone().lerp(W.clone().multiplyScalar(1 + B.open.lift).lerp(S, B.open.pale), B.lit), lipH = CRATER.lip.deg * (0.5 + 0.5 * (i + 1) / L);
+    // the water a thing dissolves into near eye level: the band's water, and toward the drop the crater's depth, darker, at eye level
+    const dark = mix(B.drop, R.clone().multiplyScalar(0.6)), [d0, d1] = CRATER.depth, farTop = B.far[L - 1] + 1.5;
+    const toward = (a) => Math.pow((1 + Math.cos(a * D)) / 2, 1.5);
+    const waterAt = (a, e) => (B.drop > 0 ? W.clone().lerp(dark, toward(a) * smooth(d0, d1, e) * (1 - smooth(d1, farTop, e))) : W.clone());
+    const hz = (c, e, a = 180) => waterAt(a, e).lerp(c, haze(e));
+    const sky = (k) => W.clone().multiplyScalar(1 + B.open.lift * k).lerp(S, B.open.pale * k); // k: 1 the opening's middle, 0 the water
+    // 1. the terraces, nearest first (each a little nearer than the one behind): a strip round the compass from under eye level to a faceted
+    //    top, its lit lip under the top (nearer still, so it is drawn over its own terrace)
+    //    Each strip starts a little under the top of the terrace in front of it (nothing of it shows lower down), so little is drawn twice.
+    const tops = [];
+    for (let i = L - 1; i >= 0; i--) {
+      const tone = mix(B.ink[i], R), lipC = tone.clone().lerp(sky(1), B.lit), lipH = CRATER.lip.deg * (0.5 + 0.5 * (i + 1) / L);
       // the top's own line: level runs and now and then a step up or down (a walk round the compass, closed so it comes round to where it began)
       const walk = [0]; for (let k = 0; k < N; k++) walk.push(walk[k] + (Math.abs(hash(i + 7, k, N)) < B.notch ? hash(i, k, N) : 0.06 * hash(i + 3, k, N)));
       for (let k = 0; k <= N; k++) walk[k] -= (walk[N] * k) / N;
       const lo = Math.min(...walk), hi = Math.max(...walk), span = Math.max(1e-6, hi - lo);
+      const tw = (x) => (2 / Math.PI) * Math.asin(Math.sin(x)); // a triangle wave: straight flanks, sharp tops, as a low-poly ridge
       const top = (k) => { const kk = ((k % N) + N) % N, a = kk * step, w = Math.pow((1 - Math.cos(a * D)) / 2, CRATER.wallArc), e = B.far[i] + (B.wall[i] - B.far[i]) * w;
-        const tw = (x) => (2 / Math.PI) * Math.asin(Math.sin(x)); // a triangle wave: straight flanks, sharp tops, as a low-poly ridge
         const sw = tw(a * D * (2 + i) + 1.7 * i + 0.5) * 0.6 + tw(a * D * (5 + 2 * i) + 4.1 * i) * 0.4; // whole numbers of waves round: it closes
         return Math.max(e * 0.5, e + B.jag * (2 * (walk[kk] - lo) / span - 1) * (0.5 + 0.5 * w) + B.swell * sw * (0.4 + 0.6 * w)); };
-      for (let k = 0; k < N; k++) { const a0 = k * step, a1 = a0 + step, t0 = top(k), t1 = top(k + 1), m0 = Math.min(t0, CRATER.haze[1]) - 2, m1 = Math.min(t1, CRATER.haze[1]) - 2;
-        quad([a0, CRATER.base, W, 1], [a1, CRATER.base, W, 1], [a1, m1, hz(tone, m1), 1], [a0, m0, hz(tone, m0), 1]);
-        quad([a0, m0, hz(tone, m0), 1], [a1, m1, hz(tone, m1), 1], [a1, t1, hz(tone, t1), 1], [a0, t0, hz(tone, t0), 1]);
-        if (B.lips) { const l0 = t0 - lipH, l1 = t1 - lipH; quad([a0, l0, hz(tone, l0), 1], [a1, l1, hz(tone, l1), 1], [a1, t1, hz(lipC, t1), 1], [a0, t0, hz(lipC, t0), 1]); } }
+      const rows = [CRATER.base, d0, -1.5, d1, 1.5, 3, 4.5, CRATER.haze[1]], front = tops[i + 1];
+      tops[i] = Array.from({ length: N + 1 }, (_, k) => top(k));
+      for (let k = 0; k < N; k++) { const a0 = k * step, a1 = a0 + step, t0 = tops[i][k], t1 = tops[i][k + 1];
+        const from = front ? Math.min(front[k], front[k + 1]) - 1.5 : -90; // hidden under the terrace in front of it below this
+        if (front && Math.max(t0, t1) <= from + 1.5) continue;
+        if (B.lips) { r = CRATER.radius - 21 - 4 * i; const l0 = t0 - lipH, l1 = t1 - lipH; quad([a0, l0, hz(tone, l0, a0)], [a1, l1, hz(tone, l1, a1)], [a1, t1, hz(lipC, t1, a1)], [a0, t0, hz(lipC, t0, a0)]); }
+        r = CRATER.radius - 20 - 4 * i;
+        const lim = Math.min(t0, t1), es = rows.filter((e) => e < lim - 0.3 && e > from);
+        if (!es.length || es[0] > from) es.unshift(Math.min(Math.max(from, CRATER.base), lim - 0.3));
+        for (let j = 0; j + 1 < es.length; j++) quad([a0, es[j], hz(tone, es[j], a0)], [a1, es[j], hz(tone, es[j], a1)], [a1, es[j + 1], hz(tone, es[j + 1], a1)], [a0, es[j + 1], hz(tone, es[j + 1], a0)]);
+        const eb = es[es.length - 1]; quad([a0, eb, hz(tone, eb, a0)], [a1, eb, hz(tone, eb, a1)], [a1, t1, hz(tone, t1, a1)], [a0, t0, hz(tone, t0, a0)]); }
     }
-    // 4. the drop: past the shelf's edge, toward the rift's side, the crater's depth is darker than the water, in a band at eye level
-    //    under the far rim; none on the wall side, none in the last band (the bottom)
-    if (B.drop > 0) { const dark = mix(B.drop, R.clone().multiplyScalar(0.6)), [d0, d1] = CRATER.depth;
-      for (let k = 0; k < N; k++) { const a0 = k * step, a1 = a0 + step, f = (a) => Math.pow((1 + Math.cos(a * D)) / 2, 1.5), top0 = B.far[L - 1] + 1.5, top1 = top0;
-        quad([a0, d0, dark, 0], [a1, d0, dark, 0], [a1, d1, dark, f(a1)], [a0, d1, dark, f(a0)]);
-        quad([a0, d1, dark, f(a0)], [a1, d1, dark, f(a1)], [a1, top1, dark, 0], [a0, top0, dark, 0]); } }
+    // 2. the opening: a faceted disc round its middle, toward the drop, `elev` up, brightest in the middle; its ring of light outside it
+    const up = mix(B.up, R), O = B.open, hidden = Math.min(...tops[0]) - 1.5; // under this, the farthest terrace stands in front of everything
+    { r = CRATER.radius - 4;
+      const C = new THREE.Vector3(0, Math.sin(O.elev * D), Math.cos(O.elev * D));
+      const U = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3().crossVectors(C, U).normalize(), K = O.size < 25 ? 24 : Math.max(24, Math.round(N / 3)); // a small opening is a faceted disc
+      const at = (rad, phi) => { const d = C.clone().multiplyScalar(Math.cos(rad * D)).addScaledVector(U, Math.cos(phi) * Math.sin(rad * D)).addScaledVector(V, Math.sin(phi) * Math.sin(rad * D));
+        return [Math.atan2(d.x, d.z) / D, Math.asin(Math.max(-1, Math.min(1, d.y))) / D]; };
+      const ring = (rad) => Array.from({ length: K + 1 }, (_, i) => at(rad, (i / K) * Math.PI * 2));
+      // rings every few degrees, so that near eye level (the rim's wide opening reaches it) the sky too dissolves into the water
+      const size = Math.min(O.size, 179), M = Math.max(3, Math.ceil(size / 6)), tone = (f) => sky(1 + (O.edge - 1) * f * f);
+      for (let j = 0; j < M; j++) { const f0 = j / M, f1 = (j + 1) / M, r0 = ring(f0 * size), r1 = ring(f1 * size), c0 = tone(f0), c1 = tone(f1);
+        const p = (rr, i, c) => [...rr[i], hz(c, rr[i][1], rr[i][0])];
+        for (let i = 0; i < K; i++) { if (Math.max(r0[i][1], r0[i + 1][1], r1[i][1], r1[i + 1][1]) < hidden) continue; if (j === 0) tri(p(r0, i, c0), p(r1, i, c1), p(r1, i + 1, c1)); else quad(p(r0, i, c0), p(r0, i + 1, c0), p(r1, i + 1, c1), p(r1, i, c1)); } }
+      // the ring of light: three rings fading out (the light falls off as a curve, not a straight line, so its facets do not show)
+      if (B.halo && O.halo > 0 && O.size < 170) { r = CRATER.radius - 3; const c0 = sky(O.glow), H = [0, 0.25, 0.55, 1];
+        const p = (rr, i, c) => [...rr[i], hz(c, rr[i][1], rr[i][0])], toneAt = (f) => up.clone().lerp(c0, (1 - f) * (1 - f));
+        for (let j = 0; j + 1 < H.length; j++) { const r0 = ring(Math.min(179, O.size + O.halo * H[j])), r1 = ring(Math.min(179, O.size + O.halo * H[j + 1])), q0 = toneAt(H[j]), q1 = toneAt(H[j + 1]);
+          for (let i = 0; i < K; i++) quad(p(r0, i, q0), p(r0, i + 1, q0), p(r1, i + 1, q1), p(r1, i, q1)); } } }
+    // 3. the upper walls: rock all round, farthest, seen only where neither the terraces nor the opening are (none on the rim, where the opening is all the sky)
+    if (O.size < 150) { r = CRATER.radius - 1; const rows = [hidden, ...[CRATER.haze[1], 20, 40, 65, 89.5].filter((e) => e > hidden)];
+      for (let k = 0; k < N; k++) { const a0 = k * step, a1 = a0 + step;
+        for (let j = 0; j + 1 < rows.length; j++) { const e0 = rows[j], e1 = rows[j + 1];
+          quad([a0, e0, hz(up, e0, a0)], [a1, e0, hz(up, e0, a1)], [a1, e1, hz(up, e1, a1)], [a0, e1, hz(up, e1, a0)]); } } }
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+    geo.setAttribute('tint', new THREE.Float32BufferAttribute(col, 3));
     geo.computeBoundingSphere();
     state.tris = pos.length / 9;
   }
 
   // once a frame, after the camera is placed: `world` is the band (or the surface, index -1, where there is none), `murk` the rift's cloud
-  // closing round (the backdrop fades with it), `vista` the last hall's view from far above
-  function update(camera, world, murk = 0, vista = 0) {
+  // closing round (the backdrop fades with it), `vista` the last hall's view from far above, `water` the fog's colour this frame
+  function update(camera, world, murk = 0, vista = 0, water = null) {
     const band = world && world.index >= 0 && world.floor && world.goal && world.spawn ? world.index : -1;
     if (!state.on || band < 0) { mesh.visible = false; state.world = world; return; }
     const key = `${band}|${state.light}`;
@@ -139,7 +160,8 @@ export function createCrater(scene) {
     }
     mesh.position.copy(camera.position);
     state.fade = Math.max(0, 1 - murk) * Math.max(0, 1 - vista);
-    mat.opacity = state.fade; mesh.visible = state.fade > 0.003;
+    uniforms.uFade.value = state.fade; uniforms.uWater.value.set(water || world.floor.water);
+    mesh.visible = state.fade > 0.003;
   }
   // the sun's place over the fish: from the opening's side (the drop), as high as it was; the game's own when the backdrop is off
   function sunOffset(base, out) {
