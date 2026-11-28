@@ -518,6 +518,11 @@ export async function openFront({ boot }) {
   // listeners come after these, on the same window). While one of the game's screens is laid over it, they pass to the game.
   const mine = () => !root.hidden && !F.over && F.state !== 'gone';
   const stop = (e) => { e.stopImmediatePropagation(); };
+  // Full screen from the front page (George, 28 Nov): the key the dive has for it (F unless it was changed), which the page would otherwise keep
+  // from the game. Through the game's own switch once the game is loaded, so its buttons and its Esc handling stay right; by the browser's before.
+  const fullKey = (code) => (game?.binds?.keys?.full || ['KeyF']).includes(code);
+  const fullScreen = () => { if (game?.fullscreen) return game.fullscreen(true);
+    try { if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {}); else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {}); } catch { /* not available in this view of the page */ } };
   for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'click', 'dblclick', 'wheel', 'contextmenu', 'touchstart', 'touchend', 'keyup']) {
     addEventListener(type, (e) => {
       if (!mine()) return;
@@ -533,6 +538,7 @@ export async function openFront({ boot }) {
     if (!mine()) return;
     wake(); stop(e);
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (fullKey(e.code)) { e.preventDefault(); if (!e.repeat) fullScreen(); if (!F.touched) firstTouch(); return; } // F is full screen here as in the dive
     if (F.state === 'diving') { if (!e.repeat) skip(); return; }
     if (!F.touched) { e.preventDefault(); firstTouch(); return; }
     if (F.state !== 'menu') return;
