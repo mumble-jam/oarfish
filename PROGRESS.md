@@ -13,6 +13,8 @@ Brief: /home/claude/brief/rift-toll-and-offering.md. Worktree `/home/claude/oarf
 - [x] Workbench row `#dev-mural`: Go to the mural, Win the next carving, A fragment, by the rift.
 - [x] Checks: toll table; Keeper wins nothing, each carving lowers `tollOf` and the ruler, the descent pays what the ruler showed; the offering earns the third; short bodies never stuck.
 - [x] World unchanged: digest identical to c330a95 for seeds 1 and 4242, all five bands.
+- [x] Suites (each under the lock): test_game 192 pass, test_library 20, test_leaf 34, test_controls 62; none failed. Stills: `node tools/shot_toll.mjs`, sheet /home/claude/mural-sheet.jpg.
+- Open: nobody has played it; the offering's sign was judged in stills only (at the stele's distance it is a busier shape than the other two); the ruler shows the lighter toll but not the segments the mural spared (the line and the toll's note say it).
 
 # The octopus in his garden, sorting shells for discs (branch octopus-garden): progress
 
