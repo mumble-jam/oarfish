@@ -4,7 +4,7 @@ import json, sys, os
 from PIL import Image, ImageDraw
 out = sys.argv[-1]; data = {'rows': []}
 for f in sys.argv[1:-1]:
-    d = json.load(open(f)); data['rows'] += [dict(r, title=d.get('title', '')) for r in d['rows']]
+    d = json.load(open(f)); data['rows'] += [dict(r, title=r.get('title', d.get('title', ''))) for r in d['rows']]
 W, H, COLS, HEAD, MAX = 320, 200, 10, 22, 3200
 pages, cur, y = [], [], 0
 for row in data['rows']:
