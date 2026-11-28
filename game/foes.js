@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { rng, clamp, soup, M, glowTexture } from './geo.js';
 import { alive } from './kit.js';
 import { make, geometry } from './npc.js';
+import { layStone } from './bribe.js';
+import { layGarden } from './garden.js';
+import { shellSpots } from './shells.js';
 
 // ---------------------------------------------------------------- the grades of tail-biter: every number of how each hunts, in one place
 // A band says which grade its biters are in FLOORS (world.js, `grade`; 'grown' where it says nothing) and how many (`biters`).
@@ -22,42 +25,63 @@ import { make, geometry } from './npc.js';
 // round it takes it (`catchWith`), a shed tail draws it off (the decoy), a station's truce holds it.
 export const BITERS = {
   grown: { look: 'biter', bite: 2, hunt: 3.8, roam: 1.2, sense: 14, chase: Infinity, rest: 0, wake: 0, station: true },
-  // the first band's (George, 28 Nov: the first band was too easy, and had none): two, laid round the middle of the way to the rift, either side of it
-  young: { look: 'youngbiter', bite: 1, hunt: 3.0, roam: 1.0, sense: 10, chase: 4, rest: 5, wake: 60, station: false,
-    // seed: its own run of numbers (seed * 977 + this), so nothing else in the band moves; dist: metres from the start; off: radians either side
-    // of the line to the rift; apart: metres between the two; nursery: metres clear of every point of the nursery's way, from the start to past
-    // its jar (measured whether or not this dive opens in the nursery); keeper: metres from the middle of the Keeper's ground (the first, so that
-    // how far it reaches does not overlap the Keeper's own ground; the second where a world has no room for two at the first, about one in twenty); rift: metres back
-    // from the rift's edge; room: metres clear of the bloom and the quiet side's places (the kelp forest lies on the far side from the nursery)
-    lay: { seed: 40483, dist: [40, 60], off: [0.2, 1.1], apart: 18, nursery: 42, keeper: [40, 30], rift: 18, room: 6, tries: 1200 } },
+  // the first band's (George, 28 Nov: the first band was too easy, and had none; then 'i'd put much more of them... i want this to be a bit challenging
+  // from the beginning'): six, in three pairs along the way from the start to the rift, the first about 30 m out; a little faster than the fish's plain swim
+  young: { look: 'youngbiter', bite: 1, hunt: 3.5, roam: 1.0, sense: 10, chase: 4, rest: 5, wake: 20, station: false,
+    // seed: its own run of numbers (seed * 977 + this), so nothing else in the band moves; pairs: for each pair, metres from the start (the band's
+    // `biters` says how many are laid, two to a pair); off: radians either side of the line to the rift (the two of a pair go either side where
+    // there is room, else both on one); apart: metres between any two; nursery: metres clear of the nursery's way from its first lesson (`from` m out:
+    // the first hoop) to past its jar, and of every lesson on it, measured whether or not this dive opens in the nursery (the start itself is not
+    // counted: the first pair is nearer it than that, and `wake` keeps the opening quiet); keeper: metres from the middle of the Keeper's ground
+    // (the first; the second where a world has no room at the first); stone: metres from the Keeper's stone (bribe.js layStone: it never roams over it);
+    // garden: metres clear of the octopus's garden past its own ground (garden.js layGarden: out of its reach); rift: metres back from the rift's
+    // edge; room: metres clear of the bloom and the quiet side's places (the kelp forest lies on the far side from the nursery); wider: metres a
+    // pair's window is widened by, both ways (once, then twice), in a world with no room for it in its own (counted by tools/biters_fn.mjs)
+    lay: { seed: 40483, pairs: [[27, 35], [40, 54], [54, 70]], off: [0, 1.2], apart: 16, nursery: 32, from: 12, keeper: [40, 30], stone: 22, garden: 28, rift: 18, room: 6, wider: 8, tries: 900 } },
 };
 export const gradeOf = (floor) => BITERS[(floor && floor.grade) || 'grown'];
 
 // Where a band of a laid grade has its biters: pure, reading only what the world hands out (as garden.js's layGarden), so a tool can count it in
-// Node and nothing in the world moves for it. Returns [[x, z, wig], ...], as many as the band's `biters` that could be laid.
+// Node and nothing in the world moves for it. Returns [[x, z, wig], ...], as many as the band's `biters` that could be laid; `.eased` lists what
+// had to give, a pair at a time ('keeper': the second Keeper's distance; 'wider', 'widest': the pair's window widened once or twice), for the tools to count.
 export function layYoung(w, seed) {
   const F = w.floor, L = gradeOf(F).lay;
   if (!L || !F.biters || !w.rift) return [];
   const r = rng((((seed | 0) * 977) + L.seed + w.index * 7919) >>> 0), rr = (a, b) => a + (b - a) * r();
   const s0 = w.spawn, wrap = w.wrap, goalA = Math.atan2(w.goal.x - s0.x, w.goal.z - s0.z);
   const far = (x, z, cx, cz, d) => Math.hypot(wrap(x - cx), wrap(z - cz)) > d;
-  // the nursery's way, as world.js lays it: from the start along goalA + NURSE_TURN (1.6), the head 4.5 m out, to the jar at 49 m and a little past
+  // the nursery's way, as world.js lays it: from the start along goalA + NURSE_TURN (1.6), the head 4.5 m out; its first hoop 12.5 m out, its jar at 53.5 m
   const nA = goalA + 1.6, nux = Math.sin(nA), nuz = Math.cos(nA);
-  const toWay = (x, z) => { const dx = wrap(x - s0.x), dz = wrap(z - s0.z), t = Math.max(0, Math.min(56, dx * nux + dz * nuz)); return Math.hypot(dx - nux * t, dz - nuz * t); };
-  const kg = w.keeperGround, bloom = w.bloom, quiet = w.quiet;
-  const free = (x, z) => toWay(x, z) > L.nursery && w.rift.in(x, z) < -L.rift && (!kg || far(x, z, kg.x, kg.z, kd))
+  const toWay = (x, z) => { const dx = wrap(x - s0.x), dz = wrap(z - s0.z), t = Math.max(L.from, Math.min(56, dx * nux + dz * nuz)); return Math.hypot(dx - nux * t, dz - nuz * t); };
+  // and its lessons, off the middle of the way (world.js: the hoops, the pens, the carved coil, the jar; metres out from the start, metres aside)
+  const lessons = [[12.5, 0], [18.5, 1.8], [24.5, -1.8], [31, 0], [31, 3.6], [38, 5.2], [38, -5.2], [46, 0], [53.5, 0]].map(([t, side]) => [s0.x + nux * t + nuz * side, s0.z + nuz * t - nux * side]);
+  const kg = w.keeperGround, bloom = w.bloom, quiet = w.quiet, stone = layStone(w);
+  const garden = layGarden(w, seed, w.index, shellSpots(w, { seed, floor: w.index, count: w.hall ? 2 : 3 })); // where main.js lays it, from the same numbers
+  let kd = L.keeper[0];
+  const free = (x, z) => toWay(x, z) > L.nursery && lessons.every(([lx, lz]) => far(x, z, lx, lz, L.nursery)) && w.rift.in(x, z) < -L.rift && (!kg || far(x, z, kg.x, kg.z, kd))
+    && (!stone || far(x, z, stone.x, stone.z, L.stone)) && (!garden || far(x, z, garden.x, garden.z, garden.R + L.garden))
     && (!bloom || far(x, z, bloom.x, bloom.z, bloom.R + L.room))
     && (!quiet || quiet.places.every((p) => far(x, z, p.x, p.z, p.R + L.room)))
     && (w.solids || []).every((c) => far(x, z, c.x, c.z, c.r + 2));
-  let kd = L.keeper[0];
-  const out = [];
-  for (let t = 0; t < L.tries * 2 && out.length < F.biters; t++) {
-    if (t === L.tries) kd = L.keeper[1];
-    const side = r() < 0.5 ? 1 : -1;
-    const a = goalA + side * rr(L.off[0], L.off[1]), d = rr(L.dist[0], L.dist[1]), x = s0.x + Math.sin(a) * d, z = s0.z + Math.cos(a) * d;
-    if (!free(x, z) || out.some(([ox, oz]) => !far(x, z, ox, oz, L.apart))) continue;
-    out.push([x, z, r() * 6]);
+  const out = [], eased = [];
+  const at = (side, d) => { const a = goalA + side * rr(L.off[0], L.off[1]); return [s0.x + Math.sin(a) * d, s0.z + Math.cos(a) * d]; };
+  const ok = ([x, z]) => free(x, z) && out.every(([ox, oz]) => far(x, z, ox, oz, L.apart));
+  for (let p = 0; p * 2 < F.biters && p < L.pairs.length; p++) {
+    // each pair: the first on either side, the second on the other side if there is room there, else on either; easing, in turn, the Keeper's
+    // distance and then the pair's window, only as far as a world needs
+    const n = Math.min(2, F.biters - p * 2), mine = [];
+    for (const [step, keeper, wide] of [[0, 0, 0], [1, 1, 0], [2, 1, L.wider], [3, 1, L.wider * 2]]) {
+      kd = L.keeper[keeper]; const lo = L.pairs[p][0] - wide, hi = L.pairs[p][1] + wide; let first = 0;
+      for (let t = 0; t < L.tries && mine.length < n; t++) {
+        const side = mine.length && t < L.tries / 2 ? -first : r() < 0.5 ? 1 : -1, c = at(side, rr(lo, hi));
+        if (!ok(c)) continue;
+        if (!mine.length) first = side;
+        const home = [c[0], c[1], r() * 6]; mine.push(home); out.push(home);
+      }
+      if (mine.length >= n) { if (step) eased.push(`${p}:${['', 'keeper', 'wider', 'widest'][step]}`); break; }
+    }
   }
+  out.eased = eased;
   return out;
 }
 

@@ -81,8 +81,8 @@ export const NPCS = [
     states: [{ id: 'roam', name: 'Roaming', speed: 1.2 }, { id: 'hunt', name: 'Hunting', speed: 3.8 }, { id: 'stun', name: 'Stunned', speed: 0, wobble: true }] },
   // The lighter grade of the first band (BITERS.young in foes.js says how it hunts): the Tail-biter's own model at YOUNG.size, in its colours taken
   // YOUNG.pale of the way to a pale lilac, so it reads as a young one of the same animal. The palette is written out so the library can change it.
-  { id: 'youngbiter', group: 'Hunters', name: 'Young Tail-biter', bands: [0], length: +(0.9 * YOUNG.size).toFixed(2), role: 'Goes for the back half of the body, as the grown ones do, but takes one segment where they take two, swims slower than a swimming body and soon gives up the chase. A dash head-first breaks it.',
-    about: 'A Tail-biter not yet grown: the same deep chest, underbite and tall fin, at a little over half the size and paler, the red of its fins still pink. Two keep to the open water halfway to the rift.',
+  { id: 'youngbiter', group: 'Hunters', name: 'Young Tail-biter', bands: [0], length: +(0.9 * YOUNG.size).toFixed(2), role: 'Goes for the back half of the body, as the grown ones do, but takes one segment where they take two, chases a little faster than a swimming body (slower than a grown one, and nothing like a sprint) and soon gives up. A dash head-first breaks it.',
+    about: 'A Tail-biter not yet grown: the same deep chest, underbite and tall fin, at a little over half the size and paler, the red of its fins still pink. Six keep in pairs along the way to the rift, the first pair not far from where the dive begins.',
     palette: { back: '#8f7c99', flank: '#a88bb3', bar: '#9d84a7', belly: '#c9aecf', fins: '#e997a8', finDark: '#d28598', jaw: '#85768d', eye: '#eaff7c' },
     build: (pal) => model.biter(pal).scale(YOUNG.size, YOUNG.size, YOUNG.size), swim: { amp: 0.055 * YOUNG.size, waves: 2.4, nose: 0.44 * YOUNG.size, length: 0.9 * YOUNG.size }, beat: [5, 3.5],
     states: [{ id: 'roam', name: 'Roaming', speed: 1 }, { id: 'hunt', name: 'Hunting', speed: 3 }, { id: 'stun', name: 'Stunned', speed: 0, wobble: true }] },
