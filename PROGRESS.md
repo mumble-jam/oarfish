@@ -665,3 +665,30 @@ The three jobs merged without the full suites (a6de0e5 interact + gauge, eb2e853
 - [x] Hooks lifted by `h.y0` (not `h.pos.y`) in test_game.mjs (20 places), feel_checks.mjs (5), kitefin_checks.mjs (1), interact_checks.mjs bribeChecks (1); bribeChecks re-run alone (`interact_check.mjs bribe`): passed. Left: test_boss.mjs:148 and the shot tools (`rate_keeper`, `shot_*`).
 - [x] test_library's count 87: held on the first run (the check passed).
 - [x] `tools/test_quick.mjs`: the quick check set (14 checks), 42 and 44 s measured (two clean runs; two earlier runs found its own end-screen check reading before the browser's lock-release event, now waited for). Builders use it; CLAUDE.md "How to work".
+
+# Leeches in two grades (branch `leech2`, from squid-play at 770c17b; JOB L of /home/claude/brief/enemy-grades.md)
+
+## Done
+- [x] Part 1: two plain Leeches on the 2nd band (`LEECHES.plain.count` [0, 2, 3, 4, 4] in foes.js). The first `drawn` ([0, 0, 3, 4, 4]) are laid from the world's run as before; the two new ones from a run of their own (`seed * 977 + 61781 + band * 7919`, world.openSpot's rule without its run of chance). Fingerprints (1, 7, 4242; all five bands): only band 2's `hunters` changed; bands 1, 3, 4, 5 the same to the letter. The Leech's library entry now says the edge of light; its line ("A leech is on you...") is said the first time one fastens on, in whatever band, so the 2nd band teaches it as the 3rd did.
+- [x] Part 2: the black swallower (`swallower` in npc.js; `swallower`, `swallowerJaw`, `swallowerBelly`, `gulpedSegment`, `SWALLOWER` in critters.js; `LEECHES.swallower`, `scrapeContact`, `onTip`, `swallow`, `onMeal`, sparks in foes.js). One on the 4th band and two on the 5th, from a run of their own; fingerprints: only bands 4 and 5's `hunters` changed.
+- [x] It fastens on the tail tip; one segment every `take` 8 s (first at 4 s): a fish that does nothing loses one at 4, 12 and 20 s (measured in the page, frame by frame). The plain Leech eats a fish every 2.5 s (first at 2 s), a full bar at the 4th band's length (about 11 fish at 18 segments) in about 27 s: three in that time.
+- [x] The length it takes is a bite (`game.bite(1, N, pos, 'swallower')`): owed back, the bite's feel and sound, the Cap takes it, the dive can end on it. The piece the bite leaves is drawn going down its throat. `swallowed` stays on the creature (for the bloat to come); the belly shows up to five.
+- [x] A dash does not shake it, a coil does not crush it; a shed tail takes it (state `meal`, it rides the shed tail's tip until the tail is gone, then roams, `meal` 6 s before it hunts again). Before it fastens on: ram, loop, blast, as a Leech.
+- [x] The scrape, one rule: the tail tip within 0.6 m of the surface of anything in `world.solids` (what the head is pushed out of), moving along it faster than 0.9 m/s; 3 m of that summed (fading 1.5 m a second when not) and it comes off, stunned 2.5 s (a ram takes it then), back after 6 s. Sparks off it every 0.08 s while it scrapes and a rasp (a short high crunch, louder as it nears coming off) and a small buzz. One round of tuning: the sum was seconds first, and a slow swim grazing a column summed as many as a drag along a wall; now metres.
+- [x] Teaching: one line the first time one fastens on (warn card): what it is, that a dash will not shake it, shed or scrape. Library: Black swallower among the Hunters, Deep twilight and Ryūgū, seven poses (searching, closing with its jaw wide, fastened on, one, two, three swallowed, scraped off). Workbench (own row, after the Tail-biters'): "Bring a black swallower" (8 m ahead, hunting, any band), "Put a black swallower on my tail".
+- [x] Checks: `tools/swallower_checks.mjs` (ten, in test_game; alone `node tools/leech2_check.mjs`), one in test_library; `tools/scrape_fn.mjs` (Node). test_quick before and after. Sheet `/home/claude/leech2-sheet.jpg` (`leech2_check.mjs --shots`; `shot_map.mjs` now marks Leeches' and swallowers' homes).
+
+## Numbers: the scrape (tools/scrape_fn.mjs, worlds 1, 7, 4242, bands 4 and 5; tail tip 6 m behind the head, metres summed of the 3 needed)
+- Swim past a column at 1 m from its surface: 0 to 2.0 (the higher ones are from other stone along the line), never off.
+- A straight swim whose head grazes a column (pushed round it): 1.6 to 2.1, never off.
+- Dragged along a beam over two columns (6 to 8 m): off every time (summed 6.8 to 8.1).
+- Dragged along a fallen column (2.5 to 2.9 m): off every time, but only just in two worlds (3.3 to 5.4).
+- Round a column, the head turning into it: off in 2.7 to 3 s.
+- In the page (world 4242, 4th band): along a beam, off after 6.7 s of swim (the tip reaches the beam about 2 s in); past lone columns at 1 m: 0.4 to 1.7; past columns standing among others: 1.9 to 2.8 (close to the 3).
+
+## Open
+- How the scrape feels is not known: nobody has played it. A swim through a colonnade comes near the threshold (2.8 of 3); a short fallen column is only just long enough. The one number is `scrape.need`.
+- At the adventure camera's usual distance the swallower is a small dark shape at the end of the tail; its eye light helps in the dark bands, the belly reads only close.
+- The sparks are small from the plate camera; the rasp has not been heard.
+- The belly's sac does not bend with the swim (its own material); not seen moving.
+- test_teach has no swallower check (the teaching line is checked in test_game).
