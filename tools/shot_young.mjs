@@ -38,7 +38,11 @@ const none = { dir: null, amount: 0, vertical: 0, sprint: false, gentle: false, 
 if (process.argv[4] === 'pack') {
   const r = await page.evaluate(([seed, none]) => { window.__hold = true; const g = window.__game; g.startRun(seed); g.run.hush = 0; g.sim(0.2, none); for (const h of g.foes.hooks) h.pos.y += 500;
     const w = g.world, ys = g.foes.biters, [a, b] = ys, gx = w.goal.x - w.spawn.x, gz = w.goal.z - w.spawn.z, gl = Math.hypot(gx, gz), u = { x: gx / gl, z: gz / gl };
-    const mx = (a.home.x + b.home.x) / 2, mz = (a.home.z + b.home.z) / 2; g.rig.reset(g.rig.pos.clone().set(mx, w.height(mx, mz) + 3, mz), Math.atan2(u.x, u.z)); g.snap();
+    // open water: the first young one's home (kept 2 m clear of anything solid), swimming toward the start, a spot along the way where nothing stands 6 m round
+    const clear = (x, z) => w.solids.every((c) => Math.hypot(c.x - x, c.z - z) > c.r + 6); let mx = a.home.x, mz = a.home.z;
+    const bx = w.spawn.x - a.home.x, bz = w.spawn.z - a.home.z, bl = Math.hypot(bx, bz); u.x = bx / bl; u.z = bz / bl;
+    for (let k = 0; k < 40; k++) { const x = a.home.x + u.x * k, z = a.home.z + u.z * k; if (clear(x, z) && clear(x + u.x * 6, z + u.z * 6)) { mx = x; mz = z; break; } }
+    g.rig.reset(g.rig.pos.clone().set(mx, w.height(mx, mz) + 3, mz), Math.atan2(u.x, u.z)); g.snap();
     const fwd = { ...none, dir: { x: u.x, y: 0, z: u.z }, amount: 1 }; g.sim(1.2, fwd); g.run.safe = 0;
     const J = g.rig.joints, T = J[J.length - 1]; [[2.0, 0.9], [3.2, -1.0], [4.6, 0.3]].forEach(([back, side], i) => { const y = ys[i]; y.wake = 0; y.pos.set(T.x - u.x * back + u.z * side, T.y + 0.2 * i, T.z - u.z * back - u.x * side); y.vel.set(0, 0, 0); y.state = 'roam'; y.cool = 0; y.t = 0; });
     for (const y of ys.slice(3)) { y.alive = false; y.mesh.visible = false; } // (only the three: the rest are out of the picture anyway)
@@ -46,7 +50,7 @@ if (process.argv[4] === 'pack') {
   console.log('pack', JSON.stringify(r));
   await page.evaluate(() => window.__game.snap()); await shot('pack-plate');
   await page.evaluate(() => { const g = window.__game, u = window.__u, J = g.rig.joints, T = J[J.length - 1], m = T.clone().add(J[Math.floor(J.length / 2)]).multiplyScalar(0.5);
-    g.camera.fov = 40; g.camera.updateProjectionMatrix(); g.camera.position.set(m.x + u.z * 6.5 - u.x * 3, m.y + 3.6, m.z - u.x * 6.5 - u.z * 3); g.camera.lookAt(m.x - u.x * 1.5, m.y - 0.3, m.z - u.z * 1.5); });
+    g.camera.fov = 38; g.camera.updateProjectionMatrix(); g.camera.position.set(m.x + u.z * 3.5 - u.x * 4.5, m.y + 4.2, m.z - u.x * 3.5 - u.z * 4.5); g.camera.lookAt(m.x - u.x * 1.8, m.y - 0.4, m.z - u.z * 1.8); });
   await shot('pack-near');
   await page.evaluate(() => { const g = window.__game; g.sim(1.0, window.__fwd); g.snap(); }); await shot('pack-late');
   await browser.close(); server.close(); process.exit(0);
