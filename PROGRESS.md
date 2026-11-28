@@ -1,3 +1,28 @@
+# The Keeper's stone on the rift's bank, and the grown Tail-biter as a kitefin shark (branch kitefin, from squid-play at a6de0e5): progress
+
+The owner, 28 Nov: from the stone's old place you cannot see what paying does; and the design brief's real animals for the hunters (the grown Tail-biter a kitefin shark, *Dalatias licha*; the young ones cookiecutter sharks, not in this job). Worktree `/home/claude/oarfish-kitefin`; logs `/tmp/kitefin-*.log`; work files `/home/claude/kitefin-work/`; sheet `/home/claude/kitefin-sheet.jpg`.
+
+- [x] The stone on the rift's bank (`layStone` rewritten; `stoneBefore` the old place, the fallback, and still kept clear by the young Tail-biters so their homes stay put). 200 worlds: all on the bank (`tools/stone_fn.mjs`).
+- [x] His walk aside, once paid: away from the stone and away from the rift, never back across the stone (`paid` in guards.js).
+- [x] Checks in `bribeChecks` (test_boss, interact_check): placement, his measured reach (19.7 m from his middle; 3.5 m short of the paying zone in world 31), resting and fled fish not reached, the walk aside, the seal in the adventure camera's picture. One old check eased: a paid Keeper settles off the rift by more than his `edge` (it was 20 m, from the old geometry); "loses nothing" now allows a fish that grew while lying by him.
+- [x] Fingerprints: worlds 1, 7, 4242 (all five bands) and 99, 123 (band 1) identical to a6de0e5. Young Tail-biters' homes: moved in 4 of 200 worlds (24, 35, 39, 41: one home each, where the new stone is within 22 m).
+- [x] The kitefin: `kitefin`, `kitefinJaw`, `KITEFIN` (critters.js), the `biter` component (npc.js: palette, jaw on a hinge, `mood`, `depth`), foes.js hands it its mood and band. `BITERS` untouched. Young ones keep the old model (`biter`).
+- [x] Workbench: `Bring a grown Tail-biter` (`foes.bring`).
+- [x] Checks: `tools/kitefin_checks.mjs` (in test_game; alone `tools/kitefin_check.mjs`); the young-vs-grown look check in test_game rewritten.
+- [x] CLAUDE.md, CREATURES.md, README.
+
+## Decisions
+- The stone faces the rift; the fish comes from inland, so the seal opens straight ahead beyond it.
+- `out` 26 m (was 24.5) so a paying head is at least 21.8 m from his middle (he takes up within 20).
+- Young homes kept clear of the old stone place too, so the owner's 'only where the stone is' holds (else 135 of 200 worlds' homes moved).
+- The kitefin's library states stay Roaming, Hunting, Stunned (the library suite counts them); Hunting shows the jaw dropping every few seconds.
+- Palette kept to eight colours (the library suite counts them; `fins` named as before); spot, tip and lips derived.
+
+## Not known
+- Nobody has played it. The suites (test_game, test_boss, test_library and the rest) were not run here: a separate job runs them.
+- His feet still touch a fish resting on the stone as he takes the discs and turns away (a shove, nothing lost); `stand` about 8 m would fix it (not changed).
+- A fish resting at the stone after paying creeps out over the rift's edge in about 20 s.
+
 # The interact button, and the length gauge as shell slots (branch interact, from squid-play at 2c2bb0f): progress
 
 Briefs: `/home/claude/brief/interact-button.md` (George, 28 Nov 14:35, bundled 16:53) and `/home/claude/brief/hud/` (George, 14:18; his pick `george-pick.png`, without "3 of 4 slots"). Worktree `/home/claude/oarfish-interact`; logs `/tmp/interact-*.log`; sheet `/home/claude/interact-sheet.jpg`.

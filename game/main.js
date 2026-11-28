@@ -1768,7 +1768,11 @@ export async function start(saved = {}) {
       const y = all.reduce((a, o) => (o.pos.distanceTo(rig.snout) < a.pos.distanceTo(rig.snout) ? o : a)), away = Math.atan2(world.spawn.x - y.pos.x, world.spawn.z - y.pos.z); // on its side toward the start
       const x = y.pos.x + Math.sin(away) * 14, z = y.pos.z + Math.cos(away) * 14; rig.reset(new THREE.Vector3(x, world.height(x, z) + 3, z), away + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.5;
       for (const o of all) o.wake = 0; stir(); setPaused(false); if (e.isTrusted) grab(true); });
-    row.append(b); $('dev-msg').before(row);
+    // a grown one (the kitefin shark of the deeper bands, BITERS.grown), brought into this band 12 m ahead of the fish, facing it and hunting
+    const k = document.createElement('button'); k.type = 'button'; k.id = 'dev-grownbiter'; k.textContent = 'Bring a grown Tail-biter';
+    k.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); if (!foes.bring) return showDev('No hunters in this place.');
+      const f = rig.forward, n = Math.hypot(f.x, f.z) || 1, x = rig.snout.x + (f.x / n) * 12, z = rig.snout.z + (f.z / n) * 12; foes.bring(x, z); run.safe = 1.5; stir(); setPaused(false); if (e.isTrusted) grab(true); });
+    row.append(b, k); $('dev-msg').before(row);
   }
   {
     const ls = $('f-look');

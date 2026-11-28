@@ -52,7 +52,7 @@ const swarmStates = [{ id: 'calm', name: 'Loose', threat: 0, pack: 1 }, { id: 'b
   { id: 'sheet', name: 'In the dark', threat: 0, pack: 1, slack: TEMPER.glow.slack, tall: TEMPER.glow.flat }];
 const swarmOf = (kind) => ({ group: 'Swarms', role: 'Food. A swarm is taken whole, by a body long enough to go round it.', swarm: true, length: 0.43, swim: { amp: 0.022, waves: 2.6, nose: 0.16, length: 0.43 }, beat: [11, 0], build: (pal) => model.swarmFish(kind, pal), states: swarmStates, place });
 
-// The young Tail-biter of the first band (`youngbiter`): its size against the grown one's model, and how far its colours were taken toward a pale
+// The young Tail-biter of the first band (`youngbiter`): its size against the old Tail-biter model (`biter` in critters.js), and how far its colours were taken toward a pale
 // lilac (#f1e6f2) to make its palette below. (How it hunts is foes.js's BITERS.young.)
 export const YOUNG = { size: 0.6, pale: 0.45 };
 export const NPCS = [
@@ -75,14 +75,29 @@ export const NPCS = [
     states: [{ id: 'wait', name: 'Over the station', speed: 0.5 }, { id: 'work', name: 'Cleaning', speed: 1.6 }] },
 
   { id: 'biter', group: 'Hunters', name: 'Tail-biter', bands: [1, 2, 3, 4], length: 0.9, role: 'Goes for the back half of the body. A dash head-first breaks it.',
-    about: 'Deep-chested, with an underbite and a tall fin. It lives in the shearing stalls, and on the Sum as cleaner fish live on a whale.',
-    palette: { back: '#3f2550', flank: '#6d4180', bar: '#583369', belly: '#a981b3', fins: '#e2566b', finDark: '#b8364f', jaw: '#2d1a3a', eye: '#eaff7c' },
-    build: (pal) => model.biter(pal), swim: { amp: 0.055, waves: 2.4, nose: 0.44, length: 0.9 }, beat: [4, 3],
+    about: 'A kitefin shark: a stocky dark-brown cigar of a body, a short blunt snout, big eyes and thick lips, two small fins far back on its back and a tail with a long upper lobe. Its lower jaw is a row of big blade teeth set edge to edge, and it drops it as it closes on a tail, to take a piece out. In the deep its belly and flanks give off a faint blue-green light. It lives in the shearing stalls, and on the Sum as cleaner fish live on a whale.',
+    palette: { back: '#2e211c', flank: '#3a2a23', belly: '#33261f', fins: '#2a1e19', edge: '#cdbfae', mouth: '#170e0d', lum: '#2c4a43', eye: '#b6ec74' },
+    build: (pal) => model.kitefin(pal), swim: { amp: 0.06, waves: 2.0, nose: 0.44, length: 0.9 }, beat: [4, 3],
+    // its own light, by band (0 to 4), as the material's glow (which also lights its eyes): a dark shape in the light, faintly lit in the deep
+    deep: [1, 1, 1.7, 2.5, 3], gape: { near: 2.2, close: 0.7, wide: 0.62, rest: 0.04, chew: [0.18, 13], slack: 0.3, rate: 10 },
+    assemble(a, pal) { const spec = a.spec; // the lower jaw on its hinge; mood(dt, { state, near }) is how foes.js says what it is doing (never a pose); depth(band) its light
+      const G = spec.gape, pivot = new THREE.Group(), jawGeo = model.kitefinJaw(pal), jaw = new THREE.Mesh(jawGeo, a.body.material), H = model.KITEFIN.hinge;
+      jaw.castShadow = true; pivot.position.set(...H); jaw.position.set(-H[0], -H[1], -H[2]); pivot.add(jaw); a.body.add(pivot); a.owned.push(jawGeo); a.parts = { jaw: pivot };
+      let gape = G.rest, t = Math.random() * 9;
+      a.mood = (dt, { state = 'roam', near = Infinity } = {}) => { t += dt;
+        const want = state === 'chew' ? G.chew[0] * (1 + Math.sin(t * G.chew[1])) : state === 'stun' ? G.slack : state === 'hunt' && near < G.near ? G.wide * Math.min(1, (G.near - near) / (G.near - G.close)) : G.rest * (1 + Math.sin(t * 1.3));
+        gape += (want - gape) * (1 - Math.exp(-G.rate * dt)); pivot.rotation.x = gape; return gape; };
+      a.depth = (band) => { a.body.material.userData.glow.value = spec.deep[band] ?? 1; };
+      a.rig = { triangles: (a.body.geometry.attributes.position.count + jawGeo.attributes.position.count) / 3, // the library: it swims on the stand, its jaw as the state says
+        show(dt, state, speed) { a.tick(dt * (state.rate || 1), speed); a.object.rotation.z = state.wobble ? 0.35 * Math.sin(t * 14) : 0; // Hunting shows the tell: it closes in and drops back every few seconds
+          a.mood(dt, { state: state.id, near: state.id === 'hunt' ? G.close + (G.near + 0.6 - G.close) * (0.5 + 0.5 * Math.cos(t * 1.6)) : Infinity }); } };
+    },
     states: [{ id: 'roam', name: 'Roaming', speed: 1.2 }, { id: 'hunt', name: 'Hunting', speed: 3.8 }, { id: 'stun', name: 'Stunned', speed: 0, wobble: true }] },
-  // The lighter grade of the first band (BITERS.young in foes.js says how it hunts): the Tail-biter's own model at YOUNG.size, in its colours taken
-  // YOUNG.pale of the way to a pale lilac, so it reads as a young one of the same animal. The palette is written out so the library can change it.
+  // The lighter grade of the first band (BITERS.young in foes.js says how it hunts): the Tail-biter's old model (`biter` in critters.js, the invented fish the
+  // grown one was until it became a kitefin shark, 28 Nov) at YOUNG.size, in its colours taken YOUNG.pale of the way to a pale lilac. The brief makes the young
+  // ones cookiecutter sharks; until that is built they keep this look. The palette is written out so the library can change it.
   { id: 'youngbiter', group: 'Hunters', name: 'Young Tail-biter', bands: [0], length: +(0.9 * YOUNG.size).toFixed(2), role: 'Goes for the back half of the body, as the grown ones do, but takes one segment where they take two, chases a little faster than a swimming body (slower than a grown one, and nothing like a sprint) and soon gives up. A dash head-first breaks it.',
-    about: 'A Tail-biter not yet grown: the same deep chest, underbite and tall fin, at a little over half the size and paler, the red of its fins still pink. Six keep in pairs along the way to the rift, the first pair not far from where the dive begins.',
+    about: 'A Tail-biter not yet grown: deep-chested, with an underbite and a tall fin, about half a metre long, pale lilac with pink fins. Six keep in pairs along the way to the rift, the first pair not far from where the dive begins.',
     palette: { back: '#8f7c99', flank: '#a88bb3', bar: '#9d84a7', belly: '#c9aecf', fins: '#e997a8', finDark: '#d28598', jaw: '#85768d', eye: '#eaff7c' },
     build: (pal) => model.biter(pal).scale(YOUNG.size, YOUNG.size, YOUNG.size), swim: { amp: 0.055 * YOUNG.size, waves: 2.4, nose: 0.44 * YOUNG.size, length: 0.9 * YOUNG.size }, beat: [5, 3.5],
     states: [{ id: 'roam', name: 'Roaming', speed: 1 }, { id: 'hunt', name: 'Hunting', speed: 3 }, { id: 'stun', name: 'Stunned', speed: 0, wobble: true }] },

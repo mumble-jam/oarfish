@@ -587,9 +587,11 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
       v2.set(pos.x - st.x, 0, pos.z - st.z); if (v2.lengthSq() < 1e-4) v2.set(0, 0, 1); v2.setLength(B.stand); const to = { x: st.x + v2.x, z: st.z + v2.z };
       turnTo(dt, toStone, F.turn[0]); if (stroll(dt, to, B.walk) < 0.6 || S.t < -B.most) { vel.set(0, 0, 0); set('take', B.take); } }
     else if (S.state === 'take') { vel.multiplyScalar(Math.exp(-6 * dt)); pos.addScaledVector(vel, dt); turnTo(dt, toStone, F.turn[0]); // its claws to the stone and to its mouth
-      if (S.t <= 0) { const sx = pos.x - st.x, sz = pos.z - st.z, d = Math.hypot(sx, sz) || 1; let side = 1; // aside, along the stone's edge, the way that is clear of what stands
-        for (const sg of [1, -1]) { const x = st.x + (sx / d) * 2 + (sz / d) * sg * B.aside, z = st.z + (sz / d) * 2 - (sx / d) * sg * B.aside; if (!world.inStone({ x, y: world.height(x, z) + 1, z }, 3, 1.6)) { side = sg; break; } }
-        S.aside = { x: st.x + (sx / d) * 2 + (sz / d) * side * B.aside - (W.x - well.x), z: st.z + (sz / d) * 2 - (sx / d) * side * B.aside - (W.z - well.z) }; set('aside'); game.event('taken', pos); } }
+      if (S.t <= 0) { const sx = pos.x - st.x, sz = pos.z - st.z, d = Math.hypot(sx, sz) || 1, ux = sx / d, uz = sz / d; // aside: away from the stone (never back across it) and away from the rift, the first way that is clear of what stands
+        let to = null; for (const [a, b] of [[0.6, 1], [1, 0.45], [1, 0], [0.35, 1]]) { let wx = ux * a - rift.nx * b, wz = uz * a - rift.nz * b; const l = Math.hypot(wx, wz) || 1; wx /= l; wz /= l;
+          const x = pos.x + wx * B.aside, z = pos.z + wz * B.aside; if (rift.in(x, z) < -F.edge && !world.inStone({ x, y: world.height(x, z) + 1, z }, 3, 1.6)) { to = { x, z }; break; } }
+        to ||= { x: pos.x + ux * B.aside, z: pos.z + uz * B.aside };
+        S.aside = { x: to.x - (W.x - well.x), z: to.z - (W.z - well.z) }; set('aside'); game.event('taken', pos); } }
     else if (S.state === 'aside') { const to = { x: S.aside.x + (W.x - well.x), z: S.aside.z + (W.z - well.z) }; turnTo(dt, Math.atan2(to.x - pos.x, to.z - pos.z), F.turn[0]); if (stroll(dt, to, B.walk) < 0.6 || S.t < -B.most) { vel.set(0, 0, 0); set('settled'); } }
     else { vel.multiplyScalar(Math.exp(-4 * dt)); pos.addScaledVector(vel, dt); pos.y = damp(pos.y, world.height(pos.x, pos.z) + HOME[1], 3, dt); // settled, tucked: it turns slowly to watch a fish near by, and does nothing more
       const f = ctx.pos; if (ctx.playing && Math.hypot(f.x - pos.x, f.z - pos.z) < 14) turnTo(dt, Math.atan2(f.x - pos.x, f.z - pos.z), 0.5); }
