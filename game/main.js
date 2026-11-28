@@ -90,7 +90,7 @@ const STICK = new Set(['up', 'down', 'left', 'right']);
 const DEFAULT_BINDS = {
   keys: { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], sprint: ['ShiftLeft', 'ShiftRight'], wrap: [], wrapL: ['KeyQ'], wrapR: ['KeyE'], oarL: ['KeyJ', 'Digit1'], oarR: ['KeyK', 'Digit2'],
     rise: ['Space'], dive: ['KeyC'], shed: ['KeyX'], pause: ['KeyP'], full: ['KeyF'], hide: ['KeyH'], view: ['KeyV'], behind: [], zoomIn: [], zoomOut: [] },
-  pad: { sprint: 7, wrap: 6, wrapL: null, wrapR: null, oarL: 0, oarR: 1, rise: 5, dive: 4, shed: 2, pause: 9, full: null, hide: 8, view: null, behind: 11, zoomIn: 12, zoomOut: 13 },
+  pad: { sprint: 7, wrap: 6, wrapL: null, wrapR: null, oarL: 4, oarR: 5, rise: 0, dive: 1, shed: 2, pause: 9, full: null, hide: 8, view: null, behind: 11, zoomIn: 12, zoomOut: 13 },
 };
 // a clean copy of a set of bindings, with anything missing or malformed taken from the defaults
 function cleanBinds(b) {
