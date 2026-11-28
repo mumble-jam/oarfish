@@ -1,3 +1,19 @@
+# The mural pays: each carving lightens the rift's toll; the third carving is an offering (branch mural-toll): progress
+
+Brief: /home/claude/brief/rift-toll-and-offering.md. Worktree `/home/claude/oarfish-mural`; logs `/tmp/mural-*.log`; sheet `/home/claude/mural-sheet.jpg`.
+
+## Done
+- [x] The discount: `LENGTH.toll.mural` 0.165 a carving won in this band in this dive, `lowest` 1 (`riftToll(segs, marks)`, `carvings()`, `tollOf(segs, marks)` in main.js). Rule: the full toll times (1 - 0.165 x carvings), rounded down, and never more than the full toll less one a carving; never under one. Table (0 to 3 carvings): 10: 2 1 1 1; 12: 2 1 1 1; 16: 3 2 1 1; 20: 5 4 3 2; 26: 7 5 4 3.
+- [x] Earned counts, not lit (the kinder reading): a carving won counts at once, lit at the stele or not.
+- [x] Short bodies: too short for the full toll, a carving lets the fish pay the lighter one where it would have been turned back; where it would have gone free (nothing left to eat) it still goes free.
+- [x] The ruler's dark end shows the lighter toll; a line the first time it is lighter (folded into the toll's own line if that has not been said); the toll's note after the descent says how many the mural spared.
+- [x] The third carving is the offering (`MURAL.signs` swarm, cache, offer; `SIGNS.offer`, the same in every band): a fragment hauled out over the rift and given wins it (`earn('offer')` in `hauling()`), with a line said once at once. The Keeper still pays its discs and the Horn feat, and wins nothing on the mural. The keepers' saw, lamp and jaw signs are gone (unused); the claw stays for the nest.
+- [x] Every band with a rift has two fragments (headless count, 60 seeds, bands 1 to 4); the palace has two and no mural.
+- [x] What read the 'guard' sign: the feats (`feat('guard')` kept beside the fall), the nest (claw sign for the Horn, untouched), reef.js (wraps `earn`: an offering now grows a coral, a keeper does not). Checks updated: the mural, the feats, the reef.
+- [x] Workbench row `#dev-mural`: Go to the mural, Win the next carving, A fragment, by the rift.
+- [x] Checks: toll table; Keeper wins nothing, each carving lowers `tollOf` and the ruler, the descent pays what the ruler showed; the offering earns the third; short bodies never stuck.
+- [x] World unchanged: digest identical to c330a95 for seeds 1 and 4242, all five bands.
+
 # The octopus in his garden, sorting shells for discs (branch octopus-garden): progress
 
 Brief: /home/claude/brief/octopus-shell-sorter.md. Worktree `/home/claude/oarfish-octogarden`; logs `/tmp/octo-*.log`; sheet `/home/claude/octopus-sheet2.jpg`, strip `/home/claude/octopus-strip.jpg`.
