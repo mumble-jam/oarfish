@@ -427,3 +427,15 @@ Where (400 worlds, with and without the nursery): always two; 42 to 60 m from th
 ## Traps
 - A biter put down by hand right after the fish was put at its home is still fleeing from that: set `state = 'roam'`, `t = 0` before measuring.
 - After a bite the body is shorter: re-read `rig.joints` each step in a loop that measures distance to the back half.
+
+# Bite and shed feel (branch `bite-feel`, from squid-play at 98b08ab)
+
+The owner's brief of 27 Nov, night order item 8. Game feel only.
+
+- [x] `game/feel.js`: every number in `FEEL`. Bite: freeze 0.05 s, flash (1, 0.2 s, 1.3 segments wide, #fff4e8), shake (0.24 m, 0.22 s), crunch (6 grains over 0.07 s, 1.4 to 3.8 kHz, thump 0.5, gain 0.55), muffle (650 Hz, level 0.72, one beat, back with 0.22 s). Shed: snap (gain 0.5, highpass 4.2 kHz, 0.03 s), note (gain 0.16, 0.9 s, at or over MIDI 84 from the band's chord), twitch (floor 0.45, every 0.85 s, jerk 0.5 rad, 0.14 s), glint (every 1.1 s, runs 0.45 s, 0.5 m). Screen shake shipped 100.
+- [x] main.js: `biteFeel` from `lose()`; `music.snap()` in `shed()`; the bite's shake (`jolt`); every shake scaled by `feel.shake` in `placeCamera`; the Screen shake dial; `struck` and `latch` so a freeze eats no input; `tick` treats a freeze under 1e-6 as none.
+- [x] tail.js: `flash` (uniform `uTailH`); the bait's twitch floor, jerk and glint while it is bait.
+- [x] music.js: a muffle filter and level after the water, an fx bus after them; `crunch`, `muffle`, `snap`; the old water muffle taken out of `hit('bite')`.
+- [x] Measured: shed boost unchanged (1.6 s; 3.3 to over 5.5 m/s in 0.35 s, top 6.96); the bait used to writhe with a 2.6 s time constant (0.055 rad at 6 s), now at least 0.25 rad and jerking to the end of its 7 s; a chasing biter is called to the piece the next frame and reaches it in 0.4 to 0.7 s (bait rule not changed).
+- [x] Checks: tools/feel_checks.mjs (in test_game), test_controls (a tap in a freeze dashes; the dial kept across a visit), test_leaf (the dial). Sheet /home/claude/feel-sheet.jpg (shot_feel.mjs, feel_sheet.py).
+- Nobody has heard the sounds or played it.
