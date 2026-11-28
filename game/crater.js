@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 
 export const CRATER = {
-  shipped: true, // the "Crater backdrop" switch for a new player (kept in localStorage['oarfish.feel'].crater)
+  shipped: false, // the "Crater backdrop" switch for a new player (kept in localStorage['oarfish.feel'].crater): off, on the owner's word of 28 Nov ('honestly I don't like it a lot'), kept for later
   radius: 200, // m: the dome round the camera (the camera sees to 260)
   steps: 72, // facets round the compass (one every 5 degrees)
   base: -3, // deg: how far under eye level the backdrop reaches: no further than where it is the water itself (haze), which is what the background is under it

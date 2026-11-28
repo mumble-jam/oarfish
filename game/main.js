@@ -1766,7 +1766,7 @@ export async function start(saved = {}) {
     $('f-teach').checked = teach.on;
     $('f-light').checked = !!fp.light; if (fp.light) setLight(true, false);
     $('f-light').addEventListener('change', (e) => setLight(e.target.checked));
-    { const box = $('f-crater'); // "Crater backdrop": the crater painted far off (crater.js), on as shipped; off, every band looks as it did before it
+    { const box = $('f-crater'); // "Crater backdrop": the crater painted far off (crater.js), off as shipped (the owner, 28 Nov: kept for later); off, every band looks as it did before it
       const setCrater = (on, keep = true) => { crater.set(on); if (box) box.checked = on; if (keep) { fp.crater = on; store.set('oarfish.feel', fp); }
         if (world) { crater.update(camera, world, cam.murk || 0, end.vista || 0, scene.fog.color); sun.position.copy(focus).add(crater.sunOffset(SUN_OFFSET, sunOff)); } stir(); }; // (live: paused, the next drawn frame shows it)
       setCrater(typeof fp.crater === 'boolean' ? fp.crater : CRATER.shipped, false);
