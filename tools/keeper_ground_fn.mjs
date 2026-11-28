@@ -24,7 +24,9 @@ export async function keeperGround({ seeds = [1, 2, 3, 777, 4242], ref = '2ff501
   for (const seed of seeds) for (const nursery of [false]) {
     const a = was.build(seed, 0, { nursery }).world, b = now.build(seed, 0, { nursery }).world, K = b.keeperGround;
     const near = (p) => K.reach(p.x, p.z, margin + 1.6), key = (p, grass) => v([p.name, p.x, p.y, p.z, ...(grass && p.name === 'kelp' ? [] : [p.sx, p.sy, p.sz])]);
-    const pa = polished(a), pb = polished(b), A = a.pieces().filter((p) => !pa(p)), B = b.pieces().filter((p) => !pb(p)), moved = [];
+    // (the sand flat's three ruined market tables and the stall, garden2: laid again on purpose with the same numbers drawn; left out here as in kelp_fn.mjs)
+    const ruin = (w) => { const T = w.quiet?.sandflat?.tables || []; return (p) => T.some((t) => Math.hypot(p.x - t.x, p.z - t.z) < 2.6); }, ra0 = ruin(a), rb0 = ruin(b);
+    const pa = polished(a), pb = polished(b), A = a.pieces().filter((p) => !pa(p) && !ra0(p)), B = b.pieces().filter((p) => !pb(p) && !rb0(p)), moved = [];
     if (v(A.filter((p) => !near(p)).map((p) => key(p))) !== v(B.filter((p) => !near(p)).map((p) => key(p)))) moved.push('pieces outside its ground');
     const had = new Map(); for (const p of A.filter(near)) had.set(key(p, true), (had.get(key(p, true)) || 0) + 1);
     for (const p of B.filter(near)) { const k = key(p, true), n = had.get(k) || 0; if (!n) { moved.push(`a new ${p.name} on its ground`); break; } had.set(k, n - 1); }
@@ -34,7 +36,7 @@ export async function keeperGround({ seeds = [1, 2, 3, 777, 4242], ref = '2ff501
     const kept = new Set(sol(b)); const gone = sol(a).filter((c) => !kept.has(c));
     if (sol(b).some((c) => !new Set(sol(a)).has(c))) moved.push('a new solid');
     if (gone.some((c) => { const [x, , z] = JSON.parse(c); return !K.reach(x, z, 2.5); })) moved.push('a solid off its ground');
-    const R = (w) => ({ sites: w.sites, swarms: w.schools.map((s) => [s.hx, s.hz, s.n]), quiet: w.quiet && { ...w.quiet, places: undefined }, urns: w.urns.map((u) => [u.x, u.z, u.size]),
+    const R = (w) => ({ sites: w.sites, swarms: w.schools.map((s) => [s.hx, s.hz, s.n]), quiet: w.quiet && { ...w.quiet, places: undefined, sandflat: w.quiet.sandflat && { ...w.quiet.sandflat, stall: undefined, tables: w.quiet.sandflat.tables.map((t) => ({ ...t, role: undefined })) } }, urns: w.urns.map((u) => [u.x, u.z, u.size]),
       fragments: w.react.fragments.map((f) => [f.x, f.z, f.yaw]), puzzles: w.react.puzzles.map((p) => [p.kind, p.x, p.z]), mural: w.react.mural && [w.react.mural.x, w.react.mural.z], chance: [w.rand(), w.rand(), w.openSpot()] });
     const ra = R(a), rb = R(b); for (const k of Object.keys(ra)) if (v(ra[k]) !== v(rb[k])) moved.push(k);
     const onIt = b.react.puzzles.filter((p) => K.reach(p.x, p.z)).map((p) => p.kind).concat(b.react.fragments.filter((f) => K.reach(f.x, f.z)).map(() => 'fragment'));

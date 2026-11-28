@@ -198,7 +198,7 @@ export async function bribeChecks(ev, check) {
   // ---- the Keeper's bribe (bribe.js; guards.js `bribe`): his stone at the edge of his ground, BRIBE.price discs laid on it as rings
   await ev(() => { const g = window.__game, none = window.T.none();
     window.BR = { g, none,
-      fresh(discs, seed = 31) { g.startRun(seed); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } for (const h of g.foes.hooks) h.pos.y += 500; g.run.segs = 16; g.buildFish(16); g.discs.give(discs); g.run.safe = 0; g.run.hush = 0; g.sim(0.1, none); return window.__bribe; },
+      fresh(discs, seed = 31) { g.startRun(seed); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } for (const h of g.foes.hooks) h.y0 += 500; g.run.segs = 16; g.buildFish(16); g.discs.give(discs); g.run.safe = 0; g.run.hush = 0; g.sim(0.1, none); return window.__bribe; },
       stone() { return window.__bribe.debug.at(); },
       outside(d) { const P = window.__bribe.plan, s = this.stone(), a = P.yaw + Math.PI, x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d; g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 2.2, z), P.yaw); g.snap(); },
       // swim the head over the stone's middle at the slowest swim, press the interact key (press = false: only rest there) and let the fish be `wait` seconds; notes every state the Keeper was in

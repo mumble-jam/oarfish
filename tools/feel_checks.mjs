@@ -5,7 +5,7 @@ export async function feelChecks(ev, check) {
   let s;
   // ---- a bite that takes length: the freeze (about 0.05 s and no more), the flash on the segment it landed on, the shake, the muffle that comes back
   s = await ev(async () => { const g = window.__game, T = window.T, F = g.FEEL, wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {};
-    g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; for (const b of g.foes.biters) b.alive = false;
+    g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.y0 += 500; for (const b of g.foes.biters) b.alive = false;
     g.music.unlock(); await wait(250); out.ctx = g.music.context?.state; out.started = g.music.state.started;
     T.from(0, -22, 3); T.idle(0.5); g.run.safe = 0; g.run.freeze = 0; g.feel.shake = 1; g.music.state.fx = {};
     g.feelLog.length = 0; const segs = g.run.segs, N = g.rig.spine.length, log = 0; // (the log keeps the last twenty: emptied, so one more is seen)
@@ -33,7 +33,7 @@ export async function feelChecks(ev, check) {
       O.in.hz < 700 && O.in.dip < 0.75 && O.end.hz < 700 && O.easing.hz > 2000 && O.easing.hz < 18000 && O.easing.dip > 0.72 && O.back.hz > 19000 && O.back.dip > 0.99, JSON.stringify({ offline: O, live: { ctx: s.ctx, dipped: s.dipped, back: s.back } })); }
   // ---- a bite that takes nothing does none of it: the fish safe, the Cap taking it, a dashing head
   s = await ev(() => { const g = window.__game, T = window.T, out = {};
-    g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; for (const b of g.foes.biters) b.alive = false;
+    g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.y0 += 500; for (const b of g.foes.biters) b.alive = false;
     T.from(0, -22, 3); T.idle(0.5); g.music.state.fx = {}; const U = window.__tail.U.uTailH.value, N = g.rig.spine.length;
     const none = () => ({ freeze: g.run.freeze, flash: U.y, jolt: g.jolt.t, fx: Object.keys(g.music.state.fx).join() });
     g.run.freeze = 0; g.run.safe = 1; out.safe = { took: g.bite(2, N, null, 'biter'), ...none() };
@@ -57,7 +57,7 @@ export async function feelChecks(ev, check) {
     s.shipped.dial === 100 && s.shipped.feel === 1 && s.full.every((d) => d > 0) && s.off.feel === 0 && s.off.offsets.every((d) => d === 0) && s.off.played === 0 && s.off.saved === 0 && s.half.feel === 0.5 && s.back.feel === 1 && s.back.saved === 100, JSON.stringify(s));
   // ---- a shed: one press, instant, no freeze; the snap and a bright note in the band's chord; the burst of speed, measured
   s = await ev(async () => { const g = window.__game, T = window.T, wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {};
-    g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; for (const b of g.foes.biters) b.alive = false;
+    g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.y0 += 500; for (const b of g.foes.biters) b.alive = false;
     g.music.unlock(); await wait(100); T.from(0, -30, 3); T.swim(3, 0, 1); g.run.safe = 0; g.run.freeze = 0; g.music.state.fx = {};
     const before = +g.rig.speed.toFixed(2), segs = g.run.segs; g.shed(); out.cost = segs - g.run.segs; out.freeze = g.run.freeze; out.boost = g.rig.boost;
     const sn = g.music.state.fx.snap; out.snap = sn ? { note: sn.note, inChord: sn.scale.includes((((sn.note - sn.root) % 12) + 12) % 12) } : null; out.crunch = !!g.music.state.fx.crunch;
@@ -68,7 +68,7 @@ export async function feelChecks(ev, check) {
     s.cost === 3 && s.freeze === 0 && s.moved && s.snap && s.snap.inChord && !s.crunch && s.boost === 1.6 && s.speed.before > 3 && s.speed.top > 6.5 && s.speed.at55 !== null && s.speed.at55 < 1 && s.speed.after < s.speed.top, JSON.stringify(s));
   // ---- the dropped piece twitches and glints for as long as it is bait, and stops when it is gone
   s = await ev(() => { const g = window.__game, T = window.T, out = { win: [] };
-    g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; for (const b of g.foes.biters) b.alive = false;
+    g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.y0 += 500; for (const b of g.foes.biters) b.alive = false;
     T.from(0, -30, 3); T.idle(0.5); g.run.safe = 0; g.shed(); const tail = window.__tail, p = tail.state.pieces.find((q) => q.bait), e = p?.entry; if (!p) return { none: true };
     const k = p.N - 1, ang = () => 2 * Math.acos(Math.min(1, Math.abs(p.bones[k].quaternion.dot(p.q0[k]))));
     out.life = +e.life.toFixed(2);
@@ -84,7 +84,7 @@ export async function feelChecks(ev, check) {
     // two places it chases from: behind the tail and off to one side (where the piece drops is nearly ahead of it), and beside the back half (where it is well off to one side)
     for (const where of ['behind', 'beside']) {
       g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); g.enterFloor(1, false); g.sim(0.1);
-      const [b, ...rest] = g.foes.biters; for (const o of rest) { o.alive = false; o.mesh.visible = false; } for (const h of g.foes.hooks) h.pos.y += 500;
+      const [b, ...rest] = g.foes.biters; for (const o of rest) { o.alive = false; o.mesh.visible = false; } for (const h of g.foes.hooks) h.y0 += 500;
       T.from(0, -30, 3); T.swim(1.5, 0, 1); g.run.safe = 0; const J = g.rig.joints, N = J.length - 1, at = where === 'behind' ? J[N] : J[Math.round(N * 0.6)];
       b.pos.set(at.x + 3, at.y, at.z - (where === 'behind' ? 1.5 : 0)); b.vel.set(0, 0, 0); b.state = 'roam'; b.cool = 0; b.t = 0;
       const fwd = { ...T.none(), dir: { x: 0, y: 0, z: 1 } }; let chased = 0; for (let t = 0; t < 0.6; t += 1 / 60) { g.sim(1 / 60, fwd); if (b.state === 'hunt') chased += 1 / 60; }

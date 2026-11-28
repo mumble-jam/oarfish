@@ -643,3 +643,25 @@ Brief: /home/claude/brief/idle-hang/README.md (George, 28 Nov). Worktree `/home/
 ## Open
 - Nobody has pressed the button by hand at real speed; a dance begun at once from a fast swim eases down from the head's speed (`carry` 3.5 m/s), seen only in numbers.
 - A hang four times in five minutes may read as more than "a bit more often" to George: `FIG.often.hang` is the one number.
+
+# QA of the queue of 28 Nov (branch `qa-queue`, from squid-play at 708b114)
+
+The three jobs merged without the full suites (a6de0e5 interact + gauge, eb2e853 kitefin + the Keeper's stone, 708b114 garden second pass + the crabs' stall), checked with all seven suites once, failures triaged, failing suites re-run.
+
+| suite | first run | after fixes |
+|---|---|---|
+| test_game | 236 pass, 3 fail | 239 pass, 0 fail |
+| test_controls | 70 pass, 1 fail (clipboard Copy, known chance) | not re-run |
+| test_leaf | 36 pass | |
+| test_library | 21 pass, 1 fail | all pass |
+| test_boss | 42 pass | |
+| test_teach | 11 pass, 1 fail | all pass |
+| test_title | 60 pass | |
+
+- [x] teach "picking up a shell says so in a card over the scale bar": **the game was wrong** (job 1). The gauge as shell slots made the foot 40 px taller (90 to 130 px from the bottom; 154 to 194 on a phone), and the message card, at a fixed `bottom`, sat 25 px down over the plate's caption. `#toast` bottom 114 to 154 px, and 168 to 208 px in the narrow-window rule: the gaps are as before (15 px at 1280 by 720, 4 px on a phone). On a phone the card's top edge now meets the Dash button (and would sit under the Act button when that shows).
+- [x] library "a shell and the oarfish change in the running dive": **the check was out of date** (job 1). The old bar was rewritten when the shells changed; the gauge is drawn by the dive's frame. The check now steps the running dive once before reading, and reads the fan's sign by `data-type` instead of the first sign. Same thing tested.
+- [x] game "clearing the Keeper's ground moved nothing else": **the check was out of date** (job 3). `keeper_ground_fn.mjs` now leaves out the pieces within 2.6 m of a market table and the plan's `stall`/`role`, as `kelp_fn.mjs` already did; it compares everything else as before (all five worlds: nothing else moved).
+- [x] game idle show "goes on through several acts" (4 segments, 3 acts in 90 s) and "Show the idle figures" (a joint moved 0.100 m in a frame, limit 0.09): **chance**, both passed on an identical re-run. The second was probed alone: 1 try in 12 jumped 0.114 m at the upright eight's arrival (the other 11 at most 0.075, at the swim-rise); 0 in 6 on 15d3333. None of today's jobs touches the show; too rare to tell apart.
+- [x] Hooks lifted by `h.y0` (not `h.pos.y`) in test_game.mjs (20 places), feel_checks.mjs (5), kitefin_checks.mjs (1), interact_checks.mjs bribeChecks (1); bribeChecks re-run alone (`interact_check.mjs bribe`): passed. Left: test_boss.mjs:148 and the shot tools (`rate_keeper`, `shot_*`).
+- [x] test_library's count 87: held on the first run (the check passed).
+- [x] `tools/test_quick.mjs`: the quick check set (14 checks), 42 and 44 s measured (two clean runs; two earlier runs found its own end-screen check reading before the browser's lock-release event, now waited for). Builders use it; CLAUDE.md "How to work".
