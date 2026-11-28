@@ -35,7 +35,7 @@ for (const band of bands) {
     for (const list of [g.foes.biters, g.foes.anglers || []]) for (const b of list) { b.alive = false; if (b.mesh) b.mesh.visible = false; }
     const m = g.world.react.mural; g.rig.reset(g.rig.pos.clone().set(m.x + Math.sin(m.yaw + 0.5) * 5, m.y + 2.2, m.z + Math.cos(m.yaw + 0.5) * 5), m.yaw + Math.PI); g.sim(0.5, none); }, [band, none]);
   await snap(`${band}-0`);                                                                                            // nothing done yet
-  await page.evaluate((none) => { const g = window.__game; g.world.react.earn('swarm'); g.world.react.earn('guard'); g.sim(2.5, none); }, none); await snap(`${band}-1`, 7, 2.2, 0.35);
+  await page.evaluate((none) => { const g = window.__game; g.world.react.earn('swarm'); g.world.react.earn('offer'); g.sim(2.5, none); }, none); await snap(`${band}-1`, 7, 2.2, 0.35);
   await page.evaluate((none) => { const g = window.__game; g.world.react.earn('cache'); g.sim(3, none); }, none); await snap(`${band}-2`, 11, 3.4, -0.5);
 }
 await browser.close(); server.close();

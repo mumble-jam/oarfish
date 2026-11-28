@@ -1459,8 +1459,11 @@ float seaLight(vec2 p, float t) {
       // the mural itself, its three carvings as three stones: for what is won by lighting a whole one
       mural: draw(({ bar, gem }) => { bar([-0.4, -0.33], [0.4, -0.33], 0.1); bar([-0.38, 0.31], [0.38, 0.31], 0.09); bar([-0.33, -0.3], [-0.33, 0.28], 0.06); bar([0.33, -0.3], [0.33, 0.28], 0.06); for (const x of [-0.19, 0, 0.19]) gem(x, -0.01, 0.07); }),
       // an offering to the rift: a column top going down between the rift's two walls, the depth under it as three falling marks
-      offer: draw(({ tri, quad, bar, gem }) => { quad([-0.42, 0.06], [-0.2, 0.06], [-0.24, -0.06], [-0.42, -0.08]); tri([-0.42, -0.08], [-0.24, -0.06], [-0.3, -0.42]); quad([0.42, 0.06], [0.2, 0.06], [0.24, -0.06], [0.42, -0.08]); tri([0.42, -0.08], [0.24, -0.06], [0.3, -0.42]);
-        quad([-0.17, 0.34], [0.17, 0.34], [0.17, 0.27], [-0.17, 0.27]); quad([-0.1, 0.27], [0.1, 0.27], [0.06, 0.17], [-0.06, 0.17]); bar([0, 0.17], [0, 0.12], 0.07); gem(0, -0.02, 0.045, 0, 1); gem(0, -0.15, 0.035, 0, 1); gem(0, -0.26, 0.026, 0, 1); }),
+      offer: draw(({ tri, quad, gem }) => { const fan = (pts) => { for (let k = 1; k < pts.length - 1; k++) tri(pts[0], pts[k], pts[k + 1]); };
+        for (const sd of [-1, 1]) fan([[0.44, -0.42], [0.44, 0.1], [0.16, 0.1], [0.22, -0.1], [0.18, -0.22], [0.3, -0.42]].map(([x, y]) => [x * sd, y])); // the two walls, the bed's edge at their tops
+        const a = 0.42, c = Math.cos(a), sn = Math.sin(a), P = (x, y) => [0.02 + x * c - y * sn, 0.2 + x * sn + y * c]; // the column top, tipping as it goes in
+        quad(P(-0.15, 0.06), P(0.15, 0.06), P(0.15, 0), P(-0.15, 0)); quad(P(-0.11, 0), P(0.11, 0), P(0.06, -0.08), P(-0.06, -0.08)); quad(P(-0.035, -0.08), P(0.035, -0.08), P(0.035, -0.13), P(-0.035, -0.13));
+        gem(-0.01, -0.06, 0.04); gem(0.01, -0.18, 0.032); gem(0, -0.29, 0.024); }),
       // the crab's claw, for a keeper beaten: the sign in the nest's place for the Horn (the mural carried the keepers' own signs until the offering took their place)
       claw: draw(({ tri, quad }) => { quad([-0.36, -0.38], [-0.08, -0.4], [0.14, -0.06], [-0.14, 0.1]); tri([-0.14, 0.1], [0.12, 0.38], [0.32, 0.16]); tri([-0.14, 0.1], [0.32, 0.16], [0.06, 0.02]); tri([0.14, -0.06], [0.4, 0.02], [0.16, -0.24]); }),
     }; })();

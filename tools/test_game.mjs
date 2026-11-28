@@ -749,6 +749,46 @@ check('body puzzles: a capstan turned by coiling round it, four windows threaded
   s.bands.join() === 'cwv,cwv,cwv,cwv,cv' && s.capstan.lid0 === 0 && s.capstan.passed > 0.1 && s.capstan.passed < 0.8 && s.capstan.slid > 0.1 && s.capstan.unwound === 0 && s.capstan.done && s.capstan.turned >= 1.25 && s.capstan.fed === 12 && s.capstan.open === 1 && s.capstan.off > 1.5
   && s.windows.two === 2 && s.windows.dark === 0 && s.windows.done && s.windows.lit === 4 && s.windows.fed === 12 && s.windows.open === 1
   && !s.vent.quick && s.vent.press > 0.1 && s.vent.press < 0.9 && s.vent.done && s.vent.t < 3 && s.vent.fed === 12 && s.vent.open === 1 && s.vent.shells === 1 && s.caches === '3', JSON.stringify(s));
+// ---- the mural pays: each carving won in the band lightens the rift's toll (LENGTH.toll.mural), whole segments, rounded in the fish's favour
+s = await ev(() => { const g = window.__game, T = window.T, out = {}, M = g.LENGTH.toll;
+  out.table = [10, 12, 16, 20, 26].map((n) => [0, 1, 2, 3].map((k) => g.riftToll(n, k)).join(' ')).join(' | ');
+  out.share = M.mural; out.lowest = M.lowest;
+  for (const k of ['say:offer', 'say:lighter']) delete g.teach.learned[k];
+  g.startRun(4242); for (const h of g.foes.hooks) h.pos.y += 500; g.run.safe = 1e9; const R = g.world.react, m = R.mural, r = g.world.rift, w = g.world.goal;
+  const over = () => { T.put(w.x + r.tx * 14 + r.nx * r.mid(14), r.y + 2, w.z + r.tz * 14 + r.nz * r.mid(14), 0); T.idle(0.1); return +document.getElementById('scale').style.getPropertyValue('--toll'); };
+  const dive = () => { T.put(w.x + r.tx * 14 + r.nx * r.mid(14), r.y - r.step - 5.2, w.z + r.tz * 14 + r.nz * r.mid(14), 0); T.idle(0.1); const at = g.run.state; T.idle(2.6); return at; };
+  g.run.segs = 20; g.buildFish(20); g.run.shells = [];
+  // the Keeper beaten: the rift opens, and the mural has nothing for it
+  g.guard.debug.fall(); T.idle(0.3); out.keeper = { carvings: g.carvings(), signs: m.signs.map((x) => x.kind).join(), toll: g.tollOf(20), ruler: over() };
+  R.earn('swarm'); out.one = { toll: g.tollOf(20), ruler: over() };
+  R.earn('cache'); out.two = { toll: g.tollOf(20), ruler: over() };
+  // the offering: a fragment hauled out over the open rift and let go down earns the third
+  document.getElementById('dev-mural-haul').click(); const f = g.run.haul; T.put(r.x, r.y + 1.5, r.z, 0); T.idle(0.5);
+  out.offer = { held: !!f, given: !!f && f.gone, earned: m.signs[2].earned, kind: m.signs[2].kind, said: !!g.teach.learned['say:offer'] };
+  out.three = { toll: g.tollOf(20), ruler: over(), taught: !!g.teach.learned['say:lighter'], dark: !document.getElementById('scale').classList.contains('tolled') ? 'not shown' : 'shown' };
+  // the ruler's dark end is what is paid
+  const st = dive(); out.paid = { state: st, floor: g.run.floor, segs: g.run.segs, said: document.getElementById('hint').textContent };
+  // earned is what counts, lit at the stele or not, and only in this band: the band below starts with none
+  out.below = { carvings: g.carvings(), toll: g.tollOf(20) };
+  g.startRun(4242); g.run.safe = 0; return out; });
+check('each carving won on the band’s mural lightens the rift’s toll by 16.5%, in whole segments rounded in the fish’s favour, each at least one more than the last down to one: 10, 12, 16, 20 and 26 segments with none to three',
+  s.table === '2 1 1 1 | 2 1 1 1 | 3 2 1 1 | 5 4 3 2 | 7 5 4 3' && s.share === 0.165 && s.lowest === 1, JSON.stringify(s));
+check('beating the Keeper opens the rift and wins nothing on the mural; the greatest swarm, a cache and an offering each lower the toll and the dark end of the ruler with it, and the descent takes what the ruler showed',
+  s.keeper.carvings === 0 && s.keeper.signs === 'swarm,cache,offer' && s.keeper.toll === 5 && s.keeper.ruler === 5 && s.one.toll === 4 && s.one.ruler === 4 && s.two.toll === 3 && s.two.ruler === 3
+  && s.three.toll === 2 && s.three.ruler === 2 && s.three.dark === 'shown' && s.three.taught && s.paid.state === 'descend' && s.paid.floor === 1 && s.paid.segs === 18 && /spared you 3/.test(s.paid.said) && s.below.carvings === 0 && s.below.toll === 3, JSON.stringify(s));
+check('a fragment hauled out over the open rift and given to it earns the mural’s third carving, the same sign in every band, and says so once',
+  s.offer.held && s.offer.given && s.offer.earned && s.offer.kind === 'offer' && s.offer.said, JSON.stringify(s.offer));
+// a short body is never left stuck: a carving lets one that cannot spare the full toll pay the lighter one, and never costs one that would have gone free
+s = await ev(() => { const g = window.__game, T = window.T, out = {};
+  const dive = () => { const r = g.world.rift, w = g.world.goal; T.put(w.x + r.tx * 14 + r.nx * r.mid(14), r.y - r.step - 5.2, w.z + r.tz * 14 + r.nz * r.mid(14), 0); T.idle(0.1); const at = g.run.state; T.idle(2.6); return { at, floor: g.run.floor, segs: g.run.segs, now: g.run.state }; };
+  const fresh = (segs, marks, food) => { g.startRun(4242); for (const h of g.foes.hooks) h.pos.y += 500; g.run.safe = 1e9; g.guard.debug.fall(); T.idle(0.3); g.run.segs = segs; g.buildFish(segs);
+    ['swarm', 'cache', 'offer'].slice(0, marks).forEach((k) => g.world.react.earn(k)); if (!food) for (const sc of g.world.schools) g.world.take(sc); return g.tollOf(segs); };
+  for (const [segs, marks, food] of [[9, 0, 1], [9, 1, 1], [9, 3, 1], [9, 1, 0], [8, 3, 1], [8, 3, 0], [10, 3, 1]]) out[`${segs}/${marks}/${food ? 'food' : 'none'}`] = { owed: fresh(segs, marks, food), ...dive() };
+  g.startRun(4242); g.run.safe = 0; return out; });
+check('a short body is never left stuck: too short for the full toll, a carving lets it pay the lighter one where it would have been turned back, it is let through for nothing as before when there is nothing left to eat, and one that cannot spare even the lighter one is turned back to feed and comes back up',
+  s['9/0/food'].at === 'refused' && s['9/0/food'].now === 'play' && s['9/1/food'].owed === 1 && s['9/1/food'].floor === 1 && s['9/1/food'].segs === 8 && s['9/3/food'].segs === 8
+  && s['9/1/none'].owed === 0 && s['9/1/none'].floor === 1 && s['9/1/none'].segs === 9 && s['8/3/food'].owed === 0 && s['8/3/food'].at === 'refused' && s['8/3/food'].now === 'play' && s['8/3/none'].floor === 1 && s['8/3/none'].segs === 8
+  && s['10/3/food'].owed === 1 && s['10/3/food'].segs === 9, JSON.stringify(s));
 // ---- hauling: a fragment of the ruins, wrapped, carried with the body tied up, and given to the rift
 s = await ev(() => { const g = window.__game, T = window.T, out = { bands: [] };
   for (let f = 0; f < 5; f++) { g.startRun(4242); if (f) g.enterFloor(f, false); const F = g.world.react.fragments.filter((x) => !x.kelp), G = g.world.goal; out.bands.push(F.length + (F.every((x) => Math.hypot(x.x - G.x, x.z - G.z) >= 24) ? '' : '!')); }
@@ -826,13 +866,14 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {}, still = { 
   take(T.swarm('s')); out.small = lit(m);
   for (let i = 0; i < 9; i++) g.addFood(12); g.sim(3, still); out.segs = g.run.segs; out.took = take(T.swarm(R.greatest)); out.swarm = lit(m);
   R.opened.push({ kind: 'vent', x: g.rig.pos.x + 2, y: g.rig.pos.y, z: g.rig.pos.z, food: 6, shell: false }); g.sim(0.3, still); out.cache = lit(m);
-  g.guard.debug.fall(); g.sim(0.5, still); out.guard = lit(m);
+  g.guard.debug.fall(); g.sim(0.5, still); out.guard = lit(m); // the Keeper beaten: nothing on the mural for it now
+  document.getElementById('dev-mural-haul').click(); { const r = g.world.rift; T.put(r.x, r.y + 1.5, r.z, 0); } g.sim(0.5, still); out.offer = lit(m); // an offering to the rift
   // far from it, nothing is lit yet; come up to it and they light one after another, and then its painted top
   const news = []; T.put(m.x + Math.sin(m.yaw) * 6, m.y + 2, m.z + Math.cos(m.yaw) * 6, m.yaw + Math.PI); const grab = () => { for (const c of R.carved) news.push(c.what + (c.i ?? '')); };
   g.sim(0.3, still); const first = lit(m); g.sim(4, still); out.near = { first, then: lit(m), whole: m.whole, top: +m.top.material.emissiveIntensity.toFixed(2), sign: +m.signs[0].mesh.material.emissiveIntensity.toFixed(2) };
   g.startRun(4242); g.run.safe = 0; return out; });
-check('every rift has a mural with three carvings, dark at first: the band\u2019s greatest swarm taken (not a lesser one), a cache opened and the keeper beaten each win one, and they light one after another only when the fish comes up to it, and then its painted top lights too; the palace has none',
-  s.bands.slice(0, 4).every((d) => d >= 16 && d <= 36) && s.bands[4] === 0 && s.great0 === 'h' && s.great1 === 'l' && s.start === '00 00 00' && s.small === '00 00 00' && s.took && s.swarm === '10 00 00' && s.cache === '10 10 00' && s.guard === '10 10 10'
+check('every rift has a mural with three carvings, dark at first: the band\u2019s greatest swarm taken (not a lesser one), a cache opened and an offering given to the rift each win one (the keeper beaten does not), and they light one after another only when the fish comes up to it, and then its painted top lights too; the palace has none',
+  s.bands.slice(0, 4).every((d) => d >= 16 && d <= 36) && s.bands[4] === 0 && s.great0 === 'h' && s.great1 === 'l' && s.start === '00 00 00' && s.small === '00 00 00' && s.took && s.swarm === '10 00 00' && s.cache === '10 10 00' && s.guard === '10 10 00' && s.offer === '10 10 10'
   && s.near.first !== '11 11 11' && s.near.then === '11 11 11' && s.near.whole && s.near.top > 0.4 && s.near.sign > 0.6, JSON.stringify(s));
 
 // ---- the nest remembers: a line of stones as long as the record body, and a place for every kind of shell
@@ -868,7 +909,8 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {}, kept = JSO
   g.enterFloor(1, false); g.run.safe = 1e9; for (const b of g.foes.biters) b.alive = false; g.sim(0.2, still); const R = g.world.react, m = R.mural;
   for (let i = 0; i < 9; i++) g.addFood(12); g.sim(3, still); const q = T.swarm(R.greatest); T.put(q.x + 2.6, q.y, q.z + 0.9, 1.1); g.sim(0.4, T.none()); for (let t = 0; q.left > 0 && t < 12; t += 0.1) g.sim(0.1, { ...T.none(), coil: 1 });
   const afterSwarm = Object.keys(g.nest.feats).sort().join(); g.guard.debug.fall(); g.sim(0.5, still); const afterGuard = Object.keys(g.nest.feats).sort().join();
-  R.opened.push({ kind: 'vent', x: g.rig.pos.x + 2, y: g.rig.pos.y, z: g.rig.pos.z, food: 6, shell: false }); g.sim(0.3, still); T.put(m.x + Math.sin(m.yaw) * 6, m.y + 2, m.z + Math.cos(m.yaw) * 6, m.yaw + Math.PI); g.sim(4.5, still);
+  R.opened.push({ kind: 'vent', x: g.rig.pos.x + 2, y: g.rig.pos.y, z: g.rig.pos.z, food: 6, shell: false }); g.sim(0.3, still);
+  document.getElementById('dev-mural-haul').click(); { const r = g.world.rift; T.put(r.x, r.y + 1.5, r.z, 0); } g.sim(0.5, still); T.put(m.x + Math.sin(m.yaw) * 6, m.y + 2, m.z + Math.cos(m.yaw) * 6, m.yaw + Math.PI); g.sim(4.5, still);
   out.all = { afterSwarm, afterGuard, feats: Object.keys(g.nest.feats).sort().join(), pool: (g.startRun(4242), g.run.pool.length) }; out.lying1 = lying();
   // the testing tools
   document.getElementById('dev-forget').click(); const emptied = JSON.stringify(g.nest); document.getElementById('dev-unlock').click(); out.tools = { emptied, unlocked: Object.keys(g.nest.feats).sort().join() };
@@ -1402,7 +1444,7 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {}, K = g.REEF
   r = fresh(); out.next = { pieces: r.debug.pieces.length, before: shown(r) }; visit(r, 1.5); out.next.growing = +r.debug.grownBy(r.debug.pieces[0]).toFixed(2); visit(r, 5); out.next.after = shown(r); out.next.seen = g.nest.reef.seen;
   r = fresh(); out.later = shown(r);
   // a goal won in another band counts too, and the spots fill in order and stop when they are full
-  g.enterFloor(2, false); g.world.react.earn('guard'); r = fresh(); out.two = { coral: new Set(r.debug.pieces.map((p) => p.spot)).size, spots: [...new Set(r.debug.pieces.map((p) => p.spot))].join() };
+  g.enterFloor(2, false); g.world.react.earn('offer'); r = fresh(); out.two = { coral: new Set(r.debug.pieces.map((p) => p.spot)).size, spots: [...new Set(r.debug.pieces.map((p) => p.spot))].join() };
   Object.assign(g.nest, { reef: { grown: 40, seen: 40 } }); r = fresh(); out.full = { coral: new Set(r.debug.pieces.map((p) => p.spot)).size, spots: r.plan.grow.length, draws: Object.keys(r.debug.meshes).length };
   // Empty the nest forgets it
   document.getElementById('dev-forget').click(); r = fresh(); out.emptied = { pieces: r.debug.pieces.length, kept: JSON.parse(localStorage.getItem('oarfish.nest')).reef ?? null };

@@ -613,7 +613,7 @@ export async function start(saved = {}) {
     f.x = j.x; f.z = j.z; f.y = j.y - 0.62; f.mesh.position.set(f.x, f.y, f.z); f.mesh.rotation.y += dt * 0.4;
     const r = world.rift, there = r ? r.in(rig.pos.x, rig.pos.z) > r.ledge + 0.4 : Math.hypot(wrapD(rig.pos.x - world.goal.x), wrapD(rig.pos.z - world.goal.z)) < 5;
     if (there) { discs.burst(f.x, f.y + 0.6, f.z, DISCS.pay.haul); run.haul = null; f.held = false; f.gone = true; run.hauled++; nest.fragments++; store.set('oarfish.nest', nest); moment('cache'); run.kick = Math.max(run.kick, 0.5); flash.material.opacity = Math.max(flash.material.opacity, 0.25);
-      if (r && world.react?.earn('offer')) say('offer', 'The rift took your offering. It is carved on this band\u2019s mural now, and the toll is lighter for it.', 8, 'teach', { first: true }); } // an offering to the rift: the mural's third carving
+      if (r && world.react?.earn('offer')) say('offer', 'The rift took your offering. It is carved on this band\u2019s mural now, and the toll is lighter for it.', 8, 'teach', { while: () => true }); } // (at once: what it interrupts comes back after it) // an offering to the rift: the mural's third carving
   }
   // A cache has been opened by one of the body puzzles in the ruins (world.js, PUZZLE): what was put by in it comes to the mouth, as a
   // catch does, and from some a shell is left lying by it. What is opened is counted, band by band, for whatever keeps score later.
@@ -1648,8 +1648,9 @@ export async function start(saved = {}) {
       rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), m.yaw + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.5; });
     mk('dev-mural-win', 'Win the next carving', () => { const m = world.react?.mural; if (!m) return 'This band has no mural.'; const sg = m.signs.find((x) => !x.earned); if (!sg) return 'All three are won: the rift takes ' + tollOf(run.segs) + ' of ' + riftToll(run.segs) + '.';
       world.react.earn(sg.kind); return `Won: ${{ swarm: 'the greatest swarm', cache: 'a cache', offer: 'the offering' }[sg.kind]}. It lights when you come up to the mural. The rift takes ${tollOf(run.segs)} of ${riftToll(run.segs)} now.`; });
+    // (put down 6 m out from the rift's near edge, 10 m along from its middle: clear of the two pillars that mark the middle)
     mk('dev-mural-haul', 'A fragment, by the rift', () => { const F = world.react?.fragments?.find((f) => !f.gone && !f.held), r = world.rift; if (!F || !r) return 'No fragment left here, or no rift.'; if (run.haul) letGo('end');
-      const x = r.x - r.nx * (r.w(0) / 2 + 7), z = r.z - r.nz * (r.w(0) / 2 + 7); rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), Math.atan2(r.nx, r.nz)); focus.copy(rig.joints[0]); takeUp(F); run.safe = 3; });
+      const u = 10, x = r.x + r.tx * u + r.nx * (r.mid(u) - r.w(u) - 6), z = r.z + r.tz * u + r.nz * (r.mid(u) - r.w(u) - 6); rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), Math.atan2(r.nx, r.nz)); focus.copy(rig.joints[0]); takeUp(F); run.safe = 3; });
     $('dev-msg').before(row);
   }
   { // ---- testing tools for the octopus's garden (garden.js): go there, and shells to have him move
@@ -2205,9 +2206,11 @@ export async function start(saved = {}) {
         }
       }
       if (guard && !guard.done && (Math.hypot(wrapD(world.goal.x - rig.pos.x), wrapD(world.goal.z - rig.pos.z)) < 20 || Math.hypot(wrapD(guard.pos.x - rig.pos.x), wrapD(guard.pos.z - rig.pos.z)) < 30)) say('guard', 'Something keeps this rift. Deal with it and the way down opens.', 7, 'teach', { first: true }); // (review polish) said as its ground is first met, before it takes up
-      if (overRift()) { say('toll', 'A rift takes part of your tail as you go down it. The dark end of your scale is what this one will take.', 9);
-        const owed = tollOf(run.segs), full = riftToll(run.segs); // the mural's carvings have made it lighter: said once, the first time it shows
-        if (owed && owed < full) say('lighter', `What you did in this band is carved on its mural, and each carving lightens the toll: this rift takes ${owed} where it would take ${full}.`, 9); }
+      if (overRift()) { const owed = tollOf(run.segs), full = riftToll(run.segs); // the mural's carvings have made it lighter: said once, the first time it shows (with the toll's own line, if that has not been said)
+        if (owed && owed < full) { const first = !said.has('toll') && !teach.learned['say:toll'];
+          say('lighter', `${first ? 'A rift takes part of your tail as you go down it. ' : ''}What you did in this band is carved on its mural, and each carving lightens the toll: this rift takes ${owed} where it would take ${full}. The dark end of your scale is what it will take.`, 10);
+          if (said.has('lighter') && first) { said.add('toll'); know('say:toll'); } }
+        say('toll', 'A rift takes part of your tail as you go down it. The dark end of your scale is what this one will take.', 9); }
       if (run.state === 'play' && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.atGoal(rig.pos)) { // the palace gate only leads into the hall
         const owed = tollOf(run.segs);
         if (!owed && couldFeed()) { run.state = 'refused'; run.stateT = 0; moment('burst'); pulse('hurt'); tell('Too short for the rift. Feed first.', 4, { kind: 'warn' }); } // it cannot spare the toll, and there is still food here
