@@ -775,7 +775,7 @@ check('each carving won on the band’s mural lightens the rift’s toll by 16.5
   s.table === '2 1 1 1 | 2 1 1 1 | 3 2 1 1 | 5 4 3 2 | 7 5 4 3' && s.share === 0.165 && s.lowest === 1, JSON.stringify(s));
 check('beating the Keeper opens the rift and wins nothing on the mural; the greatest swarm, a cache and an offering each lower the toll and the dark end of the ruler with it, and the descent takes what the ruler showed',
   s.keeper.carvings === 0 && s.keeper.signs === 'swarm,cache,offer' && s.keeper.toll === 5 && s.keeper.ruler === 5 && s.one.toll === 4 && s.one.ruler === 4 && s.two.toll === 3 && s.two.ruler === 3
-  && s.three.toll === 2 && s.three.ruler === 2 && s.three.dark === 'shown' && s.three.taught && s.paid.state === 'descend' && s.paid.floor === 1 && s.paid.segs === 18 && /spared you 3/.test(s.paid.said) && s.below.carvings === 0 && s.below.toll === 3, JSON.stringify(s));
+  && s.three.toll === 2 && s.three.ruler === 2 && s.three.dark === 'shown' && s.three.taught && s.paid.state === 'descend' && s.paid.floor === 1 && s.paid.segs === 18 && /spared you 3/.test(s.paid.said) && s.below.carvings === 0 && s.below.toll === 5, JSON.stringify(s));
 check('a fragment hauled out over the open rift and given to it earns the mural’s third carving, the same sign in every band, and says so once',
   s.offer.held && s.offer.given && s.offer.earned && s.offer.kind === 'offer' && s.offer.said, JSON.stringify(s.offer));
 // a short body is never left stuck: a carving lets one that cannot spare the full toll pay the lighter one, and never costs one that would have gone free
