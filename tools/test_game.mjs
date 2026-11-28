@@ -2084,6 +2084,15 @@ check('a bite knocks the discs off the bitten part (a quarter of the coat at lea
 check('a tail shed on purpose keeps its discs (they move up onto the body); the Keeper\'s fall pays discs out to lie on the bed; the Workbench gives twenty and scatters them; a new dive starts with none',
   s.shed.count === s.shed.had && s.shed.drifting === 0 && s.shed.onBody && s.shed.segs === 13 && s.keeper.done && s.keeper.paid === (await ev(() => window.__game.DISCS.pay.keeper)) && s.tools.give === 20 && s.tools.after < 20 && s.tools.drifting && s.fresh === 0, JSON.stringify(s));
 
+// ---- the Keeper's bribe (bribe.js): the Workbench takes the fish to his stone with his price, and a stop there pays exactly it and opens the rift;
+// his fight's own bribe checks are in test_boss.mjs. The stone is not part of the world: every band's fingerprint is checked elsewhere in this suite
+s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } g.run.safe = 0; g.run.hush = 0; T.idle(0.2);
+  const btn = document.getElementById('dev-keeperstone'), label = btn && btn.textContent; btn.click(); T.idle(0.3); const b = window.__bribe, st = b.debug.at(), d = Math.hypot(g.rig.snout.x - st.x, g.rig.snout.z - st.z), had = g.discs.count, met = g.guard.state.met;
+  for (let t = 0; t < 20; t += 1 / 30) { const h = g.rig.snout, dx = st.x - h.x, dz = st.z - h.z, dd = Math.hypot(dx, dz); if (dd < 0.6) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, amount: 0 }); } T.idle(2);
+  const out = { label, d: +d.toFixed(1), had, met, left: g.discs.count, bribed: g.guard.bribed, open: g.guard.seal.state.open >= 0, metAfter: g.guard.state.met, again: (btn.click(), document.getElementById('dev-msg').textContent) }; g.startRun(4242); return out; });
+check('the Workbench’s “Go to the Keeper’s stone, with 40 discs” puts the fish by his stone with his price; stopping over it pays exactly that, opens the rift and starts no fight',
+  /Keeper.s stone, with 40 discs/.test(s.label) && s.d < 14 && s.had === 40 && !s.met && s.left === 0 && s.bribed && s.open && !s.metAfter && /paid already/.test(s.again), JSON.stringify(s));
+
 // ---- the octopus's garden (garden.js): placed in the first band; he is there and harmless; a rearrangement moves exactly the shells asked and
 // nothing else, takes the fee, is refused without enough discs and undone for nothing by swimming off; a bite still leaves its gap; the idle show waits
 await ev(() => { const g = window.__game, T = window.T;

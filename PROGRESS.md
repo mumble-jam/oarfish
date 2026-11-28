@@ -1,3 +1,23 @@
+# The Keeper's bribe (branch keeper-bribe, from squid-play at af95a86): progress
+
+Brief: the owner's decisions of 28 Nov, item (9) of /home/claude/brief/NIGHT-ORDER.md. Worktree `/home/claude/oarfish-bribe`; logs `/tmp/bribe-*.log`; sheet `/home/claude/bribe-sheet.jpg`.
+
+## How the player offers (candidates)
+The constraint: the Keeper takes up with any part of a body within 18 m of him whose nearest part is also within his leash and 7 m (20 m) of the middle of his ground, so the offer has to be made from outside that, the same on keys, controller and touch, and found without reading.
+1. **His stone (chosen).** A round stone table at the edge of his ground on the side a fish comes from, 24.5 m from its middle (so nothing of it is nearer than 22 m), with four pale posts with lit caps (seen between the columns from about 28 m), and the price on its dark top as rings, as the crabs' table and the octopus's hoard show theirs: one ring a disc, filled for each disc carried, breathing when all are filled. The gesture is the market's, "stop swimming over it". While a fish is by it he comes to the edge of his ground toward it and holds his great claw up and open at it, which ties the stone to him. Why: it is the game's one wordless gesture already, it works the same on every device, it is out of his reach by construction (so a fight already begun ends the same way: swim out to it), and the rings say the price and the shortfall without a number. It is also where a player passes on the way from the start to the rift.
+2. **The open claw.** He holds his small claw out palm up to a fish that hangs still 18 to 26 m off; holding still there long enough pays. Not chosen: "hold still at a distance" is not stop-over-a-thing, it would trigger by accident, there is nothing to show the price on, and a fish 18 m off is a fish he is about to fight.
+3. **Discs dropped on his ground's edge.** A new gesture (shed discs on purpose) for this one use; not chosen: every device would need a new binding, and nothing tells the player it exists.
+
+## Done
+- [x] `game/bribe.js` (every number in `BRIBE`: `price` 40 is the one tunable): `layStone` (pure, reads the world, moves nothing: across 12 seeds it stands 24.5 m out, at most 0.95 rad round from the line to the start) and `createBribe` (the stone, the board, the gesture, the refusal, the payment, the discs taken up). `guards.js`: `bribe(at)`, `offer(at)`, the `paid` / `take` / `aside` / `settled` states (`KEEPER_FIGHT.bribe`), the beckon in the idle round, `guard.done` true once paid (`guard.beaten`, `guard.bribed` tell them apart). `main.js`: `bribeStep`, hooks, `window.__bribe`, Workbench button.
+- [x] Decisions: paid, he cannot be hurt (a ram rings off with a clang and no line) and ignores the fish; mid-fight bribes allowed at the same price (the stone is out of his reach); legs already torn off in a fight stay where they lie and can still be eaten (won by fighting, not by the bribe); nothing of the fall is given (no 24 discs, no shell, no Horn); his music stops as when he falls; the rift's seal opens at the payment, not when he has walked over.
+- [x] Checks: test_boss (6: the stone and its rings out of reach; too few; enough, exactly the price, no fight, no rewards, settles; never attacks and a ram bounces, and the rift takes the fish down; mid-fight; a new dive and bands 2 to 4), test_game (1: the Workbench button and a payment).
+- [x] Stills: `node tools/shot_bribe.mjs [prefix] [try sheet]`.
+
+## Open
+- Nobody has played it. Whether the stone reads as "his" before the line is said is the weak point: from 40 m it is hidden by the ruins in world 4242, from 28 m only the four lit caps show between columns, from 15 m the rings and coins read.
+- The discs flying from the stone to his mouth are small and seen only in stills.
+
 # Idle show: fine polishing, no pinches and no freezes (branch idle-polish2): progress
 
 Brief: /home/claude/brief/idle-polish.md (George's screenshot: the upright eight's loop closing on itself, belly pinched, fin wrapped). Worktree `/home/claude/oarfish-idlepolish`; logs `/tmp/idle-*.log`; work files `/home/claude/idle-work/` (before/after tables `before.txt`, `after.txt`, the JSONs); contact sheets `/home/claude/idle-strip-1.jpg` … `-10.jpg` (page 1 opens with George's moment before and after).
