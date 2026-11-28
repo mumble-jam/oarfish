@@ -8,7 +8,7 @@ export async function feelChecks(ev, check) {
     g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; for (const b of g.foes.biters) b.alive = false;
     g.music.unlock(); await wait(250); out.ctx = g.music.context?.state; out.started = g.music.state.started;
     T.from(0, -22, 3); T.idle(0.5); g.run.safe = 0; g.run.freeze = 0; g.feel.shake = 1; g.music.state.fx = {};
-    const segs = g.run.segs, N = g.rig.spine.length, log = g.feelLog.length;
+    g.feelLog.length = 0; const segs = g.run.segs, N = g.rig.spine.length, log = 0; // (the log keeps the last twenty: emptied, so one more is seen)
     out.took = g.bite(2, N - 1, null, 'biter'); out.lost = segs - g.run.segs; out.freeze = +g.run.freeze.toFixed(3); out.feel = g.feelLog.length - log;
     const U = window.__tail.U.uTailH.value; out.flash = { at: +U.x.toFixed(2), on: +U.y.toFixed(2), segs: g.run.segs };
     out.sound = { crunch: !!g.music.state.fx.crunch, grains: g.music.state.fx.crunch?.grains?.length || 0, muffle: g.music.state.fx.muffle ? +(g.music.state.fx.muffle.until - g.music.state.fx.muffle.at).toFixed(3) : null, beat: +(g.music.state.beatDur || 0).toFixed(3) };

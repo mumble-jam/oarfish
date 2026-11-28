@@ -42,7 +42,7 @@ await page.evaluate(([seed, none]) => { window.__hold = true; const g = window._
   const ux = g.world.spawn.x - b.home.x, uz = g.world.spawn.z - b.home.z, ul = Math.hypot(ux, uz), u = { x: ux / ul, z: uz / ul };
   g.rig.reset(b.home.clone(), Math.atan2(u.x, u.z)); g.cam.ease = null; g.cam.yaw = Math.atan2(u.x, u.z) + Math.PI + 0.9; g.snap(); g.sim(1.2, { ...none, dir: { x: u.x, y: 0, z: u.z }, amount: 0.3 }); g.run.safe = 0;
   const J = g.rig.joints, N = J.length - 1; b.pos.set(J[N].x + u.z * 0.9, J[N].y, J[N].z - u.x * 0.9); b.vel.set(0, 0, 0); b.state = 'roam'; b.cool = 0; b.t = 0;
-  const n = g.feelLog.length; for (let i = 0; i < 240 && g.feelLog.length === n; i++) g.sim(1 / 60); window.__bit = g.feelLog.length > n; }, [seed, none]);
+  g.feelLog.length = 0; const n = 0; for (let i = 0; i < 240 && g.feelLog.length === n; i++) g.sim(1 / 60); window.__bit = g.feelLog.length > n; }, [seed, none]);
 console.log('bitten', await page.evaluate(() => window.__bit));
 for (let i = 0; i <= 12; i++) { if (i) await page.evaluate(() => { window.__game.sim(1 / 60); window.__game.sim(1 / 60); }); const s = await state(); log.bite.push({ i, ms: Math.round(i * 1000 / 30), ...s }); await shot(`bite-${String(i).padStart(2, '0')}`); }
 
