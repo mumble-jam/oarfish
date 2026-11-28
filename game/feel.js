@@ -20,7 +20,7 @@ export const FEEL = {
     // the dropped piece, while it is bait (as long as the loose piece lives and is a decoy, 7 s unless eaten sooner): it keeps writhing at
     // least `floor` of its first writhe (TAIL.piece.writhe) and jerks every `every` s; a glint runs down it from the cut to the tip every `glint` s
     twitch: { floor: 0.45, every: 0.85, jerk: 0.5, snap: 0.14 }, // jerk: radians a bone at the jerk's top; snap: how quickly a jerk dies (s)
-    glint: { every: 1.1, run: 0.45, size: 0.9, tone: '#fffaf0' },
+    glint: { every: 1.1, run: 0.45, size: 0.5, tone: '#fffaf0' }, // size: metres across at its brightest
   },
   shake: { shipped: 100 }, // the Settings dial "Screen shake", 0 (off) to 100 (full): scales every shake of the camera in the game
 };
