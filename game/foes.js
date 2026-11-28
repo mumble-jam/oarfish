@@ -26,9 +26,10 @@ export const BITERS = {
   young: { look: 'youngbiter', bite: 1, hunt: 3.0, roam: 1.0, sense: 10, chase: 4, rest: 5, wake: 60, station: false,
     // seed: its own run of numbers (seed * 977 + this), so nothing else in the band moves; dist: metres from the start; off: radians either side
     // of the line to the rift; apart: metres between the two; nursery: metres clear of every point of the nursery's way, from the start to past
-    // its jar (measured whether or not this dive opens in the nursery); keeper: metres from the middle of the Keeper's ground; rift: metres back
+    // its jar (measured whether or not this dive opens in the nursery); keeper: metres from the middle of the Keeper's ground (the first, so that
+    // how far it reaches does not overlap the Keeper's own ground; the second where a world has no room for two at the first, about one in twenty); rift: metres back
     // from the rift's edge; room: metres clear of the bloom and the quiet side's places (the kelp forest lies on the far side from the nursery)
-    lay: { seed: 40483, dist: [40, 60], off: [0.2, 1.1], apart: 18, nursery: 42, keeper: 30, rift: 18, room: 6, tries: 1200 } },
+    lay: { seed: 40483, dist: [40, 60], off: [0.2, 1.1], apart: 18, nursery: 42, keeper: [40, 30], rift: 18, room: 6, tries: 1200 } },
 };
 export const gradeOf = (floor) => BITERS[(floor && floor.grade) || 'grown'];
 
@@ -44,12 +45,14 @@ export function layYoung(w, seed) {
   const nA = goalA + 1.6, nux = Math.sin(nA), nuz = Math.cos(nA);
   const toWay = (x, z) => { const dx = wrap(x - s0.x), dz = wrap(z - s0.z), t = Math.max(0, Math.min(56, dx * nux + dz * nuz)); return Math.hypot(dx - nux * t, dz - nuz * t); };
   const kg = w.keeperGround, bloom = w.bloom, quiet = w.quiet;
-  const free = (x, z) => toWay(x, z) > L.nursery && w.rift.in(x, z) < -L.rift && (!kg || far(x, z, kg.x, kg.z, L.keeper))
+  const free = (x, z) => toWay(x, z) > L.nursery && w.rift.in(x, z) < -L.rift && (!kg || far(x, z, kg.x, kg.z, kd))
     && (!bloom || far(x, z, bloom.x, bloom.z, bloom.R + L.room))
     && (!quiet || quiet.places.every((p) => far(x, z, p.x, p.z, p.R + L.room)))
     && (w.solids || []).every((c) => far(x, z, c.x, c.z, c.r + 2));
+  let kd = L.keeper[0];
   const out = [];
-  for (let t = 0; t < L.tries && out.length < F.biters; t++) {
+  for (let t = 0; t < L.tries * 2 && out.length < F.biters; t++) {
+    if (t === L.tries) kd = L.keeper[1];
     const side = r() < 0.5 ? 1 : -1;
     const a = goalA + side * rr(L.off[0], L.off[1]), d = rr(L.dist[0], L.dist[1]), x = s0.x + Math.sin(a) * d, z = s0.z + Math.cos(a) * d;
     if (!free(x, z) || out.some(([ox, oz]) => !far(x, z, ox, oz, L.apart))) continue;
