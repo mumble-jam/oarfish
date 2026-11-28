@@ -3,6 +3,7 @@
 //   beside-near, beside-far   a young one and a grown one (made here from the grown component, for the picture only) side by side at one distance
 //   chase-near, chase-plate   a young one going for the tail of a swimming fish: close, and from the plate's camera as the player sees it
 //   bitten-plate              the moment it bites, from the plate's camera
+//   pack-plate, pack-near, pack-late   (with `pack` after the seed, these alone) three young ones on the tail of a plainly swimming fish
 //   station                   the first band's one cleaning station, the reef's (it has no other: see BITERS.young.station)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -31,6 +32,25 @@ await page.addStyleTag({ content: '#stage > :not(canvas):not(#library) { display
 const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 const shot = async (n) => { await frame(); await page.screenshot({ path: out(n) }); console.log('wrote', out(n)); };
 const none = { dir: null, amount: 0, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
+
+// ---- `pack` (node tools/shot_young.mjs <prefix> <seed> pack): only these, a plainly swimming fish with three young ones on its tail, after the band's
+// wake, from the plate's camera and close; pack-plate, pack-near, and pack-late (a second later)
+if (process.argv[4] === 'pack') {
+  const r = await page.evaluate(([seed, none]) => { window.__hold = true; const g = window.__game; g.startRun(seed); g.run.hush = 0; g.sim(0.2, none); for (const h of g.foes.hooks) h.pos.y += 500;
+    const w = g.world, ys = g.foes.biters, [a, b] = ys, gx = w.goal.x - w.spawn.x, gz = w.goal.z - w.spawn.z, gl = Math.hypot(gx, gz), u = { x: gx / gl, z: gz / gl };
+    const mx = (a.home.x + b.home.x) / 2, mz = (a.home.z + b.home.z) / 2; g.rig.reset(g.rig.pos.clone().set(mx, w.height(mx, mz) + 3, mz), Math.atan2(u.x, u.z)); g.snap();
+    const fwd = { ...none, dir: { x: u.x, y: 0, z: u.z }, amount: 1 }; g.sim(1.2, fwd); g.run.safe = 0;
+    const J = g.rig.joints, T = J[J.length - 1]; [[2.0, 0.9], [3.2, -1.0], [4.6, 0.3]].forEach(([back, side], i) => { const y = ys[i]; y.wake = 0; y.pos.set(T.x - u.x * back + u.z * side, T.y + 0.2 * i, T.z - u.z * back - u.x * side); y.vel.set(0, 0, 0); y.state = 'roam'; y.cool = 0; y.t = 0; });
+    for (const y of ys.slice(3)) { y.alive = false; y.mesh.visible = false; } // (only the three: the rest are out of the picture anyway)
+    g.sim(1.4, fwd); window.__u = u; window.__fwd = fwd; return { states: ys.slice(0, 3).map((y) => y.state), segs: g.run.segs }; }, [seed, none]);
+  console.log('pack', JSON.stringify(r));
+  await page.evaluate(() => window.__game.snap()); await shot('pack-plate');
+  await page.evaluate(() => { const g = window.__game, u = window.__u, J = g.rig.joints, T = J[J.length - 1], m = T.clone().add(J[Math.floor(J.length / 2)]).multiplyScalar(0.5);
+    g.camera.fov = 40; g.camera.updateProjectionMatrix(); g.camera.position.set(m.x + u.z * 6.5 - u.x * 3, m.y + 3.6, m.z - u.x * 6.5 - u.z * 3); g.camera.lookAt(m.x - u.x * 1.5, m.y - 0.3, m.z - u.z * 1.5); });
+  await shot('pack-near');
+  await page.evaluate(() => { const g = window.__game; g.sim(1.0, window.__fwd); g.snap(); }); await shot('pack-late');
+  await browser.close(); server.close(); process.exit(0);
+}
 
 // ---- side by side: the young one where it lives, a grown one made beside it, both side on to the camera
 await page.evaluate(async ([seed, none]) => { window.__hold = true; const g = window.__game; g.startRun(seed); g.run.safe = 1e9; g.sim(0.2, none);

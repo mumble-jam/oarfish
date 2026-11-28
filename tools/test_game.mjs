@@ -2156,24 +2156,27 @@ check('the idle show waits while the fish is in his garden, and starts again awa
   s.inGarden === false && s.away === true && s.gap.bitten === s.gap.before.split(' ').filter((x) => !x.endsWith('@12')).join(' ') && s.gap.grown === s.gap.bitten, JSON.stringify(s));
 
 // ---- the first band's young Tail-biters (foes.js, BITERS.young; the component 'youngbiter' in npc.js)
-{ const { youngLayout } = await import('./biters_fn.mjs'); const r = await youngLayout({ worlds: 60 });
-  check('the first band has two young Tail-biters in every world (sixty, each with and without the nursery), round the middle of the way to the rift, out of reach of the start and of the nursery',
-    r.count[2] === 120 && !r.bad.length && r.near.start >= 40 && r.far.start <= 60 && r.near.nursery > r.reach + 8, JSON.stringify({ ...r, bad: r.bad.slice(0, 5) })); }
+{ const { youngLayout } = await import('./biters_fn.mjs'); const r = await youngLayout({ worlds: 60 }), G = r.grade;
+  check('the first band has six young Tail-biters in every world (sixty, each with and without the nursery), in three pairs along the way to the rift, the first pair about 30 m out; none within its reach and 6 m of the nursery (its lessons and its way from the first hoop), the octopus\'s garden out of its reach, the Keeper\'s stone out of where it roams, 30 m or more from the middle of the Keeper\'s ground; the nearest to the start is reported',
+    r.count[6] === 120 && r.want === 6 && !r.bad.length && r.near.start >= 20 && r.pairs[0].near >= 20 && r.pairs.every((p, i) => i === 0 || p.far > r.pairs[i - 1].far) && r.near.nursery > r.reach + 6 && r.near.garden > r.reach && r.near.stone > 19 && r.near.keeper >= 30 && r.near.apart >= 16 && r.near.rift >= 18,
+    JSON.stringify({ ...r, bad: r.bad.slice(0, 5) }));
+  check('a young Tail-biter hunts a little faster than the fish\'s plain swim and slower than a grown one, from 20 s into the band, takes one segment a bite, and still gives up after 4 s and rests 5',
+    G.hunt > G.swim && G.hunt < G.grownHunt && G.hunt < G.sprint && G.wake === 20 && G.bite === 1 && G.chase === 4 && G.rest === 5, JSON.stringify(G)); }
 s = await ev(() => { const g = window.__game; const look = (b) => { const geo = b.actor.body.geometry; geo.computeBoundingBox(); const bb = geo.boundingBox, c = geo.attributes.color; let l = 0; for (let i = 0; i < c.count; i++) l += 0.2126 * c.getX(i) + 0.7152 * c.getY(i) + 0.0722 * c.getZ(i);
     return { id: b.actor.id, len: +(bb.max.z - bb.min.z).toFixed(3), tall: +(bb.max.y - bb.min.y).toFixed(3), light: +(l / c.count).toFixed(3), grade: Object.keys(g.BITERS).find((k) => g.BITERS[k] === b.grade) }; };
   g.startRun(4242); g.sim(0.2); const young = g.foes.biters.map(look), stations = g.world.react.stations.length, reef = !!g.world.quiet?.reef;
   const deep = []; for (const band of [1, 2, 3, 4]) { g.enterFloor(band, false); g.sim(0.1); deep.push({ band, n: g.foes.biters.length, ids: [...new Set(g.foes.biters.map((b) => b.actor.id))].join(), grades: [...new Set(g.foes.biters.map((b) => Object.keys(g.BITERS).find((k) => g.BITERS[k] === b.grade)))].join(), stations: g.world.react.stations.length }); }
   g.enterFloor(1, false); g.sim(0.1); const grown = look(g.foes.biters[0]); return { young, grown, stations, reef, deep }; });
 check('a young Tail-biter is the grown one\'s model at about 60% of its size and paler; the first band keeps its one station, the reef\'s; bands 2 to 5 have their grown ones as before, each with its station',
-  s.young.length === 2 && s.young.every((y) => y.id === 'youngbiter' && y.grade === 'young' && Math.abs(y.len / s.grown.len - 0.6) < 0.01 && Math.abs(y.tall / s.grown.tall - 0.6) < 0.01 && y.light > s.grown.light * 1.2) && s.grown.id === 'biter'
+  s.young.length === 6 && s.young.every((y) => y.id === 'youngbiter' && y.grade === 'young' && Math.abs(y.len / s.grown.len - 0.6) < 0.01 && Math.abs(y.tall / s.grown.tall - 0.6) < 0.01 && y.light > s.grown.light * 1.2) && s.grown.id === 'biter'
   && s.stations === 0 && s.reef && s.deep.map((d) => `${d.n}${d.ids}${d.grades}${d.stations}`).join(' ') === '3bitergrown1 5bitergrown1 6bitergrown1 6bitergrown1', JSON.stringify(s));
-// not met in the first minute: a fish that swims straight from the start to the nearer one's home and waits by it is not hunted until its band is a minute old, and then is
+// not hunted in the band's first 20 s: a fish that swims straight from the start to the nearest one's home and waits by it is not hunted until the band is `wake` old, and then is
 s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.hush = 0; g.run.safe = 0; for (const h of g.foes.hooks) h.pos.y += 500;
   const y = g.foes.biters.reduce((a, b) => (b.home.distanceTo(g.rig.pos) < a.home.distanceTo(g.rig.pos) ? b : a)), segs = g.run.segs; let firstHunt = null, near = Infinity, arrived = null;
-  for (let i = 0; i < 700; i++) { const d = Math.hypot(y.home.x - g.rig.pos.x, y.home.z - g.rig.pos.z); if (d > 6) T.swim(0.1, (y.home.x - g.rig.pos.x) / d, (y.home.z - g.rig.pos.z) / d); else { arrived ??= +g.world.time.value.toFixed(1); T.idle(0.1); }
-    if (g.world.time.value < 59.9) near = Math.min(near, y.pos.distanceTo(g.rig.snout)); if (!firstHunt && g.foes.biters.some((b) => b.state === 'hunt')) firstHunt = +g.world.time.value.toFixed(1); }
-  return { arrived, near: +near.toFixed(1), firstHunt, lostBefore60: firstHunt ? 0 : segs - g.run.segs, wake: y.grade.wake, segs: [segs, g.run.segs] }; });
-check('in an ordinary dive a young Tail-biter is not met in the band\'s first minute: swum straight to, it roams and does not hunt until then, and then does', s.arrived !== null && s.arrived < 40 && s.near < 12 && s.firstHunt >= s.wake && s.firstHunt < s.wake + 6, JSON.stringify(s));
+  for (let i = 0; i < 400; i++) { const d = Math.hypot(y.home.x - g.rig.pos.x, y.home.z - g.rig.pos.z); if (d > 6) T.swim(0.1, (y.home.x - g.rig.pos.x) / d, (y.home.z - g.rig.pos.z) / d); else { arrived ??= +g.world.time.value.toFixed(1); T.idle(0.1); }
+    if (g.world.time.value < y.grade.wake - 0.1) near = Math.min(near, y.pos.distanceTo(g.rig.snout)); if (!firstHunt && g.foes.biters.some((b) => b.state === 'hunt')) firstHunt = +g.world.time.value.toFixed(1); }
+  return { arrived, near: +near.toFixed(1), firstHunt, home: +Math.hypot(y.home.x - g.world.spawn.x, y.home.z - g.world.spawn.z).toFixed(1), wake: y.grade.wake, segs: [segs, g.run.segs] }; });
+check('in an ordinary dive no young Tail-biter hunts in the band\'s first 20 s: the nearest swum straight to (reached well inside that), it roams and does not hunt until then, and then does', s.arrived !== null && s.arrived < s.wake - 4 && s.near < 12 && s.firstHunt >= s.wake && s.firstHunt < s.wake + 6, JSON.stringify(s));
 // its bite takes one segment (a grown one's takes two); the head scares it off
 s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.hush = 0; g.run.segs = 12; g.buildFish(12); for (const h of g.foes.hooks) h.pos.y += 500; const [b, c] = g.foes.biters; for (const o of [b, c]) o.wake = 0;
   T.put(b.home.x, b.home.y, b.home.z, 0); T.idle(0.3); g.run.safe = 0; const J = g.rig.joints, N = J.length - 1; b.pos.copy(J[N]).x += 0.8; b.vel.set(0, 0, 0); b.state = 'roam'; b.t = 0; b.cool = 0; const before = g.run.segs; T.idle(1.2); const bit = { before, after: g.run.segs, state: b.state };
@@ -2182,7 +2185,7 @@ check('a young Tail-biter at the tail takes one segment (a grown one two), and o
 // measured against a grown one: the same biter, at the same place behind the same fish, with one grade and then the other
 s = await ev(() => { const g = window.__game, T = window.T, out = {};
   for (const mode of ['swim', 'sprint']) for (const grade of ['young', 'grown']) { g.startRun(4242); g.run.hush = 0; g.run.segs = 12; g.buildFish(12); for (const h of g.foes.hooks) h.pos.y += 500;
-    const [b, c] = g.foes.biters; c.alive = false; c.mesh.visible = false; b.grade = g.BITERS[grade]; b.wake = 0;
+    const [b] = g.foes.biters; for (const o of g.foes.biters) if (o !== b) { o.alive = false; o.mesh.visible = false; } b.grade = g.BITERS[grade]; b.wake = 0;
     const ux = g.world.spawn.x - b.home.x, uz = g.world.spawn.z - b.home.z, ul = Math.hypot(ux, uz), u = { x: ux / ul, z: uz / ul }; // toward the start: open water
     T.put(b.home.x, b.home.y, b.home.z, Math.atan2(u.x, u.z)); T.swim(1.2, u.x, u.z); g.run.safe = 0; const J = g.rig.joints, N = J.length - 1;
     b.pos.set(J[N].x - u.x * 1.5, J[N].y, J[N].z - u.z * 1.5); b.vel.set(0, 0, 0); b.state = 'roam'; b.cool = 0; b.t = 0; const segs = g.run.segs;
@@ -2194,15 +2197,15 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {};
     out[`${mode} ${grade}`] = { chase: +hunt.toFixed(2), top: +top.toFixed(2), gaveUpAt: gave, gap, bitAt, lost: segs - g.run.segs, gaveUps: b.gaveUp || 0 }; }
   return out; });
 { const Y = s['swim young'], G = s['swim grown'], YS = s['sprint young'], GS = s['sprint grown'];
-  check('measured, a young Tail-biter is slower than a grown one and gives up sooner: behind a swimming fish it never closes and gives up after its few seconds, where a grown one catches it; behind a sprint it drops off nearer and sooner',
-    Y.top < G.top - 0.5 && Y.top < 3.3 && Y.lost === 0 && Y.gaveUpAt !== null && Y.gaveUpAt < 5 && G.lost === 2 && YS.gaveUpAt !== null && GS.gaveUpAt !== null && YS.gaveUpAt < GS.gaveUpAt && YS.gap < GS.gap && YS.lost === 0, JSON.stringify(s)); }
+  check('measured, a young Tail-biter chases a little faster than a swimming fish and slower than a grown one, and gives up sooner: behind a swimming fish it tops out over the plain swim and under a grown one, takes one segment at most and gives up after its few seconds, where a grown one catches it for two; behind a sprint it drops off nearer and sooner',
+    Y.top > 3.3 && Y.top < G.top - 0.15 && Y.lost <= 1 && Y.gaveUpAt !== null && Y.gaveUpAt < 6 && G.lost === 2 && YS.gaveUpAt !== null && GS.gaveUpAt !== null && YS.gaveUpAt < GS.gaveUpAt && YS.gap < GS.gap && YS.lost === 0, JSON.stringify(s)); }
 // everything else the fish can do to a biter works on a young one the same way: a dash head-first breaks it, a loop closed round it takes it, a shed tail draws it off
 s = await ev(() => { const g = window.__game, T = window.T, out = {};
   g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; let [b, c] = g.foes.biters; for (const o of [b, c]) o.wake = 0;
   { const ux = g.world.spawn.x - b.home.x, uz = g.world.spawn.z - b.home.z, ul = Math.hypot(ux, uz), a = Math.atan2(ux, uz); T.put(b.home.x, b.home.y, b.home.z, a); T.idle(0.3); g.run.safe = 0;
     b.pos.copy(g.rig.snout); b.pos.x += Math.sin(a) * 2.2; b.pos.z += Math.cos(a) * 2.2; b.state = 'roam'; b.cool = 9; b.t = 9; const fwd = { ...T.none(), dir: { x: ux / ul, y: 0, z: uz / ul } }; const caught = g.run.caught; g.run.dashCool = 0;
     g.sim(1 / 60, { ...fwd, dashNow: true }); g.sim(1.2, fwd); out.ram = { alive: b.alive, gained: g.run.caught - caught }; }
-  { g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; [b, c] = g.foes.biters; c.alive = false; c.mesh.visible = false;
+  { g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.pos.y += 500; [b, c] = g.foes.biters; for (const o of g.foes.biters) if (o !== b) { o.alive = false; o.mesh.visible = false; }
     const free = (x, z) => { const y = g.world.height(x, z) + 3.5; for (let k = 0; k < 8; k++) { const p = g.rig.pos.clone().set(x + Math.sin(k * 0.785) * 4.5, y, z + Math.cos(k * 0.785) * 4.5), q = p.clone(); g.world.pushOut(q, 1.4); if (q.distanceTo(p) > 1e-6) return false; }
       const R = g.world.react, off = (o, d) => Math.hypot((o.cx ?? o.x) - x, (o.cz ?? o.z) - z) > d; return g.world.rift.in(x, z) < -12 && g.world.schools.every((sc) => sc.left <= 0 || off(sc, 9)) && R.fragments.every((o) => off(o, 7)) && R.puzzles.every((o) => off(o, 9)) && (!R.mural || off(R.mural, 6)); };
     let sx = b.home.x, sz = b.home.z, found = false; find: for (let d = 0; d < 40; d += 3) for (let k = 0; k < 12; k++) { const x = b.home.x + Math.sin(k * 0.5236) * d, z = b.home.z + Math.cos(k * 0.5236) * d; if (free(x, z)) { sx = x; sz = z; found = true; break find; } }
