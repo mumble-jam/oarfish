@@ -11,6 +11,8 @@
 // landing note a walk-up starts), and turnall (0: only the keepers turn round; 1: the other creatures too). And one switch:
 // farcarry (1: this band's keeper is heard from afar, and from the side it is on, FAR below; 0: only near, in the middle, as before).
 
+import { FEEL } from './feel.js';
+
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -66,7 +68,7 @@ export const FAR = {
 
 export function createMusic({ context = null } = {}) {
   const params = { volume: 0.7, dream: 0.6, energy: 0.5, menace: 0.5, react: 0.7, swing: 0.6, band: 0.5, turn: 0.66, turnsize: 0.66, turnheight: 0.2, turnall: 0, farcarry: 1 };
-  const st = { intensity: 0.3, pulse: 0, tension: 0, life: 0, harmony: 0, beats: [], chain: 0, heat: 0, solo: { deg: 7, rest: 0, left: 0 }, show: null, licks: 0, cast: {}, sitting: [], turnBy: null, barAt: 0, showEnd: -1, back: null, far: null, ear: null, log: null, where: null, speed: 0, coil: 0, danger: 0, low: false, alive: true, floor: 0, floors: 5, mood: 1, bar: 0, tick: 0, beatStart: 0, started: false, muted: false, duck: 1 };
+  const st = { intensity: 0.3, pulse: 0, tension: 0, life: 0, harmony: 0, beats: [], chain: 0, heat: 0, solo: { deg: 7, rest: 0, left: 0 }, show: null, licks: 0, cast: {}, sitting: [], turnBy: null, barAt: 0, showEnd: -1, back: null, far: null, ear: null, log: null, where: null, speed: 0, coil: 0, danger: 0, low: false, alive: true, floor: 0, floors: 5, mood: 1, bar: 0, tick: 0, beatStart: 0, started: false, muted: false, duck: 1, fx: {} };
   let ctx = context, virtual = context ? 0 : null, timer = null;
   let n = null; // audio nodes
   let noiseBuf = null, pad = [], plan = null, lastBass = 40;
@@ -108,7 +110,12 @@ export function createMusic({ context = null } = {}) {
     n.dry.connect(n.water); n.wet.connect(n.water);
     n.limit = ctx.createDynamicsCompressor(); // a ceiling, so a crash on top of a loud bar cannot clip
     n.limit.threshold.value = -4; n.limit.knee.value = 0; n.limit.ratio.value = 20; n.limit.attack.value = 0.001; n.limit.release.value = 0.09;
-    n.water.connect(n.comp); n.comp.connect(n.master); n.master.connect(n.limit); n.limit.connect(ctx.destination);
+    // a bite muffles the band for a beat (FEEL.bite.muffle, `muffle` below): its own lowpass and level after the water, wide open and at one
+    // the rest of the time, so nothing that sets the water (applyParams) fights it. The bite's and the shed's own sounds (`fx`) come in
+    // after it, so they are not muffled with the band; everything still goes through the volume dial (master)
+    n.muffle = ctx.createBiquadFilter(); n.muffle.type = 'lowpass'; n.muffle.frequency.value = Math.min(20000, ctx.sampleRate * 0.45); n.muffle.Q.value = 0.5;
+    n.dip = g(1); n.fx = g(1);
+    n.water.connect(n.muffle); n.muffle.connect(n.dip); n.dip.connect(n.comp); n.fx.connect(n.comp); n.comp.connect(n.master); n.master.connect(n.limit); n.limit.connect(ctx.destination);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -882,7 +889,7 @@ export function createMusic({ context = null } = {}) {
       else if (kind === 'crest') { kit.swell(t, 0.7, 0.5); kit.crash(t + 0.5, 0.9 * v); brass(t + 0.5, [low + 12, low + 19, ...up.slice(1, 3)], 1.3, v); [...up, up[0] + 12].forEach((m, i) => pianoNote(t + 0.5 + i * 0.06, m + 12, 1.1, 0.8 * v)); } // a new standing: the band gives it a fanfare
       else if (kind === 'kill') { kit.crash(t, v); kit.kick(t, v); kit.snare(t, 0.9 * v); kit.tom(t + 0.11, 0.8 * v, 84); brass(t, [low + 12, low + 19, low + 24], 0.4, v); up.forEach((m) => pianoNote(t, m + 12, 0.6, 0.9 * v)); st.tension *= 0.2; }
       else if (kind === 'grow') { up.forEach((m, i) => pianoNote(t + i * 0.07, m + 12, 0.7, 0.7 * v)); kit.ride(t + 0.28, 0.9 * v, true); }
-      else if (kind === 'bite') { kit.snare(t, v); kit.rim(t, v); kit.tom(t + 0.08, 0.9 * v, 70); kit.kick(t, v); brass(t, [low + 12, low + 18, low + 25], 0.5, v); n.water.frequency.cancelScheduledValues(t); n.water.frequency.setTargetAtTime(500, t, 0.03); n.water.frequency.setTargetAtTime(cutoff(), t + 0.22, 0.45); } // the hit muffles everything for a moment
+      else if (kind === 'bite') { kit.snare(t, v); kit.rim(t, v); kit.tom(t + 0.08, 0.9 * v, 70); kit.kick(t, v); brass(t, [low + 12, low + 18, low + 25], 0.5, v); } // (the muffle that went with it is `muffle`, played by main.js only for a bite that takes length: FEEL.bite)
       else if (kind === 'snag') { for (const [f, g] of [[2093, 0.09], [3136 * 1.01, 0.06], [4699, 0.04]]) tone(t, { f0: f, decay: 0.7, gain: g * v, out: n.keysIn }); kit.snare(t, 0.8 * v); kit.tom(t + 0.09, 0.7 * v, 84); }
       else if (kind === 'shed') { kit.splash(t, v); kit.tom(t, 0.8 * v, 112); kit.tom(t + 0.1, 0.8 * v, 84); const f = mtof(low + 24); tone(t, { type: 'triangle', f0: f, f1: f / 3, glide: 0.5, decay: 0.55, gain: 0.3 * v, out: n.bass }); }
       else if (kind === 'descend') { kit.swell(t, 0.9, 0.9); kit.crash(t + 0.9, 0.7); n.water.frequency.cancelScheduledValues(t); n.water.frequency.setTargetAtTime(300, t, 0.3); }
@@ -895,6 +902,34 @@ export function createMusic({ context = null } = {}) {
       else if (kind === 'wake') { kit.swell(t, 0.9, 1.4); kit.crash(t + 1.4, 0.8); kit.tom(t + 1.4, 1, 46); kit.tom(t + 1.62, 1, 40); brass(t + 1.4, [low + 12, low + 13, low + 19], 2.2, 1); }
       else if (kind === 'open') { kit.crash(t, 1); kit.kick(t, 1); kit.snare(t, 0.9); brass(t, [low + 12, low + 19, low + 26], 2.4, 0.9); up.forEach((m, i) => pianoNote(t + 0.5 + i * 0.16, m + 12, 2.4, 0.8)); st.tension = 0; }
       else if (kind === 'close') { kit.swell(t, 0.8, 2.2); [0, 7, 12, 16, 19].map((iv) => 48 + tonic() + iv).forEach((m, i) => pianoNote(t + 2.2 + i * 0.22, m, 3.5, 0.7)); kit.ride(t + 2.2, 0.9, true); }
+    },
+    // ---- how a bite and a shed sound (feel.js, FEEL). Each returns what it played, or null if the band is not playing; `st.fx` keeps the last of
+    // each for the checks and tools, which cannot hear them.
+    // A bite that took length: a crunch, grains of noise close together over a low thump, on the fx bus (not muffled with the band)
+    crunch(c = FEEL.bite.crunch) {
+      if (!st.started || !n) return null;
+      const t = now() + 0.004, v = lerp(0.6, 1, params.react), at = [];
+      for (let i = 0; i < c.grains; i++) { const dt = c.span * (i / Math.max(1, c.grains - 1)) * (0.7 + 0.6 * Math.random()), f = c.low * Math.pow(c.high / c.low, Math.random()), k = 1 - 0.5 * (i / c.grains);
+        noise(t + dt, { hp: 600, bp: f, q: 2.2, attack: 0.001, decay: 0.012 + 0.018 * Math.random(), gain: c.gain * k * v, out: n.fx }); at.push(+dt.toFixed(3)); }
+      tone(t, { type: 'triangle', f0: 170, f1: 62, glide: 0.05, attack: 0.002, decay: 0.09, gain: c.thump * c.gain * v, out: n.fx });
+      return (st.fx.crunch = { at: t, grains: at });
+    },
+    // ...and the band muffles for `beats` of its beat, then comes back smoothly
+    muffle(m = FEEL.bite.muffle) {
+      if (!st.started || !n) return null;
+      const t = now(), beat = st.beatDur || 0.5, open = Math.min(20000, ctx.sampleRate * 0.45), until = t + m.beats * beat;
+      for (const [p, to, home] of [[n.muffle.frequency, m.hz, open], [n.dip.gain, m.dip, 1]]) { p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.setTargetAtTime(to, t, 0.012); p.setTargetAtTime(home, until, m.back); }
+      return (st.fx.muffle = { at: t, until, back: m.back, hz: m.hz, dip: m.dip });
+    },
+    // the live muffle, for the checks: the lowpass's frequency and the level now
+    get muffled() { return n ? { hz: n.muffle.frequency.value, dip: n.dip.gain.value } : null; },
+    // A shed: a crisp snap, and a bright note from the chord the band is on at that moment (the lowest note of its voicing, as the piano plays it, at or over `above`), so it is in key
+    snap(sn = FEEL.shed.snap, nt = FEEL.shed.note) {
+      if (!st.started || !n) return null;
+      const t = now() + 0.004, v = lerp(0.6, 1, params.react), ch = chordAt(st.bar), up = voicing(ch, nt.above), m = up[0], f = mtof(m);
+      noise(t, { hp: sn.hz, attack: 0.0008, decay: sn.decay, gain: sn.gain * v, out: n.fx }); noise(t + 0.006, { bp: sn.hz * 0.6, q: 1.5, attack: 0.0008, decay: sn.decay * 0.6, gain: 0.5 * sn.gain * v, out: n.fx });
+      for (const [k, level, decay] of [[1, 1, nt.decay], [2, 0.3, nt.decay * 0.5], [3.01, 0.12, nt.decay * 0.25]]) tone(t + 0.01, { f0: f * k, attack: 0.002, decay, gain: nt.gain * level * v, out: n.fx }); // a bell-like note: its octave and twelfth over it, going first
+      return (st.fx.snap = { at: t, note: m, root: ch.root, scale: ch.q.scale });
     },
     // for measuring the band without a speaker: render `seconds` of sound against a scripted game
     async render(seconds, script, step = 0.05) {

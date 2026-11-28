@@ -3,6 +3,7 @@ import http from 'node:http'; import fs from 'node:fs'; import path from 'node:p
 import { chromium } from 'playwright';
 import { audit } from './audit_fn.mjs';
 import { mixChecks } from './mix_checks.mjs';
+import { feelChecks } from './feel_checks.mjs';
 import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -2206,6 +2207,9 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {};
   return out; });
 check('a dash head-first breaks a young Tail-biter, a loop closed round it takes it, a shed tail draws it off, and one hunting near the fish raises the danger and its trumpet sits in',
   s.ram.alive === false && s.ram.gained >= 1 && s.loop.found && s.loop.alive === false && s.loop.gained >= 3 && s.bait.cost === 3 && s.bait.lured && s.hunted.state === 'hunt' && s.hunted.danger > 0 && s.hunted.cast > 0.5, JSON.stringify(s));
+
+// ---- how a bite and a shed feel (game/feel.js; tools/feel_checks.mjs)
+await feelChecks(ev, check);
 
 await page.close();
 

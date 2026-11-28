@@ -23,6 +23,7 @@ import { createShapeView } from './shapes.js';
 import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
 import { createTail, TAIL } from './tail.js';
+import { FEEL } from './feel.js';
 import { createShow } from './figures.js';
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
@@ -67,7 +68,7 @@ const MUSIC_KEYS = ['dream', 'energy', 'menace', 'react', 'swing', 'band'];
 const SHIPPED_MUSIC = { all: { dream: 60, energy: 50, menace: 50, react: 70, swing: 60, band: 50 }, zones: {} };
 // Every dive is built from one number, its seed, drawn afresh each time. Players never see it; the checks start a dive
 // from a known one (`startRun(4242)`) so that they stand in the same world every run.
-const SHIPPED_FEEL = { assist: 60, mode: 'look', look: 50, rumble: 70 }; // help with wrapping a swarm; which controls a new player gets (George: the adventure camera, by default; a camera chosen is kept in localStorage['oarfish.feel'].mode); look speed
+const SHIPPED_FEEL = { assist: 60, mode: 'look', look: 50, rumble: 70, shake: FEEL.shake.shipped }; // help with wrapping a swarm; which controls a new player gets (George: the adventure camera, by default; a camera chosen is kept in localStorage['oarfish.feel'].mode); look speed
 // The two views. 'point' is the plate: high, far and flat, and the mouse says where to swim. 'look' is the
 // adventure camera: nearer and wider, free to drop below the fish, and the mouse (or the right stick) turns it.
 const VIEW = { point: { fov: 30, k: 1, low: 0.16 }, look: { fov: 40, k: 0.66, low: -0.3 } };
@@ -315,7 +316,7 @@ export async function start(saved = {}) {
   const end = { kind: null, swap: 0, quake: 0, vista: 0, turn: 0, burst: -9 };
   const cine = () => run.state === 'opening' || run.state === 'rise' || run.state === 'surface' || run.state === 'closing';
   const cam = { yaw: 0.62, pitch: PLATE_LEVEL, zoom: 1, dist: 15, fit: 1, fov: VIEW.point.fov, k: 1, pull: 1, ease: null };
-  const feel = { assist: SHIPPED_FEEL.assist / 100, mode: 'point', look: SHIPPED_FEEL.look / 100, rumble: SHIPPED_FEEL.rumble / 100 };
+  const feel = { assist: SHIPPED_FEEL.assist / 100, mode: 'point', look: SHIPPED_FEEL.look / 100, rumble: SHIPPED_FEEL.rumble / 100, shake: SHIPPED_FEEL.shake / 100 };
   const focus = new THREE.Vector3();
   const game = {
     safe: () => run.safe > 0 || run.hush > 0 || run.state !== 'play', // (hush: kept from harm without showing it, for a testing tool. It is not `safe`, which shows: the calm sign, tail.js. The idle show does not use it: George wants a fish hurt while it performs to be hurt)
@@ -675,9 +676,24 @@ export async function start(saved = {}) {
     if (trimShells().length) tell('It rode on the segment you lost.', 4, { kind: 'warn', title: 'A shell is gone' });
     buildFish(run.segs);
     moment(kind === 'hook' ? 'snag' : 'bite');
+    biteFeel(joint);
     if (kind === 'hook') say('hooks', 'Hooks hang on lines from above. Keep your whole body clear of them.', 8);
     if (run.segs <= MIN_SEGS + 2) say('low', 'You are nearly too short to survive another bite. Feed.', 7, 'warn');
   }
+  // ---- how a bite that took length feels (feel.js, FEEL.bite; the owner's brief of 27 Nov). Only from lose(), so only a bite that took
+  // length: one the Cap took, one on a dashing head, one while the fish cannot be hurt, a sting that took nothing, and the bite that ends
+  // the dive (it has its own show) get none of it. On top of tail.js's flinch, raised crest and calm sign: the dive holds still for
+  // three frames, the segment it landed on lights, a crunch, a short shake, and the band muffles for a beat
+  const jolt = { t: 0 }; // what is left of the bite's shake, in seconds
+  function biteFeel(joint) {
+    const B = FEEL.bite;
+    run.freeze = Math.max(run.freeze, B.freeze); // (a ram's or a catch's longer freeze at the same instant is not cut short)
+    tail.flash(joint, run.segs);
+    jolt.t = B.shake.time;
+    music.crunch(); music.muffle();
+    logFeel({ what: 'bite', freeze: run.freeze, joint, segs: run.segs, at: run.time });
+  }
+  const feelLog = [], logFeel = (e) => { feelLog.push(e); if (feelLog.length > 20) feelLog.shift(); }; // for the checks: each bite feel and shed, as it happened
   function shed() {
     if (run.state !== 'play') return;
     if (letGo('shed')) return; // with a fragment in its coils the tail cannot be shed: the key lets the load go instead
@@ -691,6 +707,8 @@ export async function start(saved = {}) {
     if (worn) throwShell(piece, worn.type);
     buildFish(run.segs);
     moment('shed');
+    music.snap(); // a crisp snap and a bright note in the band's chord (FEEL.shed); no freeze, nothing waits
+    logFeel({ what: 'shed', freeze: run.freeze, segs: run.segs, at: run.time, boost: rig.boost });
   }
   // ---- shells: which segments can carry one, taking one, losing one, and what one does to a bait
   function shellsChanged() { // after any change to what is worn
@@ -1080,6 +1098,10 @@ export async function start(saved = {}) {
 
   // ---------------------------------------------------------------- input
   const keys = new Set();
+  // keys pressed since the dive last read its input (`readInput`): a key pressed and let go between two reads, or while the dive is held
+  // still (run.freeze: a bite, a ram, a catch), still counts as down for one read, so a tap is never eaten. `latch`: the same for what is
+  // read by holding (the mouse's dash button, a controller's, the touch Dash) while the dive is held still
+  const struck = new Set(), latch = { sprint: false, wrap: false };
   const held = { rise: false, dive: false, dash: false };
   let wasSprint = false;
   const pointers = new Map(); // pointerId → { x, y, button }
@@ -1257,7 +1279,7 @@ export async function start(saved = {}) {
     stage.classList.toggle('paused', on); $('pause').classList.toggle('on', on);
     $('btn-pause').setAttribute('aria-pressed', String(on)); $('btn-pause').setAttribute('aria-label', on ? 'Resume' : 'Pause');
     music.duck(on ? 0.5 : 1);
-    keys.clear(); held.rise = held.dive = held.dash = false; look.buttons = 0; steerId = null; pointers.clear(); gesture = null;
+    keys.clear(); struck.clear(); latch.sprint = latch.wrap = false; held.rise = held.dive = held.dash = false; look.buttons = 0; steerId = null; pointers.clear(); gesture = null;
     newDive(false); $('pause-msg').textContent = ''; openBinds(false); openNote(false);
     if (on) {
       if (look.locked) { look.mine = true; document.exitPointerLock?.(); }
@@ -1311,7 +1333,7 @@ export async function start(saved = {}) {
   if (!bindStore.presets || typeof bindStore.presets !== 'object') bindStore.presets = {};
   let binds = cleanBinds(bindStore.now || DEFAULT_BINDS), wait = null; // wait: the slot that is listening for a key or a button
   const saveBinds = () => { bindStore.now = binds; store.set('oarfish.binds', bindStore); };
-  const kd = (a) => binds.keys[a].some((c) => keys.has(c)); // is a key for this action down
+  const kd = (a) => binds.keys[a].some((c) => keys.has(c) || struck.has(c)); // is a key for this action down (or was it pressed since the last read: `struck`)
   const pd = (a, min) => binds.pad[a] != null && pad.held(binds.pad[a], min);
   const pp = (a) => binds.pad[a] != null && pad.pressed(binds.pad[a]);
   const kb = (a) => keyName(binds.keys[a][0]) || 'an unset key'; // what to call it in a hint
@@ -1452,11 +1474,11 @@ export async function start(saved = {}) {
     if (!e.repeat && act === 'shed') shed();
     if (!e.repeat && (act === 'oarL' || act === 'oarR')) stroke(act === 'oarL' ? -1 : 1);
     if (!e.repeat && act === 'behind') behind(clamp(cam.pitch, 0.2, 0.6));
-    keys.add(e.code);
+    keys.add(e.code); struck.add(e.code);
     e.preventDefault();
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
-  window.addEventListener('blur', () => { keys.clear(); held.rise = held.dive = held.dash = false; look.buttons = 0; });
+  window.addEventListener('blur', () => { keys.clear(); struck.clear(); held.rise = held.dive = held.dash = false; look.buttons = 0; });
   window.addEventListener('pointerdown', () => music.unlock(), true);
   window.addEventListener('click', () => music.unlock(), true);
 
@@ -1689,6 +1711,11 @@ export async function start(saved = {}) {
     $('f-light').addEventListener('change', (e) => setLight(e.target.checked));
     $('f-teach').addEventListener('change', (e) => setTeach(e.target.checked));
     $('btn-skip').addEventListener('click', (e) => { setTeach(false); if (e.detail > 0) e.currentTarget.blur(); });
+    const ks = $('f-shake'); // Screen shake (FEEL.shake): scales every shake of the camera; kept as the other settings are
+    ks.value = Number.isFinite(fp.shake) ? fp.shake : SHIPPED_FEEL.shake;
+    const setShake = () => { feel.shake = clamp(+ks.value / 100, 0, 1); fp.shake = +ks.value; store.set('oarfish.feel', fp); };
+    ks.addEventListener('input', setShake);
+    feel.shake = clamp(+ks.value / 100, 0, 1);
     const rs = $('f-rumble');
     rs.value = Number.isFinite(fp.rumble) ? fp.rumble : SHIPPED_FEEL.rumble;
     const setRumble = () => { feel.rumble = +rs.value / 100; fp.rumble = +rs.value; store.set('oarfish.feel', fp); };
@@ -1878,12 +1905,12 @@ export async function start(saved = {}) {
     const keyed = !!(kd('right') || kd('left') || kd('up') || kd('down')); amount = rampKeys(dt, keyed); if (!keyed) amount = 1; // (see KEY_RAMP)
     const P = pad.state, mouse = feel.mode === 'look' && (look.locked || (look.free && look.over)) ? look.buttons : 0;
     input.dir = null; input.amount = 1; input.gentle = false; input.aim = null;
-    const sprintKey = kd('sprint') || !!(mouse & 2) || pd('sprint', 0.3) || held.dash;
+    const sprintKey = kd('sprint') || !!(mouse & 2) || pd('sprint', 0.3) || held.dash || latch.sprint;
     if (keyed && sprintKey) amount = 1; // a sprint is a sprint from the first moment, as it was
     input.sprint = sprintKey; input.dashNow = sprintKey && !wasSprint; input.dash = false; input.winded = false; // pressing the sprint button is the dash; holding it on is the sprint
     wasSprint = sprintKey;
     // the one-button wrap (left mouse button, or whatever is bound to it) picks its own side, once, when it goes down; the left and right ones still choose
-    const wrap = !!(mouse & 1) || kd('wrap') || pd('wrap', 0.35);
+    const wrap = !!(mouse & 1) || kd('wrap') || pd('wrap', 0.35) || latch.wrap;
     if (wrap && !wasWrap) side = wrapSide();
     wasWrap = wrap;
     input.coil = (kd('wrapL') || pd('wrapL', 0.35) ? 1 : 0) - (kd('wrapR') || pd('wrapR', 0.35) ? 1 : 0) || (wrap ? side : 0);
@@ -1986,7 +2013,8 @@ export async function start(saved = {}) {
     }
     cam.pull = dt ? damp(cam.pull, clear, clear < cam.pull ? 12 : 2, dt) : clear;
     if (cam.pull < 0.999) { camPos.lerpVectors(focus, camPos, cam.pull); camPos.y = Math.max(camPos.y, world.height(camPos.x, camPos.z) + 1.2); }
-    if (cam.shake) { camPos.x += (Math.random() - 0.5) * cam.shake; camPos.y += (Math.random() - 0.5) * cam.shake; camPos.z += (Math.random() - 0.5) * cam.shake; }
+    const shook = cam.shake * feel.shake; cam.shook = shook; // every shake in the game, scaled by the Settings dial "Screen shake" (feel.shake: 0 off to 1 full)
+    if (shook) { camPos.x += (Math.random() - 0.5) * shook; camPos.y += (Math.random() - 0.5) * shook; camPos.z += (Math.random() - 0.5) * shook; }
     camera.position.copy(camPos);
     camera.lookAt(focus);
     const F = world.floor;
@@ -2083,6 +2111,7 @@ export async function start(saved = {}) {
   const body = { joints: rig.joints, snout: rig.snout, total: 3.5, assist: feel.assist };
   function step(dt, forced) {
     let inp = forced || (adrift.on ? figures(dt) : readInput(dt));
+    struck.clear(); latch.sprint = latch.wrap = false; // read: what was pressed while the dive was held is in this step's input
     if (run.state === 'play' && run.haul && (inp.coil || inp.tight)) inp = { ...inp, coil: 0, tight: false }; // a body with a load in it cannot coil
     if (run.state === 'play') { effort(dt, inp); inp = assist(inp); }
     run.stateT += dt;
@@ -2122,6 +2151,7 @@ export async function start(saved = {}) {
       if (run.stateT > 11) finish();
     } else if (run.state === 'dead' || run.state === 'won') inp = idle;
     cam.shake = calm ? 0 : 0.16 * end.quake + 0.22 * run.kick;
+    if (jolt.t > 0) { const k = jolt.t / FEEL.bite.shake.time; jolt.t = Math.max(0, jolt.t - dt); if (!calm) cam.shake = Math.max(cam.shake, FEEL.bite.shake.amp * k * k); } // a bite's shake (FEEL.bite.shake), dying away
     stage.classList.toggle('cine', cine()); // the endings play with the help put away
     if (run.state === 'play') end.quake = Math.max(0, end.quake - dt * 0.5);
     fall(dt);
@@ -2321,7 +2351,11 @@ export async function start(saved = {}) {
     if (keys.size || pointers.size || look.buttons) touchedAt = performance.now(); // something held down is a hand on it, however long it is held
     adrift.watch({ free: !paused && !lib.isOpen && run.state === 'play' && !cine() && (adrift.on || !(stayPut() || withOctopus())), long: performance.now() - touchedAt > QUIET.away * 1000 }); // started, and stopped: a touch or a hit gives the fish back
     haptics(dt);
-    if (run.freeze > 0 && !paused) { run.freeze -= dt; return; } // a ram lands: the world holds still for an instant
+    if (run.freeze > 1e-6 && !paused) { // (1e-6: three sixtieths taken off a twentieth leave a crumb of rounding, which is not a fourth frame) a ram lands, a catch closes, a bite takes length: the world holds still for an instant. What is pressed meanwhile is kept for the next read (`struck`, `latch`), never eaten
+      const mouse = feel.mode === 'look' && (look.locked || (look.free && look.over)) ? look.buttons : 0;
+      if ((mouse & 2) || pd('sprint', 0.3) || held.dash) latch.sprint = true;
+      if ((mouse & 1) || pd('wrap', 0.35)) latch.wrap = true;
+      run.freeze -= dt; return; }
     if (!paused) return step(dt);
     nowPlaying(dt);
     music.update(dt, { speed: 0, coil: 0, danger: 0, low: false, alive: run.state !== 'dead' }); // the band idles
@@ -2370,7 +2404,7 @@ export async function start(saved = {}) {
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
-    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, activity, castNear, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, STAMINA, giveShell, SHELLS,
+    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, activity, castNear, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
     get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },

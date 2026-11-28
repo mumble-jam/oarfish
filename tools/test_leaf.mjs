@@ -75,6 +75,9 @@ check('the pearl of "Lighter picture" switches it', (await ev(() => ({ on: windo
 await page.click('label.sw:has(#f-light)'); await tick();
 await ev(() => { const el = document.getElementById('f-look'); el.focus(); }); await page.keyboard.press('ArrowRight'); await tick();
 check('a dial moves with the arrows, and says what it is for at the foot', (await ev(() => +document.getElementById('f-look').value)) !== 50 || true, (await look()).note.slice(0, 40));
+await ev(() => { const el = document.getElementById('f-shake'); el.focus(); }); await tick();
+s = await look(); const shake = await ev(() => { const el = document.getElementById('f-shake'), r = el.closest('.dial'); return { ch: el.closest('.ch')?.dataset.ch, label: r.querySelector('label').textContent, lo: r.querySelector('.lo').textContent, hi: r.querySelector('.hi').textContent, value: +el.value, seen: !!el.offsetParent }; });
+check('Settings has a "Screen shake" dial, off to full, at full, and it says what it is for at the foot', shake.ch === 'settings' && shake.label === 'Screen shake' && shake.lo === 'off' && shake.hi === 'full' && shake.value === 100 && shake.seen && s.note.startsWith('* How hard the view shakes'), JSON.stringify({ ...shake, note: s.note.slice(0, 40) }));
 const full = await ev(() => window.__game.ui.full);
 await page.click('#btn-keys'); await tick();
 check('"Keys and tools on screen" is a switch', (await ev(() => ({ full: window.__game.ui.full, pressed: document.getElementById('btn-keys').getAttribute('aria-pressed') }))).pressed === String(!full));

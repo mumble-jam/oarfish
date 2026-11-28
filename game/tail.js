@@ -20,7 +20,8 @@
 //     wound glowing, fading out with the last of that time. Nothing blinks.
 import * as THREE from 'three';
 import { buildOarfish, PALETTE } from './oarfish.js';
-import { clamp } from './geo.js';
+import { clamp, glowTexture } from './geo.js';
+import { FEEL } from './feel.js';
 
 export const TAIL = {
   tip: 'regrow', // 'regrow' (the tip buds back, last, once nothing is owed: run.debt in fry.js) or 'stump' (the stump stays for the dive)
@@ -48,7 +49,7 @@ const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), v1 = new THREE.Vector3
 // fish would be had it never been hurt (run.debt.whole: what is owed is that less the length it is), safe () => seconds it cannot be hurt for, shown or not }
 export function createTail(api) {
   const { scene, rig, mats } = api;
-  const S = { t: 0, built: 0, stumped: false, W: 0, wound: 'clean', heal: 1, buds: [], fresh: [], flinch: [], bands: [], crush: null, flare: 0, flareT: 9, recoil: 9, safe: 0, pieces: [] };
+  const S = { t: 0, built: 0, stumped: false, W: 0, wound: 'clean', heal: 1, buds: [], fresh: [], flinch: [], bands: [], crush: null, flare: 0, flareT: 9, recoil: 9, safe: 0, pieces: [], flash: null };
 
   // ---- the shader: buds, paleness, the stump healing, the sting's band, the crest's flare and the calm sign, laid over the fish's own materials
   const U = {
@@ -58,11 +59,13 @@ export function createTail(api) {
     uTailK: { value: new THREE.Vector4(1, 0, 10, 0) }, // x: healed, y: crest flare, z: segments built
     uTailF: { value: new THREE.Vector4(0, 0, 0, 0) }, // x: the calm sign
     uBand: { value: Array.from({ length: BANDS }, () => new THREE.Vector3(0, 1, 0)) }, // (where, half-width, how strong), in segments from the neck
+    uTailH: { value: new THREE.Vector4(0, 0, 1, 0) }, // the bitten segment's flash (feel.js, FEEL.bite.flash): x where (segments from the neck), y how bright, z half-width
+    uTailFlashC: { value: new THREE.Color(FEEL.bite.flash.tone) },
     uTailWound: { value: new THREE.Color(TAIL.tones.wound) }, uTailPaleC: { value: new THREE.Color(TAIL.tones.pale) }, uTailSheen: { value: new THREE.Color(TAIL.tones.sheen) },
   };
   function shade(sh) {
     form(sh);
-    sh.fragmentShader = `uniform vec4 uTailK;\nuniform vec4 uTailF;\nuniform vec3 uBand[${BANDS}];\nuniform vec3 uTailWound;\nuniform vec3 uTailPaleC;\nuniform vec3 uTailSheen;\nvarying float vTailS;\nvarying float vTailPart;\nvarying float vTailPale;\n${sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    sh.fragmentShader = `uniform vec4 uTailK;\nuniform vec4 uTailF;\nuniform vec4 uTailH;\nuniform vec3 uTailFlashC;\nuniform vec3 uBand[${BANDS}];\nuniform vec3 uTailWound;\nuniform vec3 uTailPaleC;\nuniform vec3 uTailSheen;\nvarying float vTailS;\nvarying float vTailPart;\nvarying float vTailPale;\n${sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   float tW = (vTailPart > 1.5 && vTailPart < 2.5) ? 1.0 - uTailK.x : 0.0; // the wound, until it heals
   float tB = 0.0; for (int i = 0; i < ${BANDS}; i++) { vec3 b = uBand[i]; if (b.z > 0.0) tB = max(tB, b.z * (1.0 - smoothstep(b.y * 0.55, b.y, abs(vTailS - b.x)))); }
   diffuseColor.rgb = mix(diffuseColor.rgb, uTailWound, tW * 0.85);
@@ -71,7 +74,9 @@ export function createTail(api) {
   float tRim = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
   totalEmissiveRadiance += uTailSheen * uTailF.x * ${TAIL.safe.sheen.toFixed(2)} * (0.25 + 0.75 * tRim * tRim);
   totalEmissiveRadiance += uTailWound * tW * (0.15 + ${TAIL.safe.wound.toFixed(2)} * uTailF.x);
-  if (vTailPart > 0.5 && vTailPart < 1.5) totalEmissiveRadiance += vec3(1.0, 0.45, 0.55) * uTailK.y * 0.6;`)}`;
+  if (vTailPart > 0.5 && vTailPart < 1.5) totalEmissiveRadiance += vec3(1.0, 0.45, 0.55) * uTailK.y * 0.6;
+  float tH = uTailH.y * (1.0 - smoothstep(uTailH.z * 0.35, uTailH.z, abs(vTailS - uTailH.x))); // a bite's flash where it landed
+  diffuseColor.rgb = mix(diffuseColor.rgb, uTailFlashC, tH * 0.55); totalEmissiveRadiance += uTailFlashC * tH * 0.9;`)}`;
   }
   // the shape alone (buds, the stump closing, the crest's flare), for the twins drawn with the fish (the pink ghost behind things, the skeleton, the wire), so they keep its outline
   function form(sh) {
@@ -114,6 +119,10 @@ export function createTail(api) {
     pieceMats[name] = m;
   }
   const HIDE = new THREE.MeshBasicMaterial({ visible: false }); // the loose piece's own small model, which this one replaces
+  // the bait's glint (feel.js, FEEL.shed.glint): a small light that runs down the piece from the cut to the tip, now and then, while it is bait
+  let glintMat = null;
+  const glintSprite = () => { glintMat ??= new THREE.SpriteMaterial({ map: glowTexture(), color: FEEL.shed.glint.tone, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true });
+    const g = new THREE.Sprite(glintMat); g.scale.setScalar(0); g.renderOrder = 3; g.frustumCulled = false; scene.add(g); return g; };
 
   // ---- what the next build of the fish is: called by main.js's buildFish with the length it is building
   function build(n) {
@@ -153,7 +162,8 @@ export function createTail(api) {
     const foes = api.foes();
     if (!entry) entry = foes.spawnPiece(mid, 'debris');
     if (entry?.mesh) entry.mesh.material = HIDE; // its small stand-in model goes; a bait's glow and ring stay
-    const p = { made, holder, bones, M, N, entry, foes, q0: bones.map((b) => b.quaternion.clone()), off: mid.clone().sub(entry ? entry.pos : mid), age: 0, curl: (Math.random() < 0.5 ? -1 : 1) * TAIL.piece.curl, ph: Math.random() * 6.28, how, spin: 0 };
+    const p = { made, holder, bones, M, N, entry, foes, q0: bones.map((b) => b.quaternion.clone()), off: mid.clone().sub(entry ? entry.pos : mid), age: 0, curl: (Math.random() < 0.5 ? -1 : 1) * TAIL.piece.curl, ph: Math.random() * 6.28, how, spin: 0, bait: entry?.kind === 'decoy', glint: null, glintK: 0, jerkK: 0 };
+    if (p.bait) p.glint = glintSprite();
     if (entry) entry.model = p;
     holder.updateMatrixWorld(true); // drawn where the tail was from this very frame
     S.pieces.push(p);
@@ -162,7 +172,7 @@ export function createTail(api) {
     S.buds = S.buds.filter((b) => b.i <= M); S.fresh = S.fresh.filter((b) => b.i <= M);
     return p;
   }
-  function dropPiece(p) { scene.remove(p.made.group, p.holder); p.made.mesh.geometry.dispose(); p.made.mesh.skeleton.dispose(); if (p.entry) p.entry.model = null; }
+  function dropPiece(p) { if (p.glint) scene.remove(p.glint); scene.remove(p.made.group, p.holder); p.made.mesh.geometry.dispose(); p.made.mesh.skeleton.dispose(); if (p.entry) p.entry.model = null; }
   function movePiece(p, dt, w) {
     p.age += dt;
     const e = p.entry;
@@ -170,13 +180,22 @@ export function createTail(api) {
     p.spin += dt * TAIL.piece.spin * (e.kind === 'decoy' ? 1.4 : 1);
     p.holder.position.copy(e.pos).add(p.off); p.holder.rotation.set(0, p.spin, 0);
     p.holder.scale.setScalar(clamp(e.life / 0.8, 0, 1)); // it goes as the dive's loose piece goes
-    const c = ease(p.age / 1.4), wr = TAIL.piece.writhe * Math.exp(-p.age / TAIL.piece.writheFor) * Math.min(1, p.age * 6);
+    const c = ease(p.age / 1.4), bait = p.bait && e.kind === 'decoy' && e.life > 0, TW = FEEL.shed.twitch;
+    // it writhes for a while (TAIL.piece.writheFor); while it is bait it never quite stops, and jerks now and then, so it reads as the lure (FEEL.shed.twitch)
+    const wr = TAIL.piece.writhe * (bait ? Math.max(Math.exp(-p.age / TAIL.piece.writheFor), TW.floor) : Math.exp(-p.age / TAIL.piece.writheFor)) * Math.min(1, p.age * 6);
+    const jk = bait ? TW.jerk * Math.exp(-((p.age + p.ph * 0.1) % TW.every) / TW.snap) : 0; p.jerkK = jk;
     for (let k = p.M + 1; k < p.N; k++) {
-      qa.setFromAxisAngle(AY, p.curl * c + wr * Math.sin(p.age * 9 - (k - p.M) * 0.9 + p.ph));
+      qa.setFromAxisAngle(AY, p.curl * c + wr * Math.sin(p.age * 9 - (k - p.M) * 0.9 + p.ph) + jk * Math.sin((k - p.M) * 1.3 + p.ph));
       p.bones[k].quaternion.copy(p.q0[k]).multiply(qa);
     }
     p.holder.updateMatrixWorld(true);
     if (w) { let low = 0; for (let k = p.M; k < p.N; k++) { const b = p.bones[k].matrixWorld.elements; low = Math.min(low, b[13] - (w.height(b[12], b[14]) + 0.1)); } if (low < 0) { p.holder.position.y -= low; p.holder.updateMatrixWorld(true); } } // it lies on the bed, not in it
+    if (p.glint) { // the glint runs down it, from the cut to the tip, every FEEL.shed.glint.every seconds while it is bait
+      const G = FEEL.shed.glint, u = ((p.age + 0.2) % G.every) / G.run, on = bait && u < 1;
+      p.glintK = on ? Math.sin(Math.PI * u) : 0; p.glint.visible = on;
+      if (on) { const f = (p.M + 0.2 + u * (p.N - 1 - p.M - 0.2)), k = Math.min(p.N - 1, Math.floor(f)), b = p.bones[k].matrixWorld.elements, b2 = p.bones[Math.min(p.N - 1, k + 1)].matrixWorld.elements, t = f - k;
+        p.glint.position.set(b[12] + (b2[12] - b[12]) * t, b[13] + (b2[13] - b[13]) * t + 0.1, b[14] + (b2[14] - b[14]) * t); p.glint.scale.setScalar(G.size * p.glintK * p.holder.scale.x); }
+    }
     return true;
   }
 
@@ -189,9 +208,18 @@ export function createTail(api) {
     if (how === 'crush') S.crush = { a: 0, side: Math.random() < 0.5 ? -1 : 1 };
   }
 
+  // ---- a bite that took length: the segment where it landed lights for a moment (feel.js, FEEL.bite.flash). `joint` is where it landed;
+  // `left` how many segments the body has after the bite: what landed on the part that came off lights the end it left
+  function flash(joint, left) {
+    const F = FEEL.bite.flash, j = Number.isInteger(joint) ? joint : left;
+    S.flash = { at: clamp(Math.min(j, left) - 0.5, 0.5, Math.max(0.5, left - 0.4)), a: 0 };
+    U.uTailH.value.set(S.flash.at, F.strength, F.width, 0); // lit from this very frame, so the freeze that follows holds it lit
+  }
+
   // ---- every frame, after the rig has posed the body
   function step(dt) {
     S.t += dt;
+    if (S.flash) { const F = FEEL.bite.flash; S.flash.a += dt; const k = clamp(1 - S.flash.a / F.time, 0, 1); U.uTailH.value.set(S.flash.at, F.strength * k * k, F.width, 0); if (k <= 0) S.flash = null; }
     const N = rig.spine.length;
     // buds
     while (S.buds.length && S.t - S.buds[0].t0 >= TAIL.bud.time) S.buds.shift();
@@ -230,8 +258,8 @@ export function createTail(api) {
     S.pieces = S.pieces.filter((p) => { if (movePiece(p, dt, w)) return true; dropPiece(p); return false; });
   }
   // a new dive: whole again
-  function dive() { Object.assign(S, { built: 0, stumped: false, W: 0, wound: 'clean', heal: 1, buds: [], fresh: [], flinch: [], bands: [], crush: null }); }
+  function dive() { Object.assign(S, { built: 0, stumped: false, W: 0, wound: 'clean', heal: 1, buds: [], fresh: [], flinch: [], bands: [], crush: null, flash: null }); U.uTailH.value.y = 0; }
   const markOf = (kind) => TAIL.marks[kind] || 'torn';
 
-  return { shade, form, build, cut, hit, step, dive, markOf, get state() { return S; }, U, pieceMats };
+  return { shade, form, build, cut, hit, flash, step, dive, markOf, get state() { return S; }, U, pieceMats };
 }

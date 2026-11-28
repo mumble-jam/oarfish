@@ -464,6 +464,23 @@ await ev(() => { try { localStorage.clear(); } catch {} });
   check('on keys, short holds of W cross the garden eels\' meadow and earn a grade; W held down the whole way sends many down and earns none',
     out.taps.across && out.taps.passed >= 12 && out.taps.grade >= 1 && out.held.across && out.held.down >= 10 && out.held.grade === 0, JSON.stringify({ taps: out.taps, held: out.held })); }
 
+// ---- the freeze never eats an input (game/feel.js: a bite holds the dive still for a twentieth of a second; a ram and a catch do too): the sprint key
+// tapped, down and up, while the dive is held still is a dash when it goes on; and so is one tapped between two frames
+{ const tap = async (freeze) => { await ev((f) => { const g = window.__game; if (g.paused) g.setPaused(false); if (g.feel.mode !== 'point') g.setMode('point'); g.startRun(4242); g.run.safe = 1e9; g.sim(0.5); g.run.dashCool = 0; g.run.stamina = 1; g.run.freeze = f; }, freeze);
+    await page.keyboard.down('ShiftLeft'); await page.keyboard.up('ShiftLeft');
+    return ev(() => { const g = window.__game, during = g.rig.dashT; let dashed = 0, at = null; for (let i = 0; i < 8; i++) { g.sim(1 / 60); if (at === null && g.rig.dashT > 0) at = i; dashed = Math.max(dashed, g.rig.dashT); } return { during, dashed: +dashed.toFixed(2), frame: at }; }); };
+  const out = { frozen: await tap(0.05), between: await tap(0) };
+  check('a dash tapped while the dive is held still by a bite\'s freeze is not eaten: it dashes as the dive goes on (and a tap between two frames dashes too)', out.frozen.during === 0 && out.frozen.dashed > 0 && out.frozen.frame <= 3 && out.between.dashed > 0 && out.between.frame === 0, JSON.stringify(out)); }
+// ---- the Screen shake dial (Settings) is kept as the other settings are: turned off, it is off on the next visit
+{ const p3 = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); await p3.addInitScript(() => { window.__noNursery = true; });
+  await p3.goto(url, { waitUntil: 'domcontentloaded' }); await p3.waitForFunction('window.__ready === true', null, { timeout: 90000 });
+  const fresh = await p3.evaluate(() => ({ shake: window.__game.feel.shake, dial: +document.getElementById('f-shake').value }));
+  await p3.evaluate(() => { const d = document.getElementById('f-shake'); d.value = 0; d.dispatchEvent(new Event('input')); });
+  await p3.reload({ waitUntil: 'domcontentloaded' }); await p3.waitForFunction('window.__ready === true', null, { timeout: 90000 });
+  const kept = await p3.evaluate(() => ({ shake: window.__game.feel.shake, dial: +document.getElementById('f-shake').value, saved: JSON.parse(localStorage.getItem('oarfish.feel') || '{}').shake }));
+  check('Screen shake starts full on a first visit, and turned off it is off again on the next visit', fresh.shake === 1 && fresh.dial === 100 && kept.shake === 0 && kept.dial === 0 && kept.saved === 0, JSON.stringify({ fresh, kept }));
+  await p3.evaluate(() => { try { localStorage.clear(); } catch {} }); await p3.context().close(); }
+
 await browser.close(); server.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nall control checks passed');
 process.exit(failures ? 1 : 0);
