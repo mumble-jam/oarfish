@@ -22,13 +22,13 @@ export const CRATER = {
   shipped: true, // the "Crater backdrop" switch for a new player (kept in localStorage['oarfish.feel'].crater)
   radius: 200, // m: the dome round the camera (the camera sees to 260)
   steps: 72, // facets round the compass (one every 5 degrees)
-  base: -14, // deg: how far under eye level the backdrop reaches (the bed covers it there)
+  base: -3, // deg: how far under eye level the backdrop reaches: no further than where it is the water itself (haze), which is what the background is under it
   haze: [-3, 6], // deg: from eye level up: under the first, everything is the water; over the second, everything is its own colour
   wallArc: 1.6, // how the terraces rise from the drop side to the wall side: (1 - cos a) / 2 to this power (over 1: the wall's height holds round the back)
   sun: true, // the sun's light (bands 1 to 3) comes from the opening's side, so shadows fall toward the wall
   rock: { dark: 0.4, bed: 0 }, // rock's colour: the water darkened to this (its own hue), and this much of the way toward the band's bed colour
   lip: { deg: 1.6 }, // the lit edge of a shelf: how tall at the nearest terrace (the farther ones in proportion), shading from the sky-lit top down into the rock
-  depth: [-4.5, 0], // deg: the drop's darkness (the crater's depth seen past the shelf's edge) comes in from the first to its full at the second, and is gone at the far rim
+  depth: [-2.5, 0.5], // deg: the drop's darkness (the crater's depth seen past the shelf's edge) comes in from the first to its full at the second, and is gone at the far rim
   light: { steps: 36, lips: false, halo: false }, // "Lighter picture": half the facets, no lips, no ring of light round the opening
   // per band, from the rim (band 1) to the bottom (band 5):
   //   open: the opening: `elev` its middle's height toward the drop, `size` its angular radius; its light is the band's water made brighter,
