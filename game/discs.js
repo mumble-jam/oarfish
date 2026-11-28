@@ -1,6 +1,6 @@
 // Discs: the coins of the lost civilisation (George, 27 Nov: "Body length is HEALTH ONLY. The currency is discs").
 // Small stamped discs lie about the ruins of every band; the fish does not know what they are, it likes shiny things, and the hermit crabs know
-// their worth. Swim over one and it sticks: the only way to carry them is on the body, where they pile up freely into a coat (purely for looks:
+// their worth. Swim near one and it flies to the body and sticks (the magnet, DISCS.magnet): the only way to carry them is on the body, where they pile up freely into a coat (purely for looks:
 // no rule reads where a disc sits). A bite knocks the discs off the bitten part; they drift down and can be grabbed back for a few seconds.
 // Discs are for this dive only, as shells are.
 //
@@ -42,15 +42,33 @@ export const DISCS = {
   // far it stands off the skin, plus up to `pile` more for one laid over others; tilt: how far one may lean off the skin (rad); fin: no disc
   // within this angle of the top of the body, where the dorsal fin stands; pop: seconds a new disc takes to settle from bigger
   coat: { cap: 320, size: 0.06, lift: 0.006, pile: 0.014, tilt: 0.32, fin: 0.42, pop: 0.28 },
-  // ---- discs in the world. size: a loose disc's radius (bigger than on the body, to be found); reach: how near any joint of the body has to come
-  // (across, m) and `high` (up or down: rig.js keeps the body 1.5 m over the bed unless it is dived lower, so a disc on the bed is taken by a fish skimming it) to take it; wait: a disc burst out cannot be taken for this long; view: drawn within this of the camera's focus
-  loose: { size: 0.095, reach: 0.8, high: 1.8, wait: 0.7, view: 70, most: 640 },
+  // ---- discs in the world. size: a loose disc's radius (bigger than on the body, to be found); wait: a disc burst out cannot be taken for this
+  // long; view: drawn within this of the camera's focus; most: loose discs at once
+  loose: { size: 0.095, wait: 0.7, view: 70, most: 640 },
+  // ---- the magnet: a loose disc this near the body leaves its place and flies to it, to land on the coat where it will sit (George, 28 Nov:
+  // 'magnet those to the oarfish's body, not teleporting them'). range: across, m, from any joint, and `high` up or down, an ellipsoid round each
+  // joint (rig.js keeps the body about 1.5 m over the bed, so a disc on the bed is still taken: within 0.98 m across 1.5 m under a joint,
+  // 0.91 m 1.7 m under it; level with a joint, 1.2 m. It was a box, 0.8 m across and 1.8 m up or down, so it is a little more generous up
+  // to about 1.95 m under the body, and less past that). The flight: `time` seconds, the first number plus the second
+  // a metre it has to go, divided by the pull, at least `fewest`, at most `most` (then it is snapped on: it always arrives); it speeds up all the
+  // way (eased in), chasing its place on the body as the body moves, on a slight arc (`arc` of the way up, `side` of it aside) and spinning
+  // (`spin` rad/s); pulled together, they land one after another, `gap` seconds apart at least (a patter). rescue: a disc PAID out (a cache, the
+  // offering, a keeper, a feat) that is in the rift is pulled to the fish from this far (m, across), whatever the magnet: nothing paid is lost
+  // to the chasm (its flight may take up to `far` seconds). The magnet's strength is read through one hook, `hooks.magnet()` (see `magnetNow`): a shell perk returns bigger numbers
+  magnet: { range: 1.2, high: 2.6, time: [0.16, 0.17], fewest: 0.12, most: 1.1, arc: 0.22, side: 0.12, spin: 16, gap: 0.055, rescue: 30, far: 2 },
   // ---- a bite. Off go the discs on the segments lost and on those within `near` segments of where it landed, and at least `least` of the coat
   // (the nearest to the bite first). They burst out at `speed` m/s, slow in the water (`drag`), sink at `sink` m/s, and are gone after `life`
   // seconds, fading over the last `fade`. A tail shed on purpose and the rift's toll are not bites: their discs move up onto the body left
   bite: { near: 2, least: 0.25, speed: [1.6, 3.4], up: 1.4, drag: 1.6, sink: 0.45, life: 6, fade: 1.6 },
   // ---- a burst of discs paid out (a cache, a keeper, a feat): how fast they fly and how high, before they settle where they land, to lie there
   burst: { speed: [1.2, 3], up: [2, 4.2], drag: 0.9, fall: 4 },
+  // ---- the offering's discs (a fallen column top given to the rift, `pay.haul`; George, 28 Nov: 'throw the money in the air... let the player
+  // still lose some of them, but also give a chance to gather all of them before they're gone into the rift'). Thrown up over the rift from
+  // under the body at `up` m/s, `out` m/s outward (a way of their own each), slowed by the water (`drag`), out of the magnet's reach over the
+  // body at first (they cannot be taken for `wait` s), then they hang and sink at `sink` m/s back down through the body's height for `hang`
+  // seconds from the throw; then they go down into the rift's cloud at `down` m/s and are gone at `life` s, fading over the last `fade`. Not
+  // PAID discs: the rift may keep what is missed (only these, and a bite's)
+  offering: { up: [6.4, 7.2], out: [0.5, 1.4], drag: 1.4, sink: 0.8, hang: 7, down: 1.8, life: 10, fade: 1.5, wait: 0.8 },
   // ---- paying: discs fly off the body to the crabs' table, this long, in a spread of `spread` seconds from first to last
   pay2: { time: 0.9, spread: 0.6 },
   // ---- the glint: a soft light that runs down the coat with the body's ripple (pace, how many waves along a body of a metre, how sharp)
@@ -189,8 +207,9 @@ export function createDiscs(scene, hooks) {
   const coatMesh = discMesh(DISCS.coat.cap, mat), looseMesh = discMesh(DISCS.loose.most, mat);
   coatMesh.renderOrder = 2.1; scene.add(coatMesh, looseMesh);
   const coat = []; // the discs carried: { kind, seg, t, ang, roll, tilt, lift, seed, pop }
-  const loose = []; // the discs in the water or lying: { kind, x, y, z, vx, vy, vz, yaw, tip, spin, mode: 'lie'|'fly'|'drift'|'pay', t, life, wait, settle, to, seed }
+  const loose = []; // the discs in the water or lying: { kind, x, y, z, vx, vy, vz, yaw, tip, spin, mode: 'lie'|'fly'|'drift'|'pay'|'pull', t, life, wait, settle, to, seed, paid, fly }
   let lay = rng(90210), band = -1, world = null, streak = 0, streakT = 0;
+  let clock = 0, lastLand = -1; // the discs' own clock, and when the last disc pulled to the body is to land (the patter)
   const stats = { found: 0, lost: 0, regained: 0, paid: 0 };
 
   // ---- the one rule that places a disc on the body. `style` (STYLES, below) is how the coat is laid: 'scattered' is the coat as it is found; the
@@ -278,8 +297,9 @@ export function createDiscs(scene, hooks) {
   const repaint = () => { for (const d of coat) d.painted = -1; };
 
   // ---- taking one
-  function stick(kind, seed) {
-    const d = layOn({ kind, pop: DISCS.coat.pop, seed }, hooks.segs());
+  // (d: a place on the coat already chosen, for a disc that flew to it; it is laid again if the body or the coat's style changed under it)
+  function stick(kind, seed, d = null) {
+    if (d) { d.pop = DISCS.coat.pop; if (d.seg >= hooks.segs() || d.style !== style) layOn(d, hooks.segs()); delete d.style; } else d = layOn({ kind, pop: DISCS.coat.pop, seed }, hooks.segs());
     coat.push(d); stats.found++;
     streak = streakT > 0 ? streak + 1 : 0; streakT = 1.3; hooks.chime?.(streak);
     if (coat.length === 1 || stats.found === 1) hooks.said?.('first');
@@ -294,6 +314,9 @@ export function createDiscs(scene, hooks) {
 
   // ---- a band: the discs lying in its ruins (what was there before goes with the band before)
   function enter(w, index, seed, avoid) {
+    landAll(); // a disc on its way to the body lands before the band changes
+    // a disc paid out that is in the rift goes down with the fish (it was the fish's): nothing paid is lost to the chasm
+    if (world?.rift) for (let i = loose.length - 1; i >= 0; i--) { const l = loose[i]; if (l.paid && l.mode !== 'pay' && world.rift.in(l.x, l.z) > 0) { loose.splice(i, 1); stick(l.kind, l.seed); } }
     world = w; band = index;
     for (let i = loose.length - 1; i >= 0; i--) if (loose[i].mode !== 'pay') loose.splice(i, 1);
     for (const p of layBand(w, index, seed, avoid)) loose.push({ ...p, vx: 0, vy: 0, vz: 0, spin: 0, mode: 'lie', t: 0, wait: 0, settle: 'lie', life: Infinity, seed: lay(), placed: true });
@@ -303,7 +326,14 @@ export function createDiscs(scene, hooks) {
   function burst(x, y, z, n, kinds = null) {
     const B = DISCS.burst;
     for (let i = 0; i < n; i++) { const a = lay() * TAU, sp = lerp(B.speed[0], B.speed[1], lay());
-      spawn(kinds ? kinds[i % kinds.length] : kindFor(band, lay()), x, y, z, Math.sin(a) * sp, lerp(B.up[0], B.up[1], lay()), Math.cos(a) * sp, 'lie'); }
+      spawn(kinds ? kinds[i % kinds.length] : kindFor(band, lay()), x, y, z, Math.sin(a) * sp, lerp(B.up[0], B.up[1], lay()), Math.cos(a) * sp, 'lie', { paid: true }); }
+  }
+
+  // ---- the offering's discs, thrown up over the rift from (x, y, z): DISCS.offering
+  function offering(x, y, z, n) {
+    const O = DISCS.offering;
+    for (let i = 0; i < n; i++) { const a = (i / n) * TAU + lay() * 0.9, sp = lerp(O.out[0], O.out[1], lay());
+      spawn(kindFor(band, lay()), x, y, z, Math.sin(a) * sp, lerp(O.up[0], O.up[1], lay()), Math.cos(a) * sp, 'drift', { offer: true, wait: O.wait, life: O.life }); }
   }
 
   // ---- off the body, into the water: a bite (joint: where it landed, as rig.joints counts, 1 the first spine bone; keep: segments the body
@@ -320,6 +350,7 @@ export function createDiscs(scene, hooks) {
     return list.length;
   }
   function bite(joint, keep) {
+    landAll(); // a disc on its way to the body lands first, and is then a disc on the coat like any other
     if (!coat.length) return 0;
     const B = DISCS.bite, at = Number.isFinite(joint) ? clamp(joint - 1, 0, hooks.segs() - 1) : hooks.segs() - 1;
     const by = coat.map((d) => ({ d, far: Math.abs(d.seg + d.t - at - 0.5) })).sort((a, b) => a.far - b.far);
@@ -329,7 +360,7 @@ export function createDiscs(scene, hooks) {
     if (n) hooks.said?.('scatter');
     return n;
   }
-  function scatterAll() { return knock([...coat], 'end'); }
+  function scatterAll() { landAll(); return knock([...coat], 'end'); }
 
   // ---- paying: n discs fly off the body to `to(i)` (a place in the world for the i-th), and are gone there. Returns false if there are not n
   function take(n, to) {
@@ -345,32 +376,85 @@ export function createDiscs(scene, hooks) {
   // into the coat at once (testing tools; a later sale): n discs, of one kind or of this band's
   function give(n, kind = null) { for (let i = 0; i < n; i++) { const d = layOn({ kind: kind || kindFor(Math.max(0, band), lay()), pop: 0 }, hooks.segs()); coat.push(d); } }
 
+  // ---- the magnet (DISCS.magnet). Its strength, read through one hook: hooks.magnet() returns multipliers { range, pull } (1 and 1 if it
+  // says nothing). A shell perk that pulls discs harder only has to make that hook return bigger numbers (main.js, discMagnet)
+  function magnetNow() { const m = hooks.magnet?.() || {}; return { range: Math.max(0.05, +m.range || 1), pull: Math.max(0.05, +m.pull || 1) }; }
+  // a loose disc leaves its place and flies to the body (caught by joint `at`, rig.joints' count): its place on the coat is chosen now (in the
+  // scattered coat the nearest of three to the joint that caught it, so it flies to the part of the body that drew it), and it lands no sooner
+  // than `gap` after the one before it
+  function launch(l, at, pullK, most = DISCS.magnet.most) {
+    const M = DISCS.magnet, segs = hooks.segs();
+    let d = null;
+    if (style === 'scattered') { let far = 1e9; for (let k = 0; k < 3; k++) { const c = scatterOn({ kind: l.kind, seed: l.seed }, segs), f = Math.abs(c.seg + c.t - (at - 1)); if (f < far) { far = f; d = c; } } }
+    else { let n = 0; for (const o of loose) if (o.mode === 'pull') n++; d = laidAt({ kind: l.kind, seed: l.seed }, coat.length + n, coat.length + n + 1, segs); }
+    d.style = style;
+    refresh(); const wrap = hooks.wrap || ((v) => v);
+    let tx = l.x, ty = l.y, tz = l.z; if (onBody({ ...d, pop: 0 }, _w)) { _wp.setFromMatrixPosition(_w); tx = l.x + wrap(_wp.x - l.x); ty = _wp.y; tz = l.z + wrap(_wp.z - l.z); }
+    const dist = Math.hypot(tx - l.x, ty - l.y, tz - l.z);
+    let arrive = clock + clamp((M.time[0] + M.time[1] * dist) / pullK, M.fewest, most);
+    if (arrive < lastLand + M.gap) arrive = Math.min(lastLand + M.gap, clock + most);
+    lastLand = Math.max(lastLand, arrive);
+    const sign = l.seed < 0.5 ? -1 : 1;
+    l.fly = { d, t0: clock, T: Math.max(1e-3, arrive - clock), x0: l.x, y0: l.y, z0: l.z, tx, ty, tz, sign, regain: l.settle === 'drift' && !l.offer };
+    l.mode = 'pull'; l.vx = l.vy = l.vz = 0; l.spin = M.spin * sign; l.landed = false; l.painted = -1;
+  }
+  // a disc that has flown to the body is on the coat (it counts from now: for the crabs' table, the octopus's fee, the Keeper's stone)
+  function land(i) { const l = loose[i]; loose.splice(i, 1); stick(l.kind, l.seed, l.fly.d); if (l.fly.regain) stats.regained++; }
+  // every disc on its way to the body lands at once (a bite, a death, the band changing: none is lost or counted twice)
+  function landAll() { for (let i = loose.length - 1; i >= 0; i--) if (loose[i].mode === 'pull') land(i); }
+
   // ---- every frame the dive is stepped
   const _v = new THREE.Vector3();
   function update(dt, { take: canTake = true, focus = null, time = 0, visible = true } = {}) {
     sharedTime.value = time;
     if (streakT > 0) streakT -= dt;
-    const L = DISCS.loose, B = DISCS.bite, U = DISCS.burst, joints = hooks.rig.joints, wrap = hooks.wrap || ((d) => d);
+    clock += dt;
+    const L = DISCS.loose, B = DISCS.bite, U = DISCS.burst, joints = hooks.rig.joints, wrap = hooks.wrap || ((d) => d), rift = world?.rift;
+    // the magnet as it is now (range and pull multiply DISCS.magnet), and the body's box (round its first joint, the band's wrap allowed for)
+    const mag = magnetNow(), R = DISCS.magnet.range * mag.range, H = DISCS.magnet.high * mag.range, iR2 = 1 / (R * R), iH2 = 1 / (H * H), c = joints[1] || joints[0];
+    let bx0 = 0, bx1 = 0, bz0 = 0, bz1 = 0, by0 = 0, by1 = 0;
+    for (let j = 1; j < joints.length; j++) { const p = joints[j], x = wrap(p.x - c.x), z = wrap(p.z - c.z), y = p.y - c.y;
+      if (x < bx0) bx0 = x; else if (x > bx1) bx1 = x; if (z < bz0) bz0 = z; else if (z > bz1) bz1 = z; if (y < by0) by0 = y; else if (y > by1) by1 = y; }
+    const rescue = (l) => { let near = 1e9, at = 1; for (let j = 1; j < joints.length; j++) { const p = joints[j], d = Math.hypot(wrap(l.x - p.x), wrap(l.z - p.z)); if (d < near) { near = d; at = j; } }
+      if (near < DISCS.magnet.rescue) launch(l, at, Math.max(1, mag.pull), DISCS.magnet.far); };
+    let refreshed = false;
     for (let i = loose.length - 1; i >= 0; i--) { const l = loose[i]; l.t += dt; if (l.wait > 0) l.wait -= dt;
+      if (l.mode === 'pull') { // flying to the body: speeding up all the way, chasing its place on the body, on a slight arc; it lands when its time is up
+        const F = l.fly, k = (clock - F.t0) / F.T;
+        if (k >= 1) { land(i); continue; }
+        if (!refreshed) { refresh(); refreshed = true; }
+        if (onBody({ ...F.d, pop: 0 }, _w)) { _wp.setFromMatrixPosition(_w); F.tx = F.x0 + wrap(_wp.x - F.x0); F.ty = _wp.y; F.tz = F.z0 + wrap(_wp.z - F.z0); }
+        const e = k * k, dx = F.tx - F.x0, dy = F.ty - F.y0, dz = F.tz - F.z0, far = Math.hypot(dx, dy, dz), bow = Math.sin(Math.PI * k) * far, h = Math.hypot(dx, dz) || 1;
+        l.x = F.x0 + dx * e + (dz / h) * bow * DISCS.magnet.side * F.sign; l.z = F.z0 + dz * e - (dx / h) * bow * DISCS.magnet.side * F.sign; l.y = F.y0 + dy * e + bow * DISCS.magnet.arc;
+        l.yaw += l.spin * dt; l.tip += l.spin * dt * 0.45;
+        continue; }
       if (l.mode === 'fly' || l.mode === 'drift') {
-        const drag = Math.exp(-(l.mode === 'drift' ? B.drag : U.drag) * dt);
-        l.vx *= drag; l.vz *= drag; l.vy = l.mode === 'drift' ? -B.sink + (l.vy + B.sink) * drag : l.vy - U.fall * dt; // after a bite it slows to a sinking drift; a burst falls
+        const O = l.offer ? DISCS.offering : null, drag = Math.exp(-(O ? O.drag : l.mode === 'drift' ? B.drag : U.drag) * dt), sink = O ? (l.t < O.hang ? O.sink : O.down) : B.sink;
+        l.vx *= drag; l.vz *= drag; l.vy = l.mode === 'drift' ? -sink + (l.vy + sink) * drag : l.vy - U.fall * dt; // after a bite it slows to a sinking drift (the offering's hang, then go down); a burst falls
         l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt; l.yaw += l.spin * dt * 0.3; l.tip += l.spin * dt * 0.21; l.spin *= Math.exp(-dt * 0.8);
         const floor = world ? world.drawn(l.x, l.z) + 0.03 : -1e9;
         if (l.y < floor) { l.y = floor; l.vx = l.vy = l.vz = 0; l.tip = (l.seed - 0.5) * 0.3; l.spin = 0; if (l.settle === 'lie') l.mode = 'lie'; else { l.mode = 'drift'; l.landed = true; } }
         if (l.settle === 'drift' && l.t > l.life) { loose.splice(i, 1); continue; }
       } else if (l.mode === 'pay') { if (l.t >= DISCS.pay2.time) { loose.splice(i, 1); continue; } }
       if (!canTake || l.wait > 0 || l.mode === 'pay') continue;
-      for (let j = 1; j < joints.length; j++) { const p = joints[j], dx = wrap(l.x - p.x), dz = wrap(l.z - p.z);
-        if (dx * dx + dz * dz < L.reach * L.reach && Math.abs(l.y - p.y) < L.high) { loose.splice(i, 1); stick(l.kind, l.seed); if (l.settle === 'drift') stats.regained++; break; } }
+      // the magnet: only a disc inside the body's box, widened by the reach, is measured against each joint (an ellipsoid round each)
+      const ox = wrap(l.x - c.x), oz = wrap(l.z - c.z), oy = l.y - c.y;
+      if (ox > bx1 + R || ox < bx0 - R || oz > bz1 + R || oz < bz0 - R || oy > by1 + H || oy < by0 - H) {
+        if (l.paid && rift && rift.in(l.x, l.z) > 0) rescue(l); // paid out and fallen into the rift: it comes to the fish from farther
+        continue; }
+      let best = 1, at = -1;
+      for (let j = 1; j < joints.length; j++) { const p = joints[j], dx = wrap(l.x - p.x), dz = wrap(l.z - p.z), dy = l.y - p.y, q = (dx * dx + dz * dz) * iR2 + dy * dy * iH2; if (q < best) { best = q; at = j; } }
+      if (at > 0) launch(l, at, mag.pull);
+      else if (l.paid && rift && rift.in(l.x, l.z) > 0) rescue(l);
     }
     // the loose discs, drawn
     let n = 0; const fx = focus?.x ?? 0, fz = focus?.z ?? 0, view2 = L.view * L.view;
     for (const l of loose) { if (n >= L.most) break;
       let x = l.x, y = l.y, z = l.z, s = L.size;
       if (l.mode === 'pay') { const k = clamp(l.t / DISCS.pay2.time, 0, 1), e = k * k * (3 - 2 * k); if (k <= 0) continue; x = lerp(l.from.x, l.to.x, e); y = lerp(l.from.y, l.to.y, e) + Math.sin(Math.PI * e) * 1.2; z = lerp(l.from.z, l.to.z, e); s = lerp(DISCS.coat.size, L.size * 0.8, e) * (k > 0.85 ? (1 - k) / 0.15 : 1); l.yaw += dt * 9; }
+      if (l.mode === 'pull') { const k = clamp((clock - l.fly.t0) / l.fly.T, 0, 1); s = lerp(L.size, DISCS.coat.size, k * k); }
       x = fx + wrap(x - fx); z = fz + wrap(z - fz); if ((x - fx) ** 2 + (z - fz) ** 2 > view2) continue;
-      if (l.settle === 'drift') { const left = l.life - l.t; if (left < B.fade) s *= Math.max(0.05, left / B.fade); if (left < B.fade && Math.floor(l.t * 8) % 2 === 0) s *= 0.75; }
+      if (l.settle === 'drift') { const fade = l.offer ? DISCS.offering.fade : B.fade, left = l.life - l.t; if (left < fade) s *= Math.max(0.05, left / fade); if (!l.offer && left < B.fade && Math.floor(l.t * 8) % 2 === 0) s *= 0.75; } // (the offering's sink away unflickering: they are seen going down)
       _e.set(l.tip, l.yaw, l.tip * 0.6); _q.setFromEuler(_e); _p.set(x, y + (l.mode === 'lie' || l.landed ? 0.006 * s / L.size : 0), z); _s.setScalar(s);
       _w.compose(_p, _q, _s); looseMesh.setMatrixAt(n, _w);
       if (l.painted !== n || l.paintedMesh !== looseMesh) { paint(looseMesh, n, l.kind, l.seed * 3, l.seed, l.mode === 'lie' ? 0.06 : 0); l.painted = n; l.paintedMesh = looseMesh; looseMesh.userData.dirty = true; }
@@ -380,15 +464,16 @@ export function createDiscs(scene, hooks) {
     looseMesh.count = n; looseMesh.instanceMatrix.needsUpdate = true; if (looseMesh.userData.dirty) { dirty(looseMesh); looseMesh.userData.dirty = false; }
     drawCoat(dt, visible);
   }
-  function reset() { style = 'scattered'; coat.length = 0; loose.length = 0; band = -1; Object.assign(stats, { found: 0, lost: 0, regained: 0, paid: 0 }); lay = rng(90210); streak = 0; streakT = 0; coatMesh.count = 0; looseMesh.count = 0; }
+  function reset() { style = 'scattered'; coat.length = 0; loose.length = 0; clock = 0; lastLand = -1; band = -1; Object.assign(stats, { found: 0, lost: 0, regained: 0, paid: 0 }); lay = rng(90210); streak = 0; streakT = 0; coatMesh.count = 0; looseMesh.count = 0; }
   // for the checks and the testing tools: what is where
   const debug = {
     coat, loose, stats, coatMesh, looseMesh,
     lying: () => loose.filter((l) => l.mode === 'lie').length,
+    flying: () => loose.filter((l) => l.mode === 'pull').length, landAll, magnet: () => magnetNow(),
     drifting: () => loose.filter((l) => l.mode === 'drift' || (l.mode === 'fly' && l.settle === 'drift')).length,
     near(x, z, r) { const wrap = hooks.wrap || ((d) => d); return loose.filter((l) => l.mode !== 'pay' && Math.hypot(wrap(l.x - x), wrap(l.z - z)) < r); },
   };
-  return { get count() { return coat.length; }, get drawn() { return coatMesh.count; }, get style() { return style; }, restyle, layOn, relay, fit, enter, burst, bite, scatterAll, take, give, update, reset, debug, stick,
+  return { get count() { return coat.length; }, get drawn() { return coatMesh.count; }, get style() { return style; }, restyle, layOn, relay, fit, enter, burst, offering, bite, scatterAll, take, give, update, reset, debug, stick,
     material: mat, dispose() { scene.remove(coatMesh, looseMesh); coatMesh.geometry.dispose(); looseMesh.geometry.dispose(); mat.dispose(); } };
 }
 
