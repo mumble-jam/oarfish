@@ -110,14 +110,15 @@ check('a long body that wraps the head opens the circle', s.run === 'opening' &&
 await ev(() => { const g = window.__game; g.cam.pitch = 0.8; g.sim(3.2); }); await snap('b-slack');
 // up through every band, then the surface, then the end card
 s = await ev(() => { const g = window.__game; const floors = [], states = []; let t = 0, raft = null, top = -99; window.__sky = window.__sky || [];
+  { const b = document.getElementById('f-crater'); if (!b.checked) b.click(); window.__skyOn = g.crater.on; } // the crater backdrop on (it is off as shipped), so the surface is seen to drop it
   while (g.run.state !== 'won' && t < 120) { g.sim(0.25); t += 0.25; if (floors[floors.length - 1] !== g.run.floor && g.run.state === 'rise') floors.push(g.run.floor); if (states[states.length - 1] !== g.run.state) states.push(g.run.state);
-    if (g.run.state === 'surface') { if (window.__sky.length < 3) window.__sky.push({ drawn: g.crater.mesh.visible, index: g.world.index, sun: g.sun.position.clone().sub(g.sun.target.position).toArray().map((v) => +v.toFixed(3)).join() }); top = Math.max(top, g.rig.pos.y); raft = g.world.raft ? +Math.hypot(g.world.raft.position.x - g.rig.pos.x, g.world.raft.position.z - g.rig.pos.z).toFixed(1) : null; if (!window.__surf && g.run.stateT > 7) { window.__surf = 1; return { pause: true, t, floors, states }; } } }
+    if (g.run.state === 'surface') { if (window.__sky.length < 3) window.__sky.push({ on: window.__skyOn, drawn: g.crater.mesh.visible, index: g.world.index, sun: g.sun.position.clone().sub(g.sun.target.position).toArray().map((v) => +v.toFixed(3)).join() }); top = Math.max(top, g.rig.pos.y); raft = g.world.raft ? +Math.hypot(g.world.raft.position.x - g.rig.pos.x, g.world.raft.position.z - g.rig.pos.z).toFixed(1) : null; if (!window.__surf && g.run.stateT > 7) { window.__surf = 1; return { pause: true, t, floors, states }; } } }
   return { t, floors, states, top, raft }; });
 if (s.pause) { await snap('b-surface'); const first = s; s = await ev(() => { const g = window.__game; let t = 0, top = -99; while (g.run.state !== 'won' && t < 60) { g.sim(0.25); t += 0.25; top = Math.max(top, g.rig.pos.y); } return { t, top, raft: null }; }); s = { ...first, ...s, t: first.t + s.t }; }
 await page.waitForTimeout(1500);
 const card = await ev(() => ({ on: document.getElementById('end').classList.contains('on'), title: document.getElementById('end-title').textContent, text: document.getElementById('end-text').textContent, zone: document.getElementById('zone').textContent }));
 { const sky = await ev(() => window.__sky || []);
-  check('at the surface after the last band there is no crater backdrop and the sun is where it always was (the surface is as it was)', sky.length > 0 && sky.every((x) => !x.drawn && x.index === -1 && x.sun === '9,34,7'), JSON.stringify(sky)); }
+  check('at the surface after the last band, with the crater backdrop switched on, there is none of it and the sun is where it always was (the surface is as it was)', sky.length > 0 && sky.every((x) => x.on === true && !x.drawn && x.index === -1 && x.sun === '9,34,7'), JSON.stringify(sky)); }
 check('the fish rises through all five bands, breaks the surface by the raft, and the dive ends', JSON.stringify(s.floors) === '[4,3,2,1,0]' && s.states.join() === 'opening,rise,surface' && s.top > -0.4 && card.on && card.title === 'The dive is over' && card.zone === '', JSON.stringify({ ...s, card }));
 
 // ---- ending two: fill the gap, piece by piece

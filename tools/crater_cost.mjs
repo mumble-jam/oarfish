@@ -1,6 +1,6 @@
 // The crater backdrop's cost: a frame drawn with it on and off, alternated in one page (the best of three each), in bands 1 and 5, the adventure
 // camera where it settles (0.34), a little up (0.1) and at its highest (-0.3), and the same with "Lighter picture" on. Seed 4242, the band's start.
-//   node tools/crater_cost.mjs
+//   node tools/crater_cost.mjs     (the backdrop is off as shipped; this switches it on and off itself)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 const ROOT = path.resolve(import.meta.dirname, '..');

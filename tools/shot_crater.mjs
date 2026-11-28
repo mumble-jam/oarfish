@@ -1,6 +1,7 @@
 // Photographs each band's far backdrop (crater.js): from the band's start, the adventure camera toward the drop (the side the rift lies on),
 // toward the wall (behind), and looking up toward the opening; and the plate camera toward the drop.
 //   node tools/shot_crater.mjs [prefix] [band…] [--off] [--lap]     writes out/shots/<prefix>-<band>-<drop|wall|up|plate>.png
+//   (the "Crater backdrop" is off as shipped; this turns it on, saved so, before the page opens)
 //   --off: with the "Crater backdrop" switch turned off in the page, as a player would (the look as it was); --stored: off from the start (saved so); --lap: also from the same heading after a lap round the band and back
 //   GAME_ROOT=<another checkout> photographs the game there
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
@@ -26,7 +27,7 @@ const page = await (await browser.newContext({ viewport: { width: 1280, height: 
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 await page.addInitScript(() => { window.__noNursery = true; });
 await page.addInitScript(() => { let x = 12345; Math.random = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; }; }); // the same chance every run, so two runs (or two checkouts, GAME_ROOT) can be compared pixel for pixel
-await page.addInitScript((off) => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode: f.mode || 'point', ...(stored ? { crater: false } : {}) })); } catch {} }, stored);
+await page.addInitScript((stored) => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode: f.mode || 'point', crater: !stored })); } catch {} }, stored); // on unless --stored (it is off as shipped)
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__ready === true', null, { timeout: 90000 });
 await page.evaluate(() => { window.__hold = true; window.__game.startRun(4242); });

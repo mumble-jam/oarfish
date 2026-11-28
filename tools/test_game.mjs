@@ -2233,7 +2233,11 @@ s = await ev(async () => { const g = window.__game, C = g.crater, none = window.
     let sum = 0; for (let i = 0; i < px.length; i += 4) sum += px[i] * 3 + px[i + 1] * 7 + px[i + 2] * 11 + (i % 97); return sum; };
   const face = (pitch) => { const w = g.world, s = w.spawn, dx = w.wrap(w.goal.x - s.x), dz = w.wrap(w.goal.z - s.z); g.cam.ease = null; g.cam.yaw = Math.atan2(dx, dz) + Math.PI; g.cam.pitch = pitch; g.snap(); };
   const out = { bands: [] };
-  g.setMode('look'); g.startRun(4242);
+  g.setMode('look'); g.startRun(4242); g.snap();
+  // off as shipped (the owner, 28 Nov): a first visit has none of it, not even built, and the sun where it always was; then it is turned on for the rest
+  const box0 = document.getElementById('f-crater'), sun0 = g.sun.position.clone().sub(g.sun.target.position).toArray().map((v) => +v.toFixed(3));
+  out.fresh = { box: box0.checked, on: C.on, built: g.scene.children.filter((o) => o.name === 'crater').length, drawn: C.mesh.visible, sun: sun0.join(), saved: JSON.parse(localStorage.getItem('oarfish.feel') || '{}').crater ?? null };
+  box0.click();
   for (let f = 0; f < 5; f++) { if (g.run.floor !== f || f === 0) g.enterFloor(f, false); g.run.safe = 1e9; g.sim(0.1, none); face(0.1);
     const w = g.world, s = w.spawn, dx = w.wrap(w.goal.x - s.x), dz = w.wrap(w.goal.z - s.z), sunH = g.sun.position.clone().sub(g.sun.target.position);
     out.bands.push({ f, vis: C.mesh.visible, band: C.state.band, tris: C.state.tris, yaw: +(C.mesh.rotation.y - Math.atan2(dx, dz)).toFixed(4), open: C.state.open,
@@ -2261,7 +2265,10 @@ s = await ev(async () => { const g = window.__game, C = g.crater, none = window.
   // the rift's cloud closing round fades it to the fog's colour
   const R = g.world.rift; window.T.put(R.x, R.ledgeY - 3, R.z); g.cam.murk = 1; g.snap(); const murk = { fade: C.state.fade };
   return { ...out, first, off, again, murk }; });
+await ev(() => { const box = document.getElementById('f-crater'); if (box.checked) box.click(); }); // back to as shipped
 { const b = s.bands, size = b.map((x) => x.open.size), lit = b.map((x) => x.open.light);
+  check('the crater backdrop is off for a first visit (the owner, 28 Nov): the switch unticked, nothing of it built or drawn, the sun where it always was (9, 34, 7 over the fish)',
+    !s.fresh.box && !s.fresh.on && s.fresh.built === 0 && !s.fresh.drawn && s.fresh.sun === '9,34,7' && s.fresh.saved === null, JSON.stringify(s.fresh));
   check('every band has its far backdrop, turned to the side its rift (the palace, in the last) lies on from the start, and the sun comes from that side',
     b.length === 5 && b.every((x, i) => x.vis && x.band === i && x.tris > 500 && Math.abs(Math.sin(x.yaw)) < 1e-3 && Math.cos(x.yaw) > 0) && b.slice(0, 3).every((x) => x.sun > 0.99), JSON.stringify(b));
   check('the opening overhead is smaller and dimmer in every band than in the one above it (the rim wide and bright, the fifth a small dim disc)',
@@ -2270,7 +2277,7 @@ s = await ev(async () => { const g = window.__game, C = g.crater, none = window.
     s.lap.swum > s.lap.size && s.lap.turned === 0 && s.lap.q && s.lap.same && s.lap.at[1] === 0, JSON.stringify(s.lap));
   check('"Lighter picture" draws the backdrop simpler (fewer facets, no lit lips, no ring of light), and back as it was when it is off again',
     s.light.on && s.light.vis && s.light.tris < s.light.full * 0.7 && s.light.back === s.light.full, JSON.stringify(s.light));
-  check('the "Crater backdrop" switch: on as shipped; off, nothing of it is drawn and the sun is where it was before it (9, 34, 7 over the fish), and it is kept; on again, it is back',
+  check('the "Crater backdrop" switch: on, it is drawn; off, nothing of it is drawn and the sun is where it was before it (9, 34, 7 over the fish), and it is kept; on again, it is back',
     s.first.box && s.first.on && !s.off.box && !s.off.on && !s.off.vis && s.off.kept === false && s.off.sun.join() === '9,34,7' && s.off.drawn === 0 && s.again.on && s.again.vis && s.again.kept === true, JSON.stringify({ first: s.first, off: s.off, again: s.again }));
   check('sinking into the rift\'s cloud the backdrop fades into the fog\'s colour', s.murk.fade < 0.01, JSON.stringify(s.murk)); }
 // nothing laid in any band changed: all five bands of three worlds fingerprint as at the commit before the backdrop (fc9fc84)
