@@ -10,8 +10,8 @@
 //     passed near stayed up; the best is kept in the nest. No meter: the eels are the meter.
 //   HERMIT CRABS: a shell market. True trait: one empty shell re-houses a whole line of crabs, each moving up a size, and the smallest one's old
 //     shell is left over (Tufts Now 2010, on Rotjan's land hermit crabs; Scientific American on Pagurus longicarpus in the sea). A line of four of
-//     rising size waits at the foot of one market table, each wearing one of the game's own shells. Bring a shell-carrying segment over the
-//     table and stop swimming (the fish glides on a little, as it always does; that is allowed for), and that shell slides off onto the sand at the head of the line; the biggest crab takes it, and each moves up
+//     rising size waits at the foot of one market table, each wearing one of the game's own shells. Bring the head to the table and press the interact key
+//     (since the discs: the price is paid in discs, and the crabs' own stock shell goes down the line, not one of the player's), and a shell goes to the head of the line; the biggest crab takes it, and each moves up
 //     into the house the one ahead has left; the shell the smallest left is the player's to take. One shell for another, twice a dive at most, and
 //     what will come is in sight beforehand (it glows faintly on the smallest crab while a trade is to be had).
 //   GOBY AND PISTOL SHRIMP: the digger works only while the lookout says it is safe. True trait: the nearly blind shrimp keeps a feeler on the goby
@@ -34,6 +34,7 @@ import { CIRCLE, GARDEN, HERMIT, shellBit } from './critters.js';
 import { SHELLS, shellMaterial } from './shells.js';
 import { rng, clamp, lerp, damp, glowTexture } from './geo.js';
 import { createBoard } from './discs.js';
+import { INTERACT, reachOf } from './interact.js';
 
 // ---------------------------------------------------------------- every number, in one place
 export const SANDFLAT = {
@@ -60,21 +61,19 @@ export const SANDFLAT = {
     // (`pickRun`); how fast they come round to it: `ease`. Resting (the dive rests the sand flat): all down, and of every `heads` one a head shows
     run: 0.85, pickRun: 0.3, ease: 0.5, heads: 0.12 },
   // THE MARKET. table: which of the four tables the line waits at (counted from the place's own order). scale: the crabs, times the model's own four
-  // sizes. gap: room between two in the line, of their sizes. foot: how far out from the table's edge the head of the line is. The move: a segment that
-  // carries a shell comes over the table (within its size + `reach` across the sand) while the player is not swimming the fish on (what the player asks
-  // for, rig.asked, under `ease` m/s: nothing pressed is 0.22, the pointer easing the fish in within about 2.7 m of it is under 1.4, the slowest swim is 1.49), and the player goes on letting it lie
-  // for `hold` seconds, the segment not drifting more than `drift` m past the table's reach. Not the fish's speed: left alone it glides about 3.7 m
-  // from a plain swim and 4.4 from a sprint, and then creeps on at 0.22 m/s, so a shell let go of over the table is carried off it (tools/probe_still.mjs
-  // measured it); the drift is what lets that count. A fish swum across, however slowly, is being swum, and does not trade. trades: in a dive.
+  // sizes. gap: room between two in the line, of their sizes. foot: how far out from the table's edge the head of the line is. The move is the interact
+  // button (interact.js, 28 Nov; George found stopping over the table "a bit too rigid"): the head within INTERACT.reach of the table's edge and the key
+  // pressed. It was a stop: a part of the body over the table while the player let the fish be (rig.asked under 1.4 m/s) for 1.2 s, with 4 m of glide
+  // allowed (tools/probe_still.mjs measured that gesture; it is gone). trades: in a dive.
   // shy: a body nearer than this (m, plus a little for a bigger crab) and faster than `slow` sends a waiting crab in. The swap, per crab: `probe`
   // seconds feeling the shell, `turn` seconds to turn round, and the shell taken over; then back. glow: the faint light on the smallest crab's shell
   // Since the discs (discs.js, 27 Nov, George: "instead of bartering with them, trading with money"): the price is paid in discs and the player keeps
   // every shell. What goes down the line is the crabs' own stock, an empty shell lying on their table (`stock`: where on it, from the middle toward
-  // the line, and its size against the biggest crab's). The move is the body over the table (any joint, within its size + `reach`) while the player
-  // lets the fish be, as before, so a fish with no shell can buy. With too few discs the empty places on the table blink and nothing is taken, and
+  // the line, and its size against the biggest crab's). A fish with no shell can buy.
+  // With too few discs the empty places on the table blink and nothing is taken, and
   // the market waits `refuse` seconds before it reads the fish again; with no room on the body for one more shell, likewise. trades: in a dive (the
   // prices are DISCS.price, one for each). The price is laid on the table without words: createBoard in discs.js.
-  market: { table: 1, scale: 2, gap: 0.27, foot: 0.75, reach: 0.45, ease: 1.4, drift: 4, slow: 1.4, hold: 1.2, trades: 6, shy: 2.6, probe: 0.9, turn: 0.8, fall: 0.8, glow: 0.55, lift: 0.9, stock: { out: 0.8, size: 0.2 }, refuse: 2.5,
+  market: { table: 1, scale: 2, gap: 0.27, foot: 0.75, slow: 1.4, trades: 6, shy: 2.6, probe: 0.9, turn: 0.8, fall: 0.8, glow: 0.55, lift: 0.9, stock: { out: 0.8, size: 0.2 }, refuse: 2.5,
     clear: 0.2, swing: [0, Math.PI, 0.5, Math.PI - 0.5, 1, Math.PI - 1, Math.PI / 2] }, // clear: how far out from under any table's edge each crab of the line stands, in its own size. swing: the turns the line is tried at about the head of it, in order (as it was, the other way along, then swung out toward the flat's middle); the first that stands clear is taken
   // THE BURROWS. scale: of the model (already four times the real pair). A fright: a dash within `dash` m, or any part of the body nearer than `close`,
   // or nearer than `scare` and faster than `fast` m/s: both go down, and stay down till the body has been gone or still `hide` seconds. Nearer than
@@ -97,7 +96,7 @@ export const SANDFLAT = {
   drift: 0.45, // in a current, how fast (m/s) the puffs of sand go down it
   words: {
     eels: 'Garden eels sink when something big comes near them fast, even passing high over them. Cross their meadow slowly and smoothly, and they stay up.',
-    market: 'Hermit crabs move house in a line, and they take discs. Stop swimming over their table: the rings on it are the price, and the smallest crab’s shell is then yours.',
+    market: 'Hermit crabs move house in a line, and they take discs. Bring your head to their table and press the key that shows over it: the rings on the table are the price, and the smallest crab’s shell is then yours.',
     poor: 'Each empty ring on their table is a disc you do not have yet. The ruins hold more.',
     full: 'You have no room for another shell. Grow longer first.',
     bought: 'Paid. Their empty shell goes down the line, and the smallest crab’s old one is yours: take it with your head. While you can pay, you can buy the next.',
@@ -155,7 +154,7 @@ export function createSandflat(scene, world, hooks) {
   const off = { x: 0, z: 0 }, J = [], head = new THREE.Vector3(), drift = new THREE.Vector3(); // drift: the water's own going, which the puffs of sand go with (a current)
   const r = rng((hooks.seed | 0) * 977 + 71503); // the crabs' shells, and nothing else
   const kept = hooks.kept() || {};
-  const state = { t: 0, near: false, eels: { best: kept.eels || null, crossing: null, last: null, crossings: 0 }, market: { trades: 0, busy: null, hold: 0, lying: null, last: null, wait: 0, refused: 0, paid: 0 }, burrows: null, circle: null, carry: null, carried: 0, log: [] };
+  const state = { t: 0, near: false, eels: { best: kept.eels || null, crossing: null, last: null, crossings: 0 }, market: { trades: 0, busy: null, offer: null, last: null, wait: 0, refused: 0, paid: 0 }, burrows: null, circle: null, carry: null, carried: 0, log: [] };
   const note = (kind, v) => { state.log.push({ kind, t: +state.t.toFixed(2), ...v }); if (state.log.length > 40) state.log.shift(); };
   const save = () => hooks.keep({ eels: state.eels.best, circle: { ...C0 } });
   const sprite = (colour, opacity = 1, add = true) => { const m = own(new THREE.SpriteMaterial({ map: glow, color: colour, transparent: true, opacity, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })); const s = new THREE.Sprite(m); root.add(s); return s; };
@@ -261,32 +260,27 @@ export function createSandflat(scene, world, hooks) {
   // the price, laid on the table: as many rings as the next shell costs, each filled with a disc the fish carries
   const board = hooks.discMat ? createBoard(root, { x: table.x, y: tableTop, z: table.z }, table.size * 0.95, hooks.discMat, { x: stockAt.x, z: stockAt.z, r: 0.42 }) : null; // round the old coin stack in the middle, clear of the stock shell
   const priceNow = () => hooks.price?.(state.market.trades) ?? 0;
+  function buy() { // the key pressed at the table (see marketStep)
+    const m = state.market, t = state.t, price = priceNow(), purse = hooks.purse?.() ?? 0; if (!m.offer) return false; m.offer = null;
+    if (purse < price) { m.wait = K.refuse; m.refused++; board?.refuse(); hooks.moment('burst'); hooks.say('market-poor', SANDFLAT.words.poor); note('refused', { price, purse }); return true; }
+    if (hooks.room && !hooks.room()) { m.wait = K.refuse; board?.refuse(); hooks.moment('burst'); hooks.tell?.(SANDFLAT.words.full, 5, { kind: 'warn', title: 'No room for a shell' }); note('full', { price, purse }); return true; }
+    const spots = board ? board.slots : 1, w = new THREE.Vector3(); // the discs fly off the body onto the table
+    hooks.pay(price, (i) => { const a = i * 2.39996, d = 0.205 * Math.sqrt((i % spots) + 0.5); const sl = board?.slotAt(i); w.set(sl ? sl[0] : table.x + Math.sin(a) * d, tableTop + 0.02, sl ? sl[1] : table.z + Math.cos(a) * d); return root.localToWorld(w.clone()); });
+    m.paid += price; const type = stock.kind; m.busy = { step: 0, given: type, price, at: t };
+    const from = stock.mesh.position.clone(); root.remove(stock.mesh); stock = null;
+    const mesh = new THREE.Mesh(geometry(`shell-${type}`), fallMat); mesh.scale.setScalar(K.stock.size * crabs[0].k); root.add(mesh); falling = { mesh, from, t: -0.5, type }; // (it waits for the discs to land)
+    hooks.moment('shed'); hooks.say('market-bought', SANDFLAT.words.bought); return true;
+  }
   function marketStep(dt, t) {
     const m = state.market, playing = hooks.playing();
-    // the move: a segment carrying a shell comes over the table while the player lets the fish be, and they go on letting it be. Where the glide then
-    // takes it does not matter within `drift`: the fish never stops dead, and a shell let go of over the table is set down
-    // (now the body over the table, any part of it: a fish with no shell must be able to buy; the price in discs, the player's shells untouched)
-    let best = null;
+    // the move (the interact button, interact.js): the head within reach of the table, and the key pressed. One press, one purchase; nothing is
+    // bought by resting over it any more. With too few discs, or no room on the body for another shell, it refuses as before
     if (m.wait > 0) m.wait -= dt;
-    const open = !m.busy && m.trades < K.trades && playing && !state.rest && m.wait <= 0, at = (k) => J[Math.min(k, J.length - 1)];
-    const loose = (rig.asked ?? rig.speed) < K.ease && !(rig.dashT > 0); // nothing pressed, or the pointer only easing it in
-    if (open) for (let k = 1; k < J.length; k++) { const j = J[k], d = Math.hypot(j.x - table.x, j.z - table.z);
-      if (d < table.size + K.reach && (!best || d < best.d)) best = { k, j, d }; }
-    if (m.lying != null) { const j = at(m.lying); // the part of the body being let lie there: still let be, not drifted off
-      if (!open || !loose || !j || Math.hypot(j.x - table.x, j.z - table.z) > table.size + K.reach + K.drift) m.lying = null; }
-    if (best && loose) m.lying = best.k;
-    const lie = m.lying != null && at(m.lying), price = priceNow(), purse = hooks.purse?.() ?? 0, gold = '#f3c24c';
-    if (lie) { m.hold += dt; holdGlow.position.set(lie.x, lie.y + 0.25, lie.z); holdGlow.material.color.set(gold); } else { m.hold = Math.max(0, m.hold - dt * 2); if (best) { holdGlow.position.set(best.j.x, best.j.y + 0.25, best.j.z); holdGlow.material.color.set(gold); } }
-    holdGlow.material.opacity = lie || best ? 0.25 + 0.6 * clamp(m.hold / K.hold, 0, 1) : 0;
-    if (lie && m.hold >= K.hold) { m.hold = 0; m.lying = null;
-      if (purse < price) { m.wait = K.refuse; m.refused++; board?.refuse(); hooks.moment('burst'); hooks.say('market-poor', SANDFLAT.words.poor); note('refused', { price, purse }); }
-      else if (hooks.room && !hooks.room()) { m.wait = K.refuse; board?.refuse(); hooks.moment('burst'); hooks.tell?.(SANDFLAT.words.full, 5, { kind: 'warn', title: 'No room for a shell' }); note('full', { price, purse }); }
-      else { const spots = board ? board.slots : 1, w = new THREE.Vector3(); // the discs fly off the body onto the table
-        hooks.pay(price, (i) => { const a = i * 2.39996, d = 0.205 * Math.sqrt((i % spots) + 0.5); const sl = board?.slotAt(i); w.set(sl ? sl[0] : table.x + Math.sin(a) * d, tableTop + 0.02, sl ? sl[1] : table.z + Math.cos(a) * d); return root.localToWorld(w.clone()); });
-        m.paid += price; const type = stock.kind; m.busy = { step: 0, given: type, price, at: t };
-        const from = stock.mesh.position.clone(); root.remove(stock.mesh); stock = null;
-        const mesh = new THREE.Mesh(geometry(`shell-${type}`), fallMat); mesh.scale.setScalar(K.stock.size * crabs[0].k); root.add(mesh); falling = { mesh, from, t: -0.5, type }; // (it waits for the discs to land)
-        hooks.moment('shed'); hooks.say('market-bought', SANDFLAT.words.bought); } }
+    const open = !m.busy && m.trades < K.trades && playing && !state.rest && m.wait <= 0, gold = '#f3c24c';
+    const d = open ? reachOf(head.x, head.y, head.z, table.x, tableTop, table.z, table.size) : Infinity;
+    m.offer = d < INTERACT.reach ? { kind: 'market', verb: 'buy the shell', word: 'Buy', x: table.x + off.x, y: tableTop + 0.9, z: table.z + off.z, d, act: buy } : null;
+    if (m.offer) { holdGlow.position.set(table.x, tableTop + 0.35, table.z); holdGlow.material.color.set(gold); }
+    holdGlow.material.opacity = damp(holdGlow.material.opacity, m.offer ? INTERACT.glow : 0, 8, dt);
     // the shell coming down off the body to the head of the line
     if (falling) { falling.t += dt / K.fall; const e = ease(clamp(falling.t, 0, 1)), to = ground(new THREE.Vector3(foot.x, 0, foot.z));
       falling.mesh.position.lerpVectors(falling.from, to, e); falling.mesh.position.y += Math.sin(Math.PI * e) * 0.6; falling.mesh.rotation.set(e * 3, e * 5, 0); falling.mesh.scale.setScalar(lerp(K.stock.size * crabs[0].k, 0.5 * crabs[0].k, e));
@@ -301,7 +295,7 @@ export function createSandflat(scene, world, hooks) {
         if (near < K.shy + 0.3 * c.k && rushing && !busy) c.away = 0; else c.away += dt;
         inn = c.away < 2.2; peer = inn && c.away > 0.6;
         if (!inn) { if (i === 0) act = near < 6 ? null : 'pick'; else { act = Math.sin(t * 0.3 + i * 2) > -0.3 ? 'hold' : 'pick'; aim = crabs[i - 1].a.object.position.clone().addScaledVector(new THREE.Vector3(tan.x, 0, tan.z), 0.16 * crabs[i - 1].k); } }
-        if ((near < 7 || m.hold > 0) && !rushing) { look = head; } // a slow body near by: they come out and watch it
+        if ((near < 7 || m.offer) && !rushing) { look = head; } // a slow body near by: they come out and watch it
         c.want = lineYaw;
       } else if (c.phase === 'probe') { // feeling the shell ahead
         const sp = spareOf(c), at = shellAt(sp); act = 'probe'; aim = new THREE.Vector3(at.x, world.drawn(at.x, at.z) + 0.03, at.z); c.want = lineYaw;
@@ -464,7 +458,7 @@ export function createSandflat(scene, world, hooks) {
     if (!state.rest && Math.hypot(head.x - S.x, head.z - S.z) < S.R) hooks.been?.('sandflat'); // the player has been here, awake (kept in the nest)
     if (state.carry) { const f = state.carry; f.position.copy(rig.snout).sub(new THREE.Vector3(off.x, 0, off.z)).addScaledVector(rig.forward, SANDFLAT.mouth.ahead); f.position.y -= SANDFLAT.mouth.below; // a fragment carried, held out in the mouth
       f.children[0].scale.setScalar(SANDFLAT.mouth.size); f.userData.halo.scale.setScalar(SANDFLAT.mouth.halo * (1 + 0.15 * Math.sin(state.t * 5))); f.userData.halo.material.opacity = 0.75; }
-    if (!state.near) { root.visible = !!(sight && !unseen(S.x, S.z, S.R)); return; }
+    if (!state.near) { state.market.offer = null; root.visible = !!(sight && !unseen(S.x, S.z, S.R)); return; }
     root.visible = true;
     eelStep(dt, t); marketStep(dt, t); burrowStep(dt, t); circleStep(dt, t); siltStep(dt);
   }

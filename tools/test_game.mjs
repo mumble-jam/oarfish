@@ -5,6 +5,7 @@ import { audit } from './audit_fn.mjs';
 import { mixChecks } from './mix_checks.mjs';
 import { feelChecks } from './feel_checks.mjs';
 import { magnetChecks } from './magnet_checks.mjs';
+import { tradeChecks, gaugeChecks } from './interact_checks.mjs';
 import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -224,7 +225,7 @@ check('an angler takes a bait within its reach and leaves the fish alone', s.see
 s = await ev(() => { const g = window.__game, T = window.T; g.startRun(21); T.idle(0.4); const f = g.field.items.filter((x) => !x.kelp), it = f[0]; // (the kelp forest's own shell is not one of the band's three)
   const lay = { n: f.length, kinds: new Set(f.map((x) => x.type)).size, firstNear: +Math.hypot(it.x - g.world.spawn.x, it.z - g.world.spawn.z).toFixed(1) };
   T.put(it.x, it.y + 0.4, it.z, 0); T.idle(0.2);
-  const took = { worn: g.run.shells.map((x) => `${x.type}@${x.seg}`), taken: it.taken, dots: document.querySelectorAll('#scale-shells i').length, onBone: g.rig.spine[8].children.some((c) => c.isMesh), hint: document.getElementById('hint').textContent.slice(0, 40), list: document.getElementById('shell-list').textContent.length };
+  const took = { worn: g.run.shells.map((x) => `${x.type}@${x.seg}`), taken: it.taken, dots: document.querySelectorAll('#scale-shells i.shell').length, onBone: g.rig.spine[8].children.some((c) => c.isMesh), hint: document.getElementById('hint').textContent.slice(0, 40), list: document.getElementById('shell-list').textContent.length };
   const more = [g.giveShell('fan'), g.giveShell('pearl'), g.giveShell('ring')], segsOf = g.run.shells.map((x) => x.seg).sort((a, b) => a - b).join();
   const m = { stamina: g.mods.stamina, food: g.mods.food }; const before = g.run.segs; g.addFood(4); const grew = g.run.segs - before;
   g.run.safe = 0; const n0 = g.run.shells.length; g.bite(3, g.rig.spine.length, null, 'angler'); // three tail segments go, and whatever rode on them
@@ -1521,63 +1522,10 @@ check('the garden eels fill the cistern rim (thirteen colonies, some holes empty
   && s.careful.across && s.careful.passed >= 12 && s.careful.down === 0 && s.careful.grade === 3 && s.careful.least < 0.6 && s.careful.near < 1.0 && s.careful.saved?.grade === 3 && s.careful.mark?.grade === 3
   && s.after.grade < 3 && s.after.best.grade === 3 && s.dash > 6 && s.next?.grade === 3, JSON.stringify(s));
 
-// the hermit crabs' market, paid in discs (discs.js): the body over the table, the fish let be, and the price in discs flies off it; the crabs' own
-// stock shell goes down the line and the smallest's old shell is the player's to take. The player's own shells and length are not touched. With too
-// few discs nothing is taken and the empty rings on the table blink; with enough, the next shell can be bought, and the next. A fast body sends the
-// waiting crabs in; a slow one near by brings them out
-s = await ev(() => { const g = window.__game, T = window.T, out = {};
-  SF.fresh(); g.discs.debug.loose.length = 0; g.run.safe = 1e9; g.run.segs = 16; g.buildFish(16); g.dropShells(); g.giveShell('horn'); g.giveShell('fan'); g.sim(0.2, T.none()); const sd = window.__sand, C = sd.debug.crabs, tb = sd.debug.table, f = sd.debug.foot, m = sd.state.market;
-  const kinds = () => C.map((c) => c.a.rig.worn.kind), before = kinds(); out.before = { kinds: before, sizes: C.map((c) => +c.k.toFixed(2)), game: before.every((k) => !!g.SHELLS[k]) };
-  { const yaw = Math.atan2(f.x - tb.x, f.z - tb.z) + Math.PI / 2, px = f.x - Math.sin(yaw) * 3.5 + Math.sin(yaw - Math.PI / 2) * 2.5, pz = f.z - Math.cos(yaw) * 3.5 + Math.cos(yaw - Math.PI / 2) * 2.5; T.put(px, g.world.height(px, pz) + 1.6, pz, yaw); g.sim(3, T.none());
-    let prize = null; g.scene.traverse((o) => { if (o.isSprite && o.parent?.name === 'sandflat' && o.material.opacity > 0.2 && o.material.color.getHexString() === g.SHELLS[before[3]].colour.slice(1).toLowerCase()) prize = o; }); out.prize = !!prize;
-    out.calm = C.map((c) => +c.a.rig.pose.in.toFixed(2)); }
-  { const px = f.x + 6, pz = f.z; T.put(px, g.world.height(px, pz) + 1.6, pz, -Math.PI / 2); g.run.safe = 0; g.run.hush = 0; let most = 0; for (let t = 0; t < 3; t += 0.1) { g.sim(0.1, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); most = Math.max(most, ...C.map((c) => c.a.rig.pose.in)); } out.rushed = +most.toFixed(2); g.sim(2, { ...T.none(), dir: { x: -1, y: 0, z: 0 }, amount: 1 }); out.rushedKept = g.run.shells.length === 2 && m.trades === 0 && !m.busy; g.run.safe = 1e9; g.sim(4, T.none()); }
-  const away = () => { T.put(tb.x + 30, g.world.height(tb.x + 30, tb.z) + 1.6, tb.z, 0); g.sim(0.1, T.none()); };
-  const lie = () => { const yaw = Math.atan2(f.x - tb.x, f.z - tb.z) + Math.PI / 2; T.put(tb.x + Math.sin(yaw) * 6, g.world.height(tb.x, tb.z) + 1.6, tb.z + Math.cos(yaw) * 6, yaw); g.sim(0.05, T.none());
-    const j = g.rig.joints[8]; T.put(g.rig.pos.x + tb.x - j.x, g.rig.pos.y, g.rig.pos.z + tb.z - j.z, yaw); }; // the middle of the body over the table
-  const setTo = (n) => { g.discs.debug.coat.length = 0; g.discs.give(n, 'copper'); };
-  // too few: nothing taken, the board shows the price and what is carried, the empty rings blink
-  setTo(5); away(); g.sim(0.3, T.none()); const B = sd.debug.board; out.board = { price: B.state.price, have: B.state.have, can: B.state.can, slots: B.slots };
-  lie(); let t = 0; for (; t < 3 && !m.refused; t += 0.1) g.sim(0.1, T.none()); out.poor = { refused: m.refused, at: +t.toFixed(1), trades: m.trades, busy: !!m.busy, discs: g.discs.count, blink: B.state.blink > 0, shells: g.run.shells.length };
-  away(); g.sim(2.6, T.none());
-  setTo(200); g.sim(0.2, T.none()); out.rich = { can: B.state.can, have: B.state.have };
-  const buy = () => { const had = { shells: JSON.stringify(g.run.shells), discs: g.discs.count, segs: g.run.segs }, stock = sd.debug.stock?.kind; lie(); let t = 0; for (; t < 3 && m.busy == null; t += 0.1) g.sim(0.1, T.none()); const set = t, paid = had.discs - g.discs.count, mid = { shells: JSON.stringify(g.run.shells) === had.shells };
-    for (t = 0; t < 25 && m.busy; t += 0.1) g.sim(0.1, T.none()); return { set: +set.toFixed(1), paid, stock, kept: mid.shells && JSON.stringify(g.run.shells) === had.shells, segs: g.run.segs === had.segs, done: +t.toFixed(1), kinds: kinds(), last: m.last }; };
-  const takeUp = (L) => { T.put(L.x, g.world.height(L.x, L.z) + 1.4, L.z, 0); g.sim(0.05, T.none()); T.put(2 * L.x - g.rig.snout.x, g.rig.pos.y, 2 * L.z - g.rig.snout.z, 0); g.sim(0.6, T.none()); };
-  out.one = buy(); { const got = out.one.last?.got; takeUp(out.one.last); out.one.took = g.run.shells.some((x) => x.type === got); out.one.shells = g.run.shells.length; }
-  away(); out.two = buy(); takeUp(out.two.last); out.two.shells = g.run.shells.length;
-  away(); out.three = buy(); out.left = g.discs.count;
-  SF.fresh(); return out; });
-{ const o = s.one, b = s.before.kinds, P = await ev(() => window.__game.DISCS.price);
-  check('the hermit crabs\' market sells for discs: four crabs of rising size wait at a table, each in one of the game\'s shells, the smallest\'s glowing faintly; a fast body sends them in, a slow one brings them out; the price is laid on the table as rings filled with the discs carried; with too few nothing is taken, the shells stay and the empty rings blink',
-    s.before.game && new Set(b).size === 4 && s.before.sizes.every((k, i, A) => !i || k < A[i - 1]) && s.prize && s.calm.every((v) => v < 0.3) && s.rushed > 0.8 && s.rushedKept
-    && s.board.price === P[0] && s.board.have === 5 && !s.board.can && s.board.slots >= P[2] && s.poor.refused === 1 && s.poor.trades === 0 && !s.poor.busy && s.poor.discs === 5 && s.poor.blink && s.poor.shells === 2 && s.rich.can, JSON.stringify(s));
-  check('a purchase takes the price in discs and gives a shell: the crabs\' stock shell goes down the line, each crab moves up, the smallest\'s old shell lies for the head to take; the player\'s own shells and length are untouched; while discs last the next shell can be bought, and the next, each at its own price',
-    o.paid === P[0] && o.kept && o.segs && o.set < 2 && o.done < 20 && o.kinds.join() === [o.stock, ...b.slice(0, 3)].join() && o.last.got === b[3] && o.took && o.shells === 3
-    && s.two.paid === P[1] && s.two.kept && s.two.segs && s.two.last.got === b[2] && s.two.shells === 4 && s.three.paid === P[2] && s.three.kept && s.three.segs && s.left === 200 - P[0] - P[1] - P[2], JSON.stringify(s)); }
-
-// the market as it is played: the fish never stops dead (let go, it glides on about 3.7 m from a plain swim and creeps at 0.22 m/s after), so the trade
-// is judged by the body over the table while the player has stopped swimming, not by the fish's speed. Swum in at a plain swim or a sprint and let go
-// with the middle of the body over the table's middle, or just past it, it buys, though the glide carries it off the table; held over it with the
-// pointer, it buys; swum across without letting go, at the slowest swim, a plain swim or a sprint, through the middle or to one side, it does not
-s = await ev(() => { const g = window.__game, T = window.T, out = { go: [], cross: [] };
-  const setup = () => { SF.fresh(); g.discs.debug.loose.length = 0; g.run.safe = 1e9; g.run.segs = 16; g.buildFish(16); g.dropShells(); g.giveShell('horn'); g.giveShell('fan'); g.giveShell('spire'); g.discs.give(100); g.sim(0.2, T.none()); return window.__sand; };
-  const traded = (sd) => sd.state.market.trades + (sd.state.market.busy ? 1 : 0), seg = 8;
-  for (const [amount, sprint, x] of [[1, false, 0], [1, false, -0.8], [1, true, 0], [0, false, 0]]) { const sd = setup(), tb = sd.debug.table, yaw = 0.4, d = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
-    const along = () => { const j = g.rig.joints[seg]; return (tb.x - j.x) * d.x + (tb.z - j.z) * d.z; }; T.put(tb.x - d.x * 24, g.world.height(tb.x, tb.z) + 1.6, tb.z - d.z * 24, yaw); const inp = { ...T.none(), dir: d, amount, sprint };
-    for (let t = 0; t < 20 && along() > x; t += 1 / 60) g.sim(1 / 60, inp);
-    const j0 = g.rig.joints[seg], at = +Math.hypot(j0.x - tb.x, j0.z - tb.z).toFixed(2); let t = 0; for (; t < 6 && !traded(sd); t += 0.1) g.sim(0.1, T.none()); const j = g.rig.joints[seg];
-    out.go.push({ amount, sprint, x, at, traded: traded(sd), t: +t.toFixed(1), kept: g.run.shells.length === 3, paid: 100 - g.discs.count, off: +(Math.hypot(j.x - tb.x, j.z - tb.z) - tb.size).toFixed(2) }); }
-  { const sd = setup(), tb = sd.debug.table, d = { x: Math.sin(2.4), y: 0, z: Math.cos(2.4) }; T.put(tb.x - d.x * 10, g.world.height(tb.x, tb.z) + 1.6, tb.z - d.z * 10, 2.4); let t = 0;
-    for (; t < 16 && !traded(sd); t += 1 / 30) { const dx = tb.x - g.rig.pos.x, dz = tb.z - g.rig.pos.z, dd = Math.hypot(dx, dz); g.sim(1 / 30, dd > 0.7 ? { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, gentle: true, amount: Math.max(0, Math.min(1, (dd - 0.7) / 5.5)) } : T.none()); }
-    out.pointer = { traded: traded(sd), t: +t.toFixed(1) }; }
-  for (const [amount, sprint] of [[0, false], [1, false], [1, true]]) for (const off of [0, 0.8]) { const sd = setup(), tb = sd.debug.table, yaw = 0.4, d = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
-    const sx = tb.x - d.x * 14 + d.z * off, sz = tb.z - d.z * 14 - d.x * off; T.put(sx, g.world.height(sx, sz) + 1.6, sz, yaw); let near = 99;
-    for (let t = 0; t < 12; t += 0.1) { g.sim(0.1, { ...T.none(), dir: d, amount, sprint }); for (const j of g.rig.joints) near = Math.min(near, Math.hypot(j.x - tb.x, j.z - tb.z)); }
-    out.cross.push({ amount, sprint, off, near: +near.toFixed(2), traded: traded(sd), discs: g.discs.count }); }
-  SF.fresh(); return out; });
-check('the hermit crabs\' market reads a fish that stops swimming over the table, though it glides on: let go with the body over the table\'s middle or just past it, from a plain swim, a sprint or the slowest swim, it buys within two seconds while the glide takes the body off the table; eased in and held there with the pointer, it buys; swum across without stopping, at any speed, through the middle or to one side, it keeps its discs; no purchase takes a shell',
-  s.go.every((r) => r.at < 1.2 && r.traded === 1 && r.kept && r.paid > 0 && r.t <= 2) && s.go.some((r) => r.off > 0.3) && s.pointer.traded === 1 && s.cross.every((r) => r.near < 1.3 && r.traded === 0 && r.discs === 100), JSON.stringify(s));
+// the hermit crabs' market, the octopus's garden and the Keeper's stone through the Workbench, all with the interact key: tools/interact_checks.mjs
+// (the goby's and the puffer's checks below need the sand flat as these leave it), and the length gauge as shell slots
+await tradeChecks(ev, check);
+await gaugeChecks(ev, check);
 
 // the goby and the pistol shrimp: a fast approach sends both down for a while; a slow one near by brings the goby's flick; a fish holding still near by
 // lets the shrimp dig, and after a while it pushes up a shell fragment, which the head takes up; two a burrow in a dive
@@ -2088,76 +2036,6 @@ check('a tail shed on purpose keeps its discs (they move up onto the body); the 
 // ---- the disc magnet (discs.js, DISCS.magnet), the offering's thrown discs (DISCS.offering), and nothing paid lost to the rift (tools/magnet_checks.mjs)
 await magnetChecks(ev, check);
 
-// ---- the Keeper's bribe (bribe.js): the Workbench takes the fish to his stone with his price, and a stop there pays exactly it and opens the rift;
-// his fight's own bribe checks are in test_boss.mjs. The stone is not part of the world: every band's fingerprint is checked elsewhere in this suite
-s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } g.run.safe = 0; g.run.hush = 0; T.idle(0.2);
-  const btn = document.getElementById('dev-keeperstone'), label = btn && btn.textContent; btn.click(); T.idle(0.3); const b = window.__bribe, st = b.debug.at(), d = Math.hypot(g.rig.snout.x - st.x, g.rig.snout.z - st.z), had = g.discs.count, met = g.guard.state.met;
-  for (let t = 0; t < 20; t += 1 / 30) { const h = g.rig.snout, dx = st.x - h.x, dz = st.z - h.z, dd = Math.hypot(dx, dz); if (dd < 0.6) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, amount: 0 }); } T.idle(2);
-  const out = { label, d: +d.toFixed(1), had, met, left: g.discs.count, bribed: g.guard.bribed, open: g.guard.seal.state.open >= 0, metAfter: g.guard.state.met, again: (btn.click(), document.getElementById('dev-msg').textContent) }; g.startRun(4242); return out; });
-check('the Workbench’s “Go to the Keeper’s stone, with 40 discs” puts the fish by his stone with his price; stopping over it pays exactly that, opens the rift and starts no fight',
-  /Keeper.s stone, with 40 discs/.test(s.label) && s.d < 14 && s.had === 40 && !s.met && s.left === 0 && s.bribed && s.open && !s.metAfter && /paid already/.test(s.again), JSON.stringify(s));
-
-// ---- the octopus's garden (garden.js): placed in the first band; he is there and harmless; a rearrangement moves exactly the shells asked and
-// nothing else, takes the fee, is refused without enough discs and undone for nothing by swimming off; a bite still leaves its gap; the idle show waits
-await ev(() => { const g = window.__game, T = window.T;
-  window.GD = {
-    fresh(segs = 22, shells = ['horn', 'fan', 'spire'], discs = 30) { g.startRun(4242); g.run.hush = 0; g.run.segs = segs; g.run.debt.whole = segs; g.run.longest = segs; g.buildFish(segs);
-      for (const list of [g.foes.biters, g.foes.anglers || []]) for (const b of list) { b.alive = false; (b.mesh || b.group).visible = false; }
-      g.dropShells(); for (const t of shells) g.giveShell(t); g.discs.give(discs); g.run.safe = 1e9; g.sim(0.1, T.none()); return window.__garden; },
-    outside(d = 9) { const P = window.__garden.plan, o = window.__garden.debug.off, x = P.x + o.x + Math.sin(P.facing) * d, z = P.z + o.z + Math.cos(P.facing) * d; T.put(x, g.world.height(x, z) + 2, z, P.facing + Math.PI); g.sim(0.5, T.none()); },
-    where(kind, i) { const G = window.__garden, w = G.debug.where(kind, i), o = G.debug.off; return { x: w.x + o.x, z: w.z + o.z }; },
-    // swim the head there at the slowest swim, let go within half a metre, let it be
-    to(kind, i, wait = 1.5) { const w = this.where(kind, i); for (let t = 0; t < 14; t += 1 / 30) { const h = g.rig.snout, dx = w.x - h.x, dz = w.z - h.z, d = Math.hypot(dx, dz); if (d < 0.5) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, amount: 0 }); } g.sim(wait, T.none()); },
-    work() { const G = window.__garden; for (let t = 0; t < 40 && (G.state.jobs.length || G.debug.octo.job); t += 0.25) g.sim(0.25, T.none()); },
-    shells: () => g.run.shells.map((s) => `${s.type}@${s.seg}`).sort().join(' '),
-  }; });
-s = await ev(() => { const g = window.__game, T = window.T, GD = window.GD, out = {}; const G = new Proxy({}, { get: (_, k) => window.__garden[k] }); // (a new dive makes a new garden: always the one there now)
-  const G0 = GD.fresh(); out.has = !!G0; if (!G0) return out; const P = G0.plan, s0 = g.world.spawn;
-  out.plan = { R: P.R, outer: Math.max(Math.abs(P.x - s0.x), Math.abs(P.z - s0.z)) > 72 + P.R, rift: +g.world.rift.in(P.x, P.z).toFixed(1), keeper: +Math.hypot(P.x - g.world.keeperGround.x, P.z - g.world.keeperGround.z).toFixed(1),
-    quiet: Math.min(...g.world.quiet.places.map((q) => Math.hypot(P.x - q.x, P.z - q.z) - q.R)), dishes: P.dishes.length, octo: 0 };
-  g.scene.traverse((x) => { if (x.name === 'octopus') out.plan.octo++; });
-  // harmless: the fish swims back and forth through his garden at a sprint and lies over him; nothing is lost, he stays in his garden
-  { g.run.safe = 0; const segs = g.run.segs, O = G.debug.octo; let far = 0; GD.outside(12);
-    for (let k = 0; k < 4; k++) { const w = GD.where('den'); for (let t = 0; t < 4; t += 1 / 30) { const h = g.rig.snout, dx = w.x - h.x + (k % 2 ? 6 : -6) * Math.cos(P.facing), dz = w.z - h.z, d = Math.hypot(dx, dz) || 1; g.sim(1 / 30, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, sprint: true }); far = Math.max(far, Math.hypot(O.x - P.x, O.z - P.z)); } }
-    out.harmless = { segs: g.run.segs === segs, far: +far.toFixed(2), mode: G.state.mode }; g.run.safe = 1e9; GD.outside(12); g.sim(3, T.none()); }
-  // a whole visit: ask, take the shell at the tail end (dish 6, segment 21) and put it at the head (dish 0); swap two; done
-  { GD.fresh(); GD.outside(); const before = GD.shells(), purse = g.discs.count; GD.to('den', 0, 3.5); out.asked = { mode: G.state.mode, hidden: [...G.state.hidden].length };
-    GD.to('dish', 6); GD.to('dish', 0); GD.work(); GD.to('dish', 4); GD.to('dish', 5); GD.work(); out.plan2 = G.state.cur.map((t) => t || '-').join(' '); out.during = GD.shells() === before;
-    GD.to('den', 0, 6); out.visit = { before, after: GD.shells(), paid: purse - g.discs.count, mode: G.state.mode, fee: g.OCTOGARDEN?.fee ?? 5, hidden: [...G.state.hidden].length, drawn: g.rig.spine.map((b) => b.children.filter((c) => c.isMesh && c.visible).length).reduce((a, b) => a + b, 0) }; }
-  // swum off in the middle: as they were, nothing paid
-  { GD.fresh(); GD.outside(); const before = GD.shells(), purse = g.discs.count; GD.to('den', 0, 3.5); GD.to('dish', 6); GD.to('dish', 0); GD.work(); GD.outside(18); g.sim(4, T.none());
-    out.cancel = { before, after: GD.shells(), paid: purse - g.discs.count, mode: G.state.mode, hidden: [...G.state.hidden].length }; }
-  // nothing moved: done for nothing
-  { GD.fresh(); GD.outside(); const purse = g.discs.count; GD.to('den', 0, 3.5); GD.outside(1.2); GD.to('den', 0, 5); out.nothing = { paid: purse - g.discs.count, mode: G.state.mode }; }
-  // too few discs: refused, nothing moves
-  { GD.fresh(22, ['horn', 'fan'], 3); GD.outside(); const before = GD.shells(); GD.to('den', 0, 3.5); out.poor = { mode: G.state.mode, refused: G.state.refused, after: GD.shells() === before, discs: g.discs.count, blink: G.state.blinked }; }
-  // a shell taken up and let go of over the same dish is left; a stop over a dish past the body's end does nothing; passing over dishes without stopping does nothing
-  { GD.fresh(16, ['horn', 'fan'], 30); GD.outside(); GD.to('den', 0, 3.5); const cur = G.state.cur.join(); GD.to('dish', 4); const took = G.state.sel; GD.outside(1.2); GD.to('dish', 4); const left = G.state.sel;
-    GD.to('dish', 7); const beyond = G.state.cur.join() === cur && G.state.sel === null;
-    const w = GD.where('dish', 2), v = GD.where('dish', 5); let t = 0; for (; t < 6; t += 1 / 30) { const h = g.rig.snout, dx = v.x - h.x, dz = v.z - h.z, d = Math.hypot(dx, dz); if (d < 0.3) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, amount: 0.6 }); }
-    out.careful = { took, left, beyond, passed: G.state.cur.join() === cur && G.state.sel === null && !G.state.jobs.length, w: !!w }; GD.outside(18); g.sim(4, T.none()); }
-  // the coat: a stop over his hoard lays it another way, for nothing
-  { GD.fresh(16, [], 40); GD.outside(); const purse = g.discs.count, was = g.discs.style; GD.to('hoard', 0, 2); out.coat = { was, now: g.discs.style, purse: g.discs.count === purse, restyles: G.state.restyles }; }
-  // the idle show waits while the fish is with him
-  return out; });
-check('the octopus\'s garden is in the first band: in the outer ring, clear of the rift, the Keeper\'s ground and the quiet places, with a dish for each place a shell can ride, and one octopus in it',
-  s.has && s.plan.outer && s.plan.rift < -10 && s.plan.keeper > 30 && s.plan.quiet > 5 && s.plan.dishes === 8 && s.plan.octo === 1, JSON.stringify(s.plan));
-check('he is harmless: a fish sprinting back and forth through his garden loses nothing, and he never leaves it', s.harmless.segs && s.harmless.far < 5 && s.harmless.mode === 'idle', JSON.stringify(s.harmless));
-check('a visit: a stop over his den lays the shells out in his dishes (the body\'s own hidden); the tail\'s shell moved to the head and two swapped are what is put back, nothing else moves, the fee is taken once, and every shell is drawn on the body again',
-  s.asked.mode === 'open' && s.asked.hidden === 3 && s.during && s.plan2 === 'horn - - - fan spire - -' && s.visit.before === 'fan@18 horn@21 spire@15' && s.visit.after === 'fan@15 horn@3 spire@18' && s.visit.paid === 5 && s.visit.mode === 'idle' && s.visit.hidden === 0 && s.visit.drawn === 3, JSON.stringify({ asked: s.asked, plan2: s.plan2, visit: s.visit }));
-check('swimming off in the middle puts them back as they were, for nothing; a visit that moved nothing costs nothing; with too few discs he refuses: nothing moves, nothing is taken, the rings blink',
-  s.cancel.after === s.cancel.before && s.cancel.paid === 0 && s.cancel.mode === 'idle' && s.cancel.hidden === 0 && s.nothing.paid === 0 && s.nothing.mode === 'idle' && s.poor.mode === 'idle' && s.poor.refused === 1 && s.poor.after && s.poor.discs === 3 && s.poor.blink, JSON.stringify({ cancel: s.cancel, nothing: s.nothing, poor: s.poor }));
-check('no shell moves that was not meant to: a shell taken up and stopped over again is left where it was, a dish past the body\'s end takes nothing, and swimming over dishes without stopping does nothing; a stop over his hoard restyles the coat for nothing',
-  s.careful.took === 4 && s.careful.left === null && s.careful.beyond && s.careful.passed && s.coat.was === 'scattered' && s.coat.now === 'stripes' && s.coat.purse && s.coat.restyles === 1, JSON.stringify({ careful: s.careful, coat: s.coat }));
-s = await ev(async () => { const g = window.__game, T = window.T, GD = window.GD, wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {};
-  GD.fresh(16, ['horn'], 10); GD.outside(); GD.to('den', 0, 0.2); g.setPaused(false); window.__hold = false; const away = g.QUIET.away; g.QUIET.away = 0.5; g.adrift.allow = true;
-  await wait(2500); out.inGarden = g.adrift.on; window.__hold = true; g.adrift.stop?.(); GD.outside(40); g.sim(3, T.none()); window.__hold = false; await wait(2500); out.away = g.adrift.on; window.__hold = true; g.adrift.stop?.();
-  g.QUIET.away = away; g.adrift.allow = false;
-  // a bite still leaves its gap: shells at 6, 9 and 12; the tail bitten; 12's shell goes and the others stay where they were; grown back, 12 is empty
-  GD.fresh(12, ['horn', 'fan', 'spire'], 0); const before = GD.shells(); g.run.safe = 0; g.run.hush = 0; g.bite(1, 12, null, 'biter'); g.sim(0.3, T.none()); const bitten = GD.shells(); g.run.segs = 13; g.buildFish(13); g.sim(0.2, T.none());
-  out.gap = { before, bitten, grown: GD.shells() }; g.run.safe = 1e9; return out; });
-check('the idle show waits while the fish is in his garden, and starts again away from it; a bite still leaves its gap (the shells do not slide, growing back hands nothing back)',
-  s.inGarden === false && s.away === true && s.gap.bitten === s.gap.before.split(' ').filter((x) => !x.endsWith('@12')).join(' ') && s.gap.grown === s.gap.bitten, JSON.stringify(s));
 
 // ---- the first band's young Tail-biters (foes.js, BITERS.young; the component 'youngbiter' in npc.js)
 { const { youngLayout } = await import('./biters_fn.mjs'); const r = await youngLayout({ worlds: 60 }), G = r.grade;

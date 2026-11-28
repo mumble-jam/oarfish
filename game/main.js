@@ -29,6 +29,8 @@ import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
 import { createBribe, BRIBE } from './bribe.js';
 import { createCrater, CRATER } from './crater.js';
+import { createTrack, TRACK } from './lengthtrack.js';
+import { INTERACT, pick as pickOffer } from './interact.js';
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
@@ -83,14 +85,14 @@ const ACTIONS = [
   ['up', 'Swim forward'], ['down', 'Swim back'], ['left', 'Swim left'], ['right', 'Swim right'],
   ['sprint', 'Dash, hold to sprint'], ['wrap', 'Wrap or coil, side picked for you'], ['wrapL', 'Wrap or coil left'], ['wrapR', 'Wrap or coil right'],
   ['oarL', 'Left oar, on the beat'], ['oarR', 'Right oar, on the beat'],
-  ['rise', 'Rise'], ['dive', 'Dive'], ['shed', 'Shed tail as bait'], ['pause', 'Pause'], ['full', 'Full screen'], ['hide', 'Keys and tools on screen'],
+  ['rise', 'Rise'], ['dive', 'Dive'], ['shed', 'Shed tail as bait'], ['interact', 'Interact: trade or pay'], ['pause', 'Pause'], ['full', 'Full screen'], ['hide', 'Keys and tools on screen'],
   ['view', 'Switch camera'], ['behind', 'Bring the view behind you'], ['zoomIn', 'Zoom in'], ['zoomOut', 'Zoom out'],
 ];
 const STICK = new Set(['up', 'down', 'left', 'right']);
 const DEFAULT_BINDS = {
   keys: { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], sprint: ['ShiftLeft', 'ShiftRight'], wrap: [], wrapL: ['KeyQ'], wrapR: ['KeyE'], oarL: ['KeyJ', 'Digit1'], oarR: ['KeyK', 'Digit2'],
-    rise: ['Space'], dive: ['KeyC'], shed: ['KeyX'], pause: ['KeyP'], full: ['KeyF'], hide: ['KeyH'], view: ['KeyV'], behind: [], zoomIn: [], zoomOut: [] },
-  pad: { sprint: 7, wrap: 6, wrapL: null, wrapR: null, oarL: 4, oarR: 5, rise: 0, dive: 1, shed: 2, pause: 9, full: null, hide: 8, view: null, behind: 11, zoomIn: 12, zoomOut: 13 },
+    rise: ['Space'], dive: ['KeyC'], shed: ['KeyX'], interact: ['KeyR'], pause: ['KeyP'], full: ['KeyF'], hide: ['KeyH'], view: ['KeyV'], behind: [], zoomIn: [], zoomOut: [] },
+  pad: { sprint: 7, wrap: 6, wrapL: null, wrapR: null, oarL: 4, oarR: 5, rise: 0, dive: 1, shed: 2, interact: 3, pause: 9, full: null, hide: 8, view: null, behind: 11, zoomIn: 12, zoomOut: 13 },
 };
 // a clean copy of a set of bindings, with anything missing or malformed taken from the defaults
 function cleanBinds(b) {
@@ -502,8 +504,10 @@ export async function start(saved = {}) {
     if (!said.has('biters')) { say('biters', 'Biters go for your tail and fear your head. Coil up, face them, or close a loop round them.', 9); say('shed', `${{ pad: pb('shed'), touch: 'Shed', look: kb('shed'), point: kb('shed') }[how]} drops your tail as bait, for three segments. Hunters go to it: ram them there, or wrap them.`, 9); }
     if (!said.has('ram')) say('ram', `${{ pad: `Tap ${pb('sprint')}`, touch: 'Tap Dash', look: `Tap ${kb('sprint')}`, point: `Tap ${kb('sprint')}` }[how]} to dash. Dash head-first into a biter and you break it.`, 8);
   }
+  // the length gauge (lengthtrack.js): the plate's scale bar, as shell slots
+  const track = createTrack($('scale'), { every: SLOT_EVERY, max: MAX_SEGS, colour: (t) => SHELLS[t]?.colour || '#ddd', name: (t) => SHELLS[t]?.name || t });
   function startRun(seed = (Math.random() * 1e6) | 0) {
-    session.dives++;
+    session.dives++; track.reset();
     if (end.kind) { cam.zoom = 1; cam.pitch = feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL; cam.ease = null; } // an ending leaves the camera somewhere odd
     Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, spared: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 });
     run.pool = shellPool(nest.feats); // the kinds of shell this dive can turn up: what has been unlocked by now, and no more until the next
@@ -735,7 +739,6 @@ export async function start(saved = {}) {
   function shellsChanged() { // after any change to what is worn
     mods = shellMods(run.shells);
     if (world) lamp.distance = world.floor.lampReach * mods.lamp;
-    $('scale-shells').innerHTML = run.shells.map((s) => `<i style="left: calc(var(--tick) * ${s.seg - 0.5}); background: ${SHELLS[s.type].colour}"></i>`).join('');
     $('shell-list').innerHTML = run.shells.length
       ? [...run.shells].sort((a, b) => a.seg - b.seg).map((s) => { const d = SHELLS[s.type]; return `<li><i style="background: ${d.colour}"></i><b>${d.name}</b>, on segment ${s.seg}. ${d.worn} Shed with its segment, ${d.shed}</li>`; }).join('')
       : '<li>None yet. They lie glowing about each band; swim your head over one to take it.</li>';
@@ -969,10 +972,17 @@ export async function start(saved = {}) {
   }
   // the key for the thing in front of you, hung over the thing itself: keys to show, a word, and where
   // (the pen offers the wrap keys beside the left mouse button: on a trackpad a click with two fingers down is the right button, which dashes)
-  const promptEl = $('prompt'); let promptKey = '';
+  // the interact button (interact.js): what can be traded or paid for in reach of the head now, the nearest of the hermit crabs' table, the octopus's
+  // den, hoard and dishes, and the Keeper's stone. One press, one action; a press with nothing in reach does nothing
+  function interactOffer() { if (run.state !== 'play' || paused) return null; return pickOffer(sand?.state.market.offer, garden?.state.offer, bribe?.state.offer); }
+  function interact() { const o = interactOffer(); if (!o) return false; o.act(); return true; }
+  const promptEl = $('prompt'), actBtn = $('btn-act'); let promptKey = '';
   function prompt() {
     let p = null;
-    if (teach.on && !touch && run.state === 'play' && !paused && cardT <= 0) { // not across the band's title card
+    const io = interactOffer(); // the key and the verb over the thing in reach: shown in every view, with the help on or off, since it is the only way to trade
+    actBtn.hidden = !io; if (io && actBtn.textContent !== io.word) actBtn.textContent = io.word;
+    if (io) p = { keys: touch ? [] : [dev === 'pad' ? pb('interact') : kb('interact')], verb: io.verb, at: [io.x, io.y, io.z] };
+    else if (teach.on && !touch && run.state === 'play' && !paused && cardT <= 0) { // not across the band's title card
       const padOn = dev === 'pad', N = world.nursery, L = tut.on ? LESSONS[tut.step] : null, near = (o, d) => Math.hypot(wrapD(o.x - rig.pos.x), wrapD(o.z - rig.pos.z)) < d;
       if (L === 'hoop' && tut.step === 0) p = { keys: padOn ? ['Left stick'] : [kb('up'), kb('left'), kb('down'), kb('right')], verb: 'swim', at: [rig.pos.x, rig.pos.y + 1.5, rig.pos.z] };
       else if (L === 'hoop' && near(N.hoops[tut.step], 14)) { const h = N.hoops[tut.step], a = tut.step === 1 ? 'rise' : 'dive'; p = { keys: [padOn ? pb(a) : kb(a)], verb: a, at: [h.x, h.y + h.r + 0.9, h.z] }; }
@@ -1073,13 +1083,8 @@ export async function start(saved = {}) {
     $('toast').style.setProperty('--left', clamp(hintT / hintHold, 0, 1).toFixed(3));
     if (cardT > 0) { cardT -= dt; if (cardT <= 0) $('card').classList.remove('on'); }
     nowPlaying(dt);
-    // the plate's scale bar is the health bar
-    const sc = $('scale');
-    sc.style.setProperty('--segs', run.segs);
-    sc.style.setProperty('--food', run.segs >= MAX_SEGS ? 0 : run.food / growCost(run.segs, mods.food));
-    const owed = tollHere(); sc.style.setProperty('--toll', owed); sc.classList.toggle('tolled', owed > 0); // over an open rift: what it will take
-    sc.classList.toggle('low', run.segs <= MIN_SEGS + 2);
-    $('len').textContent = `${bodyMetres().toFixed(1)} m`;
+    // the plate's scale bar is the health bar, drawn as shell slots (lengthtrack.js); over an open rift its dark end is what the rift will take
+    track.update(dt, { segs: run.segs, food: run.segs >= MAX_SEGS ? 0 : run.food / growCost(run.segs, mods.food), toll: tollHere(), low: run.segs <= MIN_SEGS + 2, shells: run.shells, metres: bodyMetres() });
     $('btn-shed').disabled = run.segs - SHED_COST < MIN_SEGS;
     // marker to the rift or the palace, or to whatever the nursery is teaching. No player sees it (George: 'the player should explore everything on their
     // own'): it is a testing tool, 'Show the marker to the rift', for the people building the game
@@ -1265,10 +1270,10 @@ export async function start(saved = {}) {
   const K = (...ks) => ks.map((k) => `<kbd>${k}</kbd>`).join('');
   const row = (...parts) => { let h = ''; for (let i = 0; i < parts.length; i += 2) h += `<span class="pair">${parts[i]}<span>${parts[i + 1]}</span></span>`; return `<li class="key">${h}</li>`; }; // key caps, then what they do
   function legend() {
-    if (dev === 'pad') return row(K('Left stick'), 'steer', K(pb('sprint')), 'dash, hold to sprint') + row(K(pb('wrap')), 'wrap, or coil', K(pb('sprint')), 'tight') + row(K(pb('rise')), 'rise', K(pb('dive')), 'dive') + row(K(pb('oarL'), pb('oarR')), 'oars: in turn, on the beat') + row(K(pb('shed')), 'shed tail as bait') + row(K(pb('pause')), 'pause', K(pb('hide')), 'hide this')
+    if (dev === 'pad') return row(K('Left stick'), 'steer', K(pb('sprint')), 'dash, hold to sprint') + row(K(pb('wrap')), 'wrap, or coil', K(pb('sprint')), 'tight') + row(K(pb('rise')), 'rise', K(pb('dive')), 'dive') + row(K(pb('oarL'), pb('oarR')), 'oars: in turn, on the beat') + row(K(pb('shed')), 'shed tail as bait', K(pb('interact')), 'trade or pay') + row(K(pb('pause')), 'pause', K(pb('hide')), 'hide this')
       + `<li class="note">The right stick looks around; ${pb('behind')} brings the view behind you. ${pb('zoomIn')} and ${pb('zoomOut')} zoom.</li>`;
-    if (touch) return '<li class="note">Hold and drag: the fish swims to your finger. Hold on a swarm to wrap it. Pinch to zoom, drag with two fingers to look around.</li>';
-    return row(K(kb('up'), kb('left'), kb('down'), kb('right')), 'steer', K(kb('sprint')), 'dash, hold to sprint') + row(K(kb('wrapL'), kb('wrapR')), 'wrap, or coil', K(kb('sprint')), 'tight') + row(K(kb('rise')), 'rise', K(kb('dive')), 'dive') + row(K(kb('oarL'), kb('oarR')), 'oars: in turn, on the beat') + row(K(kb('shed')), 'shed tail as bait') + row(K(kb('pause')), 'pause', K(kb('full')), 'full screen', K(kb('hide')), 'hide this')
+    if (touch) return '<li class="note">Hold and drag: the fish swims to your finger. Hold on a swarm to wrap it. Pinch to zoom, drag with two fingers to look around. A button to trade or pay shows on the right while something is in reach.</li>';
+    return row(K(kb('up'), kb('left'), kb('down'), kb('right')), 'steer', K(kb('sprint')), 'dash, hold to sprint') + row(K(kb('wrapL'), kb('wrapR')), 'wrap, or coil', K(kb('sprint')), 'tight') + row(K(kb('rise')), 'rise', K(kb('dive')), 'dive') + row(K(kb('oarL'), kb('oarR')), 'oars: in turn, on the beat') + row(K(kb('shed')), 'shed tail as bait', K(kb('interact')), 'trade or pay') + row(K(kb('pause')), 'pause', K(kb('full')), 'full screen', K(kb('hide')), 'hide this')
       + (feel.mode === 'look' ? `<li class="note">The mouse turns the view${look.locked || look.free ? '' : ': click the water to take it'}. Tilt the view up or down and the fish swims that way. Left button wraps, right button dashes and sprints, scroll zooms. On a trackpad a click with two fingers down is the right button; ${kb('wrapL')} and ${kb('wrapR')} wrap from the keys. ${kb('view')} goes back to pointing.</li>`
         : `<li class="note">Mouse: drag with the left button to look around. Hold both buttons to swim where you look, up and down too. Hold the right one to swim to the pointer. Scroll zooms. ${kb('view')} switches to the adventure camera.</li>`);
   }
@@ -1520,6 +1525,7 @@ export async function start(saved = {}) {
     if (paused || typing(e) || !act) return; // a focused slider keeps its arrow keys
     if ((e.code === 'Space' || e.code === 'Enter') && document.activeElement?.tagName === 'BUTTON') return; // let a focused button be a button
     if (!e.repeat && act === 'shed') shed();
+    if (!e.repeat && act === 'interact') interact();
     if (!e.repeat && (act === 'oarL' || act === 'oarR')) stroke(act === 'oarL' ? -1 : 1);
     if (!e.repeat && act === 'behind') behind(clamp(cam.pitch, 0.2, 0.6));
     keys.add(e.code); struck.add(e.code);
@@ -1613,6 +1619,7 @@ export async function start(saved = {}) {
       } else {
         if (pp('hide')) setFull(!ui.full);
         if (pp('shed')) shed();
+        if (pp('interact')) interact();
         if (pp('oarL')) stroke(-1);
         if (pp('oarR')) stroke(1);
         if (pp('behind')) behind(clamp(cam.pitch, 0.2, 0.6));
@@ -1640,6 +1647,7 @@ export async function start(saved = {}) {
     b.addEventListener('keyup', () => { held[key] = false; });
   }
   $('btn-shed').addEventListener('click', (e) => { shed(); if (e.detail > 0) e.currentTarget.blur(); });
+  $('btn-act').addEventListener('click', (e) => { interact(); if (e.detail > 0) e.currentTarget.blur(); });
   $('btn-again').addEventListener('click', (e) => { startRun(); if (e.isTrusted) grab(true); });
   $('btn-pause').addEventListener('click', (e) => { setPaused(!paused); if (!paused) { if (e.isTrusted) grab(true); if (e.detail > 0) e.currentTarget.blur(); } });
   $('btn-resume').addEventListener('click', (e) => { setPaused(false); if (e.isTrusted) grab(true); });
@@ -1742,6 +1750,10 @@ export async function start(saved = {}) {
     mk('dev-octogarden', 'Go to the octopus’s garden', () => { if (run.floor !== 0) enterFloor(0, false); gardenStep(0); const g = garden; if (!g) return 'This band has no octopus garden.';
       const P = g.plan, fx = Math.sin(P.facing), fz = Math.cos(P.facing), x = P.x + fx * (P.R + 6), z = P.z + fz * (P.R + 6); // outside it, on the side toward the start, facing in
       rig.reset(new THREE.Vector3(x, world.height(x, z) + 3, z), P.facing + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.5; });
+    // the hermit crabs' table (sandflat.js): the fish put down 6 m out from it toward the flat's middle, facing it, with discs for a few shells
+    mk('dev-crabtable', 'Go to the hermit crabs’ table, with 60 discs', () => { if (run.floor !== 0) enterFloor(0, false); const q = world.quiet?.sandflat, tb = q?.tables?.[Math.min(SANDFLAT.market.table, (q?.tables?.length || 1) - 1)]; if (!tb) return 'This band has no sand flat.';
+      if (discs.count < 60) discs.give(60 - discs.count); const a = Math.atan2(q.x - tb.x, q.z - tb.z), R = tb.size + 6, x = tb.x + Math.sin(a) * R, z = tb.z + Math.cos(a) * R;
+      rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), a + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.5; });
     mk('dev-shells3', 'Give me three shells', () => { const spare = (run.pool || SHELL_TYPES).filter((t) => !run.shells.some((s) => s.type === t)); let n = 0;
       for (const t of spare) { if (n >= 3) break; if (!roomForShell()) { if (run.segs + 3 > MAX_SEGS) break; run.segs = Math.min(MAX_SEGS, run.segs + 3); buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); } if (giveShell(t)) n++; }
       return n ? null : 'No room for more shells.'; });
@@ -2470,7 +2482,7 @@ export async function start(saved = {}) {
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
     get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
-    crater, CRATER, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
+    crater, CRATER, interact, interactOffer, INTERACT, track, TRACK, setDev, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read

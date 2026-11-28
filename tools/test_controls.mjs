@@ -1,6 +1,7 @@
 // Scripted checks of the control layer: adventure camera, controller, pause, full screen, hiding the help.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
+import { bindChecks } from './interact_checks.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 const server = http.createServer((req, res) => {
@@ -454,7 +455,7 @@ await ev(() => { try { localStorage.clear(); } catch {} });
   check('a direction key tapped swims the fish slowly; held, it builds smoothly to the full swim in the stated time (1 s); turning while keys stay down keeps the pace, letting go starts again from slow; a sprint is quick from the first moment, as it was',
     out.full === 1 && out.tap.amount < 0.15 && out.tap.speed < 1.6 && out.tapAfter.speed < 1.4 && at(0.1).amount < 0.05 && at(0.3).amount > 0.15 && at(0.3).amount < 0.3 && at(0.6).amount > 0.55 && at(0.6).amount < 0.75 && at(1).amount === 1 && at(1.5).speed > 2.9
     && h.every((x, i) => !i || x.amount >= h[i - 1].amount) && out.turned.amount === 1 && out.turned.speed > 2.8 && out.let.amount === 0 && out.let.t === 0 && out.sprint.speed > 5.5, JSON.stringify(out));
-  // the hermit market reads rig.asked (sandflat.js): a key held, even just pressed, is a swim asked for; let go, it is not
+  // rig.asked: a key held, even just pressed, is a swim asked for; let go, it is not (the hermit market read it until the interact key, 28 Nov)
   check('with the ramp, rig.asked still says a swim is asked for from the first moment a key is held (at least the slowest swim, over the market\'s 1.4 m/s), and letting go reads as not swimming',
     out.tap.asked >= 1.45 && h.every((x) => x.asked >= 1.45) && out.turned.asked >= 1.45 && out.let.asked < 1.4 && out.tapAfter.asked < 1.4, JSON.stringify({ tap: out.tap, tapAfter: out.tapAfter, hold: h.map((x) => x.asked), turned: out.turned, let: out.let }));
   console.log('      the ramp on paper (seconds held: asked-for amount, speed from rest):', h.map((x) => `${x.at}s ${x.amount} ${x.speed} m/s`).join('; '));
@@ -503,6 +504,11 @@ await ev(() => { try { localStorage.clear(); } catch {} });
   check('a hard flick, a flick from rest that goes on, and the movement saved up over a stalled frame all turn the view in full', r.flick.sum === 2050 && !r.flick.dropped && r.sudden.sum === 1679 && !r.sudden.dropped && r.stall.sum === 916 && !r.stall.dropped && r.rawFlick.sum === 1230 && !r.rawFlick.dropped, JSON.stringify({ flick: r.flick, sudden: r.sudden, stall: r.stall, rawFlick: r.rawFlick }));
   const said = await ev(() => { const g = window.__game; g.mouseGuard.dropped = 0; if (g.run.state !== 'play') g.startRun(4242); document.getElementById('dev-mousejumps').click(); return document.getElementById('dev-msg').textContent; });
   check('the Workbench says how many were thrown away', /None since the page opened/.test(said), said); }
+
+// ---- the interact button: its default key and button, a real R at the crabs' table, and the button on a touch screen (tools/interact_checks.mjs)
+await bindChecks(ev, check, page, async () => { const tp = await (await browser.newContext({ viewport: { width: 900, height: 600 }, hasTouch: true, isMobile: true })).newPage();
+  tp.on('pageerror', (e) => { failures++; console.log('[pageerror]', e.message); });
+  await tp.addInitScript(() => { window.__noNursery = true; }); await tp.goto(url, { waitUntil: 'domcontentloaded' }); await tp.waitForFunction('window.__ready === true', null, { timeout: 90000 }); await tp.evaluate(() => { window.__hold = true; }); return tp; });
 
 await browser.close(); server.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nall control checks passed');

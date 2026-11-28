@@ -35,7 +35,7 @@ await page.evaluate(() => { window.__hold = true; const g = window.__game;
     stone() { const b = window.__bribe; return b.debug.at(); },
     // the fish `d` metres out from the stone on the side away from his ground, facing it
     outside(d = 12) { const b = window.__bribe, P = b.plan, a = P.yaw + Math.PI, s = V.stone(), x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d; g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 2.2, z), P.yaw); g.snap(); },
-    to(x, z, close = 0.6, most = 20) { let t = 0; for (; t < most; t += 1 / 30) { const h = g.rig.snout, dx = x - h.x, dz = z - h.z, d = Math.hypot(dx, dz); if (d < close) break; g.sim(1 / 30, { ...none, dir: { x: dx / d, y: 0, z: dz / d }, amount: 0 }); } return +t.toFixed(1); },
+    to(x, z, close = 0.6, most = 20) { let t = 0; for (; t < most; t += 1 / 30) { const h = g.rig.snout, dx = x - h.x, dz = z - h.z, d = Math.hypot(dx, dz); if (d < close) break; g.sim(1 / 30, { ...none, dir: { x: dx / d, y: 0, z: dz / d }, amount: 0 }); } g.interact(); return +t.toFixed(1); }, // swum there, and the interact key pressed
     state() { const b = window.__bribe, G = g.guard, S = G.state; return { keeper: S.state, bribed: !!S.bribed, done: G.done, beaten: G.beaten, discs: g.discs.count, paid: b.state.paid, refused: b.state.refused, open: g.guard.seal.state.open >= 0, segs: g.run.segs, dKeeper: +Math.hypot(G.pos.x - V.stone().x, G.pos.z - V.stone().z).toFixed(1), log: b.state.log.map((l) => l.kind).join(',') }; },
     look(d, cam) { const f = g.rig.forward, h = g.rig.snout, n = Math.hypot(f.x, f.z), ux = f.x / n, uz = f.z / n;
       if (cam === 'look') { g.camera.position.set(h.x - ux * 3.5, h.y + 1.6, h.z - uz * 3.5); g.camera.lookAt(h.x + ux * 20, h.y - 0.6, h.z + uz * 20); }
@@ -51,8 +51,8 @@ const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame
 const want = (n) => !only.length || only.includes(n);
 if (want('try')) {
   const s = await page.evaluate(() => { const g = window.__game, V = window.V, out = [], line = (k) => out.push(`${k}: ${JSON.stringify(V.state())}`);
-    V.fresh(12); V.outside(14); g.sim(1, V.none); line('start (12 discs)'); const s0 = V.stone(); out.push(`to the stone ${V.to(s0.x, s0.z)}s`); g.sim(2.5, V.none); line('stopped over it'); g.sim(3, V.none); line('later');
-    g.discs.give(40); g.sim(1, V.none); line('now 52'); g.sim(3, V.none); line('paid?'); for (let t = 0; t < 30 && g.guard.state.state !== 'settled'; t += 0.5) g.sim(0.5, V.none); line('settled'); return out; });
+    V.fresh(12); V.outside(14); g.sim(1, V.none); line('start (12 discs)'); const s0 = V.stone(); out.push(`to the stone ${V.to(s0.x, s0.z)}s`); g.sim(2.5, V.none); line('pressed at it'); g.sim(3, V.none); line('later');
+    g.discs.give(40); g.sim(1, V.none); line('now 52'); g.interact(); g.sim(3, V.none); line('paid?'); for (let t = 0; t < 30 && g.guard.state.state !== 'settled'; t += 0.5) g.sim(0.5, V.none); line('settled'); return out; });
   console.log(s.join('\n'));
 }
 if (want('sheet')) {

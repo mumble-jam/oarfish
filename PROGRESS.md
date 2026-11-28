@@ -1,3 +1,28 @@
+# The interact button, and the length gauge as shell slots (branch interact, from squid-play at 2c2bb0f): progress
+
+Briefs: `/home/claude/brief/interact-button.md` (George, 28 Nov 14:35, bundled 16:53) and `/home/claude/brief/hud/` (George, 14:18; his pick `george-pick.png`, without "3 of 4 slots"). Worktree `/home/claude/oarfish-interact`; logs `/tmp/interact-*.log`; sheet `/home/claude/interact-sheet.jpg`.
+
+- [x] `game/interact.js`: `INTERACT` (reach 2 m from the thing's edge, 4 m up or down), `reachOf`, `pick`.
+- [x] The action `interact` (R; Triangle / Y, button 3; both were free), rebindable; `interact()` and `interactOffer()` in `main.js`; the prompt chip names the key and the verb over the thing, in every view; on touch a button (`#btn-act`) only while something is in reach.
+- [x] The crabs' table (`sandflat.js`), the octopus's den, dishes and hoard (`garden.js`), the Keeper's stone (`bribe.js`): each offers what can be done now; the stop gesture is gone from all three; the teaching lines name "the key that shows".
+- [x] Workbench: `Go to the hermit crabs’ table, with 60 discs`.
+- [x] `game/lengthtrack.js`: the gauge as shell slots (signs, sockets, the dotted next cell, the food stub, the dark end, the warning), the bite (the piece falls, shells tumble, beat then settle), no slot words.
+- [x] Checks: `tools/interact_checks.mjs` (moved there from test_game and test_boss: the market, the garden, the Keeper's stone, now pressed; new: the key at the table, the gauge, the bite, the binds, a real R, the touch button); `tools/interact_check.mjs` runs them alone.
+- [x] Photo tools that played the stop now press the key (`shot_garden`, `shot_bribe`, `shot_sandflat` market-during, `shot_discs` bought). `tools/shot_interact.mjs` + `tools/interact_sheet.py` for the sheet.
+
+## Decisions
+- The button replaces the stop for the seven actions (the brief's default): nothing is bought or paid by resting.
+- The nearest thing in reach decides; if it has nothing to be done now, nothing is offered (an empty dish does not offer the den next to it).
+- A dish where a shell lies says "swap them" rather than "place it here" (the brief's verb for an empty dish).
+- After a refusal the chip goes away for the 2.5 s the place waits.
+- The chip for the interact key shows with the help off too, and over the band's title card: it is the only way to trade.
+- The gauge's re-centring is the design page's default, "Beat, then settle" (the others: "Reprint", "Instant").
+- The gauge's length reads under the middle (the picked design), not to the right of the bar as before.
+
+## Not known
+- Nobody has played it, with keys, a controller or a touch screen.
+- `tools/probe_still.mjs` measures the old stop and no longer means anything for the market.
+
 # The disc magnet, and the offering's discs (branch disc-magnet, from squid-play at b29c39d): progress
 
 The owner, 28 Nov: "on the coins: can we actually magnet those to the oarfish's body, not teleporting them? In future, when we'll be adding more shell perks, I think we can do one of them as a stronger magnet". Then (12:08, 12:13): the offering's discs went into the rift; "I'd throw the money in the air... let the player still lose some of them, but also give a chance to gather all of them". Worktree `/home/claude/oarfish-magnet`; logs `/tmp/magnet-*.log`; strip `/home/claude/magnet-strip.jpg`.

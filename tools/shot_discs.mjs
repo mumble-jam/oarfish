@@ -94,7 +94,7 @@ if (want('poor')) { await page.evaluate(`(${toTable})()`); await page.evaluate((
   await page.evaluate(() => { window.__sand.debug.board.refuse(); window.__game.sim(0.1, window.S.none); }); await shot('poor', 1, 'table: refused, rings blink', tableCam); }
 if (want('rich')) { await page.evaluate(`(${toTable})()`); await page.evaluate(() => { const g = window.__game; g.discs.give(16, 'copper'); g.discs.give(6, 'pearl'); g.sim(0.5, window.S.none); }); await shot('rich', 0, 'table: enough, glowing', tableCam); }
 if (want('bought')) {
-  await page.evaluate(`(${toTable})()`); await page.evaluate(() => { const g = window.__game; g.discs.give(40); g.sim(0.3, window.S.none); const sd = window.__sand, tb = sd.debug.table, j = g.rig.joints[8]; g.rig.reset(g.rig.pos.clone().set(g.rig.pos.x + tb.x - j.x, g.rig.pos.y, g.rig.pos.z + tb.z - j.z), g.rig.yaw);
+  await page.evaluate(`(${toTable})()`); await page.evaluate(() => { const g = window.__game; g.discs.give(40); g.sim(0.3, window.S.none); const sd = window.__sand, tb = sd.debug.table, j = g.rig.joints[1]; g.rig.reset(g.rig.pos.clone().set(g.rig.pos.x + tb.x - j.x, g.rig.pos.y, g.rig.pos.z + tb.z - j.z), g.rig.yaw); g.sim(0.05, window.S.none); g.interact(); // the head over the table, and the interact key
     for (let t = 0; t < 3 && !sd.state.market.busy; t += 0.05) g.sim(0.05, window.S.none); g.sim(0.35, window.S.none); });
   await shot('bought', 0, 'paying: discs fly to the table', tableCam);
   await page.evaluate(() => { const g = window.__game; g.rig.reset(g.rig.pos.clone().add(new g.THREE.Vector3(6, 0, 6)), g.rig.yaw); g.sim(2.2, window.S.none); }); await shot('bought', 1, 'the stock shell down the line', tableCam);

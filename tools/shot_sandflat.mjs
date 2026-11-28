@@ -52,8 +52,8 @@ await shot('eels-careful', 'a careful crossing: slow and smooth, the eels neares
 // ---- the market
 await shot('market-before', 'the hermit crabs\' market: four of rising size at the foot of a table, each in one of the game\'s shells; the smallest\'s glows faintly (what a trade would give)', () => { const q = S.fresh({ shells: ['horn', 'fan'] }); S.idle(0.2); const { f, a } = S.table(); S.beside(f.x, f.z, a, 3.2, 2.2); S.idle(2.5); return S.sand.debug.crabs.map((c) => c.a.rig.worn.kind); });
 await shot('market-during', 'a trade under way: a shell set down from the body, the line moving up one house', () => { const q = S.fresh({ shells: ['horn', 'fan'] }); S.idle(0.2); const { f, t, a } = S.table(), g = window.__game;
-  // lie the body across the table, still: the shell on its rearmost carrying segment over the table
-  const back = g.run.shells[0].seg * 0.31; const yaw = a + Math.PI / 2; g.rig.reset(g.rig.pos.clone().set(t.x + Math.sin(yaw) * back, g.world.height(t.x, t.z) + 1.6, t.z + Math.cos(yaw) * back), yaw); S.idle(0.1);
+  // the head brought to the table's edge, and the interact key pressed
+  const back = (t.size || 1) + 0.8; const yaw = a + Math.PI / 2; g.rig.reset(g.rig.pos.clone().set(t.x + Math.sin(yaw) * back, g.world.height(t.x, t.z) + 1.6, t.z + Math.cos(yaw) * back), yaw + Math.PI); S.idle(0.1); g.interact();
   S.idle(3); g.cam.yaw = a + 0.9; S.tilt(); g.snap(); S.idle(3.5); return { busy: !!S.sand.state.market.busy, shells: g.run.shells.map((s) => s.type), crabs: S.sand.debug.crabs.map((c) => c.phase) }; });
 await shot('market-after', 'after the trade: each crab in the next one\'s house, and the smallest crab\'s old shell risen from the sand, the player\'s to take', () => { const g = window.__game, sd = S.sand, f = sd.debug.foot; S.idle(9); S.beside(f.x, f.z, Math.atan2(f.x - sd.debug.table.x, f.z - sd.debug.table.z), 3.2, 2.2); S.idle(0.5); return { crabs: sd.debug.crabs.map((c) => c.a.rig.worn.kind), last: sd.state.market.last }; });
 // ---- a burrow

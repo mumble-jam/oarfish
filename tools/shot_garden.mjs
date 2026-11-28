@@ -37,6 +37,7 @@ await page.evaluate(() => { window.__hold = true; const g = window.__game;
     outside(d = 11) { const P = window.__garden.plan, x = P.x + Math.sin(P.facing) * d, z = P.z + Math.cos(P.facing) * d; g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 2, z), P.facing + Math.PI); g.snap(); },
     // swim the head to (x, z) at the slowest swim, let go within `close`, and let it be `wait` seconds; each step calls `each`
     to(x, z, wait = 2, close = 0.5, each = null, most = 14) { let t = 0; for (; t < most; t += 1 / 30) { const h = g.rig.snout, dx = x - h.x, dz = z - h.z, d = Math.hypot(dx, dz); if (d < close) break; g.sim(1 / 30, { ...none, dir: { x: dx / d, y: 0, z: dz / d }, amount: 0 }); each?.(); }
+      g.interact(); // the interact key, pressed there
       for (let k = 0; k < wait; k += 1 / 30) { g.sim(1 / 30, none); each?.(); } return +t.toFixed(1); },
     where(kind, i) { const G = window.__garden, w = G.debug.where(kind, i), o = G.debug.off; return { x: w.x + o.x, z: w.z + o.z }; },
     state() { const G = window.__garden, S = G.state; return { mode: S.mode, sel: S.sel, jobs: S.jobs.length, job: G.debug.octo.job && G.debug.octo.job.phase, cur: (S.cur || []).map((t) => t || '-').join(' '), shells: g.run.shells.map((s) => `${s.type}@${s.seg}`).join(' '), discs: g.discs.count, paid: S.paid, refused: S.refused, log: S.log.slice(-6).map((l) => l.kind).join(',') }; },
