@@ -77,12 +77,12 @@ export const OCTOGARDEN = {
   // built into the broken wall behind his den, its dark mouth to him. It took the place of the big jar and the flat stone over it (the jar went; its broken
   // neck lies by the mouth). `back`: its middle, metres behind his den; `wide`, `deep`, `high`: its size (the mouth `mouth` m high); `r`: what of it is
   // solid; `in`: where he sits when he hides, metres in from its middle toward the mouth (his eyes at the mouth)
-  cave: { back: 2.1, wide: 2.1, deep: 1.7, high: 1.05, mouth: 0.62, r: 0.85, in: -0.45 },
+  cave: { back: 2.1, wide: 2.1, deep: 1.7, high: 1.05, mouth: 0.62, r: 0.85, in: -0.3 },
   // he hides (octo3): when a hunter chasing the fish is within `near` m of his garden's middle (any hunter, in its chasing state, on every band; or the band's
   // keeper in a fight), he goes into his cave at `quick` m/s, flattening, his arms last; he comes out `out` s after none is. While he hides he trades
   // nothing (no chip at his things; the chip says he is hiding); shells in his dishes stay where they lie. A shell in his arms is put into the dish the plan
   // has for it as he goes (and a shell he had knocked out of it into the other): nothing is lost. `eyes`: the light in his eyes in the dark of the mouth, by band
-  hide: { near: 14.5, quick: 3.2, out: 3, eyes: [0.12, 0.16, 0.3, 0.38, 0.42] },
+  hide: { near: 14.5, quick: 3.2, out: 3, eyes: [0.45, 0.45, 0.45, 0.5, 0.55] },
   midden: { n: 14 }, // at his door, as a real octopus keeps: broken shells and small stones heaped to one side of his den
   // his ring of stones and shells, on the open side, closing on the wall: an ellipse (`a` across, `b` along, its middle `v0`) from -`to` to `to`
   // radians round from the front; every `every`-th stone stands `high` m (seen from further off); one place open (he moves the others along it)
@@ -322,7 +322,7 @@ export function createGarden(scene, world, plan, hooks) {
   // his cave: a low rock overhang built into the broken wall at his back, its dark mouth to him. Rocks for its sides and back, a slab for its roof, a
   // dark shell inside so the mouth reads dark from the line (drawn by itself, unlit), a few pale pebbles laid neat along the lip (his tidiness), two
   // shells set either side of the mouth, and the jar's broken neck by it (the jar he lived in went for the cave)
-  { const C = P.cave, y = bed(C.x, C.z), fx = Math.sin(C.yaw), fz = Math.cos(C.yaw), ux = Math.cos(C.yaw), uz = -Math.sin(C.yaw), at = (u, v) => [C.x + ux * u + fx * v, C.z + uz * u + fz * v];
+  { const C = P.cave, y = Math.max(bed(C.x, C.z), bed(C.in.x, C.in.z), bed(C.lip.x, C.lip.z)), fx = Math.sin(C.yaw), fz = Math.cos(C.yaw), ux = Math.cos(C.yaw), uz = -Math.sin(C.yaw), at = (u, v) => [C.x + ux * u + fx * v, C.z + uz * u + fz * v];
     const rock = ['#8e887c', '#7f7a70', '#9a9386', '#857f74'], rockAt = (u, v, sx, sy, sz, k, lift = 0) => { const [x, z] = at(u, v); return solid(new THREE.DodecahedronGeometry(1, 0), rock[k % rock.length], x, bed(x, z) + sy * 0.55 + lift, z, C.yaw + k * 0.7, sx, sy, sz); };
     const hw = C.wide / 2, hd = C.deep / 2;
     for (const sd of [-1, 1]) { rockAt(sd * (hw - 0.1), 0.25, 0.42, C.mouth * 0.62, 0.5, sd > 0 ? 1 : 2); rockAt(sd * (hw - 0.22), -hd * 0.55, 0.5, C.high * 0.55, 0.55, sd > 0 ? 3 : 0); rockAt(sd * (hw + 0.25), -hd - 0.35, 0.55, C.high * 0.75, 0.6, sd > 0 ? 0 : 1, 0.1); } // its sides, and where it meets the wall
@@ -414,7 +414,7 @@ export function createGarden(scene, world, plan, hooks) {
   const items = [];
   const hi = new THREE.Sprite(glowMat('#fff1c8')); root.add(hi); // over the dish, the den or the hoard that is in reach (the one the key would act on)
   const selGlow = new THREE.Sprite(glowMat('#ffffff')); root.add(selGlow); // over the shell he has been asked to take up
-  const eyeGlints = [0, 1].map(() => { const g = new THREE.Sprite(glowMat('#fff2b0')); g.scale.setScalar(0.16); g.visible = false; root.add(g); return g; }); // his eyes in the dark of his cave
+  const eyeGlints = [0, 1].map(() => { const g = new THREE.Sprite(glowMat('#fff2b0')); g.material.fog = false; g.renderOrder = 2; g.scale.setScalar(0.22); g.visible = false; root.add(g); return g; }); // his eyes in the dark of his cave
 
   // ---------------------------------------------------------------- helpers
   const slots = () => Math.min(P.dishes.length, Math.floor(hooks.segs() / hooks.slotEvery)); // the dishes the body reaches
@@ -648,7 +648,7 @@ export function createGarden(scene, world, plan, hooks) {
     // a fast fish close by: he blanches and draws in (he does not leave his garden, and nothing hurts him)
     if (!state.hide.on && rig.speed > G.fast && Math.hypot(head.x - O.x, head.z - O.z) < 3) O.blanch = 0.7;
     if (O.blanch > 0) O.blanch -= dt; if (O.skinT > 0) O.skinT -= dt; else O.skin = ''; if (O.turnAway > 0) { O.turnAway -= dt; O.yaw = turnTo(O.yaw, Math.atan2(O.x - head.x, O.z - head.z), 2.5 * dt); }
-    const skin = state.hide.on ? '' : O.blanch > 0 ? 'blanched' : O.skin || (state.mode !== 'idle' ? 'mottled' : ''); // (hiding: the mood's own, dark)
+    const skin = state.hide.on ? 'dark' : O.blanch > 0 ? 'blanched' : O.skin || (state.mode !== 'idle' ? 'mottled' : ''); // (hiding: dark, as he is in the dark of his cave, so his eyes are what shows)
     const mood = state.hide.on ? 'hide' : O.blanch > 0 && !O.job ? 'den' : O.mood;
     watch.set(head.x, head.y, head.z); const looking = dist < G.watch * 1.6;
     R.thingScale = O.job || O.tidy?.item?.kind === 'shell' ? 1.5 : O.tidy ? 2 : 1;
