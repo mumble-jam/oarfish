@@ -54,11 +54,11 @@ uniform float uTime, uSize, uFar, uOn; uniform vec2 uCam, uLen, uWid, uAlpha;
 varying float vA;
 #include <fog_pars_vertex>
 void main() {
-  vec2 o = aA.xy, d = aA.zw; float len = aB.x, half = aB.y, spd = aB.z, tier = aB.w, lat = aC.y, seed = aC.w;
+  vec2 o = aA.xy, d = aA.zw; float len = aB.x, hw = aB.y, spd = aB.z, tier = aB.w, lat = aC.y, seed = aC.w;
   float core = 1.0 - 0.25 * lat * lat;                       // the banks run slower than the middle
   float s = fract(aC.x + uTime * spd * core * (0.85 + 0.3 * seed) / len);
   vec2 n = vec2(-d.y, d.x);
-  vec2 p = o + d * (s * len) + n * lat * half;
+  vec2 p = o + d * (s * len) + n * lat * hw;
   vec2 rel = p - uCam; rel -= uSize * floor(rel / uSize + 0.5); p = uCam + rel;   // the copy of the band nearest the camera
   float edge = step(0.86, abs(lat));
   float L = mix(uLen.x, uLen.y, tier) * (0.7 + 0.6 * seed) * (0.6 + 0.4 * clamp(spd / 5.0, 0.0, 1.6));

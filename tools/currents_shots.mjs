@@ -40,12 +40,13 @@ export async function currentsShots(page, ev) {
   await shot('bonus-across');
   await ev(() => { const g = window.__game; document.getElementById('dev-cur-bonus').click(); g.cam.yaw = g.rig.yaw + Math.PI; g.cam.pitch = 0.3; g.cam.ease = null; g.sim(1, window.T.none()); g.snap(); });
   await shot('bonus-inside');
-  // a grown Tail-biter chasing the fish into the ring (plate camera, pulled back)
-  await ev(({ sp }) => { const g = window.__game, T = window.T; g.setMode('point'); g.run.segs = 14; g.run.debt.whole = 14; g.buildFish(14); const [cx, cz, r0, r1] = sp, x = cx + r1 + 5, z = cz;
-    T.put(x, g.world.height(x, z) + 3, z, -Math.PI / 2); g.cam.yaw = -Math.PI / 2; g.cam.pitch = 1.0; g.cam.zoom = 1.9; g.cam.ease = null; g.run.safe = 0;
-    const b = g.foes.bring(x + 6, z); b.wake = 0; b.cool = 0; window.__chaser = b; }, { sp: place.spring });
-  for (const [secs, tag] of [[0.6, 'a'], [1.6, 'b'], [2.6, 'c']]) {
-    await ev((secs) => { const g = window.__game, T = window.T; for (let t = 0; t < secs; t += 0.1) { g.run.safe = 0; g.sim(0.1, { ...T.none(), dir: { x: -1, y: 0, z: 0.25 }, sprint: true }); } }, secs);
+  // a grown Tail-biter chasing the fish, which goes into the bonus spring's eye (long enough, the oars and a sprint); the plate camera, pulled back
+  await ev(({ sp }) => { const g = window.__game, T = window.T, C = window.__currents; g.setMode('point'); const n = C.cur.plan.wants + 2; g.run.segs = n; g.run.debt.whole = n; g.run.longest = n; g.buildFish(n); const [cx, cz, r0, r1] = sp;
+    let ax = g.world.wrap(cx - g.world.goal.x), az = g.world.wrap(cz - g.world.goal.z); const l = Math.hypot(ax, az); ax /= l; az /= l; const x = cx + ax * (r1 + 3), z = cz + az * (r1 + 3);
+    T.put(x, g.world.height(x, z) + 3, z, Math.atan2(-ax, -az)); g.cam.yaw = Math.atan2(-ax, -az); g.cam.pitch = 1.05; g.cam.zoom = 2.2; g.cam.ease = null; g.run.safe = 0;
+    const b = g.foes.bring(x + ax * 7, z + az * 7); b.wake = 0; b.cool = 0; window.__chaser = b; window.__chaseTo = [cx, cz]; }, { sp: place.spring });
+  for (const [secs, tag] of [[1.5, 'a'], [1.5, 'b'], [2, 'c']]) {
+    await ev((secs) => { const g = window.__game, T = window.T, [cx, cz] = window.__chaseTo; for (let t = 0; t < secs; t += 0.1) { g.run.safe = 0; g.run.harmony = 5; g.run.drive = 8; g.rig.tempo = 2.15; const dx = cx - g.rig.pos.x, dz = cz - g.rig.pos.z, d = Math.hypot(dx, dz) || 1; g.sim(0.1, d > 1.5 ? { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, sprint: true } : T.none()); } }, secs);
     const st = await ev(() => ({ state: window.__chaser.state, gave: window.__chaser.gaveUp || 0, held: window.__chaser.balked || 0 })); console.log('chase', tag, JSON.stringify(st));
     await shot(`chase-${tag}`);
   }

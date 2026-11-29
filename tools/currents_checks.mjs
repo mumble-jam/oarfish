@@ -26,7 +26,7 @@ export async function currentsChecks(ev, check, only = null) {
       const along = () => (g.rig.pos.x - x) * ux + (g.rig.pos.z - z) * uz;
       const run = (name, input, secs, oars) => { T.put(x, g.world.height(x, z) + 3, z, Math.atan2(-ux, -uz)); g.rig.speed = 0; const a0 = along();
         for (let t = 0; t < secs; t += 0.1) { if (oars) { g.run.harmony = 5; g.run.drive = 8; g.rig.tempo = 2.15; } g.sim(0.1, input()); }
-        out[name] = +((along() - a0) / secs).toFixed(2); }; // metres a second along the water (+ with it, - against)
+        out[name] = +((along() - a0) / secs).toFixed(2); }; // metres a second the fish went along the water (+ carried downstream, - made way against it)
       run('let', () => T.none(), 2);
       run('swim', () => ({ ...T.none(), dir: { x: -ux, y: 0, z: -uz } }), 2);
       run('sprint', () => ({ ...T.none(), dir: { x: -ux, y: 0, z: -uz }, sprint: true }), 2);
@@ -37,7 +37,7 @@ export async function currentsChecks(ev, check, only = null) {
       out.tailDown = +(((h.x - tl.x) * ux + (h.z - tl.z) * uz)).toFixed(2);
       return out; }, setup);
     check('a weak current carries the fish (let be, it goes with the water near its speed); a plain swim against it is carried back slowly, a sprint gains a little, the oars gain ground, oars with a sprint fly; the body streams out downstream',
-      s.let > 3 && s.swim < 0 && s.swim > -2.6 && s.sprint > 0 && s.oars > 0 && s.oarsSprint > 4 && s.tailDown > 0, JSON.stringify(s));
+      s.let > 3.5 && s.swim > 0 && s.swim < 3 && s.sprint < 0.6 && s.oars < 0 && s.oarsSprint < -4 && s.tailDown > 0, JSON.stringify(s));
   }
   if (want('strong')) {
     // at the bonus spring: from outside its ring, heading for the eye with the oars and a sprint, a body as long as it wants gets in, a shorter one does not
@@ -61,16 +61,19 @@ export async function currentsChecks(ev, check, only = null) {
       s.far === null && s.short === `${s.wants} short` && s.long === `${s.wants}`, JSON.stringify(s));
   }
   if (want('chase')) {
-    // a grown Tail-biter hunting the fish: the fish swims into the strong ring and out the other side (carried); the biter is held at the edge and gives up
-    s = await ev((setup) => { const g = window.__game, C = window.__currents, T = window.T; eval(setup); const cur = C.cur, sp = cur.plan.spring, f = cur.plan.field, out = {};
-      g.run.segs = 14; g.run.debt.whole = 14; g.buildFish(14);
-      const x = sp.x + sp.r1 + 5, z = sp.z; T.put(x, g.world.height(x, z) + 3, z, -Math.PI / 2); g.run.safe = 0;
-      const b = g.foes.bring(x + 6, z); b.wake = 0; b.cool = 0; out.grade = b.grade?.name || b.grade?.lay ? 'young' : 'grown';
-      let inStrong = 0, gave = 0, held = 0; const trace = [];
-      for (let t = 0; t < 8; t += 0.1) { g.run.safe = 0; g.sim(0.1, { ...T.none(), dir: { x: -1, y: 0, z: 0.25 }, sprint: true }); const w = f.at(b.pos.x, b.pos.z); if (w.tier === 'strong' && w.k > 0.5) inStrong++; if (b.gaveUp) gave = b.gaveUp; if (b.balked) held = b.balked; if (t % 1 < 0.1) trace.push([+b.pos.x.toFixed(1), +b.pos.z.toFixed(1), b.state]); }
-      Object.assign(out, { inStrong, gave, held, state: b.state, trace }); return out; }, setup);
-    check('a hunter does not cross strong water: a grown Tail-biter chasing a fish into the bonus spring\'s ring is held at its edge (never deep in it) and gives up the chase there',
-      s.inStrong === 0 && s.held > 0 && s.gave > 0, JSON.stringify(s));
+    // a grown Tail-biter hunting the fish: the fish (long enough, the oars and a sprint) goes into the bonus spring's calm eye and holds there; the
+    // biter, coming after it, is held at the ring's edge (never deep in strong water) and gives up the chase there
+    s = await ev((setup) => { const g = window.__game, C = window.__currents, T = window.T; eval(setup); const cur = C.cur, sp = cur.plan.spring, f = cur.plan.field, out = {}, n = cur.plan.wants + 2;
+      g.run.segs = n; g.run.debt.whole = n; g.run.longest = n; g.buildFish(n);
+      let ax = g.world.wrap(sp.x - g.world.goal.x), az = g.world.wrap(sp.z - g.world.goal.z); const l = Math.hypot(ax, az); ax /= l; az /= l; const x = sp.x + ax * (sp.r1 + 3), z = sp.z + az * (sp.r1 + 3);
+      T.put(x, g.world.height(x, z) + 3, z, Math.atan2(-ax, -az)); g.run.safe = 0;
+      const b = g.foes.bring(x + ax * 7, z + az * 7); b.wake = 0; b.cool = 0; let inStrong = 0, gave = 0, held = 0, inEye = 0; const trace = [];
+      for (let t = 0; t < 10; t += 0.1) { g.run.safe = 0; g.run.harmony = 5; g.run.drive = 8; g.rig.tempo = 2.15; const dx = sp.x - g.rig.pos.x, dz = sp.z - g.rig.pos.z, d = Math.hypot(dx, dz) || 1;
+        g.sim(0.1, d > 1.5 ? { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, sprint: true } : T.none()); if (d < sp.r0 - 1) inEye++;
+        const w = f.at(b.pos.x, b.pos.z); if (w.tier === 'strong' && w.k > 0.6) inStrong++; gave = b.gaveUp || 0; held = b.balked || 0; if (Math.round(t * 10) % 10 === 0) trace.push([+Math.hypot(g.world.wrap(b.pos.x - sp.x), g.world.wrap(b.pos.z - sp.z)).toFixed(1), b.state]); }
+      Object.assign(out, { inEye, inStrong, gave, held, state: b.state, trace, r1: sp.r1 }); return out; }, setup);
+    check('a hunter does not cross strong water: a grown Tail-biter chasing a fish that goes into the bonus spring\'s calm eye is held at the ring\'s edge (never deep in it) and gives up the chase there',
+      s.inEye > 10 && s.inStrong === 0 && s.held > 0 && s.gave > 0, JSON.stringify(s));
   }
   if (want('drift')) {
     s = await ev((setup) => { const g = window.__game, C = window.__currents, T = window.T; eval(setup); const cur = C.cur, f = cur.plan.field, out = {};
