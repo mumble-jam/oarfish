@@ -11,11 +11,11 @@
 //                                         dishes past the body's end are dull. Too few discs for his fee: the rings on his hoard stone blink, nothing moves
 //   at a dish with a shell: "pick this shell"    he goes and takes it up (it is lit at once); the same dish again, "put it back": he leaves it
 //   at another dish: "place it here"       he carries it there, and if a shell lay there, takes that one back to where the first one was (a swap)
-//   at his den: "take your shells back"   done: he puts them back on the body in the new order and takes his fee (the discs fly to his hoard); if
-//                                         nothing was moved, he puts them back for nothing
-//   swim out of his garden                at any time: he puts them back as they were, for nothing
+//   swim out of his garden                at any time (since 29 Nov, the owner): the shells come back to the body in the order laid out in the dishes,
+//                                         and he takes his fee if anything moved (closeService). A bite or growth while they lie there does the same
+//   at his den: "take your shells back"   the same at once, without swimming away (if nothing was moved, he puts them back for nothing)
 //   at his hoard: "restyle my coat"         he restyles the coat of discs, free, because he loves touching money (`OCTOGARDEN.coat`, discs.restyle)
-// The fish keeps its shells all the while (their effects are kept); only where they are drawn changes until the den is touched. Nothing is handed back
+// The fish keeps its shells all the while (their effects are kept); only where they are drawn changes until it leaves or asks at the den. Nothing is handed back
 // that was lost, nothing slides after a bite: the dishes are the places on the body as it is now.
 //
 // WHERE (`layGarden`, pure, so a tool can count it in Node): after the world is built, from a run of numbers of its own (seed * 977 + OCTOGARDEN.seed),
@@ -90,7 +90,7 @@ export const OCTOGARDEN = {
   discs: { n: 34, r: [1.05, 1.75] }, // his collected discs, laid flat in a spill round his hoard stone, catching the light (not in front of the line, where they read as a second line)
   // ---- the service. fee: discs, each time something was moved (a small steady fee, the same every time). What is asked of him is asked with the
   // interact key (interact.js: the nearest of his den, his hoard and his dishes within INTERACT.reach of the head; it was a stop over it, the market's
-  // gesture, until 28 Nov). leave: the head this far past R and the shells go back as they were. fly: seconds a shell takes to fly between the body
+  // gesture, until 28 Nov). leave: the head this far past R and the shells come back in the order laid out. fly: seconds a shell takes to fly between the body
   // and a dish; gap: between two; refuse: seconds after a refusal before he is asked again
   fee: 5, leave: 4, fly: 0.85, gap: 0.22, refuse: 2.5,
   // ---- how he moves (metres a second; seconds): walk, carrying and working; idle, when tidying alone; reach, the time to take a thing up; down, to set it down
@@ -447,21 +447,32 @@ export function createGarden(scene, world, plan, hooks) {
     if (O.tidy) dropTidy();
     note('open', { shells: list.length }); hooks.moment('shed'); hooks.say('garden-work', WORDS.work);
   }
-  // he puts them back: as they were (cancel) or in the new order (done; the fee taken first)
+  // he puts them back, always in the order laid out in his dishes (the owner, 29 Nov: 'no need to get back to the octopus to wear the new order of
+  // the shells: the shells are coming back to you as you swim away in the order you've arranged'). `how`: 'done' (asked at his den), 'leave' (the
+  // fish swam out of his garden, or the game left play), 'body' (a bite or growth changed the body under them). His fee is taken only if the order
+  // changed, at this moment; a fish that somehow has fewer discs than his fee now (it had them to begin) keeps the new order and he takes what it has.
+  // A shell picked but not placed is still in its own dish (the plan moves only on a place). A bite or growth: what the fish owns NOW is laid in the
+  // arranged order (a shell the bite took is gone, a shell it took up meanwhile is kept), and what has no place there (its dish past the body's end, or
+  // new) goes to its own place if that is free, else to the free place nearest the head
+  function arranged() {
+    const owned = hooks.shells().map((s) => ({ ...s })), n = Math.floor(hooks.segs() / hooks.slotEvery), out = [], used = new Set();
+    state.cur.forEach((type, i) => { if (!type || i >= n) return; const k = owned.findIndex((s) => s.type === type); if (k < 0) return; owned.splice(k, 1); out.push({ type, seg: segOf(i) }); used.add(i); });
+    for (const s of owned) { let i = s.seg / hooks.slotEvery - 1; if (!(i >= 0 && i < n) || used.has(i) || i !== Math.round(i)) { i = -1; for (let j = 0; j < n; j++) if (!used.has(j)) { i = j; break; } } if (i < 0) continue; used.add(i); out.push({ type: s.type, seg: segOf(i) }); }
+    return out.sort((p, q) => p.seg - q.seg); }
   function closeService(how) {
-    const changed = how === 'done' && orderChanged();
-    if (changed) {
-      if (hooks.purse() < G.fee || !hooks.pay(G.fee, (i) => root.localToWorld(boardSpot(i)))) { refuse('done'); how = 'cancel'; }
-      else { state.paid += G.fee; for (const k of (hooks.kinds() || []).slice(-G.fee)) state.paidKinds.push(k); state.feeT = 0.9; O.skin = 'clouds'; O.skinT = 2.2; note('paid', { fee: G.fee }); hooks.moment('cache'); }
-    }
-    const newList = how === 'done' ? state.cur.map((type, i) => (type ? { type, seg: segOf(i) } : null)).filter(Boolean) : state.orig;
-    if (how === 'done' && changed) { hooks.arrange(newList); state.sig = sig(); }
+    const changed = orderChanged();
+    if (changed) { const fee = Math.min(G.fee, hooks.purse()); // (the order is kept even if he cannot be paid in full: the player's work is never lost)
+      if (fee > 0 && hooks.pay(fee, (i) => root.localToWorld(boardSpot(i)))) { state.paid += fee; for (const k of (hooks.kinds() || []).slice(-fee)) state.paidKinds.push(k); state.feeT = 0.9; O.skin = 'clouds'; O.skinT = 2.2; note('paid', { fee, short: fee < G.fee }); hooks.moment('cache'); }
+      else note('unpaid', { purse: hooks.purse() }); }
+    const newList = changed ? arranged() : hooks.shells().map((s) => ({ ...s }));
+    if (changed) { hooks.arrange(newList); state.sig = sig(); }
     // every shell flies back up to the place it now has on the body; the body's own are hidden until each lands
     const segs = new Set(newList.map((s) => s.seg)); state.hidden = segs; hooks.hide(segs);
     const left = [...newList];
     for (const it of items) { it.toss = null; const k = left.findIndex((s) => s.type === it.type); const s = k >= 0 ? left.splice(k, 1)[0] : null; it.fly = { seg: s ? s.seg : null, t: 0, dir: 'up', from: { x: it.mesh.position.x, y: it.mesh.position.y, z: it.mesh.position.z } }; }
     items.sort((p, q) => (p.fly.seg ?? 99) - (q.fly.seg ?? 99)).forEach((it, k) => { it.fly.t = -k * G.gap; });
     state.mode = 'closing'; state.sel = null; state.jobs = []; O.job = null; R.drop(); state.result = { how, changed }; note(how, { changed });
+    if (how !== 'done' && changed && hooks.playing()) hooks.say('garden-kept', WORDS.kept);
   }
   const orderChanged = () => { const was = Array.from({ length: P.dishes.length }, () => null); for (const s of state.orig) { const i = s.seg / hooks.slotEvery - 1; if (i >= 0 && i < was.length) was[i] = s.type; } return was.some((t, i) => t !== state.cur[i]); };
   function refuse(why) { board.refuse(); state.blinked = board.state.blink > 0; state.refused++; state.wait = G.refuse; O.skin = 'pale'; O.skinT = 1.6; O.turnAway = 1.6; hooks.moment('burst'); hooks.say('garden-poor', WORDS.poor); note('refused', { why, purse: hooks.purse() }); }
@@ -640,8 +651,8 @@ export function createGarden(scene, world, plan, hooks) {
     root.visible = state.near || !!(sight && Math.hypot(P.x + off.x - eye.x, P.z + off.z - eye.z) < sight + P.extent);
     if (!state.near && state.mode === 'idle') { state.offer = null; return; }
     if (!state.seen && dist < G.watch && hooks.playing()) { state.seen = true; hooks.say('garden', WORDS.seen); note('seen'); }
-    // the shells out of his dishes go back as they were when the fish leaves, or anything about the body changes under them (a bite, growth)
-    if ((state.mode === 'laying' || state.mode === 'open') && (dist > P.R + G.leave || sig() !== state.sig || !hooks.playing())) closeService('cancel');
+    // the shells out of his dishes come back to the fish IN THE ORDER ARRANGED when it leaves, or when anything about the body changes under them (a bite, growth)
+    if ((state.mode === 'laying' || state.mode === 'open') && (dist > P.R + G.leave || sig() !== state.sig || !hooks.playing())) closeService(sig() !== state.sig ? 'body' : 'leave');
     const hiding = hideStep(dt); offerStep(dt);
     if (hiding) {} else if (state.mode === 'open' || state.mode === 'laying') workStep(dt); else if (state.mode === 'idle') lifeStep(dt); else { O.mood = 'den'; walk(dt, DN.x, DN.z, pace(DN.x, DN.z), 0.08); }
     itemsStep(dt); ringStep(dt);
@@ -678,7 +689,8 @@ const KINDS_PILE = ['copper', 'copper', 'copper', 'pearl', 'gold', 'coral'];
 // what is said, once each, in the game's voice
 export const WORDS = {
   seen: 'An octopus keeps this garden, the one tidy place in the ruins. For a few discs he will move the shells on your body: bring your head to his den and press the key that shows there.',
-  work: 'Your shells lie in his dishes as they ride on you, from the head end of the line, where the stone head is. Pick a shell, then the dish it should go to. Back at his den, take them back when you are done; swim away and he puts them back as they were.',
+  work: 'Your shells lie in his dishes as they ride on you, from the head end of the line, where the stone head is. Pick a shell, then the dish it should go to. When you swim away they come back to you in the new order.',
+  kept: 'Your shells come back to you in the order you laid them out.',
   poor: `He wants ${OCTOGARDEN.fee} discs for his work. Each empty ring on his stone is a disc you do not have yet.`,
   coat: 'He loves touching money. At his hoard stone he lays your discs another way, for nothing, each time you ask.',
   hide: 'The octopus has pulled into his cave: something is hunting you near his garden. Only his eyes show. He comes out once it has gone, and trades nothing until then.',
