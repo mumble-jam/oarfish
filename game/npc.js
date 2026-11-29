@@ -20,6 +20,7 @@ import { burrowRig } from './burrow.js';
 import { gardenEelRig } from './gardeneel.js';
 import { pufferRig, circleRig } from './puffer.js';
 import { octopusRig } from './octopus.js';
+import { masonRig, MASON_STATES } from './masonrig.js';
 import { PALETTE as FISH } from './oarfish.js';
 
 export const DISTRICT = ['#f9cdd6', '#f4a4b9', '#ec7090', '#d83c5f', '#c9a877']; // each band's colour, shallowest first
@@ -292,6 +293,15 @@ NPCS.push(
     palette: { base: '#9e4a62', pale: '#e8d0c6', dark: '#2a0f1d', net: '#5a2240', under: '#efd9d2', blanch: '#f8f1ec', ring: '#21101a', ocellus: '#3a2050', ocellusMid: '#8a76b0', sucker: '#f3e2da', eye: '#eaff7c', pupil: '#17121b', rim: '#33202c', mouth: '#24101a', stone: '#9aa6a0', shell: '#efe0c4', shellBand: '#c48a5c' },
     build: (pal) => model.octopus(pal, model.OCTO.forms.mason), assemble(a, pal) { octopusRig(a, pal, 'mason'); },
     states: OCTO_STATES(0.55, 3, 0.3) });
+// The Mason as a keeper (mason.js fights, masonrig.js poses): the same 5.8 m octopus in his jar. Not in the dive yet: the Workbench brings him
+// (Fight the Mason). The plain octopus above (`mason`) is the model as it was, for the Bring button; this is the keeper.
+NPCS.push({ ...OCTOPUS, id: 'masonkeeper', name: 'The Mason', group: 'Keepers of the rifts', bands: [], bring: false, length: 5.8, lift: 1.3, skins: undefined,
+  role: 'Not in the dive yet: the Workbench brings him (Fight the Mason). He sits in a big jar worn like a helmet, only his eyes showing, in a den of column drums. Ramming the jar only rings it, and he bites from its mouth. Coil round the jar and squeeze: it cracks in three stages and breaks, while his arms reach out and bite. Bare, he runs for the next jar or drum on his ground: ram him or coil round him before he gets into it. Three times caught and he is beaten. After two, he holds two drums as shields and throws shards: coil them off, or bait them away. A shed tail draws him half out of his jar, and then a ram on him works. Or bribe him: 40 discs at his stone.',
+  about: 'The octopus at keeper size, after the coconut octopus, which carries shell halves on the sand and hides in them: a heavy old animal in a storage jar of the ruins, mouth down over his head and mantle, his eyes looking out under its front rim. The jar cracks from the rim in stages; bare he goes pale with dark rings round his eyes. His arms reach and bite one segment at a time, each raised high first with its tip toward the part it will take; going dark is the tell before he throws.',
+  palette: { base: '#9e4a62', pale: '#e8d0c6', dark: '#2a0f1d', net: '#5a2240', under: '#efd9d2', blanch: '#f8f1ec', ring: '#21101a', ocellus: '#3a2050', ocellusMid: '#8a76b0', sucker: '#f3e2da', eye: '#eaff7c', pupil: '#17121b', rim: '#33202c', mouth: '#24101a', stone: '#9aa6a0', shell: '#efe0c4', shellBand: '#c48a5c',
+    clay: '#c98a5a', clayIn: '#3a2418', paint: '#7a3b34', drum: '#b9b2a2', crack: '#24120c', crackLit: '#ffb36a' },
+  build: (pal) => model.octopus(pal, model.OCTO.forms.mason), assemble(a, pal) { masonRig(a, pal); },
+  states: MASON_STATES });
 // the two sets of colours everything built of stone is made from. They are not things: they are what things are tinted with
 NPCS.push(
   { id: 'paint', group: 'Colours of the world', kind: 'tokens', name: 'District paint', bands: [0, 1, 2, 3, 4], length: 6, fixed: true, role: 'One colour to a band. It is on the top slab of every column, the caps of the well curbs, the seal over a guarded well, and the lengths of the Sum paid in that band.',

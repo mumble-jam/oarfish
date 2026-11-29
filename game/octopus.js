@@ -207,6 +207,7 @@ export function octopusRig(a, pal, kind = 'neighbour') {
   //   x, z: where it is on the bed (y: where its crown is, for the jet; left out, it is carried over the bed as its mood says); yaw: the way its face points
   //   mood: one of MOODS; k: how far through a mood that has a beginning and an end (reach, throw), 0 to 1, the owner's
   //   ground(x, z): the bed's height; watch: a point in the world its eyes follow (or null); skin: one of OCTO_SKINS, or nothing for the mood's own
+//   shape(arm, pts, mood): optional, for an owner that poses arms itself (the Mason); called with each arm's still-water shape in the parent's space
   //   treadmill: it stays where it is and the bed and water go by, as if it were moving at vx, vz (the library)
   function update(dt, s) {
     if (wrap.scale.x !== 1) { p.size = form.ml * wrap.scale.x; wrap.scale.set(1, 1, 1); } // a size tried in the library: taken into its own measures, so that where it is is where it is
@@ -275,6 +276,7 @@ export function octopusRig(a, pal, kind = 'neighbour') {
       else if (holders.includes(i) && thing.state !== 'none') shapeHolder(arm, mood, k, D);
       else { FOOT.copy(arm.foot); FOOT.y += rFoot; arched(arm, FOOT, Math.min(len, L * 0.62), D.curl * arm.amt, D.feel * (0.55 + 0.45 * Math.sin(p.t * 0.9 + arm.ph)) * (arm.swing >= 0 ? 0.3 : 1), D.feel); }
       if (mood === 'throw' && k > 0.5 && k < 0.8 && (i === 1 || i === 6 || i === 0 || i === 7)) { const f = Math.sin(Math.PI * clamp((k - 0.5) / 0.3, 0, 1)); flare(arm, f); }
+      if (s.shape) s.shape(arm, pts, mood); // (an owner that poses some arms itself: the Mason's reach, grip and throw, masonrig.js. Nobody else passes it)
       if (mood !== 'jet') for (let j = 1; j < pts.length; j++) { const P = pts[j]; P.y = Math.max(P.y, bedAt(P.x, P.z) + arm.size(arm.cuts[j]) * sz * 0.8); } // nothing of it goes into the bed
       const st = arm.st; for (let j = 0; j <= st.n; j++) st.shape[j].copy(pts[j]).applyMatrix4(arm.inv);
       opts.scale = sz; opts.water = s.treadmill && mood === 'jet' ? water.set(-(s.vx || 0), 0, -(s.vz || 0)) : null; opts.quick = D.quick * (arm.swing >= 0 ? 1.3 : 1); opts.moving = s.treadmill && mood !== 'jet' ? STILL : moving;
