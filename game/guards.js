@@ -79,6 +79,11 @@ const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // the same. Measured against the crab at his old size: PROGRESS.md (tools/rate_keeper.mjs --band 2).
 const TIMES = { slam: ['wind', 'stuck'], sweep: ['wind', 'time', 'rest'], jab: ['wind', 'rest', 'every'], charge: ['tell', 'run', 'rest', 'every'], dig: ['down', 'tell', 'rest', 'every'],
   stomp: ['tell', 'down', 'stuck', 'every'], belly: ['linger', 'tell', 'down', 'every'], leg: ['numb', 'stagger', 'torn', 'wrapped', 'stumble'], haul: ['shed', 'down'], wave: ['warn', 'bluff'], bait: ['feed', 'most'] };
+// The run is the one blow that needs more than √k: the way out of a run is sideways, k times as far out of the way of a body k times as wide, and a dash,
+// the fish's quickest way out, carries it the same distance whatever runs at it. RUN_TELL is the power of k its tell is multiplied by (measured with
+// tools/rate_keeper.mjs --blows charge --tell; PROGRESS.md: at his old size 0.78 of runs caught a scripted fish; the giant with his tell k^1 (1.05 s) 0.94,
+// k^2 (1.47 s) 0.86, k^2.5 (1.74 s) 0.80).
+const RUN_TELL = 2.5;
 export function keeperFight(k = 1, ground = null) {
   const F = KEEPER_FIGHT; if (k === 1 && !ground) return F; const m = (v) => v * k, r = Math.sqrt(k), t = (o, keys) => { const out = { ...o }; for (const key of keys) out[key] = Array.isArray(o[key]) ? o[key].map((x) => x * r) : o[key] * r; return out; };
   const G = { ...F, near: m(F.near), leash: ground ? ground.leash : m(F.leash), edge: ground ? ground.edge : m(F.edge), walk: F.walk.map((v) => v * r), close: m(F.close),
@@ -91,7 +96,7 @@ export function keeperFight(k = 1, ground = null) {
     shed: { ...F.shed, reach: m(F.shed.reach), high: m(F.shed.high), bait: m(F.shed.bait) }, wave: { ...F.wave, far: m(F.wave.far), near: m(F.wave.near), slow: F.wave.slow / r, quick: F.wave.quick / r, frantic: F.wave.frantic / r },
     awake: m(F.awake), watch: m(F.watch), view: m(F.view), bait: { ...F.bait, reach: m(F.bait.reach), walk: F.bait.walk * r, near: m(F.bait.near) }, k };
   for (const [g, keys] of Object.entries(TIMES)) G[g] = t(G[g], keys);
-  G.charge.tell *= r; // (his run's tell is k times as long, not √k: measured, a fish told √k longer was caught by his run 0.96 of the time where it was 0.78 at his old size; it has k times as far to go to get out of the way of a body k times as wide)
+  G.charge.tell = F.charge.tell * k ** RUN_TELL; // (his run's tell: see RUN_TELL)
   return G;
 }
 

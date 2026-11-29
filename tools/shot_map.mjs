@@ -35,7 +35,8 @@ async function survey(from) {
   const lines = r && (() => { const at = (u, a) => [r.x + r.tx * u + r.nx * (a + r.mid(u)), r.z + r.tz * u + r.nz * (a + r.mid(u))], ring = (inset) => { const near = [], far = [];
     for (let u = -r.half; u <= r.half + 1e-6; u += 0.5) { const half = r.w(u) - inset; if (half > 0) { near.push(at(u, -half)); far.push(at(u, half)); } } return [...near, ...far.reverse()]; };
     return { edge: ring(0), ledge: ring(r.ledge), drop: ring(r.wall) }; })();
-  const keeper = !r ? null : band === 0 ? { x: r.x - r.nx * 24, z: r.z - r.nz * 24, r: Guards.KEEPER_FIGHT.leash, walks: true } : { x: r.x, z: r.z, r: 0, walks: false };
+  const kgr = w.keeperGround; // (since the swap of 29 Nov: the first band's the Mason's ground, his den and refuges within 12.5 m of its middle; the 3rd band's the Keeper's basin, his leash)
+  const keeper = !r ? null : kgr ? { x: kgr.x, z: kgr.z, r: band === 0 ? 12.5 : kgr.ground.leash, walks: true } : { x: r.x, z: r.z, r: 0, walks: false };
   const wild = P.filter((p) => NATURAL.test(p.name)), built = P.filter((p) => !NATURAL.test(p.name) && !/^(mural|fragment|station)$/.test(p.name));
   const out = { title: `Band ${band + 1} · ${F.name} · seed ${seed}${nursery && band === 0 ? ' · the dive that opens in the nursery' : ''}`, from: from ? `as it was at ${game.name}` : 'as it is in this folder', size, spawn: [spawn.x, spawn.z], goal: [w.goal.x, w.goal.z, w.goal.kind], fog: F.fog[1], home: Math.min(F.home || size, size),
     way: Math.hypot(w.goal.x - spawn.x, w.goal.z - spawn.z), lines, keeper, nurse: w.nursery && { hoops: w.nursery.hoops.map((h) => [h.x, h.z]), jar: [w.nursery.jar.x, w.nursery.jar.z] }, // the nursery's way: start, hoops, jar hall: w.hall && [w.hall.x, w.hall.z, w.hall.R], nest: band === 0 && !nursery ? { yaw: game.W.NEST.yaw } : null,
