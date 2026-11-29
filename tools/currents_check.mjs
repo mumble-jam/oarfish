@@ -60,7 +60,7 @@ await page.evaluate(() => {
 const ev = (fn, arg) => page.evaluate(fn, arg);
 const parts = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const t0 = Date.now();
-await currentsChecks(ev, check, parts.length ? parts : null);
+if (!parts.includes('none')) await currentsChecks(ev, check, parts.length ? parts : null);
 if (process.argv.includes('--sheet')) { const { currentsShots } = await import('./currents_shots.mjs'); await currentsShots(page, ev); }
 console.log(failures ? `${failures} failed` : 'all passed', `in ${Math.round((Date.now() - t0) / 1000)} s`);
 await browser.close(); server.close(); process.exit(failures ? 1 : 0);

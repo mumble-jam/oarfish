@@ -65,8 +65,8 @@ void main() {
   vec3 c = vec3(p.x, aC.z, p.y), dir3 = vec3(d.x, 0.0, d.y);
   vec3 side = normalize(cross(dir3, normalize(cameraPosition - c)) + vec3(0.0, 1e-4, 0.0)) * mix(uWid.x, uWid.y, tier) * (1.0 + 0.6 * edge);
   vec3 wp = c - dir3 * position.x * L + side * position.y;
-  float far = length(cameraPosition.xz - p);
-  vA = uOn * sin(3.14159 * s) * (1.0 - 0.85 * position.x) * mix(uAlpha.x, uAlpha.y, tier) * (1.0 + 0.45 * edge) * (1.0 - smoothstep(uFar - 8.0, uFar, far));
+  float far = length(cameraPosition.xz - p), close = smoothstep(1.2, 4.5, length(cameraPosition - c)); // (thinned out right in front of the camera, where a streak would fill the view)
+  vA = uOn * close * sin(3.14159 * s) * (1.0 - 0.85 * position.x) * mix(uAlpha.x, uAlpha.y, tier) * (1.0 + 0.45 * edge) * (1.0 - smoothstep(uFar - 8.0, uFar, far));
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
   gl_Position = far > uFar || uOn < 0.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
   #include <fog_vertex>
