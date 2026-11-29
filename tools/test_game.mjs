@@ -256,8 +256,9 @@ s = await ev(() => { const g = window.__game, T = window.T; g.startRun(21); g.ru
   g.run.safe = 0; const b2 = g.foes.biters[1]; g.bite(2, g.rig.spine.length, b2.pos, 'biter'); return { first, afterCap, segs, after: g.run.segs, biter2: b2.alive }; });
 check('a Cap takes one bite and breaks; a Spine kills the biter that bites', s.first === true && s.afterCap.segs === s.segs && s.afterCap.worn === 'spine' && s.afterCap.biter === false && s.after === s.segs - 2 && s.biter2 === false, JSON.stringify(s));
 
-// 8e. the guards of the two lowest rifts: each attacks in its own way, and each can be beaten by rams alone (the Keeper and the Shearer, whose fights are their own, come after)
-for (const f of [2, 3]) {
+// 8e. the guard of the 4th rift: it attacks in its own way, and can be beaten by rams alone (the Keeper, now the 3rd band's, and the Shearer, whose fights are
+// their own, come after; the Lamplighter, benched since the swap of 29 Nov, is checked the same way where the Workbench brings him: tools/swap_checks.mjs)
+for (const f of [3]) {
   s = await ev((f) => { const g = window.__game, T = window.T; g.startRun(31); g.run.segs = 14; g.buildFish(14); g.enterFloor(f, false); T.idle(0.6);
     for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } for (const a of g.foes.anglers) { a.alive = false; a.group.visible = false; } for (const h of g.foes.hooks) h.y0 += 500;
     const G = g.guard, S = G.state, w = g.world.goal, kind = G.kind, shells0 = g.field.items.length;
@@ -275,33 +276,35 @@ for (const f of [2, 3]) {
   check(`band ${f + 1}: the ${s.kind} bites a fish left in its reach, falls to ${s.hp} rams, leaves a shell, and the rift opens`, s.attack.bites >= 1 && s.attack.lost >= 2 && s.done && s.rams === s.hp && s.dropped === 1 && s.state === 'descend', JSON.stringify(s));
 }
 // 8f. the Keeper's fight (KEEPER_FIGHT in guards.js). First the blows: each is told, lands where it was aimed, and takes what it says
-const keeperKit = () => { const g = window.__game, T = window.T, G = g.guard, S = G.state, none = T.none();
-  for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
-  return { g, T, G, S, F: g.KEEPER_FIGHT,
+// (Since the swap of 29 Nov the Keeper keeps the 3rd band, a giant: `window.toKeeper(seed)` goes down to him; what these checks lay out from the crab is his
+// scale K times what it was, what is the fish's own is as it was.)
+const keeperKit = () => { const g = window.__game, T = window.T, G = g.guard, S = G.state, none = T.none(), K = G.scale || 1;
+  for (const list of [g.foes.biters, g.foes.anglers || [], g.foes.leeches || []]) for (const b of list) { b.alive = false; (b.mesh || b.group) && ((b.mesh || b.group).visible = false); } for (const h of g.foes.hooks) h.y0 += h.y0 > 400 ? 0 : 500; for (const m of g.foes.mines || []) { m.alive = false; m.mesh.visible = false; }
+  return { g, T, G, S, K, F: G.fight || g.KEEPER_FIGHT, W: G.home,
     ready(o = {}) { for (const l of G.rig.walker.legs) l.ctrl = null; Object.assign(S, { stomp: null, held: null, knocked: null }); G.debug.set('stalk'); Object.assign(S, { cool: 0, stun: 0, flash: 0, jabT: 9, chargeT: 9, digT: 9, stompT: 9, bellyT: 9, under: 0, met: true, last: '' }, o); g.run.segs = 16; g.buildFish(16); g.run.safe = 0; },
     // the fish laid across the crab's front, `far` metres off and `up` over the bed; side 1 turns that toward the crab's left
-    lie(far, side = 0, up = 1.6, toward = G.mesh.rotation.y) { const yaw = toward + side * 1.1, fx = Math.sin(yaw), fz = Math.cos(yaw), half = g.rig.length / 2, x = G.pos.x + fx * far + fz * half, z = G.pos.z + fz * far - fx * half; T.put(x, g.world.height(x, z) + up, z, yaw + Math.PI / 2); }, // its head to the crab's left, heading on that way, its body trailing back across the front
+    lie(far, side = 0, up = 1.6, toward = G.mesh.rotation.y) { far *= K; const yaw = toward + side * 1.1, fx = Math.sin(yaw), fz = Math.cos(yaw), half = g.rig.length / 2, x = G.pos.x + fx * far + fz * half, z = G.pos.z + fz * far - fx * half; T.put(x, g.world.height(x, z) + up, z, yaw + Math.PI / 2); }, // its head to the crab's left, heading on that way, its body trailing back across the front
     until(state, secs = 8) { let t = 0; while (S.state !== state && t < secs) { g.sim(0.02, none); t += 0.02; } return +t.toFixed(2); },
     // a dash at leg i from outside it, at the leg as it is drawn, at the height a fish swims (its shin, now that it stands tall)
     ramLeg(i) { G.mesh.updateMatrixWorld(true); g.sim(1 / 60, none); for (let w = 0; w < 60 && G.rig.walker.legs[i].t >= 0; w++) g.sim(1 / 60, none); let k = null, least = 1e9; for (const x of G.debug.solids()) if (x.leg === i) for (let q = 0; q <= 20; q++) { const p = x.a.clone().lerp(x.b, q / 20), d = Math.abs(p.y - g.world.height(p.x, p.z) - 1.7); if (d < least) { least = d; k = p; } } // (it waits for the leg to be planted: a leg in mid-step is another matter, in test_boss.mjs)
       const dx = k.x - G.pos.x, dz = k.z - G.pos.z, d = Math.hypot(dx, dz), at = { ...none, dir: { x: -dx / d, y: 0, z: -dz / d } }, x0 = k.x + dx / d * 2.4, z0 = k.z + dz / d * 2.4;
       T.put(x0, k.y, z0, Math.atan2(-dx, -dz)); g.run.safe = 5; g.run.dashCool = 0; g.run.stamina = 1; g.sim(1 / 60, { ...at, dashNow: true }); g.sim(0.35, at); } }; };
-await page.evaluate(`window.keeperKit = ${keeperKit.toString()}`);
-s = await ev(() => { window.__game.startRun(31); const { g, T, G, S, F, ready, lie, until } = window.keeperKit(); T.idle(0.5);
+await page.evaluate(`window.keeperKit = ${keeperKit.toString()}; window.toKeeper = (seed = 31) => { const g = window.__game; g.startRun(seed); g.enterFloor(2, false); g.run.safe = 0; };`);
+s = await ev(() => { window.toKeeper(31); const { g, T, G, S, F, K, W, ready, lie, until } = window.keeperKit(); T.idle(0.5);
   const out = {};
   ready({ last: 'sweep' }); lie(3.6); out.told = until('slam') < 8; const t0 = g.run.time; until('stuck', 3); out.wind = +(g.run.time - t0).toFixed(2); out.slam = 16 - g.run.segs; // stood under: it takes three
-  ready({ last: 'sweep' }); lie(3.6); until('slam'); g.sim(F.slam.wind * F.slam.aim + 0.06, T.none()); { const r = g.world.rift; T.put(G.pos.x - r.nx * 11, G.pos.y + 1, G.pos.z - r.nz * 11, 0); } // once it is aimed, gone
+  ready({ last: 'sweep' }); lie(3.6); until('slam'); g.sim(F.slam.wind * F.slam.aim + 0.06, T.none()); { const r = g.world.rift; T.put(G.pos.x - r.nx * 11 * K, g.world.height(G.pos.x, G.pos.z) + 2.5, G.pos.z - r.nz * 11 * K, 0); } // once it is aimed, gone
   until('stuck', 3); out.dodged = 16 - g.run.segs; out.open = (g.sim(0.05, T.none()), S.open); { const t1 = g.run.time; until('stalk', 6); out.stuck = +(g.run.time - t1).toFixed(2); }
   ready({ last: 'slam' }); lie(4.3); until('sweep'); until('rest', 3); out.sweep = 16 - g.run.segs; // lying low across its front
   ready({ last: 'slam' }); lie(4.3); until('sweep'); lie(4.3, 0, 4.0); until('rest', 3); out.over = 16 - g.run.segs; // and the same body risen over it
   ready({ jabT: 0 }); lie(3.6, 1); until('jab'); until('rest', 2); out.jab = 16 - g.run.segs;
-  { const r = g.world.rift; ready({ chargeT: 0 }); lie(9, 0, 1.6, Math.atan2(r.x - r.nx * 24 - G.pos.x, r.z - r.nz * 24 - G.pos.z)); } out.side = until('charge') < 8; until('rest', 4); out.charge = 16 - g.run.segs; // (toward the middle of its ground: it does not run past the end of it)
+  { ready({ chargeT: 0 }); lie(9, 0, 1.6, Math.atan2(W.x - G.pos.x, W.z - G.pos.z)); } out.side = until('charge') < 8; until('rest', 4); out.charge = 16 - g.run.segs; // (toward the middle of its ground: it does not run past the end of it)
   ready({ last: 'sweep' }); lie(3.6); until('slam'); g.run.safe = 0; g.shed(); g.sim(0.05, T.none()); out.parry = S.state; until('feed', 7); out.fed = S.state; g.sim(0.05, T.none()); out.feeding = S.open; out.bait = 16 - g.run.segs; // a shed tail: it leaves the blow and goes to eat
   return out; });
 check('the Keeper’s blows are told and land where they were aimed: the great claw takes three from a body under it and none from one that has gone, and then sticks for two seconds and more, open; its sweep takes two from a body lying low and passes under one that has risen; a jab takes one, a sideways run two; and a shed tail calls it off the blow to eat, open',
   s.told && s.wind > 0.7 && s.slam === 3 && s.dodged === 0 && s.open === true && s.stuck >= 2 && s.sweep === 2 && s.over === 0 && s.jab === 1 && s.side && s.charge === 2 && s.parry === 'fetch' && s.fed === 'feed' && s.feeding === true && s.bait === 3, JSON.stringify(s));
 // then its legs: the shell turns a ram; open, a ram numbs a leg and a second takes it off; a body drawn round a numb leg takes it off; two gone and it digs; four and it is done
-s = await ev(() => { window.__game.startRun(31); const { g, T, G, S, F, ready, lie, until, ramLeg } = window.keeperKit(); T.idle(0.5); const out = {}, shells0 = g.field.items.length;
+s = await ev(() => { window.toKeeper(31); const { g, T, G, S, F, ready, lie, until, ramLeg } = window.keeperKit(); T.idle(0.5); const out = {}, shells0 = g.field.items.length;
   ready({ cool: 99 }); ramLeg(1); out.turned = { hits: S.hits, leg: S.leg[1], hp: S.hp }; // not open: nothing
   ready(); G.debug.set('stuck', 4); T.idle(0.05); ramLeg(1); out.cracked = { hits: S.hits, leg: S.leg[1], hp: S.hp, open: S.open }; // whole, cracked, numb, off: a ram each
   S.stun = 0; S.flash = 0; G.debug.set('stuck', 4); T.idle(0.05); ramLeg(1); out.numbed = { hits: S.hits, leg: S.leg[1], hp: S.hp, open: S.open };
@@ -431,11 +434,13 @@ const len = await ev(() => { const g = window.__game, T = window.T; g.startRun(4
   const grow = { first: costs[0], last: costs[15], total: costs.reduce((a, b) => a + b, 0), rising: costs.every((c, i) => !i || c >= costs[i - 1]), bitten: g.growCost(6), pearl: g.growCost(10, 0.8) };
   const b0 = g.run.segs; g.addFood(5); grow.five = g.run.segs - b0; g.run.segs = 25; g.buildFish(25); g.run.food = 0; g.addFood(16); grow.sixteen = g.run.segs; g.addFood(1); grow.seventeen = g.run.segs;
   // full grown: thirty more fish fill the crest; charged, a dash carries further and the ram that lands counts double and spends it
-  g.addFood(15); const half = g.run.charge; g.addFood(15); const G = g.guard, hits0 = G.state.hits;
+  g.addFood(15); const half = g.run.charge; g.addFood(15); g.enterFloor(2, false); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } for (const a of g.foes.anglers) { a.alive = false; a.group.visible = false; } for (const h of g.foes.hooks) h.y0 += 500; // (the Keeper keeps the 3rd band since the swap of 29 Nov)
+  let G = g.guard; const hits0 = G.state.hits, K = G.scale || 1;
   { G.debug.set('stuck', 5); T.idle(0.05); const f = G.debug.leg(1), dx = f.x - G.pos.x, dz = f.z - G.pos.z, d = Math.hypot(dx, dz); // the Keeper open, and the dash at one of its legs, from outside
-    T.put(f.x + dx / d * 2.9, G.pos.y + 0.3, f.z + dz / d * 2.9, Math.atan2(-dx, -dz)); g.run.safe = 5; g.run.dashCool = 0; var at = { ...T.none(), dir: { x: -dx / d, y: 0, z: -dz / d } }; }
+    T.put(f.x + dx / d * 2.9, G.pos.y + 0.3 * K, f.z + dz / d * 2.9, Math.atan2(-dx, -dz)); g.run.safe = 5; g.run.dashCool = 0; var at = { ...T.none(), dir: { x: -dx / d, y: 0, z: -dz / d } }; }
   g.sim(1 / 60, { ...at, dashNow: true }); const reach = g.rig.dashT; g.sim(0.35, at);
   const crest = { half, full: 1, reach: +reach.toFixed(2), blows: G.state.hits - hits0, after: g.run.charge, segs: g.run.segs };
+  g.startRun(4242); for (const h of g.foes.hooks) h.y0 += 500; G = g.guard; // (back to the first band and its Mason, for the toll)
   // the toll: a body of twenty goes down the rift and comes out fifteen, and the shells that rode on what was taken move up it
   const dive = () => { const r = g.world.rift, w = g.world.goal; T.put(w.x + r.tx * 14 + r.nx * r.mid(14), r.y - r.step - 5.2, w.z + r.tz * 14 + r.nz * r.mid(14), 0); T.idle(0.1); const at = g.run.state; T.idle(2.6); return at; };
   G.debug.fall(); T.idle(0.3); g.run.segs = 20; g.buildFish(20); g.run.shells = []; g.giveShell('fan'); g.giveShell('ring'); g.run.safe = 1e9;
@@ -450,48 +455,48 @@ check('a full-grown fish eats into its crest: charged, its dash carries half as 
 check('a rift takes its toll: a body of twenty comes out fifteen, and the shells that rode on the tail move up the body', len.toll.owed === 5 && len.toll.state === 'descend' && len.toll.floor === 1 && len.toll.segs === 15 && len.toll.shells0 === '15,18' && len.toll.shells === '12,15' && len.toll.kinds === 2, JSON.stringify(len.toll));
 check('a fish too short to spare the toll is turned back while there is a swarm here it could take, and let through for nothing when there is not', len.stay.owed === 0 && len.stay.state === 'refused' && len.stay.floor === 1 && len.stay.segs === 9 && len.stay.back === 'play' && len.free.state === 'descend' && len.free.floor === 2 && len.free.segs === 9, JSON.stringify({ stay: len.stay, free: len.free }));
 // the Keeper walks on its own legs: feet planted, body riding on them over the ground as it lies
-const crab = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
-  const G = g.guard, S = G.state, w = g.world, r = w.rift, R = G.rig, W = R.walker, home = { x: r.x - r.nx * 24, z: r.z - r.nz * 24 };
-  T.put(home.x - r.nx * 36, w.height(home.x - r.nx * 36, home.z - r.nz * 36) + 2, home.z - r.nz * 36, 0); g.run.safe = 1e9; // the fish well away: it has its ground to itself
-  S.ang = 2.75; G.pos.set(home.x + Math.sin(S.ang) * 8.6, 0, home.z + Math.cos(S.ang) * 8.6); G.pos.y = w.height(G.pos.x, G.pos.z) + 0.9; T.idle(0.6); // where the ground falls away
+const crab = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.enterFloor(2, false); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } for (const a of g.foes.anglers) { a.alive = false; a.group.visible = false; } for (const h of g.foes.hooks) h.y0 += 500; // (the 3rd band's giant since the swap: sizes are K times what they were)
+  const G = g.guard, S = G.state, w = g.world, r = w.rift, R = G.rig, W = R.walker, home = { x: G.home.x, z: G.home.z }, K = G.scale || 1;
+  T.put(home.x - r.nx * 36 * K, w.height(home.x - r.nx * 36 * K, home.z - r.nz * 36 * K) + 2, home.z - r.nz * 36 * K, 0); g.run.safe = 1e9; // the fish well away: it has its ground to itself
+  S.ang = 2.75; G.pos.set(home.x + Math.sin(S.ang) * 8.6 * K, 0, home.z + Math.cos(S.ang) * 8.6 * K); G.pos.y = w.height(G.pos.x, G.pos.z) + 0.9; T.idle(0.6); // where the ground falls away
   const steps0 = W.body.steps; let air = 0, off = 0, lean = 0, want = 0, ride = 0, n = 0, p = new G.pos.constructor();
   for (let i = 0; i < 50; i++) { T.idle(0.06); air = Math.max(air, W.stepping);
     for (const l of W.legs) if (l.t < 0) off = Math.max(off, Math.abs(l.foot.y - w.footing(p.copy(l.foot)).y)); // every foot that is down is on the ground, or on a stone
     const m = G.mesh, c = Math.cos(m.rotation.y), sn = Math.sin(m.rotation.y), h = (x, z) => w.height(G.pos.x + x * c + z * sn, G.pos.z - x * sn + z * c); // the ground under it, across the body and along it
     const across = Math.atan((h(2.6, 0) - h(-2.6, 0)) / 5.2), along = -Math.atan((h(0, 1.9) - h(0, -1.9)) / 3.8);
     want = Math.max(want, Math.hypot(across, along)); lean += (m.rotation.z * across + m.rotation.x * along) / (Math.hypot(across, along) + 1e-6); ride += m.position.y - W.body.ground; n++; }
-  const walked = { steps: W.body.steps - steps0, air, off: +off.toFixed(3), slope: +want.toFixed(2), lean: +(lean / n).toFixed(2), ride: +(ride / n).toFixed(2), y: +(G.pos.y - w.height(G.pos.x, G.pos.z)).toFixed(2) };
-  T.put(G.pos.x - r.nx * 6, w.height(G.pos.x - r.nx * 6, G.pos.z - r.nz * 6) + 1.2, G.pos.z - r.nz * 6, Math.atan2(r.nx, r.nz)); g.run.safe = 1e9; S.cool = 99; T.idle(1.6); // a fish comes near, nose first
+  const walked = { K, steps: W.body.steps - steps0, air, off: +off.toFixed(3), slope: +want.toFixed(2), lean: +(lean / n).toFixed(2), ride: +(ride / n).toFixed(2), y: +(G.pos.y - w.height(G.pos.x, G.pos.z)).toFixed(2) };
+  T.put(G.pos.x - r.nx * 6 * K, w.height(G.pos.x - r.nx * 6 * K, G.pos.z - r.nz * 6 * K) + 1.2, G.pos.z - r.nz * 6 * K, Math.atan2(r.nx, r.nz)); g.run.safe = 1e9; S.cool = 99; T.idle(1.6); // a fish comes near, nose first
   const to = Math.atan2(g.rig.pos.x - G.pos.x, g.rig.pos.z - G.pos.z), turn = Math.abs(Math.atan2(Math.sin(G.mesh.rotation.y - to), Math.cos(G.mesh.rotation.y - to)));
   const big = R.claws.find((k) => k.big), small = R.claws.find((k) => !k.big);
   const wary = { pose: +R.pose.wary.toFixed(2), claws: +big.wrist.y.toFixed(2), turn: +turn.toFixed(2) };
   // its tail left in reach: the strike is the big claw's, the one on its right
-  T.put(G.pos.x - r.nx * 5.4, w.height(G.pos.x - r.nx * 5.4, G.pos.z - r.nz * 5.4) + 1.1, G.pos.z - r.nz * 5.4, Math.atan2(r.nx, r.nz) + Math.PI); g.run.safe = 1e9; T.idle(0.3); G.debug.set('slam', 0.5);
+  T.put(G.pos.x - r.nx * 5.4 * K, w.height(G.pos.x - r.nx * 5.4 * K, G.pos.z - r.nz * 5.4 * K) + 1.1, G.pos.z - r.nz * 5.4 * K, Math.atan2(r.nx, r.nz) + Math.PI); g.run.safe = 1e9; T.idle(0.3); G.debug.set('slam', 0.5);
   const tip = (k) => k.hand.localToWorld(p.set(0, -0.2 * k.stout, k.l2 + k.span * 0.8)).clone(), reach = { big: 9, small: 9 };
   for (let i = 0; i < 16; i++) { T.idle(0.05); G.mesh.updateMatrixWorld(true); const J = g.rig.joints; let tail = J[J.length - 1], near = 1e9; for (let j = Math.ceil((J.length - 1) * 0.4); j < J.length; j++) { const d = J[j].distanceTo(G.pos); if (d < near) { near = d; tail = J[j]; } }
     reach.big = Math.min(reach.big, tip(big).distanceTo(tail)); reach.small = Math.min(reach.small, tip(small).distanceTo(tail)); }
-  const claws = { right: big.shoulder.x < 0, longer: +((big.l1 + big.l2 + big.span) / (small.l1 + small.l2 + small.span)).toFixed(2), big: +reach.big.toFixed(2), small: +reach.small.toFixed(2) };
+  const claws = { K, right: big.shoulder.x < 0, longer: +((big.l1 + big.l2 + big.span) / (small.l1 + small.l2 + small.span)).toFixed(2), big: +reach.big.toFixed(2), small: +reach.small.toFixed(2) };
   S.cool = 99; T.idle(0.5); G.debug.hurt(1.6); T.idle(0.3); const stun = +R.pose.crouch.toFixed(2); G.debug.fall(); T.idle(2.5);
   return { walked, wary, claws, stun, down: { roll: +G.mesh.rotation.z.toFixed(2), curled: +Math.max(...W.legs.map((l) => l.tip.distanceTo(l.curl))).toFixed(2) } }; });
-check('the Keeper walks on its legs: its feet stay planted and step in turn, on the ground or on a stone, and its shell rides on them and leans with the slope', crab.walked.steps >= 12 && crab.walked.air >= 1 && crab.walked.air <= 9 && crab.walked.off < 0.05 && crab.walked.slope > 0.1 && crab.walked.lean > 0.015 /* (review polish: 0.05 at 2ff5016, 0.02 with the Keeper's ground cleared of columns and rubble, which it no longer stands on) */ && Math.abs(crab.walked.ride - 3.64) < 0.3 && Math.abs(crab.walked.y - 3.6) < 0.4, JSON.stringify(crab.walked));
+check('the Keeper walks on its legs: its feet stay planted and step in turn, on the ground or on a stone, and its shell rides on them and leans with the slope', crab.walked.steps >= 12 && crab.walked.air >= 1 && crab.walked.air <= 9 && crab.walked.off < 0.05 && crab.walked.slope > 0.1 && crab.walked.lean > 0.015 /* (review polish: 0.05 at 2ff5016, 0.02 with the Keeper's ground cleared of columns and rubble, which it no longer stands on) */ && Math.abs(crab.walked.ride - 3.64 * crab.walked.K) < 0.3 * crab.walked.K && Math.abs(crab.walked.y - 3.6 * crab.walked.K) < 0.4 * crab.walked.K, JSON.stringify(crab.walked));
 check('it turns to a fish that comes near and puts its big claw up; rammed, it sags; beaten, it goes over on its back and its legs curl', crab.wary.pose > 0.55 /* (0.65 before the ground was cleared, 0.59 after) */ && crab.wary.claws > 0.7 && crab.wary.turn < 0.5 && crab.stun > 0.3 && crab.down.roll > 1.8 && crab.down.curled < 0.25, JSON.stringify(crab));
-check('its claws are not a pair: the right one is much the bigger, and that is the one that comes down on a tail', crab.claws.right && crab.claws.longer > 1.25 && crab.claws.big < 2.1 && crab.claws.big < crab.claws.small - 0.8 /* (review polish: 0.81 before the ground was cleared, 1.65 after in a page of its own and 1.89 in this suite; the big claw still lands far nearer the tail than the small one) */ && crab.claws.small > 0.9, JSON.stringify(crab.claws));
+check('its claws are not a pair: the right one is much the bigger, and that is the one that comes down on a tail', crab.claws.right && crab.claws.longer > 1.25 && crab.claws.big < 2.1 * crab.claws.K && crab.claws.big < crab.claws.small - 0.8 * crab.claws.K /* (review polish: 0.81 before the ground was cleared, 1.65 after in a page of its own and 1.89 in this suite; the big claw still lands far nearer the tail than the small one) */ && crab.claws.small > 0.9, JSON.stringify(crab.claws));
 // what the Keeper's pieces say (crab.js): its eyes go where the blow will, a numb leg lies low, each leg torn off cracks the shell, and from two it rages
-const crabParts = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
-  const G = g.guard, S = G.state, w = g.world, r = w.rift, R = G.rig, W = R.walker, F = g.KEEPER_FIGHT, v = G.pos.clone(), u = G.pos.clone(), out = {}, big = R.claws.find((k) => k.big);
-  const home = { x: r.x - r.nx * 24, z: r.z - r.nz * 24 }; G.pos.set(home.x, w.height(home.x, home.z) + 0.9, home.z);
+const crabParts = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.enterFloor(2, false); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; } for (const a of g.foes.anglers) { a.alive = false; a.group.visible = false; } for (const h of g.foes.hooks) h.y0 += 500; // (the 3rd band's giant since the swap)
+  const G = g.guard, S = G.state, w = g.world, r = w.rift, R = G.rig, W = R.walker, F = G.fight || g.KEEPER_FIGHT, K = G.scale || 1, v = G.pos.clone(), u = G.pos.clone(), out = { K }, big = R.claws.find((k) => k.big);
+  const home = { x: G.home.x, z: G.home.z }; G.pos.set(home.x, w.height(home.x, home.z) + 0.9, home.z);
   // how far off a point each eye is looking (radians, as seen from above), and how upright its stalk stands (1: straight up; below 0: hanging)
   const off = (p) => Math.max(...R.eyes.map((e) => { G.mesh.updateMatrixWorld(true); e.ball.getWorldDirection(v); e.ball.getWorldPosition(u); const a = Math.atan2(p.x - u.x, p.z - u.z) - Math.atan2(v.x, v.z); return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }));
   const upright = () => Math.min(...R.eyes.map((e) => { G.mesh.updateMatrixWorld(true); return v.set(0, 1, 0).transformDirection(e.mesh.matrixWorld).y; }));
   const gaze = () => R.pose.gaze.clone().applyMatrix4(G.mesh.matrix), tip = () => big.hand.localToWorld(v.set(0, -0.2 * big.stout, big.l2 + big.span * 0.8)).clone();
-  const lie = (far) => { const yaw = G.mesh.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw), half = g.rig.length / 2, x = G.pos.x + fx * far + fz * half, z = G.pos.z + fz * far - fx * half; T.put(x, w.height(x, z) + 1.6, z, yaw + Math.PI / 2); };
+  const lie = (far) => { far *= K; const yaw = G.mesh.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw), half = g.rig.length / 2, x = G.pos.x + fx * far + fz * half, z = G.pos.z + fz * far - fx * half; T.put(x, w.height(x, z) + 1.6, z, yaw + Math.PI / 2); };
   const until = (state, secs = 8) => { let t = 0; while (S.state !== state && t < secs) { g.sim(0.02, T.none()); t += 0.02; } };
   // a fish near, and nothing doing: its eyes are on the fish
-  g.run.segs = 16; g.buildFish(16); T.put(G.pos.x - r.nx * 6, w.height(G.pos.x - r.nx * 6, G.pos.z - r.nz * 6) + 1.2, G.pos.z - r.nz * 6, Math.atan2(r.nx, r.nz)); g.run.safe = 1e9; S.cool = 99; T.idle(1.8);
+  g.run.segs = 16; g.buildFish(16); T.put(G.pos.x - r.nx * 6 * K, w.height(G.pos.x - r.nx * 6 * K, G.pos.z - r.nz * 6 * K) + 1.2, G.pos.z - r.nz * 6 * K, Math.atan2(r.nx, r.nz)); g.run.safe = 1e9; S.cool = 99; T.idle(1.8);
   out.wary = { off: +off(g.rig.pos).toFixed(2), up: +upright().toFixed(2), glow: +R.pose.glow.toFixed(2), cracks: R.cracks.filter((c) => c.visible).length, rage: +R.pose.rage.toFixed(2) };
   // the great claw: once it is aimed the fish goes, and the eyes stay on the place the claw will come down, which is where it does come down
   G.debug.set('stalk'); Object.assign(S, { cool: 0, stun: 0, flash: 0, jabT: 9, chargeT: 9, digT: 9, last: 'sweep' }); lie(3.6); until('slam'); g.sim(F.slam.wind * F.slam.aim + 0.08, T.none());
-  T.put(G.pos.x - r.nx * 12, G.pos.y + 1, G.pos.z - r.nz * 12, 0); g.sim(F.slam.wind * (1 - F.slam.aim) - 0.14, T.none()); const at = gaze();
+  T.put(G.pos.x - r.nx * 12 * K, G.pos.y + 1, G.pos.z - r.nz * 12 * K, 0); g.sim(F.slam.wind * (1 - F.slam.aim) - 0.14, T.none()); const at = gaze();
   out.aimed = { state: S.state, off: +off(at).toFixed(2), fish: +Math.hypot(at.x - g.rig.pos.x, at.z - g.rig.pos.z).toFixed(1), glow: +R.pose.glow.toFixed(2), lean: +upright().toFixed(2) };
   until('stuck', 2); g.sim(0.25, T.none()); G.mesh.updateMatrixWorld(true); const claw = tip(); out.landed = { state: S.state, from: +Math.hypot(claw.x - at.x, claw.z - at.z).toFixed(2) };
   // drawn in before it runs; lolling when it is hurt
@@ -500,12 +505,12 @@ const crabParts = await ev(() => { const g = window.__game, T = window.T; g.star
   G.debug.set('rest', 9); T.idle(0.2); const thigh = (i) => W.legs[i].upper.getWorldDirection(v).y; G.mesh.updateMatrixWorld(true); const sound = thigh(2);
   G.debug.numb(2); let low = 9; for (let i = 0; i < 12; i++) { T.idle(0.05); G.mesh.updateMatrixWorld(true); low = Math.min(low, thigh(2)); } out.numb = { lame: W.legs[2].lame, sound: +sound.toFixed(2), low: +low.toFixed(2), others: +Math.min(thigh(1), thigh(3)).toFixed(2) };
   G.debug.tear(2, false); T.idle(0.3); out.one = { cracks: R.cracks.filter((c) => c.visible).length, its: R.cracks[2].visible, rage: +R.pose.rage.toFixed(2) };
-  S.stun = 0; G.debug.set('rest', 9); G.debug.tear(5, true); S.stun = 0; G.debug.set('stalk'); S.cool = 99; for (const b of G.debug.limbs()) b.bait.life = 0; T.put(G.pos.x - r.nx * 40, G.pos.y + 2, G.pos.z - r.nz * 40, 0); T.idle(2.5); // the fish gone (and the legs it lost out of the way: they are bait now): it rages all the same
+  S.stun = 0; G.debug.set('rest', 9); G.debug.tear(5, true); S.stun = 0; G.debug.set('stalk'); S.cool = 99; for (const b of G.debug.limbs()) b.bait.life = 0; T.put(G.pos.x - r.nx * 40 * K, G.pos.y + 2, G.pos.z - r.nz * 40 * K, 0); T.idle(2.5); // the fish gone (and the legs it lost out of the way: they are bait now): it rages all the same
   let lo = 9, hi = -9, highest = -9; for (let i = 0; i < 30; i++) { T.idle(0.05); lo = Math.min(lo, R.pose.glow); hi = Math.max(hi, R.pose.glow); highest = Math.max(highest, big.wrist.y); } // (the claw waves, slowly: its highest)
   out.two = { cracks: R.cracks.filter((c) => c.visible).length, rage: +R.pose.rage.toFixed(2), claw: +highest.toFixed(2), glow: [+lo.toFixed(2), +hi.toFixed(2)], state: S.state };
   S.cool = 99; G.debug.hurt(1.6); T.idle(0.4); out.hurt = +upright().toFixed(2); G.debug.fall(); T.idle(3); out.down = { up: +upright().toFixed(2), glow: +R.pose.glow.toFixed(2), tris: R.triangles };
   return out; });
-check('the Keeper’s eyes are on a fish that is near; through the great claw’s wind-up they turn to the place it is aimed at and stay there when the fish has gone, and that is where the claw comes down', crabParts.wary.off < 0.4 && crabParts.wary.up > 0.8 && crabParts.aimed.state === 'slam' && crabParts.aimed.off < 0.35 && crabParts.aimed.fish > 6 && crabParts.aimed.glow > crabParts.wary.glow + 0.3 && crabParts.landed.state === 'stuck' && crabParts.landed.from < 1.3, JSON.stringify({ wary: crabParts.wary, aimed: crabParts.aimed, landed: crabParts.landed }));
+check('the Keeper’s eyes are on a fish that is near; through the great claw’s wind-up they turn to the place it is aimed at and stay there when the fish has gone, and that is where the claw comes down', crabParts.wary.off < 0.4 && crabParts.wary.up > 0.8 && crabParts.aimed.state === 'slam' && crabParts.aimed.off < 0.35 && crabParts.aimed.fish > 6 * crabParts.K && crabParts.aimed.glow > crabParts.wary.glow + 0.3 && crabParts.landed.state === 'stuck' && crabParts.landed.from < 1.3 * crabParts.K, JSON.stringify({ wary: crabParts.wary, aimed: crabParts.aimed, landed: crabParts.landed }));
 check('its eyes are laid flat when it draws itself in to run and stand again after; they loll when it is hurt, and hang when it is beaten, their light out', crabParts.tucked < 0.45 && crabParts.again > 0.8 && crabParts.hurt < 0.92 && crabParts.down.up < 0.2 && crabParts.down.glow < 0.2 && crabParts.down.tris < 3200, JSON.stringify({ tucked: crabParts.tucked, again: crabParts.again, hurt: crabParts.hurt, down: crabParts.down }));
 check('a numb leg lies low where the others arch; a leg torn off leaves a crack in the shell over its own socket, and with two gone it rages: claw up with no fish near, its light pulsing', crabParts.numb.lame && crabParts.numb.sound > 0.15 && crabParts.numb.low < crabParts.numb.sound - 0.3 && crabParts.numb.others > crabParts.numb.low + 0.3 && crabParts.wary.cracks === 0 && crabParts.wary.rage < 0.1 && crabParts.one.cracks === 1 && crabParts.one.its && crabParts.one.rage < 0.2 && crabParts.two.cracks === 2 && crabParts.two.rage > 0.8 && crabParts.two.claw > 0.9 && crabParts.two.glow[1] - crabParts.two.glow[0] > 0.4, JSON.stringify({ numb: crabParts.numb, one: crabParts.one, two: crabParts.two }));
 // the Shearer: a sawfish that feels for a fish with its saw, and has two blows
@@ -944,26 +949,28 @@ check('four kinds of shell have to be won: until then none of them lies about in
 
 // ---- the keepers do not get stuck in the stonework: dropped into every column near their ground, and between every two that stand close, they come home
 s = await ev(() => { const g = window.__game, T = window.T, out = {}, none = { ...T.none(), amount: 0 }, W = (d) => g.world.wrap(d), far = (a, b) => Math.hypot(W(a.x - b.x), W(a.z - b.z)); // the shortest way round, in whichever band the check is standing
-  for (const [band, back, round, lift, wait] of [[0, 24, 8.6, 0.9, 60], [1, 0, 11, 1.5, 30]]) { g.startRun(4242); if (band) g.enterFloor(band, false); g.run.safe = 1e9; for (const b of g.foes.biters) b.alive = false;
-    const w = g.world, r = w.rift, G = g.guard, P = G.pos, home = { x: r.x - r.nx * back, z: r.z - r.nz * back }, o = { kind: G.kind };
-    const inStone = () => { const q = P.clone(); if (band) w.pushOut(q, 0.5); else { q.y = w.height(q.x, q.z) + 0.6; w.steer(q, 0.3); } return Math.hypot(q.x - P.x, q.z - P.z) > 1e-4; }; // the crab walks: only what it cannot step over counts
+  // (since the swap of 29 Nov the Keeper is the 3rd band's, in his basin: the columns and fragments are the basin's own (basin.js), and he wanders it, so
+  // `home` is anywhere on his ground clear of the stone; the Shearer is as it was)
+  for (const [band, back, round, lift, wait] of [[2, 0, 0, 0.9, 60], [1, 0, 11, 1.5, 30]]) { g.startRun(4242); if (band) g.enterFloor(band, false); g.run.safe = 1e9; for (const b of g.foes.biters) b.alive = false;
+    const w = g.world, r = w.rift, G = g.guard, P = G.pos, crab = G.kind === 'keeper', home = crab ? { x: G.home.x, z: G.home.z } : { x: r.x - r.nx * back, z: r.z - r.nz * back }, o = { kind: G.kind };
+    const inStone = () => { const q = P.clone(); if (!crab) w.pushOut(q, 0.5); else { q.y = w.height(q.x, q.z) + 0.6; w.steer(q, 0.3); } return Math.hypot(q.x - P.x, q.z - P.z) > 1e-4; }; // the crab walks: only what it cannot step over counts
     T.put(home.x - r.nx * 31, r.y + 9, home.z - r.nz * 31, 0); g.sim(0.5, none); // near enough that the world does not come round between them, too far to wake it
-    const cols = []; for (const p of w.pieces()) if (/shaft|stump|jar|block|drum/.test(p.name) && (band ? far(p, home) < round + 16 : Math.abs(far(p, home) - round) < 4)) { const at = cols.find((c) => far(c, p) < 0.5); if (at) at.shaft ||= /shaft/.test(p.name); else cols.push({ x: p.x, z: p.z, shaft: /shaft/.test(p.name) }); } // the Shearer's charges take it a long way; the Keeper never leaves its round
+    const cols = crab ? [...g.basin.columns.map((c) => ({ x: c.x, z: c.z, shaft: true })), ...g.basin.fragments.map((f) => ({ x: f.x, z: f.z, shaft: false }))] : []; if (!crab) for (const p of w.pieces()) if (/shaft|stump|jar|block|drum/.test(p.name) && far(p, home) < round + 16) { const at = cols.find((c) => far(c, p) < 0.5); if (at) at.shaft ||= /shaft/.test(p.name); else cols.push({ x: p.x, z: p.z, shaft: /shaft/.test(p.name) }); } // the Shearer's charges take it a long way; the Keeper never leaves its round
     const spots = cols.map((c) => [c.x, c.z]); for (let i = 0; i < cols.length; i++) for (let j = i + 1; j < cols.length; j++) if (far(cols[i], cols[j]) < 5) spots.push([(cols[i].x + cols[j].x) / 2, (cols[i].z + cols[j].z) / 2]);
     o.spots = spots.length; o.home = 0; o.inside = 0; o.worst = 0;
     const every = Math.max(1, Math.ceil(spots.length / 36)), tried = spots.filter((_, i) => i % every === 0);
     for (const [x, z] of tried) { G.debug.set('idle'); P.set(x, w.height(x, z) + lift, z); let t = 0, back = false;
-      while (t < wait && !back) { g.sim(0.25, none); t += 0.25; if (t > 1 && inStone()) o.inside++; back = t > 1 && Math.abs(far(P, home) - round) < 1.8; }
+      while (t < wait && !back) { g.sim(0.25, none); t += 0.25; if (t > 1 && inStone()) o.inside++; back = t > 1 && (crab ? far(P, home) <= G.fight.leash + 0.01 && !inStone() : Math.abs(far(P, home) - round) < 1.8); }
       if (back) o.home++; o.worst = Math.max(o.worst, t); }
     o.tried = tried.length;
-    if (band) { // and a charge at a column stops on it: outside it, and spent
+    if (!crab) { // and a charge at a column stops on it: outside it, and spent
       const open = (c) => [7, 5.5, 4, 2.5].every((d) => { const q = P.clone().set(c.x + d, w.height(c.x, c.z) + 1.6, c.z), q0 = q.clone(); w.pushOut(q, 0.9); return q.distanceTo(q0) < 1e-4; }); // a column with a clear run up to it
       const c = cols.filter((q) => q.shaft && open(q)).sort((a, b) => far(a, home) - far(b, home))[0], y = w.height(c.x, c.z) + 1.6; G.debug.set('idle'); P.set(c.x + 7, y, c.z); g.sim(0.05, none); P.set(c.x + 7, y, c.z); G.debug.charge(c.x - 7, y, c.z);
       let passed = false, stone = 0; for (let i = 0; i < 40; i++) { g.sim(0.05, none); if (W(P.x - c.x) < -1.5) passed = true; if (inStone()) stone++; } o.charge = { state: G.state.state, passed, stone, short: +W(P.x - c.x).toFixed(2) }; }
     out[G.kind] = o; }
   g.startRun(4242); g.run.safe = 0; return out; });
-check('the Keeper and the Shearer, put down in every column near their ground and between every two that stand close, come home from all of them and are never left in the stone; and a charge at a column stops short of it, spent',
-  s.keeper.tried >= 3 && s.keeper.home === s.keeper.tried /* (review polish: the Keeper's ground has no standing columns now, so fewer places to try: 4 in world 4242) */ && s.keeper.inside === 0 && s.shearer.tried > 8 && s.shearer.home === s.shearer.tried && s.shearer.inside === 0 && s.shearer.worst < 20
+check('the Keeper (in his basin on the 3rd band, put down in every one of its columns and fragments and between every two that stand close) and the Shearer (in every column near its ground) come home from all of them and are never left in the stone; and a charge at a column stops short of it, spent',
+  s.keeper.tried >= 6 && s.keeper.home === s.keeper.tried /* (the basin: six columns and three fragments, and the pairs within 5 m) */ && s.keeper.inside === 0 && s.shearer.tried > 8 && s.shearer.home === s.shearer.tried && s.shearer.inside === 0 && s.shearer.worst < 20
   && s.shearer.charge.state === 'tired' && !s.shearer.charge.passed && s.shearer.charge.stone === 0 && s.shearer.charge.short > 1 && s.shearer.charge.short < 3, JSON.stringify(s));
 // ---- the world answers the fish. None of it is a rule: it must only happen, and cost nothing
 s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.safe = 1e9; const R = g.world.react, open = (a) => Math.min(...g.world.solids.map((c) => Math.hypot(c.x - a.x, c.z - a.z) - c.r)),
@@ -1145,7 +1152,7 @@ s = await ev(() => { const g = window.__game, C = g.adrift.FIG.clear, out = {}; 
   // the Keeper hunting: the quiet does not start it
   const at = IDLE.spot(10); const d = g.guard.state.danger; g.guard.state.danger = 0.6; g.adrift.allow = true; g.adrift.watch({ free: true, long: true }); out.fight = g.adrift.on; g.guard.state.danger = d; g.adrift.watch({ free: true, long: true }); out.calm = g.adrift.on; g.adrift.stop(); g.adrift.allow = false;
   out.high = C.high; out.reach = { rift: C.rift, keeper: C.keeper }; return out; });
-check('in the sand flat\'s meadow it performs high over the eels; it never performs over a rift or on the Keeper\'s ground; it does not start in a fight',
+check('in the sand flat\'s meadow it performs high over the eels; it never performs over a rift or on the band\'s keeper\'s ground (the Mason\'s, on the first band); it does not start in a fight',
   s.meadow && s.meadow.over >= s.high && (!s.rift || s.rift.rift < -s.reach.rift) && (!s.keeper || s.keeper.keeper > s.reach.keeper) && s.fight === false && s.calm === true, JSON.stringify(s));
 // the testing tool: Show the idle figures starts the show at once and each press goes on to the next act of FIG.tool.order (the hang first, then every
 // dance and swim), which begins at once and is named on the screen as it begins, at any pace of pressing (George pressed quickly and never reached the hang)
@@ -1194,9 +1201,9 @@ check('in the first band nothing stands outside the square or in the rift; it is
 // Every rift has its mural. These are worlds, in each band that has a rift, where the ground it is first looked for on is all taken and the search has to go wider; until it did, they had none.
 s = await ev(() => { const g = window.__game, out = [];
   for (const [seed, band] of [[2, 0], [130, 0], [245, 0], [777, 1], [86, 1], [66, 2], [162, 2], [19, 3], [20, 3]]) { g.startRun(seed); if (band) g.enterFloor(band, false); const w = g.world, m = w.react.mural, r = w.rift;
-    out.push({ seed, band, mural: !!m, clear: !!m && r.in(m.x, m.z) < -2.6 && (band > 0 || Math.hypot(m.x - (r.x - r.nx * 24), m.z - (r.z - r.nz * 24)) > 14), back: m ? +(-((m.x - r.x) * r.nx + (m.z - r.z) * r.nz)).toFixed(1) : null }); }
+    out.push({ seed, band, mural: !!m, clear: !!m && r.in(m.x, m.z) < -2.6 && (band > 0 || Math.hypot(m.x - (r.x - r.nx * 24), m.z - (r.z - r.nz * 24)) > 14) && (band !== 2 || Math.hypot(w.wrap(m.x - w.keeperGround.x), w.wrap(m.z - w.keeperGround.z)) > 24), /* (and off the 3rd band's basin since the swap) */ back: m ? +(-((m.x - r.x) * r.nx + (m.z - r.z) * r.nz)).toFixed(1) : null }); }
   g.startRun(4242); return out; });
-check('every rift has its mural, on the near side of it, out of the rift and off the Keeper\'s ground, in worlds where its usual ground is all taken', s.every((o) => o.mural && o.clear && o.back > 19 && o.back < 46), JSON.stringify(s));
+check('every rift has its mural, on the near side of it, out of the rift and off the band\'s keeper\'s ground (the Mason\'s on the first band, the Keeper\'s basin on the 3rd), in worlds where its usual ground is all taken', s.every((o) => o.mural && o.clear && o.back > 19 && o.back < 46), JSON.stringify(s));
 
 
 // ---- the bloom water (bloom.js): the first new place, and its three rules
@@ -1668,7 +1675,7 @@ check('the fragment in the kelp forest\'s nook is taken up by going round it, as
       g.rig.reset(g.rig.pos.clone().set(L[0][0], w.height(L[0][0], L[0][1]) + 1.6, L[0][1]), Math.atan2(L[1][0] - L[0][0], L[1][1] - L[0][1])); g.cam.yaw = g.rig.yaw + Math.PI + 0.9; g.cam.pitch = 0.3; g.snap(); }, 40,
     () => { const g = window.__game, L = window.__lane; for (let f = 0; f < 15; f++) { const p = g.rig.joints[0]; while (window.__li < L.length - 1 && Math.hypot(L[window.__li][0] - p.x, L[window.__li][1] - p.z) < 2.5) window.__li++; const t = L[window.__li], dx = t[0] - p.x, dz = t[1] - p.z, d = Math.hypot(dx, dz) || 1;
       g.sim(1 / 60, { ...window.T.none(), dir: { x: dx / d, y: 0, z: dz / d }, amount: 0.5 }); } }); // the camera held off to one side, looking across the stems
-  out.keeper = await pass(() => { const g = window.__game; g.startRun(4242); g.run.segs = 16; g.buildFish(16); g.run.hush = 1e9; const G = g.guard, yaw = G.mesh.rotation.y, x = G.pos.x + Math.sin(yaw) * 9, z = G.pos.z + Math.cos(yaw) * 9;
+  out.keeper = await pass(() => { const g = window.__game; g.startRun(4242); g.enterFloor(2, false); g.run.segs = 16; g.buildFish(16); g.run.hush = 1e9; const G = g.guard, K = G.scale || 1, yaw = G.mesh.rotation.y, x = G.pos.x + Math.sin(yaw) * 9 * K, z = G.pos.z + Math.cos(yaw) * 9 * K; // (the Keeper, the 3rd band's giant since the swap)
       g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 1.6, z), Math.atan2(G.pos.x - x, G.pos.z - z)); g.cam.yaw = g.rig.yaw + Math.PI; g.cam.pitch = 0.34; g.snap(); }, 24,
     () => { const g = window.__game, G = g.guard; for (let f = 0; f < 15; f++) { const p = g.rig.joints[0], dx = G.pos.x - p.x, dz = G.pos.z - p.z, L = Math.hypot(dx, dz); g.sim(1 / 60, L > 0.8 ? { ...window.T.none(), dir: { x: dx / L, y: 0, z: dz / L }, amount: 0.3 } : window.T.none()); } });
   check('through each gate arch, down the kelp forest\'s main lane and in under the Keeper, wherever a tenth or more of the fish is covered its dark wireframe shows through (skeleton-look)', Object.values(out).every((v) => v.bare === 0), JSON.stringify(out));
@@ -1686,7 +1693,8 @@ check('the fragment in the kelp forest\'s nook is taken up by going round it, as
   check('the window is off (no material is cut), a fish behind a column is covered by it and shows through as its dark wireframe, and in open water the wireframe draws nothing',
     !col.on && col.cut === 0 && colSeen && colSeen.share < 0.8 && colBones && colBones.px >= 100 && openSeen && openSeen.share > 0.97 && openBones && openBones.px === 0,
     JSON.stringify({ col, colSeen, colBones, openSeen, openBones })); }
-{ // the Keeper's ground: no standing column its legs can reach (the tall pillars on the ledge at the rift's mouth aside), and its numbers are the fight's
+{ // the first band's keeper's ground (laid for the crab; the Mason's den is in it since the swap): no standing column its legs can reach (the tall pillars on the ledge at the rift's mouth aside), and its numbers are the crab's fight's at his old size
+  // (the 3rd band's basin is held to the giant's own numbers in tools/swap_checks.mjs)
   const s = await ev(() => { const g = window.__game, F = g.KEEPER_FIGHT; g.startRun(4242); const w = g.world, K = w.keeperGround;
     const cols = g.world.solids.filter((c) => c.top !== undefined && Math.abs(c.r - 0.78) < 1e-6 && K.reach(c.x, c.z, 0.8) && g.world.rift.in(c.x, c.z) < 0);
     return { cols: cols.length, near: g.world.solids.filter((c) => Math.abs(c.r - 0.78) < 1e-6 && Math.hypot(c.x - K.x, c.z - K.z) < 30).length, leash: F.leash, edge: F.edge }; });
@@ -1696,26 +1704,26 @@ check('the fragment in the kelp forest\'s nook is taken up by going round it, as
   check('clearing the Keeper\'s ground moved nothing else in the first band: in five worlds (without the nursery, whose way has turned since) every other piece, solid, site, swarm, jar, fragment, puzzle, the mural, the quiet side\'s plan and the run of chance are as at 2ff5016', r.every((o) => !o.moved.length), JSON.stringify(r.filter((o) => o.moved.length))); }
 { // the beads and the title never sit on each other while a keeper is fought (every keeper: the title steps aside)
   const s = await ev(async () => { const g = window.__game, out = []; g.setMode('look');
-    for (const f of [0, 1, 2, 3]) { g.startRun(4242); if (f) g.enterFloor(f, false); g.run.safe = 1e9; g.run.hush = 1e9; const G = g.guard; if (!G) continue; const yaw = G.mesh.rotation.y, x = G.pos.x + Math.sin(yaw) * 9, z = G.pos.z + Math.cos(yaw) * 9;
+    for (const f of [0, 1, 2, 3]) { g.startRun(4242); if (f) g.enterFloor(f, false); g.run.safe = 1e9; g.run.hush = 1e9; const G = g.guard; if (!G) continue; const K = G.scale || 1, yaw = G.mesh ? G.mesh.rotation.y : G.yaw, x = G.pos.x + Math.sin(yaw) * 9 * K, z = G.pos.z + Math.cos(yaw) * 9 * K; // (the Mason has no mesh of his own: his yaw)
       g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 1.6, z), Math.atan2(G.pos.x - x, G.pos.z - z)); g.cam.yaw = g.rig.yaw + Math.PI; g.cam.pitch = 0.34; g.snap();
       let worst = 0; for (let i = 0; i < 12; i++) { g.sim(0.25, window.T.none()); await new Promise((r) => setTimeout(r, 80));
         const el = document.querySelector('.lettering.where'), shown = +getComputedStyle(el).opacity > 0.05 && !el.classList.contains('aside'), R = el.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect();
-        const hit = [0, 1, 2, 3].some((k) => { const p = G.pos.clone(); p.x += (k - 1.5) * 0.5; p.y += G.kind === 'keeper' ? 3 : 2.1; p.project(g.camera); const sx = st.left + (p.x * 0.5 + 0.5) * st.width, sy = st.top + (-p.y * 0.5 + 0.5) * st.height; return p.z < 1 && sx > R.left - 6 && sx < R.right + 6 && sy > R.top - 6 && sy < R.bottom + 6; });
+        const hit = [0, 1, 2, 3].some((k) => { const p = G.pos.clone(); p.x += (k - 1.5) * 0.5 * K; if (G.kind === 'mason') p.y = g.world.height(p.x, p.z) + 2.9; else p.y += G.kind === 'keeper' ? 3 * K : 2.1; p.project(g.camera); const sx = st.left + (p.x * 0.5 + 0.5) * st.width, sy = st.top + (-p.y * 0.5 + 0.5) * st.height; return p.z < 1 && sx > R.left - 6 && sx < R.right + 6 && sy > R.top - 6 && sy < R.bottom + 6; });
         if (shown && hit) worst++; }
       out.push({ band: f + 1, kind: G.kind, over: worst, aside: document.querySelector('.lettering.where').classList.contains('aside') }); }
     g.setMode('point'); return out; });
   check('while a keeper is fought its beads never sit on the band\'s title, in every band (the title steps aside)', s.length >= 3 && s.every((o) => o.over === 0 && o.aside), JSON.stringify(s)); }
 { // a line about a moment goes when the moment does; the rift's line comes as the Keeper's ground is met, before it takes up
-  const s = await ev(() => { const g = window.__game, S = window.__sight; g.setTeach(true, true); g.startRun(4242); for (const k of ['say:keeper-stomp', 'say:guard']) delete g.teach.learned[k]; /* (the earlier checks have met the Keeper: these two are made unsaid) */ g.run.safe = 1e9; g.run.hush = 1e9; const G = g.guard; const hint = () => document.getElementById('toast').classList.contains('on') ? document.getElementById('hint').textContent : '';
+  const s = await ev(() => { const g = window.__game, S = window.__sight; g.setTeach(true, true); g.startRun(4242); g.enterFloor(2, false); /* (the Keeper's stomp: the 3rd band's since the swap) */ for (const k of ['say:keeper-stomp', 'say:guard']) delete g.teach.learned[k]; /* (the earlier checks have met the keepers: these two are made unsaid) */ g.run.safe = 1e9; g.run.hush = 1e9; const G = g.guard; const hint = () => document.getElementById('toast').classList.contains('on') ? document.getElementById('hint').textContent : '';
     G.state.stomp = { leg: 0, at: G.pos.clone(), stuck: 0.6 }; S.guardEvent('stomp', G.pos.clone()); g.sim(0.1, window.T.none()); const first = hint();
     let t = 0; while (G.state.stomp && G.state.stomp.stuck > 0 && t < 4) { g.sim(0.05, window.T.none()); t += 0.05; } g.sim(0.1, window.T.none()); const after = hint();
     g.startRun(4242); g.run.safe = 1e9; g.run.hush = 1e9; const K2 = g.guard, W = K2.pos, dir = { x: g.world.spawn.x - W.x, z: g.world.spawn.z - W.z }, L = Math.hypot(dir.x, dir.z), x = W.x + dir.x / L * 40, z = W.z + dir.z / L * 40;
     g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 1.6, z), Math.atan2(-dir.x, -dir.z)); g.snap(); let saidAt = null, upAt = null;
     for (let k = 0; k < 160 && upAt === null; k++) { g.sim(0.1, { ...window.T.none(), dir: { x: -dir.x / L, y: 0, z: -dir.z / L }, amount: 0.6 }); const d = Math.hypot(g.rig.pos.x - K2.pos.x, g.rig.pos.z - K2.pos.z);
-      if (saidAt === null && /Something keeps this rift/.test(hint())) saidAt = +d.toFixed(1); if (K2.state.state !== 'idle') upAt = +d.toFixed(1); }
+      if (saidAt === null && /The Mason keeps this rift/.test(hint())) saidAt = +d.toFixed(1); if (!['idle', 'sit'].includes(K2.state.state)) upAt = +d.toFixed(1); } // (the first band's keeper is the Mason since the swap: his line names him)
     return { first, after, stuckFor: +t.toFixed(2), saidAt, upAt, state: g.guard.state.state }; });
   check('"Its spike is stuck in the bed" is shown while the spike is stuck and taken down when it comes free', /spike is stuck/.test(s.first) && !/spike is stuck/.test(s.after) && s.stuckFor < 3, JSON.stringify(s));
-  check('"Something keeps this rift" is shown as the Keeper\'s ground is met, before it takes up', s.saidAt !== null && (s.upAt === null || s.saidAt >= s.upAt), JSON.stringify(s)); }
+  check('"The Mason keeps this rift" is shown as his ground on the first band is met, before he takes up', s.saidAt !== null && (s.upAt === null || s.saidAt >= s.upAt), JSON.stringify(s)); }
 { // small dressing: everything the adventure camera can see before the fog is whole is drawn, turning about, zoomed all the way out
   const s = await ev(async () => { const THREE = await import('three'); const g = window.__game; g.setMode('look'); g.startRun(4242); const w = g.world; g.run.safe = 1e9; const sp = w.spawn, T = w.size; let missing = 0, looked = 0, worst = null;
     const small = new Set(['tuft', 'pebble', 'star', 'urchin', 'clam', 'shard', 'brittle']); const pieces = w.pieces().filter((p) => small.has(p.name));

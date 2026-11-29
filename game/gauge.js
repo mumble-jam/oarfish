@@ -17,7 +17,7 @@ export const GAUGE = {
   settle: 1, measure: 4, // the tour, at each spot: seconds before measuring, and measured
   swim: { amount: 0.55, gentle: true }, // how the fish swims on meanwhile
   spots: ['start', 'bloom', 'sandflat', 'reef', 'kelp', 'keeper'],
-  names: { start: 'start', bloom: 'bloom water', sandflat: 'sand flat', reef: 'reef head', kelp: 'kelp forest (lane)', keeper: "Keeper's ground" },
+  names: { start: 'start', bloom: 'bloom water', sandflat: 'sand flat', reef: 'reef head', kelp: 'kelp forest (lane)', keeper: "Mason's ground" },
   cams: [['look', 'adventure'], ['point', 'plate']],
 };
 

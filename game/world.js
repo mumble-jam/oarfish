@@ -848,7 +848,8 @@ float seaLight(vec2 p, float t) {
   if (keeperW) for (let i = -KG.leash; i <= KG.leash; i++) for (let j = -KG.leash; j <= KG.leash; j++) if (i * i + j * j <= KG.leash * KG.leash && riftIn(keeperW.x + i, keeperW.z + j) + KG.edge <= 0) keeperSpots.push([keeperW.x + i, keeperW.z + j]);
   const keeperReach = (x, z, pad = 0) => keeperSpots.length > 0 && !farFrom(x, z, keeperW.x, keeperW.z, KG.leash + KG.reach + pad) && keeperSpots.some(([a, b]) => !farFrom(x, z, a, b, KG.reach + pad));
   const dropped = []; // the solids of what was left out there, taken out when the band is built
-  const clearNow = (x, z, pad) => sites.every(([sx, sz, r]) => farFrom(x, z, sx, sz, r + pad)) && farFrom(x, z, SPAWN.x, SPAWN.z, 6 + pad) && riftClear(x, z, pad + 1);
+  let basinClaim = null; // (the 3rd band's basin, once the ruins are built: see below)
+  const clearNow = (x, z, pad) => (!basinClaim || farFrom(x, z, basinClaim[0], basinClaim[1], basinClaim[2] + pad)) && sites.every(([sx, sz, r]) => farFrom(x, z, sx, sz, r + pad)) && farFrom(x, z, SPAWN.x, SPAWN.z, 6 + pad) && riftClear(x, z, pad + 1);
   // A column is a stack: a plinth, a moulded base, fluted drums that narrow as they climb, a cushion and a top slab
   // in the district's colour. Where it broke, the break is jagged; where it was sawn (the Narrowing) it is flat.
   // (review polish) coral on a capital sat dead centre on every one that had any. By the order it grew in (no number drawn): one in three is left
@@ -1186,8 +1187,11 @@ float seaLight(vec2 p, float t) {
     goal.y += 4.6;
   }
 
-  // The 3rd band's basin claims its ground now that the band's ruins are built (KEEPER_BASIN): what is laid from here on keeps off it
-  if (keeperW && floor === KEEPER_BASIN.band) sites.push([keeperW.x, keeperW.z, KEEPER_BASIN.claim, 'keeper']);
+  // The 3rd band's basin claims its ground now that the band's ruins are built (KEEPER_BASIN): what is laid from here on from the third run of numbers
+  // (puzzles, fragments, the cleaning station, the mural) keeps off it (`clearNow`); the natural dressing scattered after it is taken out where it stands
+  // there (`keeps`, as for the bloom water: no stream of chance is asked for more); and it is claimed in `sites` once everything is scattered, so that the
+  // hunters, the hooks, the Leeches and the octopus's garden, laid from the built world, keep off it too.
+  if (keeperW && floor === KEEPER_BASIN.band) { basinClaim = [keeperW.x, keeperW.z, KEEPER_BASIN.claim]; keeps.push((x, z) => farFrom(x, z, keeperW.x, keeperW.z, KEEPER_BASIN.claim * 0.75)); }
   // ------------------------------------------------------------ body puzzles: three kinds, each one something only a long body can do,
   // each opening a cache. Nobody has to. Nothing is written by them: what must be done is shown by what moves when the fish begins to
   // do it. They are made of pieces the ruins already had, and placed from the third run of numbers, last of all, so that the rest of
@@ -1528,6 +1532,7 @@ float seaLight(vec2 p, float t) {
     scatter(G.worms, plant({ double: false, shy: 1 }), (grownAt.tubeworms = strew(at([0, 0, 0, 30, 50]), () => byReef(0.8, 4), (x, z) => ({ ...rooted(tonesOf('tubeworms'), 0.8, 1.5)(x, z) }))));
   }
   if (bloom) sites.push([bloom.x, bloom.z, bloom.R, 'bloom']);
+  if (basinClaim) sites.push([...basinClaim, 'keeper']); // the Keeper's basin (KEEPER_BASIN), claimed likewise
   if (quiet) { for (const [x, z, r] of quiet.claimed) sites.push([x, z, r, 'quiet']); for (const c of quiet.colonnade) sites.push([c.x, c.z, 2, 'quiet']); } // the quiet side's ground, claimed likewise
   if (quiet) { // what grows only on the quiet side
     scatter(G.coralHead, plant({ double: false }), (grownAt.coralhead = quietGrown.heads));
