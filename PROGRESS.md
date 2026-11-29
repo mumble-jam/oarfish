@@ -1,3 +1,50 @@
+# The water's looks: other looks for the currents, behind a switch (branch `currents-looks`, from squid-play at 1526e02): progress
+
+The owner, 29 Nov, of the currents trial on the 2nd band: he likes how the current feels and finds the streaks fine, 'maybe there will be more aesthetic options'. Three looks beside today's streaks, one Workbench switch, the streaks still the default. Only how the water is drawn. Sheet: /home/claude/currents-looks-sheet.jpg.
+
+- [x] `game/waterlooks.js`: silk threads, bubble chains, engraver's flow lines; the choice (`waterLook`, `localStorage['oarfish.water']`); the palette by band (`WATERLOOK.tones`, or `hooks.palette`).
+- [x] `game/currentsfx.js`: makes each look the first time it is chosen, fades between them (0.8 s), the streaks' `uOn` fades (identical at full).
+- [x] The switch `Water look: …` (`#dev-water`, main.js, three lines; bench.js lists it beside the currents switch).
+- [x] Checks: `tools/waterlooks_check.mjs` (4, all pass), `tools/waterlooks_read.py`, `tools/waterlooks_sheet.py`; test_quick (all pass, 43 s); fingerprints of all five bands, worlds 1, 7, 4242, against 1526e02, the same to the letter, and band 2 with `--currents` the same.
+
+## How well each reads (adventure camera, 15 m from the current's bank; worlds 4242, 1, 2)
+Measured as the lightness difference (CIE L*) of each look against the very same still with no water drawn (nothing else stepped between them), so a dark ink mark and a pale one count alike. "Whole picture": the mean over the picture (how much of the view says the water moves); "changed": the share of the picture the look changes by 5 L* or more (a difference anyone sees); "where drawn": how strongly each mark stands out.
+
+| current | look | whole picture (mean dL*) | per world 4242 / 1 / 2 | changed by 5 L* or more | where drawn (dL*) |
+|---|---|---|---|---|---|
+| weak | streaks (today) | 0.298 | 0.312 / 0.371 / 0.212 | 2.17% | 7.2 |
+| weak | silk threads | 0.434 | 0.382 / 0.600 / 0.321 | 2.73% | 10.1 |
+| weak | bubble chains | 0.321 | 0.251 / 0.467 / 0.244 | 1.96% | 9.2 |
+| weak | flow lines | 0.358 | 0.344 / 0.434 / 0.296 | 1.78% | 15.0 |
+| strong | streaks (today) | 0.924 | 1.327 / 0.747 / 0.697 | 6.85% | 7.3 |
+| strong | silk threads | 0.951 | 1.208 / 0.841 / 0.805 | 6.14% | 11.6 |
+| strong | bubble chains | 0.544 | 0.717 / 0.480 / 0.436 | 3.16% | 11.7 |
+| strong | flow lines | 0.631 | 0.827 / 0.573 / 0.493 | 3.09% | 15.3 |
+
+Weak water, against the streaks: silk 1.46 times as much of the view, each mark 1.4 times as strong; flow lines 1.2 times, each mark 2.1 times; bubble chains 1.08 times (and less than the streaks in world 4242 and 2), each mark 1.3 times. Strong water: the streaks and the silk about the same; the bubbles and the lines less of the view (fewer, finer marks), each mark stronger.
+
+## Cost (world 4242, the renderer's own count, the scene drawn with the look and with none)
+| look | draw calls | triangles | instances | triangles each |
+|---|---|---|---|---|
+| streaks (today) | 1 | 7,388 | 3,694 | 2 |
+| silk threads | 1 | 10,710 (1.45x) | 1,785 | 6 |
+| bubble chains | 1 | 10,528 (1.43x) | 658 | 16 |
+| flow lines | 1 | 10,608 (1.44x) | 884 | 12 |
+Only the chosen look is drawn (two for the 0.8 s of a switch). Everything moves in the vertex shader: a frame sets five uniforms a look; nothing is made a frame. The threads, chains and lines read the flow map (one texel a metre) in their vertex shader, up to five reads a corner: more vertex work than the streaks (which read none). Not measured in frame time: the software renderer here is too noisy for a difference this size, and nothing has run on a graphics card.
+
+## Decisions (made without George, with the reason)
+- The bubble chains got a string of tiny bubbles through and behind their beads. Beads alone were a sparse scatter of dots that did not read as chains, and hardly at all from 15 m; the string is what makes them read as strung, and far off it is a fine dotted line.
+- Flow lines in pairs of long strokes, not threes of short ones: threes of short strokes read as black needles from above and did not reach the streaks from 15 m (0.24 dL* in world 4242 against 0.31); pairs of longer strokes read as hatching and as water (0.34).
+- Each look keeps a least width in pixels far off and takes less of the fog (0.65; the flow lines 0.4, as ink on the plate). Without both, none of the three reached the streaks from 15 m.
+- They are laid at the streaks' heights (from the bed up through 8 m): laid lower, they fell into a thin band at the horizon from the adventure camera and read worse.
+
+## Not known
+- Nobody has seen them move. The silk's waving, the bubbles' zigzag and rise, and the lines' slow drift were judged from stills only.
+- Whether the bubble chains are readable enough: by the numbers they only just pass the streaks in weak water (in two of three worlds they do not).
+- Close up the flow lines are long dark hairlines that can read as rain or wires rather than water; from above the strong spring's lines cross in a dark thicket.
+- The least widths are in pixels: on a larger or smaller screen the marks are as many pixels wide, so they read alike but are relatively finer on a big screen.
+- The fade between looks and each mark's fade in and out were checked by numbers, not by a flash count.
+
 # The Mason, built beside the Keeper (branch `mason`, from squid-play at e63d5cc): progress
 
 Brief: /home/claude/brief/voice-brief-29nov.md, batch 3 item 1 and George's decisions at its end. Step 1 of two: the Keeper crab still keeps the first rift; the Mason is reached only from the Workbench. Sheet: /home/claude/mason-sheet.jpg.
