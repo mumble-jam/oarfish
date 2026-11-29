@@ -6,9 +6,11 @@
 // What it covers: the page boots with no console error; the front page wakes and F goes full screen and back; Dive dives; a dive starts on each of
 // the five bands; the pause menu's Settings and Keys chapters open; a bite and a shed; a shell picked up; the gauge draws; the interact chip at the
 // crabs' stall, the octopus's den and the Keeper's stone, and a real R at the stall buys; the rift opens and the fish goes down a band; the
-// Workbench's "Bring a Humboldt pack" and "Put a black swallower on my tail" do what they say; the end screen shows and gives the mouse back.
+// Workbench's "Bring a Humboldt pack" and "Put a black swallower on my tail" do what they say; the end screen shows and gives the mouse back;
+// on the 2nd band a current carries the fish and the Workbench switch off stops it; the octopus's label at a dish; the puffer's favour takes one bite.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
+import { batch2Helpers } from './batch2_checks.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 const server = http.createServer((req, res) => {
@@ -159,6 +161,33 @@ await ev(() => { window.__hold = true; const g = window.__game;
   await ev(() => { window.__hold = true; window.__game.setMode('point'); });
   if (!before.locked) console.log('      (this browser did not grant the pointer lock: the release is checked only as "not held")');
   check('the end screen shows, with Dive again on the keyboard, and the mouse is given back', after.end && after.state === 'dead' && after.focus === 'btn-again' && !after.locked && !after.el, JSON.stringify({ before, after })); }
+
+// ---- 9b. the 2nd band's current carries the fish (game/currents.js, the Workbench switch on as shipped), and the switch off stops it
+{ const e0 = errors.length;
+  const s = await ev(() => { const g = window.__game, T = window.T, C = window.__currents, out = {};
+    const band2 = () => { g.startRun(4242); g.run.hush = 0; g.enterFloor(1, false); g.run.safe = 1e9; for (const list of [g.foes.biters, g.foes.anglers || [], g.foes.leeches || [], g.foes.mines || []]) for (const b of list) { b.alive = false; (b.mesh || b.group).visible = false; } g.sim(0.05, T.none()); };
+    band2(); out.on = !!C.cur; const list = C.cur.plan.list.filter((c) => c.tier === 'weak'), c = list.find((x) => x.id === 'trunk') || list.sort((a, b) => b.len - a.len)[0], [x, z] = c.pts[Math.floor(c.pts.length / 2)], w = C.cur.plan.field.at(x, z), ux = w.x / w.speed, uz = w.z / w.speed;
+    const carried = () => { T.put(x, g.world.height(x, z) + 3, z, Math.atan2(-ux, -uz)); g.rig.speed = 0; const a0 = g.rig.pos.x * ux + g.rig.pos.z * uz; g.sim(2, T.none()); return +(((g.rig.pos.x * ux + g.rig.pos.z * uz) - a0) / 2).toFixed(2); }; // metres a second downstream, let be
+    out.let = carried();
+    window.__leaf?.show?.('work'); const btn = document.getElementById('dev-currents'); btn.click(); g.setPaused(false); out.saved = localStorage.getItem('oarfish.currents'); band2(); out.off = !C.cur; out.offLet = carried();
+    btn.click(); g.setPaused(false); out.back = localStorage.getItem('oarfish.currents'); return out; });
+  check('on the 2nd band a weak current carries a fish let be downstream near its speed; the Workbench switch off, the band has none and the fish is not carried; on again as shipped',
+    s.on && s.let > 3.5 && s.saved === '0' && s.off && Math.abs(s.offLet) < 0.6 && s.back === '1' && errors.length === e0, JSON.stringify({ ...s, errors: errors.slice(e0) })); }
+
+// ---- 9c. at the octopus's dishes the shell's printed label shows beside the chip (game/specimen.js), covering nothing
+await batch2Helpers(ev);
+{ const s = await ev(() => { const g = window.__game, B = window.B2; B.fresh(); B.open(); B.over('dish', 6); g.prompt(); const el = document.getElementById('specimen'), S = g.specimen.state;
+    return { shown: !!el && !el.hidden && el.classList.contains('on'), name: el?.querySelector('.nm')?.firstChild?.textContent.trim() || '', wh: el?.querySelector('.wh')?.textContent || '', cost: S.rect?.cost, chip: document.getElementById('prompt').textContent }; });
+  check('at the octopus\'s garden, his dishes holding the shells, the horn\'s dish in reach shows its printed label (its name, "Seventh from the head") beside the chip, covering nothing',
+    s.shown && s.name.toLowerCase() === 'horn' && s.wh.startsWith('Seventh from the head') && s.cost === 0 && /pick this shell/.test(s.chip), JSON.stringify(s)); }
+
+// ---- 9d. the puffer's favour (game/favour.js): it takes one bite, and the next bite costs as ever
+{ const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 0; T.idle(0.2); window.__leaf?.show?.('work'); document.getElementById('dev-favour').click(); g.setPaused(false); T.idle(0.05);
+    const out = { given: g.run.favour, mark: (() => { const el = document.querySelector('#scale .favour-mark'); return !!el && !el.hidden; })() }, s0 = g.run.segs;
+    g.run.safe = 0; g.bite(2, g.rig.spine.length, null, 'biter'); T.idle(0.3); out.first = s0 - g.run.segs; out.left = g.run.favour;
+    g.run.safe = 0; g.bite(2, g.rig.spine.length, null, 'biter'); T.idle(0.3); out.second = s0 - g.run.segs; return out; });
+  check('the Workbench gives the puffer\'s favour (its mark on the gauge); it takes the next bite whole and is spent; the bite after costs its segments',
+    s.given && s.mark && s.first === 0 && !s.left && s.second === 2, JSON.stringify(s)); }
 
 // ---- 10. and nothing anywhere wrote an error
 check('no page error or console error in the whole run', !errors.length, errors.slice(0, 5).join(' | '));

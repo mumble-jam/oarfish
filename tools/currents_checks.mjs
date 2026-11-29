@@ -45,9 +45,9 @@ export async function currentsChecks(ev, check, only = null) {
       const tryIn = (segs, oars, sprint) => { g.run.segs = segs; g.run.debt.whole = segs; g.run.longest = Math.max(g.run.longest, segs); g.buildFish(segs);
         let ax = g.world.wrap(sp.x - g.world.goal.x), az = g.world.wrap(sp.z - g.world.goal.z); const l = Math.hypot(ax, az); ax /= l; az /= l; const x = sp.x + ax * (sp.r1 + 2), z = sp.z + az * (sp.r1 + 2);
         T.put(x, g.world.height(x, z) + 3, z, Math.atan2(-ax, -az)); g.rig.speed = 0; let best = 99;
-        for (let t = 0; t < 14; t += 0.1) { if (oars) { g.run.harmony = 5; g.run.drive = 8; g.rig.tempo = 2.15; } const dx = sp.x - g.rig.pos.x, dz = sp.z - g.rig.pos.z, d = Math.hypot(dx, dz) || 1; best = Math.min(best, d); if (d < sp.r0 - 1) break;
+        for (let t = 0; t < 14; t += 0.1) { if (oars) { g.run.harmony = 5; g.run.drive = 8; g.rig.tempo = 2.15; } else { g.run.harmony = 0; g.run.drive = 0; g.rig.tempo = 1; } const dx = sp.x - g.rig.pos.x, dz = sp.z - g.rig.pos.z, d = Math.hypot(dx, dz) || 1; best = Math.min(best, d); if (d < sp.r0 - 1) break;
           g.sim(0.1, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, sprint }); }
-        return +best.toFixed(1); };
+        return +best.toFixed(1); }; // (no oars is no oars: the voices the trial before left are put out each step, as the oars' are put in; in test_game, where the band's music runs on real time, they had lasted the whole try)
       out.long = tryIn(cur.plan.wants, true, true); out.short = tryIn(cur.plan.wants - 3, true, true); out.sprintOnly = tryIn(cur.plan.wants + 4, false, true); out.oarsOnly = tryIn(cur.plan.wants + 4, true, false);
       out.r0 = sp.r0; out.r1 = sp.r1; return out; }, setup);
     check('the bonus spring\'s strong water: a body as long as it wants gets into the calm eye with the oars and a sprint; three segments shorter, or a sprint alone, or the oars alone, it does not (it is held in the ring)',

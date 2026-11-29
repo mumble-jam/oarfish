@@ -1,3 +1,25 @@
+# Check of the currents trial and the evening batch (branch `qa-currents`, from squid-play at 0a65956; the last full check was 3987862)
+
+The seven suites once each on 0a65956 (b49ea40 the currents, 0a65956 the evening batch, both merged with only their own checks and test_quick), failures sorted into the game's and the checks', then only the failed suite again. No game file changed: every failure was a check.
+
+| suite | first run | after fixes |
+|---|---|---|
+| test_game | 302 pass, 9 fail (about 26 min) | 311 pass (about 27 min) |
+| test_controls | 76 pass | |
+| test_leaf | 36 pass | |
+| test_library | 25 pass | |
+| test_boss | 42 pass | |
+| test_teach | 12 pass | |
+| test_title | 61 pass | |
+
+- [x] Five fingerprint checks (the mix against b767049, the crater against fc9fc84, the garden against 09401c4, the ruined tables against a6de0e5, the young Tail-biters against 58001aa): **the check was out of date** (0a65956, the eels' wall taken away). Each already passed `--leave tables,meadow` and the fingerprints matched to the letter; only the count of pieces printed at the end of each line differed (it counted every piece, the rim's 37 to 43 stones too). `digest.mjs` now counts, under `--leave`, only the pieces it fingerprints. Nothing else in the line changed, and `--leave tables` alone prints what it printed before (the tables kept their counts).
+- [x] "clearing the Keeper's ground moved nothing else" (`keeper_ground_fn.mjs` against 2ff5016): **out of date** (0a65956, the same stones). It left out the market tables as kelp_fn does but not the meadow's rim; it now leaves out every piece within 0.9 m of the meadow's ring too, as kelp_fn and `digest --leave meadow`. Nothing else moved in five worlds.
+- [x] "the puffer's circle ... its middle no longer gives the breath back" (test_game): **out of date in a way the batch's own rewrite missed** (0a65956). It asked that a winded fish left 2 s in the finished circle's middle has less than a full bar; but with nothing hunting the bar fills by itself in 1.2 s, so it could never pass (and the old version, which asked for a full bar, proved nothing either). It now keeps the fish hunted for those 2 s (`run.hunted`), where the bar refills only at `STAMINA.regen`: 0.92 after 2 s, where the old breath-back gave 1 at once.
+- [x] "the bonus spring's strong water ... a sprint alone ... does not" (currents_checks, in test_game): **the check was wrong** (b49ea40), not the game. Alone (`currents_check.mjs strong`) it passed (10.8 m off the eye); in test_game a sprint alone got into the eye (3.3 m). Its "sprint alone" try ran straight after the oars' tries without putting their voices out, and in test_game the band's music is playing, so the beat the voices fade on is real time and they lasted the whole try. It now puts the oars out each step of a no-oars try, as it puts them in for an oars try (11.5 m off the eye in the suite). Written into CLAUDE.md's *Things that break quietly*.
+- [x] Chance, passed on the identical re-run: game "the show left to itself for minutes ... goes on through several acts" (the 4-segment show had 3 acts where 4 are asked; 5 on the re-run): the known idle-show act count. The black swallower's column check passed both times.
+- [x] Not met, as warned: no older check bit a fish holding a favour (the favour is given only by the Workbench or a finished circle, and `startRun` clears it); the shed of one segment raised nothing.
+- [x] `tools/test_quick.mjs`, three more checks (19 in all): on the 2nd band a weak current carries a fish let be (4.8 m/s), and the Workbench switch off leaves the band with none and the fish uncarried (then on again); at the octopus's dishes the horn's label shows beside the chip covering nothing; the Workbench's favour takes one bite whole and the next costs its two. 47 s against 41 s for the old set in the same sitting.
+
 # The batch of 29 Nov evening: bribe, the garden's order kept, the shell's label, the eels without their wall, the puffer's favour (branch batch2, from squid-play at e8e2077): progress
 
 Brief: /home/claude/brief/batch-29nov-evening.md, items 1 to 5. Sheet: /home/claude/batch2-sheet.jpg. Checks: `tools/batch2_checks.mjs` (in test_game; alone `node tools/batch2_check.mjs [page] [node] [--shots] [--before <dir>]`), `tools/meadow_fn.mjs` (Node).
@@ -7,7 +29,7 @@ Brief: /home/claude/brief/batch-29nov-evening.md, items 1 to 5. Sheet: /home/cla
 - [x] 3. The shell's label (`specimen.js`): a printed specimen card beside the chip at his dishes (the shell in reach, or the one picked with where it lies and where it would go), and at the crabs' stall with the price.
 - [x] 4. The garden eels' meadow without its wall: the rim's stones gone; sea grass and eelgrass, low at the rim and fuller and thinner outward, a few low tufts among the holes.
 - [x] 5. The puffer's favour (`favour.js`): the finished circle gives the next bite for nothing; the old breath-back is gone.
-- [ ] The seven suites (a separate job runs them).
+- [x] The seven suites (a separate job ran them: see the check above).
 
 ## For the admin's Activities page
 - **The octopus's garden**: bring your head to his den and ask him to lay out your shells (5 discs to begin); pick a shell, then the dish it should go to (each dish is a place on your body, the head end by the stone head); a label shows each shell's name, what it does worn and shed, and which place the dish stands for. When you swim away, your shells come back to you in the order you laid out, and he takes his 5 discs if you moved anything (nothing moved, nothing taken). You can also finish at once at his den: "take your shells back". A bite or growing while they lie in his dishes also brings them back in your order.

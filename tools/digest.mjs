@@ -7,7 +7,8 @@
 //   node tools/digest.mjs --leave tables 4242 0                      leaves out every piece and instance within 2.6 m of a sand-flat market table (the three
 //                                                                     nobody keeps were laid as ruins on 28 Nov, garden2; everything else must still be the same)
 //   node tools/digest.mjs --leave tables,meadow 4242 0               and every piece within 0.9 m of the garden eels' meadow's ring, where the cistern's rim stood
-//                                                                     until 29 Nov (batch2)
+//                                                                     until 29 Nov (batch2); the count of pieces at the end of the line is then of what is left in
+//                                                                     (it counted every piece, so the rim's stones gone showed there though the fingerprint matched)
 // One line to a world. What goes into it: the world's size, start and way down; the bed (its height, the height as drawn, and the mesh that is
 // drawn, from five places); every piece that is scattered, with its turn and its tint; every other instanced thing, cloud and swarm fish included;
 // what is solid; the ground that places claim; swarms, puzzles, fragments, cleaning stations, the mural, jars, pilot fish, chimes, hunters' seats;
@@ -71,7 +72,7 @@ for (const seed of seeds) for (const band of bands) {
   out.chance = text([w.rand(), w.rand(), w.rand(), w.openSpot(), w.openSpot(10)]);
   for (const k of without) delete out[k];
   const failed = Object.entries(out).filter(([, v]) => v.startsWith('could not')).map(([k, v]) => `${k} ${v}`);
-  console.log(`seed ${seed} band ${band + 1}  ${size} m  ${text(out)}  (${w.pieces().length} pieces, ${solids.length} solid, ${w.schools.length} swarms)${failed.length ? `  NOT IN IT: ${failed.join('; ')}` : ''}`);
+  console.log(`seed ${seed} band ${band + 1}  ${size} m  ${text(out)}  (${w.pieces().filter((p) => !skip(p.x, p.z)).length} pieces, ${solids.length} solid, ${w.schools.length} swarms)${failed.length ? `  NOT IN IT: ${failed.join('; ')}` : ''}`);
   if (parts) console.log('   ' + Object.entries(out).map(([k, v]) => `${k} ${v}`).join('  '));
   w.dispose();
 }

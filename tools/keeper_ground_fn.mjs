@@ -25,7 +25,8 @@ export async function keeperGround({ seeds = [1, 2, 3, 777, 4242], ref = '2ff501
     const a = was.build(seed, 0, { nursery }).world, b = now.build(seed, 0, { nursery }).world, K = b.keeperGround;
     const near = (p) => K.reach(p.x, p.z, margin + 1.6), key = (p, grass) => v([p.name, p.x, p.y, p.z, ...(grass && p.name === 'kelp' ? [] : [p.sx, p.sy, p.sz])]);
     // (the sand flat's three ruined market tables and the stall, garden2: laid again on purpose with the same numbers drawn; left out here as in kelp_fn.mjs)
-    const ruin = (w) => { const T = w.quiet?.sandflat?.tables || []; return (p) => T.some((t) => Math.hypot(p.x - t.x, p.z - t.z) < 2.6); }, ra0 = ruin(a), rb0 = ruin(b);
+    // (and the stones of the cistern's rim round the garden eels, taken away on 29 Nov, batch2: every piece within 0.9 m of the meadow's ring, as digest.mjs --leave meadow and kelp_fn.mjs)
+    const ruin = (w) => { const T = w.quiet?.sandflat?.tables || [], M = w.quiet?.sandflat?.meadow; return (p) => T.some((t) => Math.hypot(p.x - t.x, p.z - t.z) < 2.6) || (M && Math.abs(Math.hypot(p.x - M.x, p.z - M.z) - M.r) < 0.9); }, ra0 = ruin(a), rb0 = ruin(b);
     const pa = polished(a), pb = polished(b), A = a.pieces().filter((p) => !pa(p) && !ra0(p)), B = b.pieces().filter((p) => !pb(p) && !rb0(p)), moved = [];
     if (v(A.filter((p) => !near(p)).map((p) => key(p))) !== v(B.filter((p) => !near(p)).map((p) => key(p)))) moved.push('pieces outside its ground');
     const had = new Map(); for (const p of A.filter(near)) had.set(key(p, true), (had.get(key(p, true)) || 0) + 1);
