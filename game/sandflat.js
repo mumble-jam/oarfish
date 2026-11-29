@@ -341,7 +341,7 @@ export function createSandflat(scene, world, hooks) {
     if (m.wait > 0) m.wait -= dt;
     const open = !m.busy && m.trades < K.trades && playing && !state.rest && m.wait <= 0, gold = '#f3c24c';
     const d = open ? reachOf(head.x, head.y, head.z, table.x, tableTop, table.z, table.size) : Infinity;
-    m.offer = d < INTERACT.reach ? { kind: 'market', verb: 'buy the shell', word: 'Buy', x: table.x + off.x, y: tableTop + 0.9, z: table.z + off.z, d, act: buy } : null;
+    m.offer = d < INTERACT.reach ? { kind: 'market', verb: 'buy the shell', word: 'Buy', x: table.x + off.x, y: tableTop + 0.9, z: table.z + off.z, d, act: buy, type: crabs[crabs.length - 1]?.a.rig.worn?.kind, price: priceNow() } : null; // (type, price: what the shell's label shows, specimen.js)
     if (m.offer) { holdGlow.position.set(table.x, tableTop + 0.35, table.z); holdGlow.material.color.set(gold); }
     holdGlow.material.opacity = damp(holdGlow.material.opacity, m.offer ? INTERACT.glow : 0, 8, dt);
     // the shell coming down off the body to the head of the line

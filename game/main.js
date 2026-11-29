@@ -31,6 +31,8 @@ import { createShow } from './figures.js';
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
 import { createBribe, BRIBE } from './bribe.js';
+import { createSpecimen, SPECIMEN } from './specimen.js';
+import { FAVOUR, createFavourMark, createFavourFx } from './favour.js';
 import { createCrater, CRATER } from './crater.js';
 import { createTrack, TRACK } from './lengthtrack.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
@@ -1022,13 +1024,46 @@ export async function start(saved = {}) {
       else if (!tut.on && !teach.learned.shed && foes.state.stalked > 0 && run.segs - shedN() >= MIN_SEGS) { const tail = rig.joints[rig.joints.length - 1]; p = { keys: [padOn ? pb('shed') : kb('shed')], verb: 'shed your tail', at: [tail.x, tail.y + 1.2, tail.z] }; }
       else if (!tut.on && !teach.learned.down && world.rift && guard?.done && world.rift.in(rig.pos.x, rig.pos.z) > world.rift.ledge - 1) p = { keys: [padOn ? pb('dive') : kb('dive')], verb: 'dive into the rift', at: [rig.pos.x, rig.pos.y - 1.7, rig.pos.z] }; // over the open rift, the first time
     }
-    if (!p) { if (promptKey) { promptKey = ''; promptEl.classList.remove('on'); } return; }
+    if (!p) { if (promptKey) { promptKey = ''; promptEl.classList.remove('on'); } specimenStep(io, null); return; }
     const key = p.keys.join('|') + p.verb;
     if (key !== promptKey) { promptKey = key; promptEl.innerHTML = `<div class="in">${p.keys.map((k) => (k === 'or' ? '<i>or</i>' : `<kbd>${k}</kbd>`)).join('')}<span>${p.verb}</span></div>`; promptEl.classList.add('on'); }
     proj.set(rig.pos.x + wrapD(p.at[0] - rig.pos.x), p.at[1], rig.pos.z + wrapD(p.at[2] - rig.pos.z)).project(camera);
     const w = stage.clientWidth, h = stage.clientHeight, off = proj.z > 1;
     promptEl.style.opacity = off ? 0 : '';
-    promptEl.style.transform = `translate(${clamp((proj.x * 0.5 + 0.5) * w, 90, w - 90).toFixed(1)}px, ${clamp((-proj.y * 0.5 + 0.5) * h, 120, h - 170).toFixed(1)}px)`;
+    const chipX = clamp((proj.x * 0.5 + 0.5) * w, 90, w - 90), chipY = clamp((-proj.y * 0.5 + 0.5) * h, 120, h - 170);
+    promptEl.style.transform = `translate(${chipX.toFixed(1)}px, ${chipY.toFixed(1)}px)`;
+    specimenStep(io, off ? null : { x: chipX, y: chipY });
+  }
+  // the shell's label beside the chip (specimen.js; George, 29 Nov: a tooltip of the shell's effects while sorting at the octopus's garden): at his
+  // dishes while they hold the shells, the shell in the dish in reach, or the one picked (with the dish in reach as where it would go); at the hermit
+  // crabs' stall, the shell on offer and its price. Placed clear of the chip, the dishes it is about, the fish's body and the HUD, from either camera
+  const specimen = createSpecimen(stage), spV = new THREE.Vector3(), spU = new THREE.Vector3();
+  function specimenInfo(io) {
+    const S = garden?.state;
+    if (S && S.mode === 'open' && !S.hide.on && run.state === 'play' && !paused) {
+      const n = garden.debug.slots(), at = io && io.kind === 'dish' ? io.i : null, goes = (i) => (i + 1) * SLOT_EVERY > run.segs - shedN();
+      if (S.sel !== null && S.cur[S.sel]) { const to = at ?? S.sel; return { type: S.cur[S.sel], picked: true, n, from: S.sel, at: to, swap: to !== S.sel ? S.cur[to] || null : null, shed: goes(to) }; }
+      if (at !== null && S.cur[at]) return { type: S.cur[at], n, at, shed: goes(at) };
+    }
+    if (io && io.kind === 'market' && io.type && SHELLS[io.type]) return { type: io.type, price: io.price };
+    return null;
+  }
+  function specimenStep(io, chip) {
+    const info = specimenInfo(io); let at = null;
+    const w = stage.clientWidth, h = stage.clientHeight, toPx = (x, y, z, r) => { spV.set(rig.pos.x + wrapD(x - rig.pos.x), y, rig.pos.z + wrapD(z - rig.pos.z)); spU.copy(spV).addScaledVector(camera.up, r); spV.project(camera); spU.project(camera); if (spV.z > 1) return null; const px = (spV.x * 0.5 + 0.5) * w, py = (-spV.y * 0.5 + 0.5) * h; return [px, py, Math.max(10, Math.hypot((spU.x * 0.5 + 0.5) * w - px, (-spU.y * 0.5 + 0.5) * h - py))]; };
+    const avoid = [];
+    if (info) {
+      const chipBox = chip && promptEl.firstElementChild?.getBoundingClientRect(), sb = stage.getBoundingClientRect();
+      if (chip) at = { x: chip.x, y: chip.y, w: chipBox?.width || 160, h: chipBox?.height || 26 };
+      for (const j of rig.joints) { const c = toPx(j.x, j.y, j.z, SPECIMEN.body); if (c) avoid.push(c); }
+      { const c = toPx(rig.snout.x, rig.snout.y, rig.snout.z, SPECIMEN.body); if (c) avoid.push(c); }
+      if (info.n) for (const i of new Set([info.at, info.from].filter((v) => v != null))) { const d = garden.debug.dishes[i], o = garden.debug.off, c = toPx(d.x + o.x, d.top, d.z + o.z, SPECIMEN.dish); if (c) avoid.push(c); }
+      if (!at && info.n) { const d = garden.debug.dishes[info.from ?? info.at], o = garden.debug.off, c = toPx(d.x + o.x, d.top + 0.9, d.z + o.z, 0); if (c) at = { x: c[0], y: c[1], w: 0, h: 0 }; } // a shell picked with nothing in reach: beside its dish
+      var boxes = ['scale', 'toast', 'btn-act', 'btn-shed', 'btn-dash', 'btn-rise', 'btn-dive', 'stamina'].map((id) => $(id)).filter((e) => e && e.offsetParent !== null && getComputedStyle(e).opacity !== '0')
+        .map((e) => { const r = e.getBoundingClientRect(); return { l: r.left - sb.left - 6, t: r.top - sb.top - 6, r: r.right - sb.left + 6, b: r.bottom - sb.top + 6 }; }).filter((r) => r.r > r.l && r.b > r.t);
+    }
+    specimen.update(info, at, avoid, boxes || []);
+    specimen.state.avoid = avoid; specimen.state.at = at;
   }
   function card(name, depth) { $('card-name').textContent = name; $('card-depth').textContent = depth; $('card').classList.add('on'); cardT = 3.2; }
   function pulse(kind) { stage.classList.remove('hurt', 'grow'); void stage.offsetWidth; stage.classList.add(kind); }
@@ -2597,3 +2632,4 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep }, fryCrest: { value: fryCrest }, crest: { value: crest }, phraseStep: { value: () => phraseStep(run.debt) } }); // young fry and the debt (fry.js)
   return true;
 }
+  Object.defineProperties(window.__game, { specimen: { value: specimen }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)
