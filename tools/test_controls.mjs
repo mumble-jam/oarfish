@@ -45,7 +45,7 @@ await page.addInitScript(() => { window.__noNursery = true;
   Object.defineProperty(Navigator.prototype, 'hid', { configurable: true, get: () => ({ getDevices: async () => (window.hidRemembered ? [sense] : []), requestDevice: async () => (window.hidPick ? [sense] : []), addEventListener(type, f) { window.hidHeard.push([type, f]); } }) });
   window.hidUnplug = () => { for (const [type, f] of window.hidHeard) if (type === 'disconnect') f({ device: sense }); };
 });
-await page.addInitScript(() => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); if (!f.mode) localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode: 'point' })); } catch {} }); // made on the plate camera, the default when this was written: ask for it, unless a camera was chosen in this page
+await page.addInitScript(() => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); if (!f.mode) f.mode = 'point'; if (!Number.isFinite(f.shed)) f.shed = 3; localStorage.setItem('oarfish.feel', JSON.stringify(f)); } catch {} }); // (and a shed of three, the Settings dial "Shed" at three: the checks here were written when every shed gave up three; shed_checks.mjs tries one and two) // made on the plate camera, the default when this was written: ask for it, unless a camera was chosen in this page
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__ready === true', null, { timeout: 90000 });
 await page.evaluate(() => { window.__hold = true; });

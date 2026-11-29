@@ -34,7 +34,7 @@ import { INTERACT, pick as pickOffer } from './interact.js';
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
-const START_SEGS = 10, MIN_SEGS = 4, MAX_SEGS = 26, SHED_COST = 3;
+const START_SEGS = 10, MIN_SEGS = 4, MAX_SEGS = 26, SHED_COST = 1, SHED_MOST = 3; // SHED_COST: segments a shed tail gives up as shipped (the owner, 29 Nov: 'try 1 instead of 3'; it was 3); the Settings dial "Shed" sets it from 1 to SHED_MOST (feel.shed). Shedding needs MIN_SEGS + that many: what is left is never under MIN_SEGS, as when it was 3 (7 needed)
 // Length is the dive's money, and these are its prices, all in one place.
 //   cost    fish to grow one segment: the first figure at the starting length and below, the second at one short of the longest, along a curve
 //           bent by `bend` (1 is a straight line; more keeps it cheap for longer). A bitten fish grows back fast; a long one needs the big
@@ -72,7 +72,7 @@ const MUSIC_KEYS = ['dream', 'energy', 'menace', 'react', 'swing', 'band'];
 const SHIPPED_MUSIC = { all: { dream: 60, energy: 50, menace: 50, react: 70, swing: 60, band: 50 }, zones: {} };
 // Every dive is built from one number, its seed, drawn afresh each time. Players never see it; the checks start a dive
 // from a known one (`startRun(4242)`) so that they stand in the same world every run.
-const SHIPPED_FEEL = { assist: 60, mode: 'look', look: 50, rumble: 70, shake: FEEL.shake.shipped }; // help with wrapping a swarm; which controls a new player gets (George: the adventure camera, by default; a camera chosen is kept in localStorage['oarfish.feel'].mode); look speed
+const SHIPPED_FEEL = { assist: 60, mode: 'look', look: 50, rumble: 70, shake: FEEL.shake.shipped, shed: SHED_COST }; // help with wrapping a swarm; which controls a new player gets (George: the adventure camera, by default; a camera chosen is kept in localStorage['oarfish.feel'].mode); look speed
 // The two views. 'point' is the plate: high, far and flat, and the mouse says where to swim. 'look' is the
 // adventure camera: nearer and wider, free to drop below the fish, and the mouse (or the right stick) turns it.
 const VIEW = { point: { fov: 30, k: 1, low: 0.16 }, look: { fov: 40, k: 0.66, low: -0.3 } };
@@ -328,7 +328,7 @@ export async function start(saved = {}) {
   const end = { kind: null, swap: 0, quake: 0, vista: 0, turn: 0, burst: -9 };
   const cine = () => run.state === 'opening' || run.state === 'rise' || run.state === 'surface' || run.state === 'closing';
   const cam = { yaw: 0.62, pitch: PLATE_LEVEL, zoom: 1, dist: 15, fit: 1, fov: VIEW.point.fov, k: 1, pull: 1, ease: null };
-  const feel = { assist: SHIPPED_FEEL.assist / 100, mode: 'point', look: SHIPPED_FEEL.look / 100, rumble: SHIPPED_FEEL.rumble / 100, shake: SHIPPED_FEEL.shake / 100 };
+  const feel = { assist: SHIPPED_FEEL.assist / 100, mode: 'point', look: SHIPPED_FEEL.look / 100, rumble: SHIPPED_FEEL.rumble / 100, shake: SHIPPED_FEEL.shake / 100, shed: SHIPPED_FEEL.shed };
   const focus = new THREE.Vector3();
   const game = {
     safe: () => run.safe > 0 || run.hush > 0 || run.state !== 'play', // (hush: kept from harm without showing it, for a testing tool. It is not `safe`, which shows: the calm sign, tail.js. The idle show does not use it: George wants a fish hurt while it performs to be hurt)
@@ -508,7 +508,7 @@ export async function start(saved = {}) {
   }
   // the three lines about biters, shedding and ramming; each said once
   function teachBiters(how = dev === 'pad' ? 'pad' : touch ? 'touch' : feel.mode) {
-    if (!said.has('biters')) { say('biters', 'Biters go for your tail and fear your head. Coil up, face them, or close a loop round them.', 9); say('shed', `${{ pad: pb('shed'), touch: 'Shed', look: kb('shed'), point: kb('shed') }[how]} drops your tail as bait, for three segments. Hunters go to it: ram them there, or wrap them.`, 9); }
+    if (!said.has('biters')) { say('biters', 'Biters go for your tail and fear your head. Coil up, face them, or close a loop round them.', 9); say('shed', `${{ pad: pb('shed'), touch: 'Shed', look: kb('shed'), point: kb('shed') }[how]} drops your tail as bait, for ${segsWord(shedN())}. Hunters go to it: ram them there, or wrap them.`, 9); }
     if (!said.has('ram')) say('ram', `${{ pad: `Tap ${pb('sprint')}`, touch: 'Tap Dash', look: `Tap ${kb('sprint')}`, point: `Tap ${kb('sprint')}` }[how]} to dash. Dash head-first into a biter and you break it.`, 8);
   }
   // the length gauge (lengthtrack.js): the plate's scale bar, as shell slots
@@ -726,21 +726,27 @@ export async function start(saved = {}) {
     logFeel({ what: 'bite', freeze: run.freeze, joint, segs: run.segs, at: run.time });
   }
   const feelLog = [], logFeel = (e) => { feelLog.push(e); if (feelLog.length > 20) feelLog.shift(); }; // for the checks: each bite feel and shed, as it happened
+  // how many segments a shed gives up: the Settings dial "Shed" (feel.shed, 1 to SHED_MOST, kept in localStorage['oarfish.feel'].shed; SHED_COST as shipped).
+  // Read at each shed, so a change applies from the next one. Everything else about a shed is as it was with three: the bait lasts as long (foes.js,
+  // 7 s), calls as far, holds a hunter as long, the Keeper eats it as long; the burst of speed is the same; a shell goes with it if it rode on the part shed
+  const shedN = () => clamp(Math.round(feel.shed) || SHED_COST, 1, SHED_MOST);
+  const segsWord = (n) => `${['no', 'one', 'two', 'three'][n] || n} ${n === 1 ? 'segment' : 'segments'}`;
   function shed() {
     if (run.state !== 'play') return;
     if (letGo('shed')) return; // with a fragment in its coils the tail cannot be shed: the key lets the load go instead
     if (foes.state.stalked > 0) know('shed');
-    if (run.segs - SHED_COST < MIN_SEGS) { tell('Too short to shed your tail.', 3, { kind: 'warn' }); return; }
-    const worn = run.shells.find((s) => s.seg > run.segs - SHED_COST); // a shell on the part being shed goes with it, and the bait takes its power
+    const n = shedN();
+    if (run.segs - n < MIN_SEGS) { tell('Too short to shed your tail.', 3, { kind: 'warn' }); return; }
+    const worn = run.shells.find((s) => s.seg > run.segs - n); // a shell on the part being shed goes with it, and the bait takes its power (shed one segment, that is only when the last segment carries one)
     const piece = foes.spawnPiece(rig.joints[rig.spine.length], 'decoy', worn ? worn.type : null);
-    tail.cut(SHED_COST, tail.markOf('shed'), piece, worn ? [worn] : []); // the bait is the tail itself (tail.js)
-    run.segs -= SHED_COST; debtSpend(run.debt, SHED_COST); run.safe = 0.9; rig.boost = 1.6; // spent on purpose: not owed back
+    tail.cut(n, tail.markOf('shed'), piece, worn ? [worn] : []); // the bait is the tail itself (tail.js)
+    run.segs -= n; debtSpend(run.debt, n); run.safe = 0.9; rig.boost = 1.6; // spent on purpose: not owed back
     trimShells();
     if (worn) throwShell(piece, worn.type);
     buildFish(run.segs);
     moment('shed');
     music.snap(); // a crisp snap and a bright note in the band's chord (FEEL.shed); no freeze, nothing waits
-    logFeel({ what: 'shed', freeze: run.freeze, segs: run.segs, at: run.time, boost: rig.boost });
+    logFeel({ what: 'shed', freeze: run.freeze, segs: run.segs, at: run.time, boost: rig.boost, n });
   }
   // ---- shells: which segments can carry one, taking one, losing one, and what one does to a bait
   function shellsChanged() { // after any change to what is worn
@@ -995,7 +1001,7 @@ export async function start(saved = {}) {
       else if (L === 'hoop' && near(N.hoops[tut.step], 14)) { const h = N.hoops[tut.step], a = tut.step === 1 ? 'rise' : 'dive'; p = { keys: [padOn ? pb(a) : kb(a)], verb: a, at: [h.x, h.y + h.r + 0.9, h.z] }; }
       else if (L === 'pen' && near(world.schools[0], 12)) { const c = world.schools[0]; p = { keys: padOn ? [pb('wrap')] : feel.mode === 'look' ? ['Left mouse', 'or', kb('wrapL'), kb('wrapR')] : [kb('wrapL'), kb('wrapR')], verb: 'hold, and go round', at: [c.x, c.y + 1.5, c.z] }; }
       else if (L === 'jar' && near(N.jar, 13)) p = { keys: [padOn ? pb('sprint') : kb('sprint')], verb: 'dash into it', at: [N.jar.x, N.jar.y + N.jar.size + 0.8, N.jar.z] };
-      else if (!tut.on && !teach.learned.shed && foes.state.stalked > 0 && run.segs - SHED_COST >= MIN_SEGS) { const tail = rig.joints[rig.joints.length - 1]; p = { keys: [padOn ? pb('shed') : kb('shed')], verb: 'shed your tail', at: [tail.x, tail.y + 1.2, tail.z] }; }
+      else if (!tut.on && !teach.learned.shed && foes.state.stalked > 0 && run.segs - shedN() >= MIN_SEGS) { const tail = rig.joints[rig.joints.length - 1]; p = { keys: [padOn ? pb('shed') : kb('shed')], verb: 'shed your tail', at: [tail.x, tail.y + 1.2, tail.z] }; }
       else if (!tut.on && !teach.learned.down && world.rift && guard?.done && world.rift.in(rig.pos.x, rig.pos.z) > world.rift.ledge - 1) p = { keys: [padOn ? pb('dive') : kb('dive')], verb: 'dive into the rift', at: [rig.pos.x, rig.pos.y - 1.7, rig.pos.z] }; // over the open rift, the first time
     }
     if (!p) { if (promptKey) { promptKey = ''; promptEl.classList.remove('on'); } return; }
@@ -1092,7 +1098,7 @@ export async function start(saved = {}) {
     nowPlaying(dt);
     // the plate's scale bar is the health bar, drawn as shell slots (lengthtrack.js); over an open rift its dark end is what the rift will take
     track.update(dt, { segs: run.segs, food: run.segs >= MAX_SEGS ? 0 : run.food / growCost(run.segs, mods.food), toll: tollHere(), low: run.segs <= MIN_SEGS + 2, shells: run.shells, metres: bodyMetres() });
-    $('btn-shed').disabled = run.segs - SHED_COST < MIN_SEGS;
+    $('btn-shed').disabled = run.segs - shedN() < MIN_SEGS;
     // marker to the rift or the palace, or to whatever the nursery is teaching. No player sees it (George: 'the player should explore everything on their
     // own'): it is a testing tool, 'Show the marker to the rift', for the people building the game
     prompt();
@@ -1937,6 +1943,11 @@ export async function start(saved = {}) {
     const setAssist = () => { feel.assist = +as.value / 100; fp.assist = +as.value; store.set('oarfish.feel', fp); };
     as.addEventListener('input', setAssist);
     feel.assist = +as.value / 100;
+    const sd = $('f-shed'); // "Shed: segments given up" (1 to SHED_MOST): read at the next shed; kept as the other settings are
+    sd.value = Number.isFinite(fp.shed) ? clamp(Math.round(fp.shed), 1, SHED_MOST) : SHIPPED_FEEL.shed;
+    const setShed = () => { feel.shed = clamp(Math.round(+sd.value), 1, SHED_MOST); fp.shed = feel.shed; store.set('oarfish.feel', fp); };
+    sd.addEventListener('input', setShed);
+    feel.shed = clamp(Math.round(+sd.value), 1, SHED_MOST);
   }
 
   // what the player is asking for this frame
@@ -2513,6 +2524,7 @@ export async function start(saved = {}) {
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read
   };
+  Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
   Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try
   Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep }, fryCrest: { value: fryCrest }, crest: { value: crest }, phraseStep: { value: () => phraseStep(run.debt) } }); // young fry and the debt (fry.js)

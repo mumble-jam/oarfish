@@ -68,7 +68,7 @@ const hits = [
   ['box jelly sting (kelpwood.js)', `${BJ.cost.join(', ')}, never below ${BJ.keep}`, 'band 0, the kelp forest'],
 ];
 for (const [k, n, where] of hits) line(`${k.padEnd(32)} ${n.padEnd(46)} ${where}`);
-line(`Spent on purpose (not hits, never owed): shedding the tail ${SHED_COST}; a rift's toll ${LENGTH.toll.part} of every segment over ${LENGTH.toll.over}, at least ${LENGTH.toll.least}, never below ${LENGTH.toll.keep}.`);
+line(`Spent on purpose (not hits, never owed): shedding the tail ${SHED_COST} as shipped (the Settings dial: 1 to 3); a rift's toll ${LENGTH.toll.part} of every segment over ${LENGTH.toll.over}, at least ${LENGTH.toll.least}, never below ${LENGTH.toll.keep}.`);
 
 // ---- the trap today, in the first band
 head('3. The trap today: the first band with its small swarms eaten');

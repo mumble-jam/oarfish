@@ -81,8 +81,8 @@ await ev(() => { window.__hold = true; const g = window.__game;
 // ---- 5. one bite and one shed
 { const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 0; T.idle(0.2); const before = g.run.segs;
     g.bite(2, g.rig.spine.length, null, 'biter'); T.idle(0.3); const bitten = g.run.segs; g.run.safe = 0; g.shed(); T.idle(0.3);
-    return { before, bitten, shed: g.run.segs, decoys: g.foes.pieces.filter((p) => p.kind === 'decoy').length, boost: g.rig.boost > 0, state: g.run.state }; });
-  check('a bite at the tail takes its segments, and a shed costs three and leaves a decoy, the fish dashing off', s.bitten === s.before - 2 && s.shed === s.bitten - 3 && s.decoys === 1 && s.boost && s.state === 'play', JSON.stringify(s)); }
+    return { before, bitten, n: g.feel.shed, shed: g.run.segs, decoys: g.foes.pieces.filter((p) => p.kind === 'decoy').length, boost: g.rig.boost > 0, state: g.run.state }; });
+  check('a bite at the tail takes its segments, and a shed costs what the Settings dial "Shed" says (one as shipped) and leaves a decoy, the fish dashing off', s.n === 1 && s.bitten === s.before - 2 && s.shed === s.bitten - s.n && s.decoys === 1 && s.boost && s.state === 'play', JSON.stringify(s)); }
 
 // ---- 6. a shell picked up, and the gauge drawing it
 { const s = await ev(() => { const g = window.__game, T = window.T; T.calm(21, 10); g.dropShells(); g.run.safe = 1e9; T.idle(0.4); const it = g.field.items.filter((x) => !x.kelp)[0];

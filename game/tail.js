@@ -184,8 +184,10 @@ export function createTail(api) {
     // it writhes for a while (TAIL.piece.writheFor); while it is bait it never quite stops, and jerks now and then, so it reads as the lure (FEEL.shed.twitch)
     const wr = TAIL.piece.writhe * (bait ? Math.max(Math.exp(-p.age / TAIL.piece.writheFor), TW.floor) : Math.exp(-p.age / TAIL.piece.writheFor)) * Math.min(1, p.age * 6);
     const jk = bait ? TW.jerk * Math.exp(-((p.age + p.ph * 0.1) % TW.every) / TW.snap) : 0; p.jerkK = jk;
-    for (let k = p.M + 1; k < p.N; k++) {
-      qa.setFromAxisAngle(AY, p.curl * c + wr * Math.sin(p.age * 9 - (k - p.M) * 0.9 + p.ph) + jk * Math.sin((k - p.M) * 1.3 + p.ph));
+    // a piece of one or two segments (a shed of one, the Settings dial) has no joint, or one, to writhe by: its first bone swings too, so the whole
+    // piece flicks about where it hangs (a piece of three or more writhes exactly as before)
+    for (let k = p.N - p.M < 3 ? p.M : p.M + 1; k < p.N; k++) {
+      qa.setFromAxisAngle(AY, p.curl * c + wr * Math.sin(p.age * 9 - (k - p.M) * 0.9 + p.ph) + jk * Math.sin((k - p.M) * 1.3 + p.ph + (k === p.M ? 1.2 : 0)));
       p.bones[k].quaternion.copy(p.q0[k]).multiply(qa);
     }
     p.holder.updateMatrixWorld(true);

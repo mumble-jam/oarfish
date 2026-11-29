@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { audit } from './audit_fn.mjs';
 import { mixChecks } from './mix_checks.mjs';
 import { feelChecks } from './feel_checks.mjs';
+import { shedChecks } from './shed_checks.mjs';
 import { magnetChecks } from './magnet_checks.mjs';
 import { tradeChecks, gaugeChecks } from './interact_checks.mjs';
 import { garden2Checks } from './garden2_checks.mjs';
@@ -35,7 +36,7 @@ async function open(vp, touch = false) {
   page.on('pageerror', (e) => { failures++; console.log('[pageerror]', e.message); });
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(m.text())) console.log(`[${m.type()}]`, m.text().slice(0, 300)); });
   await page.addInitScript(() => { window.__noNursery = true; });
-  await page.addInitScript(() => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); if (!f.mode) localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode: 'point' })); } catch {} }); // made on the plate camera, the default when this was written: ask for it, unless a camera was chosen in this page
+  await page.addInitScript(() => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); if (!f.mode) f.mode = 'point'; if (!Number.isFinite(f.shed)) f.shed = 3; localStorage.setItem('oarfish.feel', JSON.stringify(f)); } catch {} }); // (and a shed of three, the Settings dial "Shed" at three: the checks here were written when every shed gave up three; shed_checks.mjs tries one and two) // made on the plate camera, the default when this was written: ask for it, unless a camera was chosen in this page
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction('window.__ready === true', null, { timeout: 90000 });
   await page.evaluate(() => { window.__hold = true; });
@@ -2115,6 +2116,7 @@ check('a dash head-first breaks a young Tail-biter, a loop closed round it takes
 
 // ---- how a bite and a shed feel (game/feel.js; tools/feel_checks.mjs)
 await feelChecks(ev, check);
+await shedChecks(ev, check); // the Settings dial "Shed": one, two and three segments (batch1; the page sheds three otherwise, as these checks were written for)
 
 // ---- the crater painted far off (game/crater.js): every band has it, the opening shrinks and dims band by band, it is fixed by compass
 // direction (a lap round the band and across its wrap changes nothing of it), "Lighter picture" draws it simpler, and the switch turns it off whole
