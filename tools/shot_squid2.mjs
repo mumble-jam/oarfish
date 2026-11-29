@@ -21,7 +21,7 @@ const step = (opts = {}) => ev((o) => { const g = window.__game, T = window.T, f
     if (o.pack && window.__pks) { const ms = window.__pks.flatMap((p) => p.members).filter((b) => b.alive && b.mesh.visible); if (ms.length) { const m = ms.reduce((s, b) => ({ x: s.x + b.pos.x / ms.length, y: s.y + b.pos.y / ms.length, z: s.z + b.pos.z / ms.length }), { x: 0, y: 0, z: 0 });
       const k = window.__cc || m; C = window.__cc = { x: k.x + (m.x - k.x) * 0.08, y: k.y + (m.y - k.y) * 0.08, z: k.z + (m.z - k.z) * 0.08 }; } } // the camera eases after the pack's middle, 4 m off it
     if (o.pack) { const J = g.rig.joints, M = J[Math.floor(J.length / 2)], dx = C.x - M.x, dz = C.z - M.z, l = Math.hypot(dx, dz) || 1, k = window.__ck = window.__ck ? { x: window.__ck.x + (dx / l - window.__ck.x) * 0.05, z: window.__ck.z + (dz / l - window.__ck.z) * 0.05 } : { x: dx / l, z: dz / l };
-      g.camera.position.set(C.x + k.x * 4.2, C.y + 1.3, C.z + k.z * 4.2); } // on the far side of the pack from the fish, 4 m off it, so the pack fills the picture and the fish is beyond it
+      const D = window.__camDist || [4.2, 1.3]; g.camera.position.set(C.x + k.x * D[0], C.y + D[1], C.z + k.z * D[0]); } // on the far side of the pack from the fish, 4 m off it, so the pack fills the picture and the fish is beyond it
     else g.camera.position.set(C.x + off[0], C.y + off[1], C.z + off[2]);
     g.camera.lookAt(C.x, C.y, C.z); }
   const out = { bites: g.run.segs, states: g.foes.biters.filter((b) => b.alive && b.pack).map((b) => b.state[0]).join('') }; return out; }, opts);
@@ -96,8 +96,9 @@ if (want('sheet')) {
   await ev(() => { const { h } = window.__h; h.object.parent.remove(h.object); });
   // a whole pack close to the camera, six frames over two seconds
   await dive(4, 1, [10]); for (let i = 0; i < 70; i++) await step({ amount: 0.15, hide: true }); { const c = await centre(); await camAt(c, [2.6, 1.4, -3.0], 60); }
-  await ev(() => { window.__cc = null; window.__ck = null; }); for (let i = 0; i < 20; i++) await step({ amount: 0.15, pack: true, hide: true });
+  await ev(() => { window.__cc = null; window.__ck = null; window.__camDist = [6.5, 2.4]; }); for (let i = 0; i < 20; i++) await step({ amount: 0.15, pack: true, hide: true });
   for (let k = 0; k < 6; k++) { files.push(await grab(sh(`pack-${(k * 0.4).toFixed(1)}s-fish-hidden`))); for (let i = 0; i < 12; i++) await step({ amount: 0.15, pack: true, hide: true }); }
+  await ev(() => { window.__camDist = null; });
   // a stunned squid falling back, the others covering, from above (the 4th band's light)
   await dive(3, 1, [12]); let ok = false; for (let i = 0; i < 30 * 14 && !ok; i++) { await step({ amount: 0.3 }); ok = await ev(() => { const pk = window.__pks[0]; return pk.phase === 'close' && pk.members.every((b) => b.state === 'hold'); }); }
   await ev(() => { const g = window.__game, pk = window.__pks[0], b = pk.members.find((m) => pk.roles.get(m) === 'a') || pk.members[0]; b.pos.copy(g.rig.snout).addScaledVector(g.rig.forward, 0.9); g.foes.ram(g.rig.snout, g.rig.forward); window.__hit = b; g.run.safe = 1e9; });
@@ -106,7 +107,8 @@ if (want('sheet')) {
     await camAt(m, [0.01, 12, 0], 55); console.log('cover frame', k, m.s, m.cover); files.push(await grab(sh(`stunned-${k}-${m.s}`))); }
   // the band's drawer with the dash cymbal's dials
   await bare(false); await ev(() => { const st = document.getElementById('stage'); st.classList.add('full'); const d = document.getElementById('drawer'); d.classList.add('open'); const el = document.getElementById('m-dashchoke'); el.closest('.dial').previousElementSibling.scrollIntoView(); d.scrollTop -= 60; });
-  await frame(); const box = await page.locator('#drawer').boundingBox(); const df = sh('drawer'); await page.screenshot({ path: df, clip: box }); files.push(df);
+  await page.setViewportSize({ width: 640, height: 900 }); await ev(() => { const el = document.getElementById('m-dashchoke'); el.closest('.dial').previousElementSibling.scrollIntoView({ block: 'start' }); document.getElementById('drawer').scrollTop += 10; });
+  await frame(); const box = await page.locator('#drawer').boundingBox(); box.height = Math.min(box.height, 860); const df = sh('drawer'); await page.screenshot({ path: df, clip: box }); files.push(df);
   fs.writeFileSync(path.join(dir, 'sheet-files.json'), JSON.stringify(files));
   execFileSync('python3', [path.resolve(import.meta.dirname, 'sheet.py'), '/home/claude/squid2-sheet.png', '4', '420', ...files]);
   execFileSync('python3', ['-c', "from PIL import Image; Image.open('/home/claude/squid2-sheet.png').convert('RGB').save('/home/claude/squid2-sheet.jpg', quality=85)"]);

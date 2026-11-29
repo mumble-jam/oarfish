@@ -242,7 +242,8 @@ NPCS.push({ id: 'humboldt', group: 'Hunters', name: 'Humboldt squid', bands: [3,
     a.object.scale.multiplyScalar(HUMBOLDT_SIZE); let lit = 0;
     // the glare comes up once over the tell's front (a third of a second) and goes over half a second: never a pulse (squid.js SKIN)
     const tone = (dt, tell) => { lit = tell ? Math.min(1, lit + dt / SKIN.time.tell) : Math.max(0, lit - dt / 0.5); glare.visible = lit > 0.02; glare.material.opacity = lit; glare.scale.setScalar(2.6 * lit + 0.4);
-      const k = Math.min(1, Math.max(0, rig.pose.blanch)); mat.emissive.copy(red).lerp(white, k); mat.emissiveIntensity = G[0] + (G[1] - G[0]) * k; };
+      const k = Math.min(1, Math.max(0, rig.pose.blanch)); mat.emissive.copy(red).lerp(white, k); mat.emissiveIntensity = G[0] + (G[1] - G[0]) * k; }; // (the whole body's, for whatever reads it; the skin's own light is drawn point by point, below)
+    rig.uniforms.uGlowR.value.copy(red).multiplyScalar(G[0]); rig.uniforms.uGlowW.value.copy(white).multiplyScalar(G[1]); rig.uniforms.uGlowOn.value = 1; // its light follows its waves, point by point (squid.js)
     a.drive = (dt, st) => { const mood = HUMBOLDT_MOOD[st.state] || 'hover';
       rig.update(dt, { x: st.x, y: st.y, z: st.z, yaw: st.yaw, pitch: st.pitch || 0, mood, rate: st.rate || 1.4 }); tone(dt, mood === 'tell'); return mood; };
     const show = rig.show; rig.show = (dt, state, speed) => { show(dt, state, speed); tone(dt, state.id === 'tell'); }; },

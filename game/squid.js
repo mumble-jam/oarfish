@@ -92,20 +92,25 @@ const SOFT = `
 // the front past the arm tips (the bloom's squid, always) this is the plain paling it always was.
 function soft(material, pale) {
   const u = { uPulse: { value: 0 }, uFin: { value: new THREE.Vector4(0, 10, 0, 0) }, uBlanch: { value: 0 }, uPale: { value: new THREE.Color(pale) },
-    uCloud: { value: new THREE.Vector4(0, 0, 0, 0) }, uSweep: { value: new THREE.Vector4(0, 99, 0.3, 0) }, uSqO: { value: new THREE.Vector3() }, uSqA: { value: new THREE.Vector3(0, 0, 1) } };
+    uCloud: { value: new THREE.Vector4(0, 0, 0, 0) }, uSweep: { value: new THREE.Vector4(0, 99, 0.3, 0) }, uSqO: { value: new THREE.Vector3() }, uSqA: { value: new THREE.Vector3(0, 0, 1) },
+    // the skin's own light, point by point (a creature that glows, the Humboldt squid: npc.js): its red glow where the skin is red, its white where
+    // it is pale, dimmer where a band darkens it; uGlowOn 0 (the bloom's squid): the material's own emissive, as before
+    uGlowR: { value: new THREE.Color(0, 0, 0) }, uGlowW: { value: new THREE.Color(0, 0, 0) }, uGlowOn: { value: 0 } };
   const before = material.onBeforeCompile, key = material.customProgramCacheKey ? material.customProgramCacheKey() : '';
   material.onBeforeCompile = (sh, renderer) => {
     before?.(sh, renderer); Object.assign(sh.uniforms, u);
     sh.vertexShader = `attribute vec4 flex;\nuniform float uPulse;\nuniform vec4 uFin;\nvarying vec3 vSqW;\n${sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${SOFT}`).replace('#include <project_vertex>', '#include <project_vertex>\n  vSqW = (modelMatrix * vec4(transformed, 1.0)).xyz;')}`;
-    sh.fragmentShader = `uniform float uBlanch;\nuniform vec3 uPale;\nuniform vec4 uCloud;\nuniform vec4 uSweep;\nuniform vec3 uSqO;\nuniform vec3 uSqA;\nvarying vec3 vSqW;\n${sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = `uniform float uBlanch;\nuniform vec3 uPale;\nuniform vec4 uCloud;\nuniform vec4 uSweep;\nuniform vec3 uSqO;\nuniform vec3 uSqA;\nuniform vec3 uGlowR;\nuniform vec3 uGlowW;\nuniform float uGlowOn;\nvarying vec3 vSqW;\n${sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  float sqB = 0.0;
 #ifdef USE_COLOR_ALPHA
   float sqS = dot(vSqW - uSqO, uSqA);
-  float sqB = mix(uBlanch, uSweep.x, smoothstep(uSweep.y - uSweep.z, uSweep.y + uSweep.z, sqS));
+  sqB = mix(uBlanch, uSweep.x, smoothstep(uSweep.y - uSweep.z, uSweep.y + uSweep.z, sqS));
   sqB += uCloud.x * (sin(uCloud.z * sqS - uCloud.y) - 0.35);
   diffuseColor.rgb = mix(diffuseColor.rgb, uPale, sqB * vColor.a);
-#endif`)}`;
+#endif`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  if (uGlowOn > 0.5) totalEmissiveRadiance = sqB >= 0.0 ? mix(uGlowR, uGlowW, min(sqB, 1.0)) : uGlowR * (1.0 + 0.7 * max(sqB, -1.0));`)}`;
   };
-  material.customProgramCacheKey = () => `${key}|soft2`;
+  material.customProgramCacheKey = () => `${key}|soft3`;
   return u;
 }
 
@@ -202,6 +207,6 @@ export function squidRig(a, pal, form = SQUID, { waves = false } = {}) {
     const cp = Math.cos(pitch), k = -v * sc; // it travels point first: away from the way its head points
     update(dt, { x: x * sc, y: y * sc, z: z * sc, yaw, pitch, mood, treadmill: true, vx: Math.sin(yaw) * cp * k, vy: -Math.sin(pitch) * k, vz: Math.cos(yaw) * cp * k });
   }
-  a.object = group; a.rig = { update, show, arms, pose: p, triangles, skin: sw, waves };
+  a.object = group; a.rig = { update, show, arms, pose: p, triangles, skin: sw, waves, uniforms: u };
   return a.rig;
 }
