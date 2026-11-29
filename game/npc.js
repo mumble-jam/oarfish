@@ -12,7 +12,7 @@ import { glowTexture, lerp } from './geo.js';
 import * as model from './critters.js';
 import { crabRig } from './crab.js';
 import { sawfishRig } from './sawfish.js';
-import { squidRig } from './squid.js';
+import { squidRig, SKIN } from './squid.js';
 import { jellyRig } from './jelly.js';
 import { hermitRig } from './hermit.js';
 import { trumpetRig } from './trumpet.js';
@@ -222,29 +222,31 @@ NPCS.push({ id: 'squid', group: 'Rivals', name: 'Squid', bands: [0], bring: true
   states: [{ id: 'hover', name: 'Hovering', speed: 0 }, { id: 'jet', name: 'Jetting', speed: 2.6 }, { id: 'turn', name: 'Turning', speed: 1.1 }, { id: 'alarm', name: 'Alarmed', speed: 0 }, { id: 'reach', name: 'Reaching', speed: 0 }, { id: 'bluff', name: 'Bluffing: big and dark, giving ground', speed: 0 }, { id: 'flee', name: 'Pale, jetting away', speed: 2.6 }] });
 // The Tail-biters' mega grade (foes.js BITERS.mega says how a pack hunts): the Humboldt squid, made by the squid's own model and rig with a shape of its
 // own (critters.js HUMBOLDT, with its sources): heavier, the fins an arrowhead at the back only, thick arms, dark red; drawn HUMBOLDT_SIZE times the
-// model, so about 2.75 m from the fins' point to the arm tips (the bloom's squid is 2.4). What the player reads, from far: the strobe (red and white,
-// several times a second) while the pack closes; one gone white, still and lit, with its arms to a point, is the one about to strike (`glare`, a soft
-// white light over it, also seen through the band's dark); spent, it hangs dull and pale-pink. drive(dt, { x, y, z, yaw, pitch, state }) is how foes.js
+// model, so about 2.75 m from the fins' point to the arm tips (the bloom's squid is 2.4). What the player reads, from far: slow waves of red and pale
+// running down it while the pack closes (squid.js SKIN: never a strobe, under three changes a second anywhere); one gone pale all over in a third of a
+// second, still and lit, with its arms to a point, is the one about to strike (`glare`, a soft white light over it, also seen through the band's dark);
+// spent, it hangs dull and pale-pink and reddens slowly; stunned, and jetting back out of the fight, it is dark and dull. drive(dt, { x, y, z, yaw, pitch, state }) is how foes.js
 // says where it is and what it is doing (never a pose).
 export const HUMBOLDT_SIZE = 1.25;
-const HUMBOLDT_MOOD = { roam: 'swim', close: 'dart', hold: 'circle', tell: 'tell', lunge: 'strike', spent: 'spent', flee: 'flee', stun: 'spent', decoy: 'dart', chew: 'aim', circle: 'circle', rest: 'swim' };
+const HUMBOLDT_MOOD = { roam: 'swim', close: 'dart', hold: 'circle', cover: 'circle', tell: 'tell', lunge: 'strike', spent: 'spent', flee: 'retreat', stun: 'dazed', retreat: 'retreat', decoy: 'dart', chew: 'aim', circle: 'circle', rest: 'swim' };
 NPCS.push({ id: 'humboldt', group: 'Hunters', name: 'Humboldt squid', bands: [3, 4], length: +(model.HUMBOLDT.length * HUMBOLDT_SIZE).toFixed(2),
-  role: 'The Tail-biters\u2019 heaviest grade. Hunts in packs of three: one comes up behind the tail, two go out ahead on either side of the way you are heading, and then they strike in quick turns, three segments a strike. The one about to strike stops flashing and goes white and still. It fears your head, a dash head-first breaks it, a loop round it takes it, and a shed tail draws one of the pack off while the other two keep on.',
-  about: 'A big dark-red squid, heavier than the pink ones of the bloom water, its fins a single arrowhead at the back of the mantle, its arms thick and crowded with suckers. Hunting, it flashes its whole body red and white, as the real ones do when they hunt together. It lives in the fourth band beside the kitefin, and in the fifth in its place.',
+  role: 'The Tail-biters\u2019 heaviest grade. Hunts in packs of three: one comes up behind the tail, two go out ahead on either side of the way you are heading, and then they strike in quick turns, three segments a strike. The one about to strike goes pale and still: dash on, or turn on it. It fears your head. A dash head-first or a coil round it only stuns it: it falls back while the other two cover it and come at you harder, and it is back soon after. Only the Spine (the one that strikes you dies of it) or the Tusk on a dash kills one. A shed tail draws one of the pack off while the other two keep on. Often the best answer is to sprint away: a pack will not follow you far from its water.',
+  about: 'A big dark-red squid, heavier than the pink ones of the bloom water, its fins a single arrowhead at the back of the mantle, its arms thick and crowded with suckers. Hunting, slow bands of red and pale run down its body, as colour moves over the real ones when they hunt together. It lives in the fourth band beside the kitefin, and in the fifth in its place.',
   palette: { back: '#6e1a28', flank: '#8a2434', belly: '#c4636c', fin: '#7c1f2d', finUnder: '#b04f5b', fleck: '#d77f86', arm: '#85222f', armUnder: '#c35c66', sucker: '#f3d6d2', eye: '#ffe4cf', pupil: '#130b10', pale: '#fff6f0', glare: '#fff0e6' },
   build: (pal) => model.squid(pal, model.HUMBOLDT), swim: null, beat: [0, 0], material: { flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.1 },
   // its skin's own light follows the skin: a dull red glow when red (so it reads red, not grey, in the deep bands' blue dark, where a white glow made
   // it a flat grey shape), white and brighter when it flashes white (`glow`: [red, white] intensities)
   glow: [0.32, 0.5],
-  assemble(a, pal) { const rig = squidRig(a, pal, model.HUMBOLDT), glare = sprite(a, pal.glare, 1), mat = a.body.material, red = new THREE.Color(pal.flank), white = new THREE.Color(pal.pale), G = a.spec.glow;
+  assemble(a, pal) { const rig = squidRig(a, pal, model.HUMBOLDT, { waves: true }), glare = sprite(a, pal.glare, 1), mat = a.body.material, red = new THREE.Color(pal.flank), white = new THREE.Color(pal.pale), G = a.spec.glow;
     a.object.add(glare); glare.position.set(0, 0.05, -0.25); glare.visible = false; a.parts.glare = glare;
     a.object.scale.multiplyScalar(HUMBOLDT_SIZE); let lit = 0;
-    const tone = (dt, tell) => { lit += ((tell ? 1 : 0) - lit) * (1 - Math.exp(-12 * dt)); glare.visible = lit > 0.02; glare.material.opacity = lit; glare.scale.setScalar(2.6 * lit + 0.4);
+    // the glare comes up once over the tell's front (a third of a second) and goes over half a second: never a pulse (squid.js SKIN)
+    const tone = (dt, tell) => { lit = tell ? Math.min(1, lit + dt / SKIN.time.tell) : Math.max(0, lit - dt / 0.5); glare.visible = lit > 0.02; glare.material.opacity = lit; glare.scale.setScalar(2.6 * lit + 0.4);
       const k = Math.min(1, Math.max(0, rig.pose.blanch)); mat.emissive.copy(red).lerp(white, k); mat.emissiveIntensity = G[0] + (G[1] - G[0]) * k; };
     a.drive = (dt, st) => { const mood = HUMBOLDT_MOOD[st.state] || 'hover';
       rig.update(dt, { x: st.x, y: st.y, z: st.z, yaw: st.yaw, pitch: st.pitch || 0, mood, rate: st.rate || 1.4 }); tone(dt, mood === 'tell'); return mood; };
     const show = rig.show; rig.show = (dt, state, speed) => { show(dt, state, speed); tone(dt, state.id === 'tell'); }; },
-  states: [{ id: 'hover', name: 'Roaming', speed: 0 }, { id: 'dart', name: 'Hunting: jetting, flashing red and white', speed: 3 }, { id: 'circle', name: 'Holding its place in the pack', speed: 1.2 }, { id: 'tell', name: 'About to strike: white and still', speed: 0 }, { id: 'reach', name: 'Striking', speed: 0 }, { id: 'spent', name: 'Spent after a strike', speed: 0 }] });
+  states: [{ id: 'hover', name: 'Roaming', speed: 0 }, { id: 'dart', name: 'Hunting: jetting, bands of red and pale running down it', speed: 3 }, { id: 'circle', name: 'Holding its place in the pack', speed: 1.2 }, { id: 'tell', name: 'About to strike: pale and still', speed: 0 }, { id: 'reach', name: 'Striking', speed: 0 }, { id: 'spent', name: 'Spent after a strike', speed: 0 }, { id: 'dazed', name: 'Stunned: dark and dull', speed: 0 }] });
 // Four jellyfish, made the same way and first made to be looked at. Each is a bell part clear over what is inside it, with every arm and tentacle
 // a piece of its own (jelly.js, strands.js). The moon jelly and the sea nettle live at the bloom water in the first band, the box jelly in the kelp forest's clearing
 // (kelpwood.js); the helmet jelly nothing spawns yet.

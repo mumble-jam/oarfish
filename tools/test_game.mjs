@@ -2053,6 +2053,7 @@ await stoneLayoutCheck(check);
 
 // ---- the Tail-biters' three grades: the young one's cookiecutter look, the Humboldt squid's pack (tools/mega_checks.mjs; alone: node tools/mega_check.mjs)
 { const { megaNodeChecks, megaPageChecks } = await import('./mega_checks.mjs'); await megaNodeChecks(check); await megaPageChecks(ev, check); }
+{ const { squid2NodeChecks, squid2PageChecks } = await import('./squid2_checks.mjs'); await squid2NodeChecks(check); await squid2PageChecks(ev, check); } // the Humboldt squid's second pass and the dash's cymbal (squid2)
 
 // ---- the first band's young Tail-biters (foes.js, BITERS.young; the component 'youngbiter' in npc.js)
 { const { youngLayout } = await import('./biters_fn.mjs'); const r = await youngLayout({ worlds: 60 }), G = r.grade;

@@ -61,11 +61,11 @@ export async function megaNodeChecks(check, { worlds = 40 } = {}) {
     for (let i = 0; i < 30 * 4; i++) S.step(S.swim(0));
     // it fears the head
     a.state = 'close'; a.pos.copy(S.rig.snout).x += 1.2; S.step(S.swim(0)); const fled = a.state;
-    // a dash head-first breaks it
-    b.state = 'hold'; b.pos.copy(S.rig.snout).addScaledVector(S.rig.forward, 0.9); const rammed = S.foes.ram(S.rig.snout, S.rig.forward).filter((r) => r.kind === 'biter').length, bDead = !b.alive;
-    // a loop round it takes it
-    const caught = S.foes.catchWith((pos, room) => pos === c.pos && room >= 0.4).length, cDead = !c.alive;
-    check('every answer works on a Humboldt squid: it flees the head; a dash head-first within 1.25 m breaks it; a loop takes it (it is wider to a loop than a biter)', fled === 'flee' && rammed >= 1 && bDead && caught === 1 && cDead, JSON.stringify({ fled, rammed, bDead, caught, cDead }));
+    // a dash head-first within 1.25 m stuns it (squid2, 29 Nov: a hit only stuns it, as the Angler; it was broken)
+    b.state = 'hold'; b.pos.copy(S.rig.snout).addScaledVector(S.rig.forward, 0.9); const rammed = S.foes.ram(S.rig.snout, S.rig.forward).filter((r) => r.kind === 'biter' && !r.killed).length, bStun = b.alive && b.state === 'stun';
+    // a loop round it holds it, stunned (it is wider to a loop than a biter); it was taken
+    const caught = S.foes.catchWith((pos, room) => pos === c.pos && room >= 0.4), cHeld = c.alive && c.state === 'stun' && caught.length === 1 && caught[0].held;
+    check('every answer works on a Humboldt squid, to its rule: it flees the head; a dash head-first within 1.25 m stuns it; a loop holds it stunned (it is wider to a loop than a biter); neither kills it', fled === 'flee' && rammed >= 1 && bStun && cHeld, JSON.stringify({ fled, rammed, bStun, cHeld }));
     S.done(); }
   // a shed tail draws off ONE of a pack; the others keep hunting
   { const S = setup(), p = ahead(S, 14), pk = S.foes.bringPack(p.x, p.z);
@@ -103,7 +103,7 @@ export async function megaPageChecks(ev, check) {
   // in the dive: hunting it strobes red and white; in the tell it is white and its glare is lit; the young are pale over the sand
   s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.enterFloor(4, false); g.run.hush = 0; g.run.segs = 18; g.buildFish(18); g.run.safe = 0; for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
     const f = g.rig.forward, x = g.rig.snout.x + f.x * 14, z = g.rig.snout.z + f.z * 14, pk = g.foes.bringPack(x, z); const bl = new Set(); let glare = 0, tellBlanch = null, n = 0;
-    for (let i = 0; i < 400; i++) { T.swim(1 / 30, g.rig.forward.x, g.rig.forward.z); for (const b of pk.members) { const u = b.actor.rig.pose; if (b.state === 'hold' || b.state === 'close') bl.add(u.blanch > 0.5 ? 'w' : u.blanch < -0.15 ? 'r' : 'm'); if (b.state === 'tell' && b.t < 0.3) { tellBlanch = u.blanch; glare = Math.max(glare, b.actor.parts.glare.material.opacity); } } }
-    return { strobe: [...bl].sort().join(''), tellBlanch: tellBlanch === null ? null : +tellBlanch.toFixed(2), glare: +glare.toFixed(2) }; });
-  check('hunting, the squid strobe red and white; the one in its tell is white (its skin all but fully pale) and its glare is lit', /r/.test(s.strobe) && /w/.test(s.strobe) && s.tellBlanch > 0.85 && s.glare > 0.6, JSON.stringify(s));
+    let cloud = 0, flick = 0; for (let i = 0; i < 400; i++) { T.swim(1 / 30, g.rig.forward.x, g.rig.forward.z); for (const b of pk.members) { const u = b.actor.rig.pose; if (b.state === 'hold' || b.state === 'close') { cloud = Math.max(cloud, u.cloud); flick = Math.max(flick, u.flick); } if (b.state === 'tell' && b.t < 0.3) { tellBlanch = u.blanch; glare = Math.max(glare, b.actor.parts.glare.material.opacity); } } }
+    return { cloud: +cloud.toFixed(2), flick, tellBlanch: tellBlanch === null ? null : +tellBlanch.toFixed(2), glare: +glare.toFixed(2) }; });
+  check('hunting, the squid wear slow waves of red and pale (no strobe: squid2, 29 Nov); the one in its tell is pale (its skin all but fully pale) and its glare is lit', s.cloud > 0.25 && s.flick === 0 && s.tellBlanch > 0.85 && s.glare > 0.6, JSON.stringify(s));
 }

@@ -2368,13 +2368,15 @@ export async function start(saved = {}) {
           say('toobig', 'That swarm is too big to wrap yet. Its ring turns pale when your body is long enough.', 8);
         }
       }
-      const big = foes.catchWith((pos, room) => {
+      const ringed = foes.catchWith((pos, room, held) => {
         const w = rig.wrap(pos.x, pos.y, pos.z, room * 2 + 3.5);
         if (w.angle < rule.sweep || w.minD < room) return false;
-        flashWrap(w.k, pos.y);
+        if (!held) flashWrap(w.k, pos.y); // (a Humboldt squid already held in the coil: it is kept, with nothing shown again)
         return true;
       });
+      const big = ringed.filter((g) => !g.held), held = ringed.filter((g) => g.held); // held: a Humboldt squid, stunned in the coil and not taken (foes.js BITERS.mega.stunOnly)
       for (const g of big) mote(g.pos, g.food);
+      if (held.length) { moment('ram', 0.7); run.freeze = Math.max(run.freeze, 0.05); run.kick = Math.max(run.kick, 0.4); }
       if (fishCaught || big.length) { // the catch lands: the world holds for an instant, the band hits as hard as the catch was big, and a catch soon after another adds to the band
         const size = clamp(Math.sqrt((fishCaught + big.length * 12) / SWARMS.h.n), 0, 1);
         run.chain = run.chainT > 0 ? Math.min(CHAIN.top, run.chain + 1) : 0; run.chainT = CHAIN.window;
@@ -2413,7 +2415,7 @@ export async function start(saved = {}) {
     ctx.fear = clamp(0.45 * rig.length, 0.6, 1.75); // a short body cannot hide its tail behind its own head
     foes.update(dt, ctx); spineFx.step(dt);
     if (run.state === 'play' && !said.has('ram') && foes.biters.some((b) => b.alive && b.grade?.lay && b.pos.distanceTo(rig.snout) < b.grade.sense + 8)) teachBiters(); // the first young Tail-biter met
-    if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'Humboldt squid hunt as a pack: one behind you, two ahead at your sides. The one that goes white strikes next: turn on it, or change your pace.', 9); // the first pack that closes
+    if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'Humboldt squid hunt as a pack: one behind you, two ahead at your sides. The one that goes pale strikes next: dash on, or turn on it. A dash or a coil only stuns one, and the others close in while it recovers. Often the best answer is to sprint away: a pack will not follow you far from its water.', 11); // the first pack that closes
     bloom?.update(dt, camera);
     fryStep(dt);
     reef?.update(dt);
