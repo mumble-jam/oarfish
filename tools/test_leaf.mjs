@@ -111,7 +111,7 @@ const snd0 = await ev(() => { const g = window.__game; g.music.unlock(); return 
 check('the page\'s small sounds play on the band\'s own sound once it runs, and never with the sound off', !snd0.silent && (!snd0.running || (snd0.played && snd0.more)), JSON.stringify(snd0));
 
 await page.click('#ch-work'); await tick(150); s = await look();
-const segs = await ev(() => window.__game.run.segs);
+const segs = await ev(() => { window.__bench.reveal('dev-grow'); return window.__game.run.segs; }); // (a real click needs the button's heading open: bench.js)
 await page.click('#dev-grow'); await tick(700); s = await look();
 check('the Workbench holds the testing tools, and the left page follows what they do', s.ch === 'work' && (await ev(() => window.__game.run.segs)) === segs + 4 && s.dive.startsWith(`${segs + 4} segments`), s.dive);
 await shot('work');

@@ -25,6 +25,7 @@ import { createReef, REEF } from './reef.js';
 import { createTail, TAIL } from './tail.js';
 import { FEEL } from './feel.js';
 import { createSpineKill } from './spinekill.js';
+import { createBench } from './bench.js';
 import { createShow } from './figures.js';
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
@@ -2534,6 +2535,8 @@ export async function start(saved = {}) {
   // keep the dive going when the page is republished under an open viewer
   window.claude?.hot?.snapshot?.(() => ({ seed: run.seed, floor: run.floor, segs: run.segs, cam_yaw: cam.yaw, cam_pitch: cam.pitch, cam_zoom: cam.zoom, wire: show.wire, bones: show.bones }));
 
+  // the Workbench tidied (bench.js): every button made above moved under its heading, a search box, the last few used; a button added later finds its place by itself
+  const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,

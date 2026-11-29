@@ -1,7 +1,7 @@
 // The batch of 29 Nov (branch batch1): its checks alone, part by part, and with --shots the pictures for its contact sheet (out/shots/b1-*.png).
 //   node tools/batch1_check.mjs [shed] [spine] [bench] [--shots]   (under the lock, as every browser run). The page is a fresh visitor's (the plate camera asked for, nothing else)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
-import { shedChecks } from "./shed_checks.mjs"; import { spineChecks } from "./spine_checks.mjs";
+import { shedChecks } from "./shed_checks.mjs"; import { spineChecks } from "./spine_checks.mjs"; import { benchChecks } from "./bench_checks.mjs";
 import { chromium } from 'playwright';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -62,6 +62,7 @@ const parts = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const want = (k) => !parts.length || parts.includes(k);
 if (want('shed')) await shedChecks(ev, check);
 if (want('spine')) await spineChecks(ev, check);
+if (want('bench')) { await ev(() => { const g = window.__game; g.startRun(4242); g.sim(0.3); }); await benchChecks(ev, check); await ev(() => window.__game.setPaused(false)); }
 const shotAs = async (name) => { await frame(page); await frame(page); await page.screenshot({ path: out(`b1-${name}`) }); console.log('shot', name); };
 // ---- the Spine's kill in frames: each grade from the adventure camera (the fish swimming on, the biter at its tail) and close, and the bait's
 if (shots && parts.includes('spineshots')) {
@@ -74,7 +75,7 @@ if (shots && parts.includes('spineshots')) {
       if (bait) { const dial = document.getElementById('f-shed'); dial.value = 1; dial.dispatchEvent(new Event('input')); b.pos.x += 3; b.state = 'roam'; b.cool = 0; b.wake = 0; g.run.safe = 0; g.shed(); g.run.safe = 1e9; for (let i = 0; i < 50 && !g.spineFx.deaths.length; i++) g.sim(0.05, swim); }
       else { g.run.safe = 0; b.pos.copy(g.rig.joints[M]); g.bite(1, M, b.pos, 'biter'); g.run.safe = 1e9; }
       window.__hold = true; return { dying: g.spineFx.deaths.length }; };
-    window.__spineGo = (secs, close) => { window.__hold = false; g.sim(secs, window.__swim); window.__hold = true; const d = g.spineFx.deaths[0]; if (d && d.how === 'bait' && !close) { const f = g.rig.pos, p = d.obj.position; g.cam.yaw = Math.atan2(p.x - f.x, p.z - f.z) + Math.PI; g.snap(); } // (turned to look back at the bait, as a player would) if (close && d) { const c = g.camera, p = d.obj.position; c.fov = 40; c.updateProjectionMatrix(); c.position.set(p.x + 1.6, p.y + 1.1, p.z + 1.9).addScaledVector(new g.THREE.Vector3(1, 0.6, 1).normalize(), d.L * 1.5); c.lookAt(p); } return d ? +d.t.toFixed(2) : null; }; });
+    window.__spineGo = (secs, close) => { window.__hold = false; g.sim(secs, window.__swim); window.__hold = true; const d = g.spineFx.deaths[0]; if (d && d.how === 'bait' && !close) { const f = g.rig.pos, p = d.obj.position; g.cam.yaw = Math.atan2(p.x - f.x, p.z - f.z) + Math.PI; g.snap(); } /* (turned to look back at the bait, as a player would) */ if (close && d) { const c = g.camera, p = d.obj.position; c.fov = 40; c.updateProjectionMatrix(); c.position.set(p.x + 1.6, p.y + 1.1, p.z + 1.9).addScaledVector(new g.THREE.Vector3(1, 0.6, 1).normalize(), d.L * 1.5); c.lookAt(p); } return d ? +d.t.toFixed(2) : null; }; });
   const times = [0.02, 0.1, 0.18, 0.15, 0.3, 0.8];
   for (const [band, look] of [[0, 'youngbiter'], [1, 'biter'], [4, 'humboldt']]) {
     for (const close of [false, true]) { console.log(look, close, JSON.stringify(await ev(([b, l]) => window.__spineSet(b, l, false), [band, look]))); let k = 0;
@@ -82,6 +83,29 @@ if (shots && parts.includes('spineshots')) {
   }
   for (const close of [false, true]) { console.log('bait', JSON.stringify(await ev(() => window.__spineSet(0, 'youngbiter', true)))); let k = 0;
     for (const dt of [0.0, 0.12, 0.2, 0.5]) { const t = await ev(([d, c]) => window.__spineGo(d, c), [dt, close]); await shotAs(`spine-bait-${close ? 'close' : 'adv'}-${k++}-t${t}`); } }
+}
+// ---- the Workbench as it is: every button (id, words, its row and the caption over it), and pictures of the chapter, scrolled through
+if (parts.includes('benchdump')) {
+  await ev(() => { const g = window.__game; g.startRun(4242); g.sim(0.5); g.setPaused(true); window.__leaf.show('work'); }); await frame(page); await frame(page);
+  const list = await ev(() => { const ch = document.querySelector('#pause .ch[data-ch="work"]'); let cap = ''; const out = [];
+    for (const el of ch.querySelectorAll('.cap, button')) { if (el.classList.contains('cap')) { cap = el.textContent; continue; } out.push([el.id || '', el.textContent.trim(), el.parentElement.id || el.parentElement.className, cap, el.getAttribute('aria-pressed') ?? ''].join(' | ')); }
+    const box = ch.closest('.recto') || ch; return { n: out.length, rows: out, scroll: [box.scrollHeight, box.clientHeight, ch.scrollHeight, ch.clientHeight] }; });
+  console.log(JSON.stringify(list, null, 1));
+  if (shots) { const name = process.argv.find((a) => a.startsWith('--name='))?.slice(7) || 'bench-before';
+    for (let k = 0; k < 4; k++) { const more = await ev((k) => { const ch = document.querySelector('#pause .ch[data-ch="work"]'); let el = ch; while (el && el.scrollHeight <= el.clientHeight + 2) el = el.parentElement; if (!el) return false; el.scrollTop = k * el.clientHeight * 0.9; return el.scrollTop + el.clientHeight < el.scrollHeight - 2 || k === 0; }, k); await shotAs(`${name}-${k}`); if (!more) break; } }
+}
+if (shots && parts.includes('benchshots')) {
+  const pose = (fn, arg) => ev(fn, arg).then(() => frame(page)).then(() => frame(page));
+  const scroller = () => ev(() => { const ch = document.querySelector('#pause .ch[data-ch="work"]'); let el = ch; while (el && el.scrollHeight <= el.clientHeight + 2) el = el.parentElement; if (el) el.scrollTop = 0; });
+  await pose(() => { localStorage.removeItem('oarfish.bench'); const B = window.__bench; Object.keys(B.saved.open).forEach((k) => delete B.saved.open[k]); B.saved.open.go = true; B.saved.recent.length = 0; const g = window.__game; g.startRun(4242); g.sim(0.3); g.setPaused(true); window.__leaf.show('work'); B.draw(); });
+  await scroller(); await shotAs('bench-after-fresh');
+  await pose(() => { const B = window.__bench, g = window.__game; for (const id of ['dev-grow', 'dev-shapes', 'dev-kelpwood']) { document.getElementById(id).click(); } g.setPaused(true); window.__leaf.show('work'); B.saved.open.go = false; B.draw(); });
+  await scroller(); await shotAs('bench-after-closed-recent');
+  await pose(() => { const B = window.__bench; for (const g of ['go', 'bring', 'give', 'try', 'show']) B.saved.open[g] = true; B.draw(); });
+  for (let k = 0; k < 4; k++) { const more = await ev((k) => { const ch = document.querySelector('#pause .ch[data-ch="work"]'); let el = ch; while (el && el.scrollHeight <= el.clientHeight + 2) el = el.parentElement; if (!el) return false; el.scrollTop = k * el.clientHeight * 0.85; return el.scrollTop + el.clientHeight < el.scrollHeight - 2; }, k); await shotAs(`bench-after-open-${k}`); if (!more) break; }
+  await pose(() => { const B = window.__bench; for (const g of ['bring', 'give', 'try', 'show']) B.saved.open[g] = false; B.find.value = 'go to the'; B.draw(); }); await scroller(); await shotAs('bench-after-search');
+  await pose(() => { const B = window.__bench; B.find.value = 'swallow'; B.draw(); }); await scroller(); await shotAs('bench-after-search2');
+  await pose(() => { const B = window.__bench; B.find.value = ''; B.draw(); window.__leaf.show('settings'); }); await shotAs('settings-shed');
 }
 await browser.close(); server.close();
 console.log(failures ? `${failures} failed` : 'all passed');

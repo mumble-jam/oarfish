@@ -2,6 +2,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 import { bindChecks } from './interact_checks.mjs';
+import { benchChecks } from './bench_checks.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 const server = http.createServer((req, res) => {
@@ -386,11 +387,13 @@ await ev(() => window.__leaf.show('work')); await frame(); // the testing tools 
 const devPlain = await ev(() => document.querySelector('#pause .dev').getClientRects().length > 0);
 await ev(() => { window.__game.setFull(true, true); }); await frame();
 s = await ev(() => ({ shown: document.querySelector('#pause .dev').getClientRects().length > 0, bands: document.querySelectorAll('#dev-bands button').length, here: document.querySelector('#dev-bands [aria-pressed="true"]')?.textContent, segs: window.__game.run.segs }));
-await ev(() => window.__leaf.show('work')); await page.click('#dev-grow'); await page.click('#dev-bands button:nth-child(3)'); await frame();
+await ev(() => { window.__leaf.show('work'); window.__bench.reveal('dev-grow'); window.__bench.reveal('dev-bands'); }); await page.click('#dev-grow'); await page.click('#dev-bands button:nth-child(3)'); // (a real click needs the button's heading open: bench.js) await frame();
 const went = await ev(() => { const g = window.__game; return { floor: g.run.floor, paused: g.paused, state: g.run.state, segs: g.run.segs, keeper: g.guard?.kind }; });
-await ev(() => { window.__game.setPaused(true); }); await frame(); await ev(() => window.__leaf.show('work')); await page.click('#dev-keeper'); await frame();
+await ev(() => { window.__game.setPaused(true); }); await frame(); await ev(() => { window.__leaf.show('work'); window.__bench.reveal('dev-keeper'); }); await page.click('#dev-keeper'); await frame();
 const beat = await ev(() => { const g = window.__game, out = { done: g.guard.done, here: document.querySelector('#dev-bands [aria-pressed="true"]')?.textContent, off: document.getElementById('dev-keeper').disabled }; g.setFull(false, true); g.setPaused(false); return out; });
 check('the testing tools are in the pause menu (its Workbench chapter), in the plain view too: any band, a longer body, the keeper beaten', devPlain && s.shown && s.bands === 5 && s.here === '1' && went.floor === 2 && !went.paused && went.state === 'play' && went.segs === s.segs + 4 && went.keeper === 'lamplighter' && beat.done && beat.here === '3', JSON.stringify({ devPlain, ...s, went, beat }));
+await benchChecks(ev, check); // the Workbench tidied, and the Settings dial "Shed" (batch1)
+await ev(() => { window.__game.setPaused(false); });
 // ---- feedback: a sheet in the pause menu and at the end of a dive; the note is copied, never sent
 await ev(() => { const g = window.__game; g.startRun(4242); g.sim(3); g.setPaused(true); });
 await page.click('#btn-note'); await frame(page);
