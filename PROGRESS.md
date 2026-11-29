@@ -1146,3 +1146,29 @@ What this says: held still so that only colour counts, the pack no longer flashe
 - Swarms are only kept off by the layout; a bolting swarm is not stopped by a current.
 - Hunters' homes move in nearly every world (drifters most).
 - The layout costs up to about 2 s at the band's first frame in the worst worlds.
+
+# Instruments for the creatures that had none (branch `instruments`, from squid-play at 4742219; brief /home/claude/brief/band-instruments.md)
+
+## Done
+- Five own instruments (`CAST` in music.js, keyed by the component each wears, so the library's "In the band: … Hear it" line plays it): the Humboldt pack **muted trombones** (three answering each other, a doo-wah, a three-note stab when the pack is close; it played the kitefin's trumpet); the young cookiecutter a **cup-muted cornet** (one high nip on the middle of a triplet, lifting at its end; it played the trumpet); the black swallower a **bassoon** (a gulp every other bar that swells and falls a fifth, then a hiccup; it played the Leech's clarinet); the octopus a **marimba** (eight soft notes a bar at work, two at rest, none hiding); the puffer a **squeezebox** (round the chord on one and three, two notes when puffed up, only near his circle).
+- `castNear` names Tail-biters and Leeches by their grade's `look`; the octopus and the puffer added; `castPlaces`/`earOf` give each placed creature its side; `music.update` pans each of the five through a panner of its own by the keeper's FAR rule (`PLACE`).
+- `tools/instruments_check.mjs` (38 checks, all pass), `tools/instruments_sheet.py`; the library check of the sand flat's batch now expects the puffer's instrument.
+
+## Numbers (tools/instruments_check.mjs; lines alone at 120, seeded dice)
+- Level at its nearest, dB: trombones -21.4, cornet -35.9, bassoon -28.2, marimba -25.8, squeezebox -26.2; the other creatures -37.9 to -16.9; keepers: Mason -22.9, Shearer -19.8, Warden -17.1, Sum -16.2, Keeper -8.6.
+- Further off (p 0.25 against 0.9): 5 to 15 dB quieter and a third to a sixteenth of the notes.
+- Placed 8 m to one side: 6.7 to 7.1 dB louder in that ear; ahead even and as loud as in the middle.
+- Spectral centroid of the line alone against the nearest instrument: trombones 737 Hz (tuba 266), cornet 1130 (muted trumpet 1564), bassoon 907 (bass clarinet 853), marimba 682 (vibraphone 1299), squeezebox 1088 (organ 449).
+
+## Decisions (made without the owner, with the reason)
+- The puffer has a squeezebox, not the ocarina first thought of: an ocarina is a near-pure tone in the same range as the fish's own hummed harmony (the oars), and would mask it; two reeds beating are told from it at once. (The bellows filling as the puffer fills.)
+- The octopus has a marimba (wood, short, no motor) rather than another metal bar, so he is not confused with the Angler's vibraphone; he plays a little while resting too, not only at work.
+- The cornet plays on the middle of the triplet, which no other line uses, so the young cookiecutters are told by rhythm as well as by sound from the kitefin's trumpet.
+- The bassoon and the clarinet sit at nearly the same height (centroids 907 and 853 Hz); they are told apart by the swell and the fifth's fall, and by never playing on the same beats (the Leech on one and three, the gulp on two).
+- No dial per creature on The band page: the brief asked for one 'like the others', but no creature has a dial there; left for the owner to say.
+- Only the five new ones are placed to their side; the older creatures are still heard in the middle (one flag in CAST each, if wanted).
+
+## Open
+- Nobody has heard any of them: only the note logs, levels, left and right, and spectrograms. Whether the cornet is too thin, the trombones too much, the bassoon too like the clarinet, the octopus's eight notes too busy for 'a quiet voice', is all unjudged.
+- Behind is not darker for these five (the keeper's from-behind lowpass is not used): left and right only.
+- The library's Hear it for the swallower plays two bars: one gulp and one hiccup.

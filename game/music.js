@@ -47,6 +47,10 @@ export const CAST = {
   biter: { name: 'muted trumpet' }, angler: { name: 'vibraphone' }, hook: { name: 'plucked string' }, drifter: { name: 'woodblock' }, leech: { name: 'bass clarinet' },
   squid: { name: 'pizzicato' }, moonjelly: { name: 'music box' }, nettle: { name: 'bowed bass' }, // the bloom water's three (bloom.js): quiet, and only near
   boxjelly: { name: 'glass' }, // the kelp forest's box jelly (kelpwood.js)
+  // the five that had none (the owner, 29 Nov: 'some fishes don't have their instruments in band'): each keyed by the component it wears (npc.js),
+  // so the library's 'In the band' line and its Hear it find it; `side`: placed to the side it is on, as the keeper is heard from afar (PLACE, below)
+  humboldt: { name: 'muted trombones', side: true }, youngbiter: { name: 'cup-muted cornet', side: true }, swallower: { name: 'bassoon', side: true },
+  octopus: { name: 'marimba', side: true }, puffer: { name: 'squeezebox', side: true },
   keeper: { name: 'tuba', lead: true }, mason: { name: 'clay pots', lead: true }, shearer: { name: 'tenor saxophone', lead: true }, lamplighter: { name: 'celesta', lead: true }, warden: { name: 'bowed cello', lead: true }, sum: { name: 'organ', lead: true },
 };
 
@@ -68,6 +72,13 @@ export const FAR = {
   smooth: 0.12, // s: how quickly the level, the side and the dark follow the fish and the camera
 };
 
+// Where an ordinary creature is heard from (CAST `side`): main.js hands, for each of those near, how far off it is and where against the way the
+// camera looks ({ d, side, ahead }, as for the keeper: `places`); its line goes through a panner of its own (placeBus) to that side, by FAR's
+// own rule (`FAR.pan`: narrow on top of it, wider further off), with the 3 dB a mono line loses in the middle given back, so dead ahead it is as
+// loud as it was. How loud it is stays as for every creature: its nearness (louder and busier the nearer). Heard in the library, it is in the middle.
+const panTab = (tab, x) => { if (x <= tab[0][0]) return tab[0][1]; for (let i = 1; i < tab.length; i++) if (x <= tab[i][0]) return tab[i - 1][1] + (tab[i][1] - tab[i - 1][1]) * (x - tab[i - 1][0]) / (tab[i][0] - tab[i - 1][0]); return tab[tab.length - 1][1]; };
+export const panOf = (f) => (f && f.d >= 0 ? Math.sin(Math.atan2(f.side || 0, f.ahead || 0)) * panTab(FAR.pan, f.d) : 0);
+
 // The dash's cymbal (George, 29 Nov: tapping Shift several times in a row stacked the hits, 'tss tss', muddy and off the band's time). Two
 // cures, both on as shipped, each a dial in the band's drawer:
 //   choke     a new hit cuts the one before off, as a drummer grabs the cymbal: the old voice fades to nothing over `len` (the dial: `least` to
@@ -81,7 +92,7 @@ export const DASH = { lead: 0.012, slack: 0.025, least: 0.01, most: 0.2, grids: 
 
 export function createMusic({ context = null } = {}) {
   const params = { volume: 0.7, dream: 0.6, energy: 0.5, menace: 0.5, react: 0.7, swing: 0.6, band: 0.5, turn: 0.66, turnsize: 0.66, turnheight: 0.2, turnall: 0, farcarry: 1, dashchoke: 1, dashlen: 0.16, dashquant: 1, dashgrid: 0.5 };
-  const st = { intensity: 0.3, pulse: 0, tension: 0, life: 0, harmony: 0, beats: [], chain: 0, heat: 0, solo: { deg: 7, rest: 0, left: 0 }, show: null, licks: 0, cast: {}, sitting: [], turnBy: null, barAt: 0, showEnd: -1, back: null, far: null, ear: null, log: null, where: null, speed: 0, coil: 0, danger: 0, low: false, alive: true, floor: 0, floors: 5, mood: 1, bar: 0, tick: 0, beatStart: 0, started: false, muted: false, duck: 1, fx: {} };
+  const st = { intensity: 0.3, pulse: 0, tension: 0, life: 0, harmony: 0, beats: [], chain: 0, heat: 0, solo: { deg: 7, rest: 0, left: 0 }, show: null, licks: 0, cast: {}, sitting: [], turnBy: null, barAt: 0, showEnd: -1, back: null, far: null, ear: null, place: {}, log: null, where: null, speed: 0, coil: 0, danger: 0, low: false, alive: true, floor: 0, floors: 5, mood: 1, bar: 0, tick: 0, beatStart: 0, started: false, muted: false, duck: 1, fx: {} };
   let ctx = context, virtual = context ? 0 : null, timer = null;
   let n = null; // audio nodes
   let noiseBuf = null, pad = [], plan = null, lastBass = 40;
@@ -168,7 +179,15 @@ export function createMusic({ context = null } = {}) {
     n.lead.gain.setTargetAtTime(e.gain, t, tc); n.leadDark.frequency.setTargetAtTime(Math.min(e.hz, ctx.sampleRate * 0.45), t, tc); if (n.leadPan) n.leadPan.pan.setTargetAtTime(clamp(e.pan, -1, 1), t, tc);
   }
   // play what `fn` plays as `id`: through the keeper's own way in if it is this band's keeper and the switch is on, else as before
-  function as(id, fn) { const was = castTo; castTo = carries() && st.far && st.far.id === id && n ? leadBus() : null; fn(); castTo = was; }
+  function as(id, fn) { const was = castTo; castTo = carries() && st.far && st.far.id === id && n ? leadBus() : (n && CAST[id]?.side && st.place[id] ? placeBus(id) : null); fn(); castTo = was; }
+  // an ordinary creature's own way in, to its side (PLACE, above): made the first time it is wanted
+  function placeBus(id) {
+    const B = (n.place ||= {}); if (B[id]) return B[id].in;
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null, out = ctx.createGain(); out.gain.value = pan ? Math.SQRT2 : 1;
+    if (pan) { pan.pan.value = clamp(panOf(st.place[id]), -1, 1); pan.connect(out); } out.connect(n.cast);
+    B[id] = { in: pan || out, pan }; return B[id].in;
+  }
+  function placeAll(tc = FAR.smooth) { if (!n || !n.place) return; const t = now(); for (const id of Object.keys(n.place)) { const f = st.place[id], P = n.place[id].pan; if (f && P) P.pan.setTargetAtTime(clamp(panOf(f), -1, 1), t, tc); } }
   function applyParams(tc = 0.25) {
     if (!n) return;
     const t = now(), depth = st.floors > 1 ? st.floor / (st.floors - 1) : 0, P = params;
@@ -381,6 +400,36 @@ export function createMusic({ context = null } = {}) {
       for (const [k, level, d] of [[2.02, 0.16, 0.35], [3.9, 0.08, 0.12]]) { const og = ctx.createGain(); env(og.gain, t, 0.002, level * v, len * d); osc('sine', f * k, t, t + len * d + 0.1).connect(og); og.connect(C()); }
       noise(t, { bp: Math.min(2400, f * 6), q: 1.6, attack: 0.001, decay: 0.018, gain: 0.16 * v, out: C() }); // the knock of the hand
     },
+    // ---- the five that had none (CAST). Each is told apart from the instrument nearest it by more than its pitch: the way it starts, how it dies, where it moves
+    trombone(t, m, dur, v, to = 0) { // a plunger-muted trombone (the Humboldt pack's): it slides up onto the note and the mute opens, 'wah', then closes; to: a slide off it
+      const f = mtof(m), filt = lowpass(320, 3.2), g = held(t, 0.035, 0.2 * v, dur);
+      filt.frequency.setValueAtTime(320, t); filt.frequency.exponentialRampToValueAtTime(1150 + 700 * v, t + 0.09); filt.frequency.exponentialRampToValueAtTime(560, t + Math.max(dur, 0.12));
+      for (const [type, level] of [['sawtooth', 1], ['square', 0.28]]) { const o = osc(type, f * 0.89, t, t + dur + 0.3), og = ctx.createGain(); og.gain.value = level; o.frequency.exponentialRampToValueAtTime(f, t + 0.07);
+        if (to) { o.frequency.setValueAtTime(f, t + dur * 0.5); o.frequency.exponentialRampToValueAtTime(mtof(to), t + dur * 0.95); } o.connect(og); og.connect(filt); }
+      filt.connect(g);
+    },
+    cornet(t, m, dur, v) { // a small cup-muted cornet (the young cookiecutter's): round where the trumpet is nasal, high, short, its pitch lifting at the end of the note (a quick 'doit')
+      const f = mtof(m), filt = lowpass(2600, 1.1), g = ctx.createGain(); env(g.gain, t, 0.006, 0.3 * v, dur + 0.03);
+      for (const [type, level] of [['triangle', 1], ['sawtooth', 0.3]]) { const o = osc(type, f, t, t + dur + 0.15), og = ctx.createGain(); og.gain.value = level; o.frequency.setValueAtTime(f, t + dur * 0.55); o.frequency.exponentialRampToValueAtTime(f * 1.07, t + dur + 0.03); o.connect(og); og.connect(filt); }
+      filt.connect(g); g.connect(C());
+    },
+    bassoon(t, m, dur, v, to = 0) { // a bassoon (the black swallower's): a double reed, nasal, through two formants; its gulp swells into the note and falls with it
+      const f = mtof(m), o = osc('sawtooth', f, t, t + dur + 0.3), g = ctx.createGain(), mix = ctx.createGain(); mix.gain.value = 1;
+      if (to) o.frequency.exponentialRampToValueAtTime(mtof(to), t + dur * 0.9);
+      for (const [hz, q, level] of [[480, 2.4, 1], [1150, 3.5, 0.45]]) { const b = ctx.createBiquadFilter(), bg = ctx.createGain(); b.type = 'bandpass'; b.frequency.value = hz; b.Q.value = q; bg.gain.value = level; o.connect(b); b.connect(bg); bg.connect(mix); }
+      const swell = Math.min(0.3, dur * 0.45), peak = 0.55 * v; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak * 0.35, t + 0.03); g.gain.linearRampToValueAtTime(peak, t + swell); g.gain.setValueAtTime(peak, t + Math.max(dur, swell + 0.01)); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, swell + 0.01) + 0.12);
+      mix.connect(g); g.connect(C());
+    },
+    marimba(t, m, dur, v) { // a marimba, soft mallets (the octopus's): wood, not the vibes' metal: dies within half a second, no motor, a felt thump on the front
+      const f = mtof(m), len = Math.min(0.55, Math.max(0.22, dur)) * (m < 62 ? 1.2 : 1);
+      tone(t, { f0: f, attack: 0.002, decay: len, gain: 0.42 * v, out: C() }); tone(t, { f0: f * 3.99, attack: 0.001, decay: 0.06, gain: 0.09 * v, out: C() }); tone(t, { f0: f * 9.9, attack: 0.001, decay: 0.018, gain: 0.025 * v, out: C() });
+      noise(t, { lp: 700, attack: 0.001, decay: 0.014, gain: 0.08 * v, out: C() }); // the mallet
+    },
+    accordion(t, m, dur, v) { // a squeezebox, soft (the puffer's): two reeds a hair apart, beating, the bellows filling slowly into the note as the puffer fills
+      const f = mtof(m), filt = lowpass(1500, 0.7), g = held(t, 0.09, 0.1 * v, dur);
+      for (const cents of [-12, 12]) { const o = osc('sawtooth', f, t, t + dur + 0.3); o.detune.value = cents; o.connect(filt); }
+      const o2 = osc('square', f * 2, t, t + dur + 0.3), og = ctx.createGain(); og.gain.value = 0.18; o2.connect(og); og.connect(filt); filt.connect(g);
+    },
     organ(t, midis, dur, v) { // every stop out: the whole chord, swelling
       const g = held(t, 0.35, 0.11 * v, dur);
       for (const m of midis) for (const [k, level] of [[1, 1], [2, 0.5], [3, 0.3], [4, 0.18]]) { const og = ctx.createGain(); og.gain.value = level; osc('sine', mtof(m) * k, t, t + dur + 0.4).connect(og); og.connect(g); }
@@ -446,6 +495,11 @@ export function createMusic({ context = null } = {}) {
     squid: { voice: 'pluck', slot: 3, low: 64, len: 0.4, land: (nx) => 72 + nx.root },
     moonjelly: { voice: 'celesta', slot: 1, low: 80, len: 1.6, land: bell },
     nettle: { voice: 'cello', slot: 2, low: 30, len: 1.4, land: (nx) => bassPitch(nx.root + nx.q.tones[1], 40) },
+    humboldt: { voice: 'trombone', slot: 3, low: 40, len: 0.7, land: (nx) => 48 + nx.root }, // the Humboldt pack: its call starts on the root
+    youngbiter: { voice: 'cornet', slot: 2, low: 70, len: 0.3, land: (nx) => 72 + nx.root + nx.q.scale[1] },
+    swallower: { voice: 'bassoon', slot: 1, low: 34, len: 0.8, land: (nx) => 36 + nx.root + nx.q.scale[4] },
+    octopus: { voice: 'marimba', slot: 3, low: 55, len: 0.5, land: (nx) => voicing(nx, 55)[0] },
+    puffer: { voice: 'accordion', slot: 2, low: 60, len: 0.9, land: (nx) => voicing(nx, 62)[0] },
     boxjelly: { voice: 'vibes', slot: 2, low: 72, len: 0.9, land: (nx) => 72 + nx.root + nx.q.scale[6] }, // the kelp forest's box jelly (kelpwood.js): its glassy pair starts on the seventh of the scale
   };
   const inScale = (ch, m) => ch.q.scale.includes((((m - ch.root) % 12) + 12) % 12);
@@ -508,6 +562,26 @@ export function createMusic({ context = null } = {}) {
       if (tick === 0 && bar % 2 === 0 && may(0.6 + 0.4 * p)) { const m = bassPitch(ch.root + ch.q.tones[1], 40); voices.cello(t, m, beat * 5, v * 0.55, m - 1); }
     } else if (id === 'boxjelly') { // two high glassy notes a step apart, held, on the off-beats: closer, and they come every beat
       if ((tick === 3 || tick === 9 || (p > 0.6 && (tick === 0 || tick === 6))) && may(0.35 + 0.5 * p)) { const m = deg(6, 72); voices.vibes(t, m, beat * 0.9, v * 0.5); voices.vibes(t + 0.06, m + 1, beat * 0.8, v * 0.35); }
+    } else if (id === 'humboldt') { // three muted trombones answering each other, as the pack's three take their places: a call on one and two answers a step up the chord
+      // in turn; the next bar a 'doo-wah' falling a step, and, when the pack is close, all three at once on four, short (the strike)
+      if (bar % 2 === 0) { const call = { 0: 0, 5: 2, 8: 4 }; if (tick in call && may(tick === 0 ? 0.45 + 0.5 * p : 0.35 + 0.55 * p)) voices.trombone(t, deg(call[tick], 48), Math.min(beat * (tick === 8 ? 1.1 : 0.55), cap), v * (tick === 0 ? 1 : 0.85)); }
+      else if (tick === 3 && may(0.3 + 0.5 * p)) voices.trombone(t, deg(4, 48), Math.min(beat * 1.4, cap), v * 0.9, deg(3, 48));
+      else if (tick === 9 && p > 0.6 && may(0.5 + 0.5 * p)) [0, 2, 4].forEach((d, k) => voices.trombone(t + k * 0.012, deg(d, 48), 0.18, v * 0.7));
+    } else if (id === 'youngbiter') { // one nip of a small cornet on the middle of a triplet, where no one else plays, lifting at its end: quick and nervous; close, a third
+      if ((tick === 1 || tick === 7 || (p > 0.6 && tick === 10)) && may(0.18 + 0.5 * p)) voices.cornet(t, deg(7 + ((bar + tick) % 4), 60), 0.1, v * 0.8);
+    } else if (id === 'swallower') { // the bassoon's gulp every other bar: a long note that swells and falls a fifth as it goes down; and a hiccup in the bar after
+      if (bar % 2 === 0 && tick === 3 && may(0.5 + 0.45 * p)) voices.bassoon(t, deg(4, 36), Math.min(beat * 2.2, cap), v, deg(0, 36));
+      else if (bar % 2 === 1 && tick === 2 && may(0.25 + 0.4 * p)) voices.bassoon(t, deg(7, 36), 0.14, v * 0.7);
+    } else if (id === 'octopus') { // the marimba: at work (main.js: 0.65 and over) eight notes a bar, one for each arm, up the chord and back down; resting near, two;
+      // hiding, nothing (main.js gives him no nearness then)
+      const vo = voicing(ch, 55);
+      if (p >= 0.65) { const k = [0, 2, 3, 5, 6, 8, 9, 11].indexOf(tick); if (k >= 0 && may(0.7 + 0.3 * p)) voices.marimba(t, vo[(k < 4 ? k : 7 - k) % vo.length] + (k === 0 && bar % 2 ? 12 : 0), 0.3, v * (k % 2 ? 0.5 : 0.65)); }
+      else if ((tick === 0 || tick === 8) && may(0.3 + 0.5 * p)) voices.marimba(t, vo[(bar + (tick ? 2 : 0)) % vo.length], 0.4, v * 0.5);
+    } else if (id === 'puffer') { // a soft squeezebox: a note on one and on three, going round the chord bar by bar as he ploughs his circle round; puffed up (a body
+      // close), the bellows full, two notes at once; and a short one after, every other bar
+      const vo = voicing(ch, 62), i = (bar * 2) % vo.length;
+      if ((tick === 0 || tick === 6) && may(0.4 + 0.5 * p)) { const m = vo[(i + tick / 6) % vo.length]; voices.accordion(t, m, Math.min(beat * 1.6, cap), v * 0.75); if (p > 0.8) voices.accordion(t, vo[(i + tick / 6 + 2) % vo.length], Math.min(beat * 1.6, cap), v * 0.45); }
+      else if (tick === 9 && bar % 2 === 1 && may(0.3 + 0.4 * p)) voices.accordion(t, vo[(i + 3) % vo.length], beat * 0.4, v * 0.55);
     } else if (id === 'mason') { // jars knocked in turn: root, fifth, the octave, and back down a step, a tumbling figure that leaves the second half of the bar room
       const fig = { 0: 0, 2: 4, 3: 7, 5: 5, 8: 4, 9: 2 };
       if (tick in fig && (tick < 6 || may(0.35 + 0.5 * p))) voices.pot(t, deg(fig[tick], 48), tick === 3 ? beat * 0.9 : beat * 0.5, v * (tick === 0 ? 1 : 0.8));
@@ -777,6 +851,8 @@ export function createMusic({ context = null } = {}) {
     },
     // what FAR makes of a keeper `f` metres off ({ id, d, side, ahead }); for the checks and the tools
     hearing: (f) => ear(f), FAR,
+    // where an ordinary creature with a side is placed, -1 (left) to 1 (right), from { d, side, ahead } (PLACE); and the panner it plays through now
+    placing: (f) => panOf(f), placedNow: (id) => n?.place?.[id]?.pan?.pan.value ?? null,
     // the dash's cymbal (DASH): where the grid is round time t, for the checks and tools
     dashGrid: (t) => gridAround(t), DASH,
     // what the band is doing right now, for the drawer
@@ -795,15 +871,17 @@ export function createMusic({ context = null } = {}) {
     // One creature's line with nothing else playing: `bars` bars from bar `from`, in the band's swing at `bpm`, as near as `p`. It goes
     // through the band's own rules (a keeper's show still wins, see TURN). For tools/hear_turn.mjs and the checks, which read st.log.
     // Returns the time it ends.
-    line(id, bars, { from = 0, p = 1, bpm = 120, at = null } = {}) {
+    // `place` ({ d, side, ahead }): heard from there, as the dive places a creature with a side (PLACE)
+    line(id, bars, { from = 0, p = 1, bpm = 120, at = null, place = null } = {}) {
       if (!CAST[id]) return null;
       begin(); if (!n) return null;
+      if (place) { st.place[id] = place; placeAll(0.001); }
       st.beatDur = 60 / bpm;
       const late = lerp(0.5, 0.74, params.swing), frac = [0, 1 / 3, late, 1];
       let t = at ?? now() + 0.05;
       for (let bar = from; bar < from + bars; bar++) for (let tick = 0; tick < 12; tick++) {
         if (tick === 0) { st.barAt = t; st.turnBy = turnBar(id, bar) ? id : null; }
-        st.where = [bar, tick]; playCast(id, p, bar, tick, t);
+        st.where = [bar, tick]; if (place) as(id, () => playCast(id, p, bar, tick, t)); else playCast(id, p, bar, tick, t);
         t += (frac[(tick % 3) + 1] - frac[tick % 3]) * st.beatDur;
       }
       return t;
@@ -851,6 +929,8 @@ export function createMusic({ context = null } = {}) {
       // this band's keeper, wherever it is (main.js: `far`, { id, d, side, ahead }; null once it has fallen, or where there is none; left out
       // while the dive is paused, which keeps the last): FAR
       if (s.far !== undefined) { st.far = s.far && CAST[s.far.id]?.lead ? s.far : null; st.ear = ear(st.far); hearFar(); }
+      // where each ordinary creature with a side is (PLACE): the last place is kept while it is not handed (it is fading out by then)
+      if (s.places) { for (const [id, f] of Object.entries(s.places)) if (CAST[id]?.side && f) st.place[id] = f; placeAll(); }
       st.pulse *= Math.exp(-dt / 1.6);
       st.harmony = Math.max(0, Math.min(5, s.harmony | 0)); // voices the fish has rowed up (see main.js, OARS)
       st.chain = Math.max(0, Math.min(3, s.chain | 0)); // catches in a row: 1 the vibraphone joins the piano, 2 the horns riff, 3 a solo over all of it
