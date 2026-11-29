@@ -1,3 +1,11 @@
+# The Mason, built beside the Keeper (branch `mason`, from squid-play at e63d5cc): progress
+
+Brief: /home/claude/brief/voice-brief-29nov.md, batch 3 item 1 and the decisions at its end. The Keeper crab still keeps the first rift; the Mason is reached only from the Workbench.
+
+- [x] Model (masonrig.js on the octopus's own 5.8 m rig, octopus.js only given a `shape` hook nobody else passes), fight and ground (mason.js), Node rating (tools/rate_mason.mjs)
+- [ ] main.js: the Workbench, ram, coil, bites, daze, music, teaching
+- [ ] The bribe's side (bribe.js), the instrument (music.js), the library entry, checks, pictures
+
 # Check of the currents trial and the evening batch (branch `qa-currents`, from squid-play at 0a65956; the last full check was 3987862)
 
 The seven suites once each on 0a65956 (b49ea40 the currents, 0a65956 the evening batch, both merged with only their own checks and test_quick), failures sorted into the game's and the checks', then only the failed suite again. No game file changed: every failure was a check.
