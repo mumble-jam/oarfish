@@ -45,7 +45,7 @@ export const CURRENTS = {
   giveUp: 4, // seconds a hunter held at a strong current's edge rests before it hunts again (main.js curFoes)
   home: 7, // a hunter's home within this of a current is moved
   tries: 30, // attempts at laying a band before the best is taken (tools/currents_fn.mjs says how often it is laid again)
-  zones: 2, // an attempt is taken when it has its bonus spring and cuts the band into at least this many zones
+  zones: 3, // an attempt is taken when it has its bonus spring and cuts the band into at least this many zones
   bed: [0.15, 0.9], // near the bed the water is slower (what lies on the sand stays): no flow under the first, full over the second (metres)
 };
 
