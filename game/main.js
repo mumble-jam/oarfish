@@ -538,7 +538,7 @@ export async function start(saved = {}) {
     const g = mason.ring, S = mason.state; // a body too short to coil round his jar, by him: the bait is the way in
     if (g && !g.can && S.armour === 'jar' && run.state === 'play' && Math.hypot(wrapD(mason.worldPos.x - rig.pos.x), wrapD(mason.worldPos.z - rig.pos.z)) < 10 && (S.bounces > 0 || run.time - (S.metAt ??= run.time) > 6)) say('mason-short', MASON.words.short, 10, 'teach');
   }
-  Object.defineProperty(window, '__mason', { get: () => ({ mason, stone: masonStone, MASON, build: masonBuild, clear: masonClear, put: masonPut, said: (id) => said.has(id) || !!teach.learned[`say:${id}`], // (said in this dive, or learned before: each line is said once) get daze() { return masonDaze; } }), configurable: true }); // for the checks
+  Object.defineProperty(window, '__mason', { get: () => ({ mason, stone: masonStone, MASON, build: masonBuild, clear: masonClear, put: masonPut, said: (id) => said.has(id) || !!teach.learned[`say:${id}`], /* (said in this dive, or learned before: each line is said once) */ get daze() { return masonDaze; } }), configurable: true }); // for the checks
   function sandStep(dt) { if (sand && sand.world !== world) { sand.dispose(); sand = null; }
     if (!sand && world?.quiet?.sandflat && run.floor === 0) { sand = createSandflat(scene, world, { ...sandHooks, seed: run.seed, fresh: sandDive !== session.dives }); sandDive = session.dives; }
     sand?.update(dt, camera); }
