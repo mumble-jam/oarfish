@@ -14,8 +14,8 @@ import { beamTexture, glowTexture } from './geo.js';
 import { CURRENTS } from './currents.js';
 
 export const CURFX = {
-  streaks: { weak: 0.55, strong: 1.25, edge: 0.22, most: 9000 }, // streaks per square metre of the current's plan (weak, strong); the share laid at the banks; the most in all
-  length: [1.0, 2.1], width: [0.04, 0.06], alpha: [0.5, 0.8], // weak, strong
+  streaks: { weak: 1.0, strong: 1.4, edge: 0.24, most: 9000 }, // streaks per square metre of the current's plan (weak, strong); the share laid at the banks; the most in all
+  length: [1.3, 2.1], width: [0.05, 0.06], alpha: [0.72, 0.85], // weak, strong
   colour: '#e4f6ff',
   height: { low: 0.35, span: 9, top: 0.15 }, // streaks from `low` over the bed up through `span` metres (thicker low, where the fish swims), and `top` of them up to the ceiling
   far: 46, // metres from the camera past which a streak is not drawn (the 2nd band's fog closes at about 36 m past the camera's distance)

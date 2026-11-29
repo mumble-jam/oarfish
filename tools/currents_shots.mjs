@@ -33,7 +33,7 @@ export async function currentsShots(page, ev) {
   await fresh(true);
   for (const [segs, tag] of [[place.wants + 1, 'long'], [place.wants - 3, 'short']]) {
     await ev(({ segs, p }) => { const g = window.__game, T = window.T; g.setMode('point'); g.run.segs = segs; g.run.debt.whole = segs; g.run.longest = Math.max(g.run.longest, segs); g.buildFish(segs); const [bx, bz] = p.bank, [nx, nz] = p.out, x = bx + nx * 6, z = bz + nz * 6; T.put(x, g.world.height(x, z) + 3, z, Math.atan2(-nx, -nz)); g.sim(1, T.none()); }, { segs, p: place.strong });
-    await ev(() => { window.__game.sim(0.02, window.T.none()); }); await frame(); await frame(); const b = await page.locator('#scale .ruler').boundingBox();
+    await ev(() => { window.__game.sim(0.02, window.T.none()); }); await new Promise((r) => setTimeout(r, 900)); await frame(); await frame(); const b = await page.locator('#scale .ruler').boundingBox(); // (the mark fades in over 0.6 s of real time)
     await page.screenshot({ path: OUT(`gauge-${tag}`), clip: { x: Math.max(0, b.x - 60), y: Math.max(0, b.y - 34), width: b.width + 160, height: b.height + 56 } }); console.log('shot', `gauge-${tag}`);
   }
   // the bonus spring seen across its ring, from the adventure camera (the Workbench's "Go to a strong current" puts the fish just there)
