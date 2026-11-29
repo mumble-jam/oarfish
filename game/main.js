@@ -454,7 +454,7 @@ export async function start(saved = {}) {
   function curFoes(dt) {
     if (!cur || run.state !== 'play') { curBalk = new WeakSet(); return; }
     for (const b of foes.biters) if (curBalk.has(b.pos)) {
-      if (b.pack) { if (b.state === 'close' || b.state === 'hold' || b.state === 'tell') { b.pack.lost = 1e6; b.state = 'roam'; b.t = 0; b.balked = (b.balked || 0) + 1; } }
+      if (b.pack) { if (b.state === 'close' || b.state === 'hold' || b.state === 'tell') { const pk = b.pack; pk.phase = 'roam'; pk.lost = 0; pk.cool = Math.max(pk.cool || 0, CURRENTS.giveUp); b.state = 'roam'; b.t = 0; b.balked = (b.balked || 0) + 1; } } // (a pack: as when it is shaken off its leash, foes.js)
       else if (b.state === 'hunt') { b.state = 'roam'; b.t = 0; b.chase = 0; b.cool = Math.max(b.cool, CURRENTS.giveUp); b.gaveUp = (b.gaveUp || 0) + 1; b.balked = (b.balked || 0) + 1; } }
     for (const l of foes.leeches) if (curBalk.has(l.pos) && l.state === 'dart') { l.state = 'roam'; l.t = 0; l.cool = Math.max(l.cool || 0, CURRENTS.giveUp); l.balked = (l.balked || 0) + 1; }
     curBalk = new WeakSet();
