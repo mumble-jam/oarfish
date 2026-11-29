@@ -39,7 +39,7 @@ export async function currentsShots(page, ev) {
   // the bonus spring seen across its ring, from the adventure camera (the Workbench's "Go to a strong current" puts the fish just there)
   await ev(() => { const g = window.__game; g.setMode('look'); document.getElementById('dev-cur-strong').click(); g.cam.yaw = g.rig.yaw + Math.PI; g.cam.pitch = 0.22; g.cam.ease = null; g.sim(1, window.T.none()); g.snap(); });
   await shot('bonus-across');
-  await ev(() => { const g = window.__game; document.getElementById('dev-cur-bonus').click(); g.cam.yaw = g.rig.yaw; g.cam.pitch = 0.3; // (the camera ahead of the fish, looking back past it at the cache) g.cam.ease = null; g.sim(1, window.T.none()); g.snap(); });
+  await ev(() => { const g = window.__game; document.getElementById('dev-cur-bonus').click(); g.cam.yaw = g.rig.yaw; /* (the camera ahead of the fish, looking back past it at the cache) */ g.cam.pitch = 0.3; g.cam.ease = null; g.sim(1, window.T.none()); g.snap(); });
   await shot('bonus-inside');
   // a grown Tail-biter chasing the fish, which goes into the bonus spring's eye (long enough, the oars and a sprint); the plate camera, pulled back
   await ev(({ sp }) => { const g = window.__game, T = window.T, C = window.__currents; g.setMode('point'); const n = C.cur.plan.wants + 2; g.run.segs = n; g.run.debt.whole = n; g.run.longest = n; g.buildFish(n); const [cx, cz, r0, r1] = sp;
