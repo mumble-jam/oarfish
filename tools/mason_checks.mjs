@@ -1,4 +1,4 @@
-// Checks of the Mason (mason.js, masonrig.js; the Workbench's Fight the Mason), in the game's page. Run by test_boss, and alone (under the lock) by
+// Checks of the Mason (mason.js, masonrig.js; the Workbench's Fight the Mason, a spare one beside the first band's own: his checks in place are tools/swap_checks.mjs), in the game's page. Run by test_boss, and alone (under the lock) by
 // `node tools/mason_check.mjs`. The fight's numbers over whole fights are tools/rate_mason.mjs (Node).
 //   masonChecks(ev, check)   ev runs a function in the page; check(name, ok, detail) reports one. The page needs window.T (none), as every suite makes it.
 export async function masonChecks(ev, check) {
@@ -15,7 +15,7 @@ export async function masonChecks(ev, check) {
       toward(p, amount = 1) { const r = g.rig, dx = p.x - r.pos.x, dz = p.z - r.pos.z, d = Math.hypot(dx, dz) || 1, v = Math.max(-1, Math.min(1, (g.world.height(r.pos.x, r.pos.z) + 1.6 - r.pos.y) * 1.2)); return { ...window.T.none(), dir: { x: dx / d, y: 0, z: dz / d }, amount, vertical: v }; },
     }; });
 
-  // ---- the Workbench builds him beside the band's keeper and takes him away again; the band's keeper, its rift and its seal untouched
+  // ---- the Workbench builds a spare one beside the band's keeper (on the first band, the band's own Mason) and takes him away again; the band's keeper, its rift and its seal untouched
   s = await ev(() => { const g = window.__game, out = {}; g.startRun(4242); g.sim(0.1, window.T.none()); const G = g.guard, kp = G.pos.clone(), solids = g.world.solids.length, kids = g.scene.children.length;
     document.getElementById('dev-mason').click(); g.sim(0.2, window.T.none()); const M = window.__mason.mason; out.built = !!M; out.guardSame = g.guard === G && !G.done && G.pos.distanceTo(kp) < 3; out.solids = g.world.solids.length === solids;
     if (M) { const W = M.plan, r = g.world.rift, kg = g.world.keeperGround; out.fromKeeper = +Math.hypot(W.x - kg.x, W.z - kg.z).toFixed(1); out.inRift = +r.in(W.x, W.z).toFixed(1); out.refuges = W.refuges.length; out.den = W.den.length;
@@ -96,7 +96,7 @@ export async function masonChecks(ev, check) {
     s.cast > 0.2 && s.far === 'mason' && s.down && s.shells === 1 && s.said && s.castAfter === 0, JSON.stringify(s));
 }
 
-// The Mason in the specimen library (test_library runs it; the runner too): among the Keepers of the rifts, in no band yet, every pose
+// The Mason in the specimen library (test_library runs it; the runner too): among the Keepers of the rifts, in the first band, every pose
 export async function masonLibraryChecks(ev, check) {
   const s = await ev(() => { const g = window.__game, L = g.lib; g.setPaused(true); if (!L.isOpen) g.openLibrary('masonkeeper'); L.pick('masonkeeper'); L.frame(0.3);
     const btn = document.querySelector('#lib-list [data-id="masonkeeper"]'); let head = btn && btn.previousElementSibling; while (head && head.tagName !== 'H3') head = head.previousElementSibling;
@@ -105,6 +105,6 @@ export async function masonLibraryChecks(ev, check) {
     btns.forEach((b, i) => { b.click(); L.state.state = i; for (let k = 0; k < 40; k++) L.frame(0.05); const r = L.actor ? L.actor.rig : null; out.poses[i] = r ? { jar: r.jar.visible === true, shields: r.shields.filter((x) => x.visible === true).length, narrow: +(1 - r.eyes[0].e.scale.y).toFixed(2) } : null; });
     return out; });
   const P = s.poses, ok = P[0] && P[0].jar && P[1] && P[1].narrow > 0.2 && P[5] && P[5].jar && P[7] && !P[7].jar && P[10] && !P[10].jar && P[10].shields === 2 && P[12] && !P[12].jar;
-  check('the Mason is in the library among the Keepers of the rifts, in no band yet, with fourteen poses: in his jar (worn, his eyes under its rim), the bounce (eyes narrowed), cracked, broken, bare, half out, two shields, the throw, beaten, bribed',
-    /Keepers of the rifts/.test(s.group || '') && /in no band/i.test(s.where) && s.states === 14 && ok, JSON.stringify(s)); 
+  check('the Mason is in the library among the Keepers of the rifts, in the first band (since the swap of 29 Nov), with fourteen poses: in his jar (worn, his eyes under its rim), the bounce (eyes narrowed), cracked, broken, bare, half out, two shields, the throw, beaten, bribed',
+    /Keepers of the rifts/.test(s.group || '') && !/in no band/i.test(s.where) && /^[^·]*\S[^·]*·/.test(s.where) && s.states === 14 && ok, JSON.stringify(s)); 
 }

@@ -5,7 +5,7 @@
 //   node tools/test_quick.mjs            (CHROME=/usr/bin/google-chrome in this sandbox; under the lock, as every browser run)
 // What it covers: the page boots with no console error; the front page wakes and F goes full screen and back; Dive dives; a dive starts on each of
 // the five bands; the pause menu's Settings and Keys chapters open; a bite and a shed; a shell picked up; the gauge draws; the interact chip at the
-// crabs' stall, the octopus's den and the Keeper's stone, and a real R at the stall buys; the rift opens and the fish goes down a band; the
+// crabs' stall, the octopus's den and the Mason's stone (the first band's keeper since the swap of 29 Nov), and a real R at the stall buys; the rift opens and the fish goes down a band; the
 // Workbench's "Bring a Humboldt pack" and "Put a black swallower on my tail" do what they say; the end screen shows and gives the mouse back;
 // on the 2nd band a current carries the fish and the Workbench switch off stops it; the octopus's label at a dish; the puffer's favour takes one bite.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
@@ -94,7 +94,7 @@ await ev(() => { window.__hold = true; const g = window.__game;
   check('the head takes a shell lying in the band onto the body', s.taken && s.worn.length === 1, JSON.stringify(s));
   check('the gauge draws: a tick a segment, the shell\'s sign over its cell, sockets over the free ones, the length in metres', s.ticks === s.segs + 1 && s.signs === 1 && s.sockets >= 2 && /\d+\.\d m/.test(s.text), JSON.stringify(s)); }
 
-// ---- 7. the interact chip at the crabs' stall, the octopus's den and the Keeper's stone; a real R at the stall buys
+// ---- 7. the interact chip at the crabs' stall, the octopus's den and the Mason's stone; a real R at the stall buys
 { await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 16); g.run.safe = 1e9; g.discs.give(100); T.idle(0.3); const tb = window.__sand.debug.table, yaw = 0.4;
     T.headAt(tb.x - Math.sin(yaw) * (tb.size + 1), tb.z - Math.cos(yaw) * (tb.size + 1), yaw); });
   const stall = await ev(() => ({ chip: window.T.chip(), discs: window.__game.discs.count }));
@@ -110,8 +110,8 @@ await ev(() => { window.__hold = true; const g = window.__game;
 { const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 0; T.idle(0.2);
     const btn = document.getElementById('dev-keeperstone'); btn.click(); T.idle(0.3); const st = window.__bribe.debug.at();
     for (let t = 0; t < 20; t += 1 / 30) { const h = g.rig.snout, dx = st.x - h.x, dz = st.z - h.z, dd = Math.hypot(dx, dz); if (dd < 0.6) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, amount: 0 }); }
-    return { verb: g.interactOffer()?.verb || null, chip: T.chip(), discs: g.discs.count, met: g.guard.state.met }; });
-  check('at the Keeper\'s stone (by the Workbench, with his price) the chip reads "R bribe the Keeper"', s.verb === 'bribe the Keeper' && s.chip === 'R' + s.verb && s.discs === 40 && !s.met, JSON.stringify(s)); }
+    return { verb: g.interactOffer()?.verb || null, chip: T.chip(), discs: g.discs.count, kind: g.guard.kind, met: !!g.guard.state.near || g.guard.state.state !== 'sit' }; });
+  check('at the Mason\'s stone on the first band\'s rift (by the Workbench, with his price) the chip reads "R bribe the Mason", and he has not taken up', s.verb === 'bribe the Mason' && s.chip === 'R' + s.verb && s.discs === 40 && s.kind === 'mason' && !s.met, JSON.stringify(s)); }
 
 // ---- 8. the rift opens when its keeper falls, and the fish goes down a band
 { const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 1e9; T.idle(0.3); const w = g.world.goal, r = g.world.rift;

@@ -1,5 +1,6 @@
-// The Mason: the keeper the first band will have (the owner's brief of 29 Nov, batch 3 item 1; his design of the fight). Built beside the Keeper crab,
-// who keeps the first rift for now: this file is the whole of the Mason's fight and ground, and the Workbench brings it (main.js, `Fight the Mason`).
+// The Mason: the first band's keeper of the rift (the owner's brief of 29 Nov, batch 3 item 1; his design of the fight; built beside the Keeper crab and
+// put in the crab's place by the swap of 29 Nov, when the crab went down to the 3rd band). This file is the whole of the Mason's fight and ground: main.js
+// makes the band's own where the band's guard is made (`bandMason`, his den on world.keeperGround, with `seal`), and the Workbench a spare one (`Fight the Mason`).
 // What he looks like and how he moves is masonrig.js (the octopus of octopus.js at 5.8 m, with his jar, shields and shards); the real animal, the
 // coconut octopus, is in its header. Every number is in MASON. Words: keeper, band, rift, seal, segments, coil, shed, discs.
 //
@@ -102,7 +103,7 @@ export function benchSpot(world, from, avoid = []) {
 
 // ---------------------------------------------------------------- the fight
 // opts: plan (layMasonGround's); look (false: no model, for the Node tools); seal: a rift he keeps ({ floor, look }: he makes its seal and keeps the fish
-// out of the rift until he is beaten or bribed, as guards.js does; left out on the Workbench, where the band's own keeper keeps the rift).
+// out of the rift until he is beaten or bribed, as guards.js does; the first band's own has it; left out for the Workbench's spare).
 // game: bite(n, joint, from), daze(seconds, from, push), event(kind, pos), fed?
 export function createMason(scene, world, { plan, look = true, seal: sealOpts = null } = {}, game) {
   const M = MASON, T = world.size, rift = world.rift, root = new THREE.Group(); root.name = 'mason'; scene.add(root);

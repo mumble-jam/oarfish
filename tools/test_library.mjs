@@ -2,6 +2,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 import { masonLibraryChecks } from './mason_checks.mjs';
+import { swapLibraryChecks } from './swap_checks.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 const server = http.createServer((req, res) => {
@@ -287,6 +288,8 @@ s = await ev(async () => { const g = window.__game, L = g.lib, N = await import(
     ['octopus', 'mason'].every((id) => T[id] && T[id].here === 1 && T[id].pressed === 'true' && T[id].near < 20 && T[id].onBed > 0 && T[id].onBed < 1.5 && T[id].gone && /only to look at/.test(T[id].msg)), JSON.stringify(T, (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v))); }
 // ---- the Mason as a keeper (masonrig.js on the octopus's own rig): tools/mason_checks.mjs
 await masonLibraryChecks(ev, check);
+// ---- the swap of 29 Nov: the Mason in the first band, the Keeper in the third, the Lamplighter in no band yet: tools/swap_checks.mjs
+await swapLibraryChecks(ev, check);
 console.log(failures ? `${failures} check(s) failed` : 'all library checks passed');
 await browser.close(); server.close();
 process.exit(failures ? 1 : 0);

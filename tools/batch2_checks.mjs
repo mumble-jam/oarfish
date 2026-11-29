@@ -1,6 +1,6 @@
 // Checks of the batch of 29 Nov evening (batch2), in the game's page. Run by test_game, and alone (under the lock) by `node tools/batch2_check.mjs`.
 //   batch2Checks(ev, check)   ev runs a function in the page; check(name, ok, detail) reports one. The page needs window.T (none), as every suite makes it.
-// 1 the Keeper is bribed, not paid; 2 the octopus's garden: swimming away brings the shells back in the order laid out; 3 the shell's label while
+// 1 the Mason is bribed, not paid (the Keeper's stone until the swap of 29 Nov); 2 the octopus's garden: swimming away brings the shells back in the order laid out; 3 the shell's label while
 // sorting (specimen.js) and at the crabs' stall; 4 the garden eels' meadow without its wall; 5 the puffer's favour (favour.js).
 export async function batch2Helpers(ev) {
   await ev(() => { const g = window.__game, none = () => window.T.none();
@@ -25,11 +25,11 @@ export async function batch2Checks(ev, check, { touch = null } = {}) {
   let s;
   await batch2Helpers(ev);
 
-  // ---- 1. the words: the Keeper is bribed
+  // ---- 1. the words: the Mason is bribed (the first band's keeper since the swap of 29 Nov; the crab, now the 3rd band's, takes none)
   s = await ev(() => { const g = window.__game, T = window.T, B = window.B2; B.fresh(14, [], 0); g.run.safe = 0; document.getElementById('dev-keeperstone').click(); T.idle(0.3); const st = window.__bribe.debug.at();
     for (let t = 0; t < 20; t += 1 / 30) { const h = g.rig.snout, dx = st.x - h.x, dz = st.z - h.z, dd = Math.hypot(dx, dz); if (dd < 0.6) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, amount: 0 }); }
     const o = g.interactOffer(); g.run.safe = 1e9; return { verb: o?.verb, word: o?.word, btn: document.getElementById('btn-act').textContent, seen: window.__bribe && g.BRIBE ? g.BRIBE.words.seen : '', paid: g.BRIBE?.words.paid || '' }; });
-  check('the Keeper\'s stone offers "bribe the Keeper" (the touch button "Bribe"), and no line of his says pay', s.verb === 'bribe the Keeper' && s.word === 'Bribe' && !/\bpa(y|id)\b/i.test(s.seen + s.paid), JSON.stringify(s));
+  check('the Mason\'s stone offers "bribe the Mason" (the touch button "Bribe"), and no line of his says pay', s.verb === 'bribe the Mason' && s.word === 'Bribe' && !/\bpa(y|id)\b/i.test(s.seen + s.paid), JSON.stringify(s));
 
   // ---- 2. the garden: swimming away brings them back in the order laid out
   // the tail's horn (dish 6, segment 21) placed at the head (dish 0); then the fan (dish 5) picked and not placed; then the fish swims away

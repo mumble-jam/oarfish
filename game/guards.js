@@ -70,23 +70,29 @@ export const KEEPER_FIGHT = {
   bait: { reach: 8, walk: 3.4, feed: 3.4, near: 2.7, most: 6 }, // near: how close it must get to eat; most: how long it will try to get to one. A tail lying where it cannot get that close (past its leash, or out over the rift) it leaves, and does not go for again
 };
 const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-// The Keeper as the giant of the 3rd band (KEEPER_BASIN in world.js, `scale` 1.4): the same fight, blow by blow, with every distance, height and speed in it
-// `k` times as great (his reach, his steps, his stomp, his run, how far off he takes up with a fish and how far off he watches it) and every time as it was
-// (each wind-up, rest and opening as long as before, so the fight reads as it always did). His ground's `leash` and `edge` are the basin's. What the
-// fish must do does not grow: a ram still lands within `leg.reach` of his skin (his legs are k times as thick, so they are easier to find), and how many
-// segments a blow takes is the same. Speeds grow with him (a leg k times as long, stepping as often), except the run of his charge, which grows by
-// the square root of k (`run`: a crab k times as big could run k times as fast, and the fish could no longer get out of its way: see PROGRESS.md).
+// The Keeper as the giant of the 3rd band (KEEPER_BASIN in world.js, `scale` 1.4): the same fight, blow by blow, scaled as a body k times as big moves
+// (dynamic similarity: lengths by k, times by the square root of k, speeds by the square root of k; Froude's rule, the one model ships and walking
+// animals follow). So his reach, his steps, his stomp, the shapes of his blows (crab.js reads its size every frame), how far off he takes up with a
+// fish and how far off he watches it are k times as great; every wind-up, rest and opening (the fish's ram windows) √k times as long, so a fish that
+// has farther to go to get clear or to reach a leg has that much longer; his walk, his run and his digging √k times as fast. His ground's `leash` and
+// `edge` are the basin's. What the fish must do does not grow: a ram still lands within `leg.reach` of his skin, and how many segments a blow takes is
+// the same. Measured against the crab at his old size: PROGRESS.md (tools/rate_keeper.mjs --band 2).
+const TIMES = { slam: ['wind', 'stuck'], sweep: ['wind', 'time', 'rest'], jab: ['wind', 'rest', 'every'], charge: ['tell', 'run', 'rest', 'every'], dig: ['down', 'tell', 'rest', 'every'],
+  stomp: ['tell', 'down', 'stuck', 'every'], belly: ['linger', 'tell', 'down', 'every'], leg: ['numb', 'stagger', 'torn', 'wrapped', 'stumble'], haul: ['shed', 'down'], wave: ['warn', 'bluff'], bait: ['feed', 'most'] };
 export function keeperFight(k = 1, ground = null) {
-  const F = KEEPER_FIGHT; if (k === 1 && !ground) return F; const m = (v) => v * k;
-  return { ...F, near: m(F.near), leash: ground ? ground.leash : m(F.leash), edge: ground ? ground.edge : m(F.edge), walk: F.walk.map(m), close: m(F.close),
+  const F = KEEPER_FIGHT; if (k === 1 && !ground) return F; const m = (v) => v * k, r = Math.sqrt(k), t = (o, keys) => { const out = { ...o }; for (const key of keys) out[key] = Array.isArray(o[key]) ? o[key].map((x) => x * r) : o[key] * r; return out; };
+  const G = { ...F, near: m(F.near), leash: ground ? ground.leash : m(F.leash), edge: ground ? ground.edge : m(F.edge), walk: F.walk.map((v) => v * r), close: m(F.close),
     slam: { ...F.slam, reach: m(F.slam.reach), step: m(F.slam.step), high: m(F.slam.high), shock: m(F.slam.shock), shockHigh: m(F.slam.shockHigh) },
     sweep: { ...F.sweep, reach: m(F.sweep.reach), low: m(F.sweep.low) }, jab: { ...F.jab, reach: m(F.jab.reach) },
-    charge: { ...F.charge, from: m(F.charge.from), to: m(F.charge.to), speed: F.charge.speed * Math.sqrt(k), slack: m(F.charge.slack) },
-    dig: { ...F.dig, speed: m(F.dig.speed), burst: m(F.dig.burst), high: m(F.dig.high) },
+    charge: { ...F.charge, from: m(F.charge.from), to: m(F.charge.to), speed: F.charge.speed * r, slack: m(F.charge.slack) },
+    dig: { ...F.dig, speed: F.dig.speed * r, burst: m(F.dig.burst), high: m(F.dig.high), under: F.dig.under.map((v) => v * r) },
     stomp: { ...F.stomp, under: m(F.stomp.under), high: m(F.stomp.high), lift: m(F.stomp.lift), spike: m(F.stomp.spike) },
-    leg: { ...F.leg, room: m(F.leg.room), knock: m(F.leg.knock), lifted: m(F.leg.lifted) }, haul: { ...F.haul, topple: m(F.haul.topple), pull: m(F.haul.pull) },
-    shed: { ...F.shed, reach: m(F.shed.reach), high: m(F.shed.high), bait: m(F.shed.bait) }, wave: { ...F.wave, far: m(F.wave.far), near: m(F.wave.near) },
-    awake: m(F.awake), watch: m(F.watch), view: m(F.view), bait: { ...F.bait, reach: m(F.bait.reach), walk: m(F.bait.walk), near: m(F.bait.near) }, k };
+    leg: { ...F.leg, room: m(F.leg.room), knock: m(F.leg.knock), lifted: m(F.leg.lifted) }, haul: { ...F.haul, topple: m(F.haul.topple), pull: F.haul.pull * r },
+    shed: { ...F.shed, reach: m(F.shed.reach), high: m(F.shed.high), bait: m(F.shed.bait) }, wave: { ...F.wave, far: m(F.wave.far), near: m(F.wave.near), slow: F.wave.slow / r, quick: F.wave.quick / r, frantic: F.wave.frantic / r },
+    awake: m(F.awake), watch: m(F.watch), view: m(F.view), bait: { ...F.bait, reach: m(F.bait.reach), walk: F.bait.walk * r, near: m(F.bait.near) }, k };
+  for (const [g, keys] of Object.entries(TIMES)) G[g] = t(G[g], keys);
+  G.charge.tell *= r; // (his run's tell is k times as long, not √k: measured, a fish told √k longer was caught by his run 0.96 of the time where it was 0.78 at his old size; it has k times as far to go to get out of the way of a body k times as wide)
+  return G;
 }
 
 // The Shearer's fight. Where the Keeper's is about where a body lies round it, this one is about lines, and about holding still.
@@ -440,7 +446,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
         // aside and walks along the wall, one way and then, if that was no good, the other, until it is past it.
         watch.t += dt; if (watch.t > 2.5) { if (d > 3 && Math.hypot(pos.x - watch.p.x, pos.z - watch.p.z) < 0.7) { watch.side = watch.side > 0 ? -1 : 1; watch.dodge = 3.2; } watch.p.copy(pos); watch.t = 0; }
         if (watch.dodge > 0) { watch.dodge -= dt; v.applyAxisAngle(UP, watch.side * 1.35); }
-        if (d > 1e-3) vel.lerp(v.multiplyScalar(1.5 * K / d), 1 - Math.exp(-2 * dt));
+        if (d > 1e-3) vel.lerp(v.multiplyScalar(1.5 * Math.sqrt(K) / d), 1 - Math.exp(-2 * dt));
         pos.addScaledVector(vel, dt); world.steer(pos, 1.2 * K); // round a column, not through it
         pos.y = damp(pos.y, world.height(pos.x, pos.z) + HOME[1], 3, dt);
         const face = awake && pos.distanceTo(fish) < F.watch ? Math.atan2(fish.x - pos.x, fish.z - pos.z) : Math.atan2(pos.x - W.x, pos.z - W.z); // it watches a fish that is near; otherwise it looks out from its ground
