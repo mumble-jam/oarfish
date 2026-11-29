@@ -931,6 +931,21 @@ export function createMusic({ context = null } = {}) {
       for (const [k, level, decay] of [[1, 1, nt.decay], [2, 0.3, nt.decay * 0.5], [3.01, 0.12, nt.decay * 0.25]]) tone(t + 0.01, { f0: f * k, attack: 0.002, decay, gain: nt.gain * level * v, out: n.fx }); // a bell-like note: its octave and twelfth over it, going first
       return (st.fx.snap = { at: t, note: m, root: ch.root, scale: ch.q.scale });
     },
+    // The Spine's kill (spinekill.js, FEEL.spine.sound): a crack and a choke, its own and nothing else's. The crack: a hard bright click, a
+    // splintering tick falling fast and a few splinters of high noise after it (the quills going through); the choke: a gurgle of narrow low
+    // pulses, each lower and fainter, over a falling buzz that ends in a soft thud, on the convulsion. On the fx bus, as the bite's crunch
+    spine(c = FEEL.spine.sound) {
+      if (!st.started || !n) return null;
+      const t = now() + 0.004, v = lerp(0.6, 1, params.react), g = c.crack * v, k = c.choke * v;
+      noise(t, { hp: 5200, attack: 0.0005, decay: 0.014, gain: g, out: n.fx }); noise(t + 0.003, { bp: 2600, q: 3, attack: 0.0005, decay: 0.02, gain: 0.6 * g, out: n.fx });
+      tone(t, { type: 'square', f0: 2900, f1: 700, glide: 0.025, attack: 0.0008, decay: 0.035, gain: 0.22 * g, out: n.fx });
+      for (let i = 0; i < c.splinter; i++) noise(t + 0.018 + i * 0.011 * (0.8 + 0.4 * Math.random()), { hp: 3800, bp: 5200 + 2400 * Math.random(), q: 4, attack: 0.0005, decay: 0.008, gain: 0.45 * g * (1 - i / (c.splinter + 1)), out: n.fx });
+      const c0 = t + 0.07;
+      for (let i = 0; i < c.gurgle; i++) noise(c0 + i * c.gap, { bp: c.low * Math.pow(0.82, i), q: 7, attack: 0.004, decay: 0.035, gain: k * (1 - 0.18 * i), out: n.fx });
+      tone(c0, { type: 'sawtooth', f0: c.low, f1: c.under, glide: c.gurgle * c.gap + 0.08, attack: 0.01, decay: c.gurgle * c.gap + 0.1, gain: 0.16 * k, out: n.fx });
+      tone(c0 + c.gurgle * c.gap + 0.02, { type: 'sine', f0: 110, f1: 46, glide: 0.12, attack: 0.003, decay: 0.16, gain: 0.5 * k, out: n.fx });
+      return (st.fx.spine = { at: t, crack: t, choke: c0 });
+    },
     // for measuring the band without a speaker: render `seconds` of sound against a scripted game
     async render(seconds, script, step = 0.05) {
       begin();

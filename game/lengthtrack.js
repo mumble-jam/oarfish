@@ -21,6 +21,7 @@ export const TRACK = {
   food: 3.5, // the coral stub's height
   hold: 0.25, spring: 170, damp: 0.86, // the beat before the track settles (s); the settle's spring and how near critical its damping is
   ink: '#06222e', // the line round a sign (the game's ink, as on the design page)
+  pulse: 520, // ms: a sign pulsing once (the Spine's kill)
 };
 
 const esc = (n) => +n.toFixed(2);
@@ -35,7 +36,7 @@ function signSvg(type, colour, size) {
 export function createTrack(root, opts) {
   const K = TRACK, every = opts.every, ruler = root.querySelector('.ruler'), shellsEl = root.querySelector('#scale-shells'), barEl = root.querySelector('#scale-bar'), lenEl = root.querySelector('#len');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const st = { key: '', segs: 0, shells: [], tick: 0, x: 0, v: 0, hold: 0, falls: 0 };
+  const st = { key: '', segs: 0, shells: [], tick: 0, x: 0, v: 0, hold: 0, falls: 0, pulse: null, pulsed: 0 };
   let tickPx = 0; const readTick = () => { tickPx = parseFloat(getComputedStyle(root).getPropertyValue('--tick')) || 11; };
   readTick(); addEventListener('resize', () => { readTick(); st.key = ''; });
 
@@ -86,8 +87,16 @@ export function createTrack(root, opts) {
     else if (st.x || st.v) { const k = K.spring, c = 2 * Math.sqrt(k) * K.damp, a = -k * st.x - c * st.v; st.v += a * dt; st.x += st.v * dt; if (Math.abs(st.x) < 0.05 && Math.abs(st.v) < 0.05) st.x = st.v = 0; }
     ruler.style.transform = st.x ? `translateX(${st.x.toFixed(2)}px)` : '';
     const m = `${v.metres.toFixed(1)} m`; if (lenEl.textContent !== m) lenEl.textContent = m;
+    if (st.pulse) { // a shell's sign pulsing once (the Spine's kill): after the frame's drawing, so a loss in the same frame does not wipe it
+      for (const el of shellsEl.querySelectorAll(`.shell[data-type="${st.pulse}"]`)) { st.pulsed++;
+        el.animate?.(calm.matches ? [{ filter: 'none' }, { filter: `drop-shadow(0 0 5px ${opts.colour(st.pulse)}) brightness(1.4)` }, { filter: 'none' }]
+          : [{ transform: 'translateX(-50%) scale(1)', filter: 'none' }, { transform: 'translateX(-50%) translateY(-4px) scale(1.8)', filter: `drop-shadow(0 0 6px ${opts.colour(st.pulse)}) brightness(1.4)`, offset: 0.25 }, { transform: 'translateX(-50%) scale(1)', filter: 'none' }],
+          { duration: K.pulse, easing: 'ease-out' }); }
+      st.pulse = null; }
   }
+  // a shell's sign pulses once, on the next frame (main.js: the Spine's kill)
+  function pulse(type) { st.pulse = type; }
   // a new dive, or anything that is not a loss (the body set by a tool): no fall, no settle
   function reset() { st.key = ''; st.segs = 0; st.x = st.v = st.hold = 0; st.shells = []; for (const el of root.querySelectorAll('.track-fall, .track-lost')) el.remove(); }
-  return { update, reset, state: st, get tick() { return tickPx; } };
+  return { update, reset, pulse, state: st, get tick() { return tickPx; } };
 }

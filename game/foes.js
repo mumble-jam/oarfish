@@ -205,7 +205,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     biters.push(b); return b;
   }
   // the Workbench's 'Bring a grown Tail-biter' (main.js): one more of the grown grade, at home at (x, z), in any band; it draws nothing from the band's run
-  const bring = (x, z) => { const b = biter(x, z, BITERS.grown, false, () => Math.random() * 6); b.wake = 0; b.cool = 0; b.brought = true; return b; };
+  const bring = (x, z, G = BITERS.grown) => { const b = biter(x, z, G, false, () => Math.random() * 6); b.wake = 0; b.cool = 0; b.brought = true; return b; };
   // and 'Bring a Humboldt pack': one pack of the mega grade at home at (x, z), awake
   const bringPack = (x, z) => { const G = BITERS.mega, pk = pack(x, z, G); pk.brought = true; for (let k = 0; k < G.pack; k++) member(pk, Math.random() * 6); return pk; };
 
@@ -696,6 +696,8 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     return got;
   }
   function kill(h) { if (!h || !h.alive) return null; fell(h); return { pos: h.pos.clone() }; }
+  // the Spine's kill (main.js, spinekill.js): taken out of the hunt as kill() takes it, but its body is left showing, for the death to be drawn on (spinekill.js hides it when done)
+  function spineKill(h) { if (!h || !h.alive) return null; h.alive = false; if (h.lured !== undefined) h.lured = null; if (h.state !== undefined) h.state = 'dead'; if (h.mark) h.mark.visible = false; return h; }
   function ram(snout, forward, tusk = 0) {
     const got = [];
     for (const m of mines) if (m.alive && m.pos.distanceToSquared(snout) < 0.8 * 0.8) { fell(m); got.push({ kind: 'mine', pos: m.pos.clone(), food: 1 + tusk, killed: true }); } // head first, a drifter just breaks
@@ -723,5 +725,5 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
 
   // something has made the tail-biters near `pos` start back: for `seconds` they make off from the head
   function startle(pos, radius, seconds) { let n = 0; for (const b of biters) if (b.alive && b.state !== 'stun' && b.state !== 'chew' && b.pos.distanceTo(pos) < radius) { b.state = 'flee'; b.t = seconds; n++; } return n; }
-  return { update, catchWith, ram, stun, startle, blast, kill, spawnPiece, dispose, state, biters, packs, anglers, hooks, pieces, mines, leeches, bring, bringPack, bringSwallower, sparks };
+  return { update, catchWith, ram, stun, startle, blast, kill, spineKill, spawnPiece, dispose, state, biters, packs, anglers, hooks, pieces, mines, leeches, bring, bringPack, bringSwallower, sparks };
 }

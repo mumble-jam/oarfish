@@ -5,6 +5,7 @@ import { audit } from './audit_fn.mjs';
 import { mixChecks } from './mix_checks.mjs';
 import { feelChecks } from './feel_checks.mjs';
 import { shedChecks } from './shed_checks.mjs';
+import { spineChecks } from './spine_checks.mjs';
 import { magnetChecks } from './magnet_checks.mjs';
 import { tradeChecks, gaugeChecks } from './interact_checks.mjs';
 import { garden2Checks } from './garden2_checks.mjs';
@@ -2116,7 +2117,8 @@ check('a dash head-first breaks a young Tail-biter, a loop closed round it takes
 
 // ---- how a bite and a shed feel (game/feel.js; tools/feel_checks.mjs)
 await feelChecks(ev, check);
-await shedChecks(ev, check); // the Settings dial "Shed": one, two and three segments (batch1; the page sheds three otherwise, as these checks were written for)
+await shedChecks(ev, check);
+await spineChecks(ev, check); // the Spine's kill (batch1) // the Settings dial "Shed": one, two and three segments (batch1; the page sheds three otherwise, as these checks were written for)
 
 // ---- the crater painted far off (game/crater.js): every band has it, the opening shrinks and dims band by band, it is fixed by compass
 // direction (a lap round the band and across its wrap changes nothing of it), "Lighter picture" draws it simpler, and the switch turns it off whole

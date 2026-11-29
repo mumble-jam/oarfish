@@ -1,7 +1,7 @@
 // The batch of 29 Nov (branch batch1): its checks alone, part by part, and with --shots the pictures for its contact sheet (out/shots/b1-*.png).
 //   node tools/batch1_check.mjs [shed] [spine] [bench] [--shots]   (under the lock, as every browser run). The page is a fresh visitor's (the plate camera asked for, nothing else)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
-import { shedChecks } from "./shed_checks.mjs";
+import { shedChecks } from "./shed_checks.mjs"; import { spineChecks } from "./spine_checks.mjs";
 import { chromium } from 'playwright';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -61,6 +61,28 @@ const ev = (fn, arg) => page.evaluate(fn, arg);
 const parts = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const want = (k) => !parts.length || parts.includes(k);
 if (want('shed')) await shedChecks(ev, check);
+if (want('spine')) await spineChecks(ev, check);
+const shotAs = async (name) => { await frame(page); await frame(page); await page.screenshot({ path: out(`b1-${name}`) }); console.log('shot', name); };
+// ---- the Spine's kill in frames: each grade from the adventure camera (the fish swimming on, the biter at its tail) and close, and the bait's
+if (shots && parts.includes('spineshots')) {
+  await ev(() => { const g = window.__game, T = window.T;
+    window.__spineSet = (band, look, bait) => { window.__hold = false; g.setMode('look'); g.startRun(4242); g.run.hush = 0; if (band) g.enterFloor(band, false); g.run.segs = bait ? 12 : 14; g.buildFish(g.run.segs); T.idle(0.3);
+      for (const h of g.foes.hooks) h.y0 += 500; for (const a of g.foes.anglers) { a.alive = false; a.group.visible = false; } for (const l of g.foes.leeches) { l.alive = false; l.mesh.visible = false; } for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
+      g.dropShells(); g.giveShell('spine'); if (!bait) g.run.shells[0].seg = 3; T.from(0, -22, 3, 0.3); g.cam.yaw = g.rig.yaw + Math.PI; const swim = { ...T.none(), dir: { x: Math.sin(0.3), y: 0, z: Math.cos(0.3) }, amount: 0.3 }; window.__swim = swim; g.sim(1.5, swim);
+      const N = g.rig.spine.length, tip = g.rig.joints[N]; let b; if (look === 'humboldt') b = g.foes.bringPack(tip.x - 2, tip.z - 3).members[0]; else b = g.foes.bring(tip.x, tip.z, g.BITERS[look === 'youngbiter' ? 'young' : 'grown']);
+      b.pos.copy(tip); b.mesh.position.copy(tip); b.mesh.rotation.y = g.rig.yaw; g.run.safe = 1e9; g.sim(1 / 60, swim); window.__b = b; const M = g.rig.spine.length;
+      if (bait) { const dial = document.getElementById('f-shed'); dial.value = 1; dial.dispatchEvent(new Event('input')); b.pos.x += 3; b.state = 'roam'; b.cool = 0; b.wake = 0; g.run.safe = 0; g.shed(); g.run.safe = 1e9; for (let i = 0; i < 50 && !g.spineFx.deaths.length; i++) g.sim(0.05, swim); }
+      else { g.run.safe = 0; b.pos.copy(g.rig.joints[M]); g.bite(1, M, b.pos, 'biter'); g.run.safe = 1e9; }
+      window.__hold = true; return { dying: g.spineFx.deaths.length }; };
+    window.__spineGo = (secs, close) => { window.__hold = false; g.sim(secs, window.__swim); window.__hold = true; const d = g.spineFx.deaths[0]; if (d && d.how === 'bait' && !close) { const f = g.rig.pos, p = d.obj.position; g.cam.yaw = Math.atan2(p.x - f.x, p.z - f.z) + Math.PI; g.snap(); } // (turned to look back at the bait, as a player would) if (close && d) { const c = g.camera, p = d.obj.position; c.fov = 40; c.updateProjectionMatrix(); c.position.set(p.x + 1.6, p.y + 1.1, p.z + 1.9).addScaledVector(new g.THREE.Vector3(1, 0.6, 1).normalize(), d.L * 1.5); c.lookAt(p); } return d ? +d.t.toFixed(2) : null; }; });
+  const times = [0.02, 0.1, 0.18, 0.15, 0.3, 0.8];
+  for (const [band, look] of [[0, 'youngbiter'], [1, 'biter'], [4, 'humboldt']]) {
+    for (const close of [false, true]) { console.log(look, close, JSON.stringify(await ev(([b, l]) => window.__spineSet(b, l, false), [band, look]))); let k = 0;
+      for (const dt of times) { const t = await ev(([d, c]) => window.__spineGo(d, c), [dt, close]); await shotAs(`spine-${look}-${close ? 'close' : 'adv'}-${k++}-t${t}`); } }
+  }
+  for (const close of [false, true]) { console.log('bait', JSON.stringify(await ev(() => window.__spineSet(0, 'youngbiter', true)))); let k = 0;
+    for (const dt of [0.0, 0.12, 0.2, 0.5]) { const t = await ev(([d, c]) => window.__spineGo(d, c), [dt, close]); await shotAs(`spine-bait-${close ? 'close' : 'adv'}-${k++}-t${t}`); } }
+}
 await browser.close(); server.close();
 console.log(failures ? `${failures} failed` : 'all passed');
 process.exit(failures ? 1 : 0);

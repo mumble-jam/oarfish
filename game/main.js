@@ -24,6 +24,7 @@ import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
 import { createTail, TAIL } from './tail.js';
 import { FEEL } from './feel.js';
+import { createSpineKill } from './spinekill.js';
 import { createShow } from './figures.js';
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
@@ -335,7 +336,7 @@ export async function start(saved = {}) {
     // a hunter has reached a bait: what the shell that went with the bait does about it
     baited(decoy, hunter) {
       if (decoy.fx === 'spire') { for (const h of foes.blast(decoy.pos, 2.8)) mote(h.pos, h.food); decoy.life = Math.min(decoy.life, 0.15); run.kick = 1; moment('kill'); }
-      else if (decoy.fx === 'spine') { const h = foes.kill(hunter); if (h) { mote(h.pos, 1); moment('ram'); } }
+      else if (decoy.fx === 'spine') { const h = spineDeath(hunter, 'bait'); if (h) mote(h.pos, 1); } // (it was foes.kill and the ram's drum hit: now a death of its own, spinekill.js)
       else if (decoy.fx === 'tusk') mote(decoy.pos, 2);
     },
     fed: (pos, food) => mote(pos, food), // something died on the body
@@ -359,7 +360,7 @@ export async function start(saved = {}) {
         run.safe = 1; pulse('hurt'); moment('burst'); tell('It took that bite for you.', 4, { kind: 'warn', title: 'The Cap broke' });
         tail.hit(joint, null); // it flinches all the same
       } else lose(n, kind, joint);
-      if (mods.thorns && kind === 'biter') { const h = foes.kill(foes.biters.find((b) => b.pos === from)); if (h) for (let i = 0; i < 2; i++) foes.spawnPiece(h.pos, 'debris'); }
+      if (mods.thorns && kind === 'biter') spineDeath(foes.biters.find((b) => b.pos === from), 'worn'); // only the one that struck (it was foes.kill and two loose bits tumbling: now a death of its own, spinekill.js)
       return true;
     },
   };
@@ -465,7 +466,7 @@ export async function start(saved = {}) {
   function enterFloor(index, fromAbove) {
     run.haul = null; // what was being carried stays in the band it was found in
     sum?.dispose(); sum = null;
-    world?.dispose(); foes?.dispose();
+    world?.dispose(); spineFx.clear(); foes?.dispose();
     run.floor = index;
     world = createWorld(scene, { seed: run.seed, floor: index, calm, nursery: index === 0 && teach.on && !teach.done && !window.__noNursery,
       nest: index === 0 ? { record: nest.record, fragments: nest.fragments, places: SHELL_TYPES.map((type) => ({ type, found: nest.shells.includes(type), sign: SHELL_FEATS[type] || null, open: !SHELL_FEATS[type] || !!nest.feats[SHELL_FEATS[type]] })) } : null });
@@ -725,6 +726,17 @@ export async function start(saved = {}) {
     music.crunch(); music.muffle();
     logFeel({ what: 'bite', freeze: run.freeze, joint, segs: run.segs, at: run.time });
   }
+  // ---- the Spine's kill (spinekill.js, FEEL.spine): the hunter out of the hunt (foes.spineKill), its death drawn, the crack and the choke, two frames
+  // held, a small shake (none under reduced motion; the Screen shake dial scales it as every shake), two buzzes, the Spine's sign on the gauge pulsing once
+  const spineFx = createSpineKill(scene, { calm: () => calm, camera: () => camera, floor: (x, z) => (world ? world.height(x, z) : -1e9), at: (k) => { if (k === 'convulse') buzz(...FEEL.spine.rumble[1]); } });
+  function spineDeath(h, how) {
+    if (!foes.spineKill(h)) return null;
+    const S = FEEL.spine; spineFx.start(h, how);
+    run.freeze = Math.max(run.freeze, S.freeze); if (!calm) cam.shake = Math.max(cam.shake, S.shake);
+    music.spine(); buzz(...S.rumble[0]); track.pulse('spine');
+    logFeel({ what: 'spine', how, look: h.actor?.id, at: run.time, freeze: run.freeze });
+    return { pos: h.pos.clone() };
+  }
   const feelLog = [], logFeel = (e) => { feelLog.push(e); if (feelLog.length > 20) feelLog.shift(); }; // for the checks: each bite feel and shed, as it happened
   // how many segments a shed gives up: the Settings dial "Shed" (feel.shed, 1 to SHED_MOST, kept in localStorage['oarfish.feel'].shed; SHED_COST as shipped).
   // Read at each shed, so a change applies from the next one. Everything else about a shed is as it was with three: the bait lasts as long (foes.js,
@@ -860,7 +872,7 @@ export async function start(saved = {}) {
   function fade(on, colour = '', seconds = 0) { if (on) fadeEl.style.background = colour; fadeEl.style.transitionDuration = seconds ? `${seconds}s` : ''; fadeEl.classList.toggle('on', on); }
   function riseInto(index) { // up out of the rift it once went down
     sum?.dispose(); sum = null; field?.dispose(); field = null; guard?.dispose(); guard = null;
-    world.dispose(); foes.dispose(); bloom?.dispose(); bloom = null;
+    world.dispose(); spineFx.clear(); foes.dispose(); bloom?.dispose(); bloom = null;
     kelp?.dispose(); kelp = null;
     run.floor = index;
     world = createWorld(scene, { seed: run.seed, floor: index, calm });
@@ -875,7 +887,7 @@ export async function start(saved = {}) {
     music.setScene(index, FLOORS.length);
   }
   function surface() { // under an empty sky
-    world.dispose(); foes.dispose(); bloom?.dispose(); bloom = null; field?.dispose(); field = null; guard?.dispose(); guard = null;
+    world.dispose(); spineFx.clear(); foes.dispose(); bloom?.dispose(); bloom = null; field?.dispose(); field = null; guard?.dispose(); guard = null;
     kelp?.dispose(); kelp = null;
     const at = { x: rig.pos.x, z: rig.pos.z };
     world = createSurface(scene, at, { x: at.x - Math.sin(cam.yaw) * 10, z: at.z - Math.cos(cam.yaw) * 10 }); // the raft lies beyond the fish, in view
@@ -1789,7 +1801,14 @@ export async function start(saved = {}) {
     const h = document.createElement('button'); h.type = 'button'; h.id = 'dev-humboldt'; h.textContent = 'Bring a Humboldt pack';
     h.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); if (!foes.bringPack) return showDev('No hunters in this place.');
       const f = rig.forward, n = Math.hypot(f.x, f.z) || 1, x = rig.snout.x + (f.x / n) * 14, z = rig.snout.z + (f.z / n) * 14; foes.bringPack(x, z); run.safe = 1.5; stir(); setPaused(false); if (e.isTrusted) grab(true); });
-    row.append(b, k, h); $('dev-msg').before(row);
+    // the Spine's kill, to be seen at once (spinekill.js): the Spine put on the body (grown three if there is no room) and one Tail-biter of this band's own grade
+    // brought 12 m ahead, hunting (the first band a young one, the 5th a Humboldt pack, of which only the one that strikes dies)
+    const sp = document.createElement('button'); sp.type = 'button'; sp.id = 'dev-spine'; sp.textContent = 'Give me the Spine shell and bring a Tail-biter';
+    sp.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); if (!foes.bring) return showDev('No hunters in this place.');
+      if (!run.shells.some((x) => x.type === 'spine')) { if (!roomForShell()) { run.segs = Math.min(MAX_SEGS, run.segs + 3); buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); } if (!giveShell('spine')) return showDev('No room for the Spine.'); }
+      const G = gradeOf(world.floor), f = rig.forward, n = Math.hypot(f.x, f.z) || 1, x = rig.snout.x + (f.x / n) * 12, z = rig.snout.z + (f.z / n) * 12;
+      if (G.pack) foes.bringPack(x, z); else foes.bring(x, z, G); run.safe = 1.5; stir(); setPaused(false); if (e.isTrusted) grab(true); });
+    row.append(b, k, h, sp); $('dev-msg').before(row);
   }
   { // ---- the Leech's second grade (foes.js, LEECHES.swallower): a black swallower brought into this band, 8 m ahead and hunting; or put straight on the tail tip
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-swallower';
@@ -2378,7 +2397,7 @@ export async function start(saved = {}) {
     { const st = run.state === 'play' ? world.react?.stations.find((x) => x.k > 0.02) : null; // a cleaning station at work: the hunters come round, closer as it goes, and do not bite
       ctx.truce = st ? { x: st.cx, y: st.top + 0.9, z: st.cz, r: lerp(CLEAN.ring[0], CLEAN.ring[1], st.k), call: CLEAN.call, most: CLEAN.most, grace: CLEAN.grace } : null; }
     ctx.fear = clamp(0.45 * rig.length, 0.6, 1.75); // a short body cannot hide its tail behind its own head
-    foes.update(dt, ctx);
+    foes.update(dt, ctx); spineFx.step(dt);
     if (run.state === 'play' && !said.has('ram') && foes.biters.some((b) => b.alive && b.grade?.lay && b.pos.distanceTo(rig.snout) < b.grade.sense + 8)) teachBiters(); // the first young Tail-biter met
     if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'Humboldt squid hunt as a pack: one behind you, two ahead at your sides. The one that goes white strikes next: turn on it, or change your pace.', 9); // the first pack that closes
     bloom?.update(dt, camera);
@@ -2524,6 +2543,7 @@ export async function start(saved = {}) {
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read
   };
+  Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
   Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try

@@ -22,5 +22,14 @@ export const FEEL = {
     twitch: { floor: 0.45, every: 0.85, jerk: 0.5, snap: 0.14 }, // jerk: radians a bone at the jerk's top; snap: how quickly a jerk dies (s)
     glint: { every: 1.1, run: 0.45, size: 0.5, tone: '#fffaf0' }, // size: metres across at its brightest
   },
+  // the Spine's kill (spinekill.js; the owner, 29 Nov: more feedback, of its own, so the player knows at once the Spine did it). Times are seconds from the moment
+  // it struck (worn) or reached the bait (shed): stiff and trembling till `convulse`, the convulsion lasting `jerk`, rolling over from `roll` in `over`, fading from `fade`, gone at `end`
+  spine: { tone: '#d83c5f', freeze: 0.033, shake: 0.2, // the dive holds still two frames (a bite's is three, 0.05); a small shake (a bite's 0.24), both under the Screen shake dial
+    time: { burst: 0.1, flash: 0.35, ring: 0.45, convulse: 0.3, jerk: 0.16, roll: 0.5, over: 0.9, fade: 2.3, end: 2.9 },
+    quill: { n: 7, spread: 0.8, long: 0.55, wide: 0.06, thin: 0.045, least: 0.6 }, // quills: how many, over how much of its length, how long and wide against its length (m), the thinnest, the least length a creature counts as
+    flash: { size: 2.8, glow: 1.6, after: 0.35 }, // the burst of light (m across, plus its length), how bright its own skin is lit, and how much of that stays while it dies
+    ring: 1.6, sink: -1.2, tremble: 0.09, stiff: 0.08, convulse: 0.7, // the ring's reach (m, plus its length); how far it drifts down (less than nothing: up); radians of tremble and of the convulsion; how much longer it is drawn, stiff
+    rumble: [[0.85, 0.35, 90], [0.3, 0.6, 150]], // the hands: the crack, then the convulsion ([strong, weak, ms])
+    sound: { crack: 0.62, splinter: 4, choke: 0.4, gurgle: 4, gap: 0.05, low: 210, under: 70 } }, // a crack (gain, and splinters after it) and a choke (gain, pulses `gap` s apart from `low` Hz, a falling tone to `under` Hz)
   shake: { shipped: 100 }, // the Settings dial "Screen shake", 0 (off) to 100 (full): scales every shake of the camera in the game
 };
