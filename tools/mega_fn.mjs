@@ -29,12 +29,32 @@ export const SWIM = { hold: 4, stuck: 4, dash: { near: 3.5, sprint: 1.0 }, flee:
 const STAMINA = { sprint: 5, regen: 3, pause: 0.7, dash: 0.3, cool: 0.55, linger: 1.5 }, MIN = 4;
 
 export async function layout({ worlds = 40, ref = '708b114' } = {}) {
-  const now = await load(), was = await load({ ref }), [Fn, Fw] = await Promise.all([now.mod('foes.js'), was.mod('foes.js')]); const bad = [], count = {};
+  const now = await load(), was = await load({ ref }), [Fn, Fw, Gn] = await Promise.all([now.mod('foes.js'), was.mod('foes.js'), now.mod('garden.js')]); const bad = [], count = {};
+  let undone = 0;
+  // The octopus's job (octo3) moved, on purpose, every hunter's home that lay within its kind's keep-clear of the garden (OCTOGARDEN.keep; foes.moved
+  // lists each, from and to). Each such move is put back here before comparing, and only after it is shown to be that move: the home it came from lay
+  // within the keep-clear and the one it went to lies clear of it; the 1st band moves none. Everything else must be where it was at `ref`, as before.
+  const undo = (f, w, tag, band) => { const g = f.garden, K = Gn.OCTOGARDEN.keep, moved = f.moved || [], H = (x, z) => w.height(x, z);
+    if (band === 0 && moved.length) bad.push(`${tag}: the 1st band moved ${moved.length}`);
+    const near = (x, z, p) => Math.abs(x - p[0]) < 1e-6 && Math.abs(z - p[1]) < 1e-6, gap = (x, z) => Math.hypot(w.wrap(x - g.x), w.wrap(z - g.z)) - g.R;
+    const back = (v, [x, z]) => { const up = v.y - H(v.x, v.z); v.set(x, H(x, z) + up, z); }; // the inverse of foes.js's `lift`
+    for (const m of moved) { const k = K[m.kind]; if (!g || !(gap(m.from[0], m.from[1]) <= k && gap(m.to[0], m.to[1]) > k)) { bad.push(`${tag}: a ${m.kind} moved, not by the garden's keep-clear`); continue; }
+      let o = null;
+      if (m.kind === 'grown') { o = f.biters.find((x) => !x.pack && near(x.home.x, x.home.z, m.to)); if (o) back(o.home, m.from); }
+      else if (m.kind === 'mega') o = f.packs.find((p) => near(p.home.x, p.home.z, m.to)); // (a pack is compared by its seats, which a move leaves alone)
+      else if (m.kind === 'leech' || m.kind === 'swallower') { o = f.leeches.find((x) => near(x.home.x, x.home.z, m.to)); if (o) back(o.home, m.from); }
+      else if (m.kind === 'drifter') { o = f.mines.find((x) => near(x.home.x, x.home.z, m.to)); if (o) back(o.home, m.from); }
+      else if (m.kind === 'hook') { o = f.hooks.find((h) => near(h.x, h.z, m.to)); if (o) { o.y0 -= H(m.to[0], m.to[1]) - H(m.from[0], m.from[1]); o.x = m.from[0]; o.z = m.from[1]; } }
+      else if (m.kind === 'angler') { o = f.anglers.find((x) => near(x.home.x, x.home.z, m.to)); if (o) { o.home.x = m.from[0]; o.home.z = m.from[1]; o._movedY = true; } } // its height is laid anew over the open bed (off its plinth): not compared
+      if (!o) bad.push(`${tag}: a moved ${m.kind} not found`); else undone++; } };
+  const r4 = (v) => +(+v).toFixed(4);
   for (let seed = 1; seed <= worlds; seed++) for (const band of [0, 1, 2, 3, 4]) {
     const a = now.build(seed, band), b = was.build(seed, band), fa = Fn.createFoes(a.scene, a.world, { seed }, {}), fb = Fw.createFoes(b.scene, b.world, { seed }, {});
+    undo(fa, a.world, `${seed}/${band + 1}`, band);
     // (the leeches the commit compared with had, in its order; the Leeches' job, leech2, added more after them from runs of their own: two on the 2nd band, swallowers on the 4th and 5th)
-    const rest = (f) => JSON.stringify([f.hooks.map((h) => [h.x, h.z, h.y0, h.ph]), f.anglers.map((x) => [x.home.x, x.home.z, x.home.y, x.yaw, x.ph]), f.mines.map((m) => [m.home.x, m.home.y, m.home.z, m.ph]), f.leeches.slice(0, fb.leeches.length).map((l) => [l.home.x, l.home.y, l.home.z])]);
-    if (rest(fa) !== rest(fb)) bad.push(`${seed}/${band + 1}: other hunters moved`);
+    // (rounded to 1e-4 m: a home put back by the inverse of its move differs from the old one by float error only)
+    const rest = (f, g) => JSON.stringify([f.hooks.map((h) => [r4(h.x), r4(h.z), r4(h.y0), h.ph]), f.anglers.map((x, i) => [r4(x.home.x), r4(x.home.z), (x._movedY || g?.anglers[i]?._movedY) ? 'moved' : r4(x.home.y), x.yaw, x.ph]), f.mines.map((m) => [r4(m.home.x), r4(m.home.y), r4(m.home.z), m.ph]), f.leeches.slice(0, fb.leeches.length).map((l) => [r4(l.home.x), r4(l.home.y), r4(l.home.z)])]);
+    if (rest(fa) !== rest(fb, fa)) bad.push(`${seed}/${band + 1}: other hunters moved`);
     const seat = (x) => [+(x.seat ? x.seat[0] : x.home.x).toFixed(4), +(x.seat ? x.seat[1] : x.home.z).toFixed(4)].join();
     const kite = fa.biters.filter((x) => !x.pack), sq = fa.biters.filter((x) => x.pack), key = `${band + 1}:${kite.length}k${sq.length}s${fa.packs.length}p`; count[key] = (count[key] || 0) + 1;
     if (band < 3 && JSON.stringify(fa.biters.map((x) => [x.home.x, x.home.z, x.wig, x.actor.id])) !== JSON.stringify(fb.biters.map((x) => [x.home.x, x.home.z, x.wig, x.actor.id]))) bad.push(`${seed}/${band + 1}: biters moved`);
@@ -42,7 +62,7 @@ export async function layout({ worlds = 40, ref = '708b114' } = {}) {
       const order = [...sq, ...kite].map(seat); if (JSON.stringify(order) !== JSON.stringify(old)) bad.push(`${seed}/${band + 1}: seats ${order.length} vs ${old.length}`); void mine; }
     fa.dispose(); fb.dispose(); a.world.dispose(); b.world.dispose();
   }
-  return { worlds, count, bad };
+  return { worlds, count, bad, undone };
 }
 
 export async function swims({ worlds = 40, first = 1, ref = null, bands = [3, 4], routes = ['straight', 'look', 'stops', 'dash', 'ram', 'fight', 'flee'], tusk = 0 } = {}) {

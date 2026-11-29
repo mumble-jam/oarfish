@@ -13,8 +13,8 @@ export async function megaNodeChecks(check, { worlds = 40 } = {}) {
   check('the mega grade: a pack of three, three segments a strike (the young take one, the grown two), a tell of at least 0.6 s, faster than a plain swim and slower than a sprint',
     M.pack === 3 && M.bite === 3 && B.young.bite === 1 && B.grown.bite === 2 && M.strike.tell >= 0.6 && M.hunt > Rig.SPEED.swim && M.hunt < Rig.SPEED.sprint && M.look === 'humboldt', JSON.stringify({ pack: M.pack, bite: M.bite, tell: M.strike.tell, hunt: M.hunt }));
   { const { layout } = await import('./mega_fn.mjs'), r = await layout({ worlds });
-    check(`in ${worlds} worlds the 4th band has three kitefin and one pack of three Humboldt squid, the 5th two packs and no kitefin, on the very seats the six kitefin had; bands 1 to 3 have the same Tail-biters as at 708b114; every hook, angler, drifter and leech where it was`,
-      !r.bad.length && r.count['4:3k3s1p'] === worlds && r.count['5:0k6s2p'] === worlds && r.count['1:6k0s0p'] === worlds && r.count['2:3k0s0p'] === worlds && r.count['3:5k0s0p'] === worlds, JSON.stringify({ count: r.count, bad: r.bad.slice(0, 5) })); }
+    check(`in ${worlds} worlds the 4th band has three kitefin and one pack of three Humboldt squid, the 5th two packs and no kitefin, on the very seats the six kitefin had; bands 1 to 3 have the same Tail-biters as at 708b114; every hook, angler, drifter and leech where it was (a home the octopus's garden moved clear of it, octo3, is put back first, and only if it lay within its kind's keep-clear and now lies clear; the 1st band moves none)`,
+      !r.bad.length && r.count['4:3k3s1p'] === worlds && r.count['5:0k6s2p'] === worlds && r.count['1:6k0s0p'] === worlds && r.count['2:3k0s0p'] === worlds && r.count['3:5k0s0p'] === worlds, JSON.stringify({ count: r.count, putBack: r.undone, bad: r.bad.slice(0, 5) })); }
 
   // a fish and one pack, in the 5th band's world with nothing else in it
   const scene0 = () => { const b = game.build(4242, 4); return b; };
