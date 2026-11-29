@@ -1,3 +1,62 @@
+# The swap: the Mason keeps the first band, the Keeper crab the 3rd as a giant in his basin, the Lamplighter benched (branch `swap`, from squid-play at 1526e02): progress
+
+Brief: /home/claude/brief/voice-brief-29nov.md, batch 3 items 1 to 3 and the decisions at its end (29 Nov 23:15: the Mason left as he is). Sheet: /home/claude/swap-sheet.jpg.
+
+- [x] The Mason placed and guarding band 1 (`bandMason` in main.js; `reseal`, `bend` added to mason.js); Go to the Mason on the Workbench
+- [x] The bribe is his (`BRIBE.kinds` ['mason']; the crab's paid branch and `KEEPER_FIGHT.bribe` gone; the stone's words his)
+- [x] Band-1 placement and teaching: the keep-clear laid for the crab is kept as it was (his whole ground fits in it), so nothing moved; the rift's line names him; his five lines teach him, the crab's go with the crab
+- [x] The crab on band 3 (`KINDS`), his size (1.4, `keeperFight`), the basin (`KEEPER_BASIN`, `basin.js`), breakable columns, wandering, no locking
+- [x] The Lamplighter benched (`BENCHED`, `Bring the Lamplighter`, library "In no band yet")
+- [x] Checks moved; the swap's own checks (`tools/swap_checks.mjs`, 10, all pass); test_quick 19 pass (42 s); mason_check 9 pass; interact_check bribe 9 pass
+
+## How hard, measured
+
+The crab (`node tools/rate_keeper.mjs`; old: `OARFISH_SRC=<1526e02> … --band 0`; new: `--band 2`). Per blow: a scripted fish that dashes off at a random moment of the wind-up, 60 tries a blow (many are skipped by the tool when the blow is not begun in time: n below). Take a few hundredths either way as noise (the run measured 0.80 and 0.85 in two runs of the same code).
+
+| blow | old size, band 1 | giant, band 3 |
+|---|---|---|
+| slam | 0.76 (n 34) | 0.65 (n 31) |
+| sweep | 0.50 (n 4) | 0.67 (n 9) |
+| jab | skipped in all 60 (the tool) | skipped in all 60 |
+| run (charge) | 0.78 (n 46) | 0.80 to 0.85 (n 46 to 49) |
+| dig | 0.57 (n 60) | 0.68 (n 60) |
+| a ram aimed at an open leg lands | 0.75 | 0.72 |
+
+The run's tell was tuned by this: told √k longer (1.05 s) it caught 0.94, k² (1.47 s) 0.86, k^2.5 (1.74 s, shipped) 0.80.
+
+Whole fights, 150 s at most, worlds 31, 4242, 7 (`--fights`): `reader` keeps out of reach, swims clear of every blow wound up and rams the nearest leg while he is open; `rammer` only rams the nearest leg; `short` is the reader at 10 segments.
+
+| fish | old size, band 1 | giant, band 3 |
+|---|---|---|
+| reader, 16 | 0 of 3 won; lost 11, 8, 8; legs off 2, 1, 0 | 0 of 3 won; lost 0, 4, 2; legs off 1, 0, 1 |
+| rammer, 16 | 1 of 3 won (dead in 2); 44 to 55 s | 3 of 3 won, 51 to 65 s; lost 11, 9, 5 |
+| short, 10 | 0 of 3; lost 4, 6, 4 | 0 of 3; lost 2, 0, 2 |
+| short, 10, 400 s | 0 of 3 (dead in 2) | 1 of 3 won (346 s), with the run's tell at 1.05 s (before the last tuning) |
+
+So "a short body can beat him by rams alone" holds for the giant (a 10-segment rammer won in 346 s), and did not show for the crab at his old size in these runs. The scripted fish are poor players (the reader is too careful and seldom gets a leg off); the comparison is what means anything.
+
+The Mason in place on band 1 (`node tools/rate_mason.mjs 4242,31,7,1,99 --inplace`) matches the Workbench's table: rams only dead in all (10 and 16 segments), coil at 10 dead, coil at 13 and 16 won in all (32 to 37 s, 3 or 4 lost), bait at 7 won in all (37 to 39 s, the three sheds), bribe won in all with nothing lost; only the bribe takes longer, 40 to 42 s where the Workbench's took 26 s (his stone on the rift's bank is about 31 m from his den, the spare's 19 m).
+
+## Fingerprints (`node tools/digest.mjs`, worlds 1, 7, 4242, against 1526e02)
+
+- Bands 2, 4 and 5: the same to the letter.
+- Band 1: the same with `--without keeper` (the keeper part now describes the Mason's ground, `layMasonGround`, where it described the crab).
+- Band 3: with `--leave basin` (every piece and instance within 28 m of the basin's middle left out) the instances are the same; what differs: `pieces`, `sites`, `things`, `hunters`, `keeper`, `chance` and `bed` (the puzzles, fragments, cleaning station and mural that would have stood in the basin are laid again from the third run of numbers, and the small dressing laid round the places they claim moves with them; the hunters' homes are laid from the built world, which now claims the basin; the drawn bed's store of corners is filled in another order by the moved places, a billionth of a metre). Rocks, kelp, coral and the band's ruins outside the basin stand where they stood.
+
+## Decisions (made without George, with the reason; each overturnable)
+- The first band's keep-clear is left as laid for the crab (leash 13, reach 6.6) rather than shrunk to the Mason's 12.5 m: nothing in the band moves, and every rule laid against it now means his ground.
+- The giant at 1.4: about 15 m across his feet against the fish's 4 m, still able to stand over a rift-side basin in a 144 m band; his ground's leash 17 (not 18.2) to fit beside the rift clear of the band's fixed places.
+- Scaled as a body moves (lengths k, times and speeds √k) rather than as a picture grows: the fight reads as before, and every opening is longer to match the longer way to his legs. Measured result: a pure rammer now beats him more often than it beat the old crab (above): he may be too easy for a rammer; the times are one table to tune (`TIMES` in guards.js).
+- Hiding: a column hides the fish from his aim; he answers with his slam on the column (no new blow), and any slam that lands on a column breaks it. The fragments hide a low fish and do not break.
+- The basin claims its ground only after the band's ruins are built (made-and-dropped columns inside it), so the ruins outside it did not move.
+- No bribe stone on band 3: the crab takes none (the owner).
+- The Lamplighter brought by the Workbench keeps no rift and gives nothing when beaten but a line.
+
+## Not known
+- Nobody has played either fight in its new place; the giant has been seen in stills only. From the basin's high camera in the 3rd band's dark water the columns read faintly (the sheet).
+- Whether a rammer beating the giant 3 of 3 is too easy (scripted fish only).
+- The crab's teaching lines on the 3rd band have not been seen in order in a real dive.
+
 # The Mason, built beside the Keeper (branch `mason`, from squid-play at e63d5cc): progress
 
 Brief: /home/claude/brief/voice-brief-29nov.md, batch 3 item 1 and George's decisions at its end. Step 1 of two: the Keeper crab still keeps the first rift; the Mason is reached only from the Workbench. Sheet: /home/claude/mason-sheet.jpg.
