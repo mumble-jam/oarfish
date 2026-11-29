@@ -101,7 +101,7 @@ export function createTrack(root, opts) {
   wantEl.style.cssText = `position: absolute; top: 100%; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity ${K.want.fade}s;`;
   ruler.appendChild(wantEl); const wst = { n: null, ok: null, px: -1 };
   function want(n) {
-    if (n == null) { wantEl.style.opacity = '0'; wst.n = null; root.removeAttribute('data-want'); return; }
+    if (n == null) { if (wst.n !== null || wst.ok === null) { wantEl.style.opacity = '0'; wst.n = null; wst.ok = false; root.removeAttribute('data-want'); } return; }
     const ok = st.segs >= n, px = n * tickPx;
     if (n !== wst.n || ok !== wst.ok || px !== wst.px) { const W = K.want.size, D = K.want.drop;
       wantEl.style.left = `${px}px`;

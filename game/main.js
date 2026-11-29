@@ -443,7 +443,7 @@ export async function start(saved = {}) {
     if (!cur || run.state !== 'play') return;
     const f = cur.plan.field, w = f.at(p.x, p.z, curH); if (!w.k) return;
     if (w.tier === 'strong' && w.k > 0.12) { const c = w.c;
-      if (c.kind === 'spring') { const dx = world.wrap(p.x - c.x), dz = world.wrap(p.z - c.z), r = Math.hypot(dx, dz) || 1, to = c.r1 + CURRENTS.edge * 0.6; // (out of the ring: nothing lives in its eye) p.x += (dx / r) * (to - r); p.z += (dz / r) * (to - r); }
+      if (c.kind === 'spring') { const dx = world.wrap(p.x - c.x), dz = world.wrap(p.z - c.z), r = Math.hypot(dx, dz) || 1, to = c.r1 + CURRENTS.edge * 0.6; /* (out of the ring: nothing lives in its eye) */ p.x += (dx / r) * (to - r); p.z += (dz / r) * (to - r); }
       else { const ux = w.x / w.speed, uz = w.z / w.speed, sd = Math.sign(w.side) || 1, out = c.half + CURRENTS.edge * 0.6 - Math.abs(w.side); p.x += uz * sd * out; p.z += -ux * sd * out; }
       curBalk.add(p); return; }
     const k = f.bedK(p.y - world.height(p.x, p.z)); p.x += w.x * cur.dt * k; p.z += w.z * cur.dt * k; // weak water carries it as it carries the fish
