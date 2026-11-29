@@ -462,7 +462,7 @@ export async function start(saved = {}) {
     for (const p of foes.pieces) drift(p.pos, p.pos.y); // a shed tail, and what a kill leaves, drift with the water
     for (const l of discs.debug.loose) if (l.mode === 'fly' || l.mode === 'drift') drift(l, l.y); // loose discs too, never over the rift's edge; what lies on the bed stays
   }
-  Object.defineProperty(window, '__currents', { get: () => ({ cur, switch: curSwitch, CURRENTS, CURFX, step: curStep }), configurable: true }); // for the checks
+  Object.defineProperty(window, '__currents', { value: { get cur() { return cur; }, switch: curSwitch, CURRENTS, CURFX, step: curStep }, configurable: true }); // for the checks
   // ---- the Keeper's stone (bribe.js): his price, BRIBE.price discs, laid on it as rings; paid, he steps aside and the rift opens with no fight. Made with
   // the band's keeper (only those in BRIBE.kinds take one), thrown away with it: so a new dive's Keeper must be paid or beaten again
   let bribe = null;
