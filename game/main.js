@@ -1905,7 +1905,10 @@ export async function start(saved = {}) {
   const TURN_SHIPPED = { turn: 66, turnsize: 66, turnheight: 20, turnall: 0 };
   // The keeper heard from afar (FAR in music.js) is a switch in the same way: on as shipped (100); a code from before it gives it on.
   const FAR_SHIPPED = { farcarry: 100 };
-  for (const [k, v] of Object.entries({ ...TURN_SHIPPED, ...FAR_SHIPPED })) { if (!MUSIC_KEYS.includes(k)) MUSIC_KEYS.push(k); SHIPPED_MUSIC.all[k] ??= v; }
+  // The dash's cymbal (DASH in music.js; George, 29 Nov): choked (a new hit cuts the last off over 40 ms: 16 of 10 to 200 ms) and on the band's grid
+  // of triplet eighths (50 of swung eighths / triplet eighths / sixteenths), both on as shipped; a code from before them gives these.
+  const DASH_SHIPPED = { dashchoke: 100, dashlen: 16, dashquant: 100, dashgrid: 50 };
+  for (const [k, v] of Object.entries({ ...TURN_SHIPPED, ...FAR_SHIPPED, ...DASH_SHIPPED })) { if (!MUSIC_KEYS.includes(k)) MUSIC_KEYS.push(k); SHIPPED_MUSIC.all[k] ??= v; }
   const prefs = store.get('oarfish.music', {});
   if (!prefs.all) { prefs.all = {}; for (const k of MUSIC_KEYS) if (Number.isFinite(prefs[k])) prefs.all[k] = prefs[k]; } // settings saved by the first version
   prefs.zones ||= {};
@@ -1933,6 +1936,7 @@ export async function start(saved = {}) {
     if (!Object.keys(got).length) return 'That code has no settings in it.';
     if (!Object.keys(TURN_SHIPPED).some((k) => k in got)) Object.assign(got, TURN_SHIPPED); // a code from before the turnaround: its shipped setting
     if (!('farcarry' in got)) Object.assign(got, FAR_SHIPPED); // and from before the keeper carried far
+    if (!Object.keys(DASH_SHIPPED).some((k) => k in got)) Object.assign(got, DASH_SHIPPED); // and from before the dash's cymbal had its dials
     if (zone === null) Object.assign(prefs.all, got); else prefs.zones[zone] = { ...preset(zone), ...got };
     savePrefs(); showPreset();
     if (zone !== null) return `Applied to ${zoneName(zone)} only.`;
