@@ -348,8 +348,62 @@ function geometries() {
     for (let i = 0; i < 3; i++) blade(0.97, -0.32 + i * 0.32 + qrand() * 0.12, 0.6 + 0.08 * qrand(), 0.06, 0.12, 1.05); // the crown, lying out downstream on the water
     { const f = [0, 1, 2].map((k) => [Math.sin(k * 2.09) * 0.022, 0, Math.cos(k * 2.09) * 0.022]); for (let k = 0; k < 3; k++) m.out(f[k], f[(k + 1) % 3], [0, 0.03, 0], [0, -1, 0], grey(0.22)); } // the holdfast, a dark knot of roots on the rock
     return m.geometry(); })();
+  // ---- the octopus's gardens' plants (octo3, 29 Nov: the owner, 'don't hesitate to add more plants even for the other levels!'), from a run of their own
+  // so that no model above changes. They grow only in and round his gardens (garden.js), in the bands each is registered for.
+  const prand = rng(9137);
+  // eelgrass: long flat ribbons from one root, bowed over by the water, wider than the seagrass's blades and longer
+  const eelgrass = (() => { const m = mesher();
+    for (let b = 0; b < 7; b++) { const yaw = b * 0.9 + prand() * 0.6, lean = 0.25 + 0.4 * prand(), h = 0.7 + 0.5 * prand(), c = Math.cos(yaw), sn = Math.sin(yaw), w = 0.032;
+      const at = (t, sg) => [lean * t * t * sn + c * w * sg * (1 - t * 0.35), t * h * (1 - 0.25 * t * lean), lean * t * t * c - sn * w * sg * (1 - t * 0.35)];
+      for (let k = 0; k < 3; k++) { const t0 = k / 3, t1 = (k + 1) / 3; m.quad(at(t0, -1), at(t0, 1), at(t1, 1), at(t1, -1), [grey(0.5 + 0.15 * k), grey(0.5 + 0.15 * k), grey(0.65 + 0.15 * k)]); }
+      m.tri(at(1, -1), at(1, 1), at(1.08, 0), [grey(0.95), grey(0.95), bright(1.12)]); }
+    return m.geometry(); })();
+  // a leather coral, the toadstool (Sarcophyton): a thick smooth stalk, a wide cap folded at its rim, the cap's top furred with pale polyps
+  const leathercoral = (() => { const m = mesher(), n = 10;
+    const stalk = [ringY(0, 0.16, n), ringY(0.18, 0.13, n), ringY(0.3, 0.15, n)]; m.skin(stalk, (i) => [grey(0.55 + 0.1 * i), grey(0.65 + 0.1 * i)]);
+    const rim = Array.from({ length: n * 2 }, (_, k) => { const a = (k / (n * 2)) * Math.PI * 2, r = 0.42 + 0.06 * Math.sin(k * 2.3), y = 0.34 + 0.07 * Math.sin(a * 5 + 0.4); return [Math.sin(a) * r, y, Math.cos(a) * r]; });
+    const under = Array.from({ length: n * 2 }, (_, k) => { const a = (k / (n * 2)) * Math.PI * 2; return [Math.sin(a) * 0.15, 0.3, Math.cos(a) * 0.15]; });
+    m.skin([under, rim], [grey(0.5), grey(0.72)]);
+    const mid = Array.from({ length: n * 2 }, (_, k) => { const a = (k / (n * 2)) * Math.PI * 2; return [Math.sin(a) * 0.24, 0.45 + 0.02 * Math.sin(a * 5 + 0.4), Math.cos(a) * 0.24]; }); // the cap, a low dome inside its folded rim
+    m.skin([rim, mid], [grey(0.8), grey(0.92)]); const top = [0, 0.48, 0]; for (let k = 0; k < n * 2; k++) m.out(mid[k], mid[(k + 1) % (n * 2)], top, [0, 0, 0], [grey(0.92), grey(0.92), grey(0.97)]);
+    for (let k = 0; k < 26; k++) { const a = k * 2.4, d = 0.05 + 0.33 * Math.sqrt((k + 0.5) / 26), x = Math.sin(a) * d, z = Math.cos(a) * d, y = (d < 0.24 ? 0.48 - 0.03 * d / 0.24 : 0.45 - 0.11 * (d - 0.24) / 0.18) + 0.01; // the polyps, a fur of short pale points standing out of the cap
+      const nx = x / (d || 1) * 0.02, nz = z / (d || 1) * 0.02; m.tri([x - nz, y, z + nx], [x + nz, y, z - nx], [x + nx * 0.5, y + 0.035, z + nz * 0.5], [bright(1.02), bright(1.02), bright(1.3)]).tri([x + nz, y, z - nx], [x - nz, y, z + nx], [x + nx * 0.5, y + 0.035, z + nz * 0.5], [bright(1.02), bright(1.02), bright(1.3)]); }
+    return m.geometry(); })();
+  // a feather star (a crinoid): a small cup on a tuft of clawed legs, ten feathered arms curling up and out; it curls them in when the fish comes by
+  const featherstar = (() => { const m = mesher(), cup = [0, 0.16, 0];
+    for (let k = 0; k < 6; k++) { const a = k * 1.05, f = [Math.sin(a) * 0.13, 0, Math.cos(a) * 0.13]; m.limb(f, [f[0] * 0.3, 0.14, f[2] * 0.3], 0.012, 0.016, 3, grey(0.35)); } // the cirri it grips the rock with
+    m.limb([0, 0.13, 0], cup, 0.05, 0.06, 5, grey(0.45));
+    m.tuck((p) => [p[0] * 0.25, cup[1] + (p[1] - cup[1]) * 0.35, p[2] * 0.25], 0.85); // the arms roll in toward the cup
+    for (let k = 0; k < 10; k++) { const a = k * 0.628 + 0.1 * prand(), ox = Math.sin(a), oz = Math.cos(a); let prev = cup;
+      for (let j = 1; j <= 4; j++) { const t = j / 4, r = 0.46 * t, up = 0.2 * Math.sin(t * 2.4) + 0.03, curl = t > 0.7 ? (t - 0.7) * 0.6 : 0, p = [ox * (r - curl), cup[1] + up - curl * 0.5, oz * (r - curl)];
+        m.limb(prev, p, 0.016 - j * 0.002, 0.014 - j * 0.002, 3, [grey(0.6 + 0.08 * j), grey(0.68 + 0.08 * j)]);
+        for (const sg of [-1, 1]) m.tri(prev, p, [(prev[0] + p[0]) / 2 + oz * sg * 0.05, (prev[1] + p[1]) / 2 + 0.01, (prev[2] + p[2]) / 2 - ox * sg * 0.05], [grey(0.7), grey(0.85), bright(1.1)]); // the pinnules, a feather along it
+        prev = p; } }
+    return m.tuck().geometry(); })();
+  // a bamboo coral (Isididae) of the deep: white stems jointed by dark nodes, branching up in one fan; the nodes make their own blue light, as the real ones
+  // do when touched (here, always, a little)
+  const bamboocoral = (() => { const m = mesher();
+    const branch = (a, dir, len, depth) => { const segs = 3, step = len / segs; let p = a;
+      for (let k = 0; k < segs; k++) { const q = [p[0] + dir[0] * step, p[1] + dir[1] * step, p[2] + dir[2] * step]; m.limb(p, q, 0.028 - depth * 0.007, 0.024 - depth * 0.007, 4, [grey(0.92), bright(1.02)]);
+        m.limb([q[0], q[1] - 0.025, q[2]], [q[0], q[1] + 0.025, q[2]], 0.034 - depth * 0.007, 0.034 - depth * 0.007, 4, [grey(0.35), grey(0.35)], true); // a node, lit
+        if (depth < 2 && k === 1) for (const sg of [-1, 1]) { const tilt = 0.5 + 0.25 * prand(), d2 = [dir[0] + sg * Math.sin(tilt), dir[1] * 0.85, dir[2] + 0.12 * (prand() - 0.5)], l = Math.hypot(...d2); branch(q, d2.map((v) => v / l), len * 0.62, depth + 1); }
+        p = q; }
+      m.tri([p[0] - 0.02, p[1], p[2]], [p[0] + 0.02, p[1], p[2]], [p[0], p[1] + 0.06, p[2]], [bright(1.1), bright(1.1), bright(1.3)], true); };
+    m.limb([0, 0, 0], [0, 0.05, 0], 0.08, 0.05, 5, grey(0.3)); // its holdfast
+    branch([0, 0.05, 0], [0, 1, 0], 0.62, 0);
+    return m.geometry(); })();
+  // a harp sponge (Chondrocladia lyra): a few stolons lying out from the middle like the arms of a star, a row of upright vanes standing on each, each
+  // vane tipped with a round ball. The real one catches crustaceans on its vanes; the glow on the balls is ours, so it is seen in the palace's dark
+  const harpsponge = (() => { const m = mesher();
+    for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.2 * prand(), ox = Math.sin(a), oz = Math.cos(a), L = 0.38 + 0.06 * prand();
+      m.limb([0, 0.03, 0], [ox * L, 0.04, oz * L], 0.03, 0.022, 4, grey(0.55));
+      for (let j = 1; j <= 5; j++) { const t = j / 5.5, b = [ox * L * t, 0.04, oz * L * t], h = 0.32 + 0.22 * Math.sin(t * Math.PI) + 0.05 * prand(), top = [b[0], h, b[2]];
+        m.limb(b, top, 0.012, 0.009, 3, [grey(0.7), grey(0.95)]);
+        const ball = [ringY(h + 0.045, 0.012, 5, { x: b[0], z: b[2] }), ringY(h + 0.025, 0.024, 5, { x: b[0], z: b[2] }), ringY(h, 0.014, 5, { x: b[0], z: b[2] })];
+        m.skin(ball, [grey(0.75), bright(0.95)], true); } }
+    return m.geometry(); })();
   GEO = {
-    coralHead, seaRod, giantKelp,
+    coralHead, seaRod, giantKelp, eelgrass, leathercoral, featherstar, bamboocoral, harpsponge,
     rock: rockGeo, kelp: kelpGeo, chime, tuft, stag, brain, seaFan, sponge, anemone, star: star(0.38, 0.14), brittle: star(0.13, 0.07), urchin, clam, pebble, lily, glass, worms, pen, lantern,
     finger: stag, table: tableGeo,
     drum: grounded(plain([[new THREE.CylinderGeometry(0.5, 0.5, 1, 10, 1).translate(0, 0.5, 0), null]]), 0.8, 1.02),
@@ -391,6 +445,12 @@ function geometries() {
   grows('tubeworms', 'Tube worms', 'worms', [3, 4], 1.1, 'White tubes with red plumes, in a clump by the rocks of the deepest bands. They are coloured in themselves: the tint only warms or cools them. The plumes are gone down the tubes before the fish can touch them.', ['#ffffff'], { scale: 1.1, n: 3, spread: 0.9 }, { double: false, shy: 1 });
   grows('lantern', 'Lantern flower', 'lantern', [1, 2, 3, 4], 1.2, 'The stalk bows over and the light hangs from it in its sepals. Below the reach of the sun these are most of what there is to see by.', ['#7ff3ff', '#b79bff', '#9dffb4', '#ff9de0'], { scale: [1.25, 1.2, 1.25], n: 5, spread: 1 }, { sway: 0.3, glow: 1.15, give: 0.2 });
   grows('seapen', 'Sea pen', 'pen', [1, 2, 3, 4], 1.4, 'A quill that makes its own light along its vanes. Come near and it folds and goes down into the bed.', ['#7ff3ff', '#b79bff', '#9dffb4', '#ff9de0'], { scale: [1.5, 1.4, 1.5], n: 3, spread: 0.9 }, { sway: 0.3, glow: 1.15, shy: 1 });
+  // the octopus's gardens' own (octo3, 29 Nov): they grow only in and round his garden on each band (garden.js `PLANTS`)
+  grows('eelgrass', 'Eelgrass', 'eelgrass', [0, 1], 1, 'Long flat green ribbons from one root, bowed over by the water: a meadow plant of the bright shallows. It grows thick round the octopus\'s garden in the two bands that have light, and he keeps a neat tuft of it by his wall.', ['#5fae6f', '#73bd7a', '#4f9f74', '#86c27c'], { scale: [1.4, 1, 1.4], n: 7, spread: 1.2 }, { sway: 1.4, give: 0.35 });
+  grows('leathercoral', 'Leather coral', 'leathercoral', [0, 1, 2], 0.5, 'A toadstool of soft coral: a thick smooth stalk and a wide cap folded at its rim, its top furred with pale polyps. The octopus keeps them in tidy clumps at the ends of his line of dishes.', ['#d9c48f', '#c7b98a', '#b9c48a', '#d8b4c6', '#e2cfa0'], { scale: 1.2, n: 3, spread: 1 }, { double: false });
+  grows('featherstar', 'Feather star', 'featherstar', [1, 2, 3], 0.6, 'Ten feathered arms curling up from a small cup on a tuft of clawed legs: an animal, a crinoid, kin to the sea lily but free to walk off. It rolls its arms in when the fish comes by. It grows round the octopus\'s garden in the middle bands.', ['#f6c84a', '#f08a4b', '#e2566b', '#f4efe0', '#b47be0'], { scale: 1.2, n: 3, spread: 1 }, { sway: 0.4, shy: 1 });
+  grows('bamboocoral', 'Bamboo coral', 'bamboocoral', [3, 4], 0.9, 'A coral of the deep: white stems jointed by dark nodes, branching up in one fan. Its nodes make their own blue light (the real ones light up when touched). It grows round the octopus\'s garden in the two darkest bands.', ['#f4f6ff', '#ffe9f2', '#f2f0dc', '#e6f2ff'], { scale: 1.4, n: 3, spread: 1.1 }, { double: false, glow: 1.0 });
+  grows('harpsponge', 'Harp sponge', 'harpsponge', [4], 0.6, 'A sponge of the deep: four arms lying out from its middle, a row of upright vanes on each like the strings of a harp, each tipped with a round ball. The real one catches small crustaceans on its vanes; the light on the balls is ours. It grows round the octopus\'s garden in Ryūgū.', ['#f6f1ff', '#ffe6ef', '#e9f7ff'], { scale: 1.3, n: 3, spread: 1.1 }, { double: false, glow: 0.55 });
   lies('starfish', 'Starfish', 'star', [0, 1, 2], 0.6, 'Five arms, paler at the tips, lying to the slope of the bed.', ['#f08a4b', '#e2566b', '#f6b95f', '#b47be0', '#f4a4b9'], { scale: 0.3, n: 5, spread: 0.7, flat: true }, { double: false });
   lies('brittlestar', 'Brittle star', 'brittle', [2, 3, 4], 0.9, 'The starfish of the dark bands: a small disc and long thin arms.', ['#e9dfc0', '#d7b9a0', '#f4a4b9', '#cfe3f2'], { scale: 0.45, n: 5, spread: 0.9, flat: true }, { double: false });
   lies('urchin', 'Urchin', 'urchin', [0, 1, 2, 3], 0.5, 'A small one on the bed, by the rocks. It is the spined drifter’s harmless cousin.', ['#3b2a4d', '#2b2038', '#5a2f4f', '#7a2f45'], { scale: 0.36, n: 5, spread: 0.8 });
@@ -2240,6 +2300,8 @@ float seaLight(vec2 p, float t) {
   for (const m of materials) if (m !== tMat) seeThrough(m);
   for (const c of dropped) colliders.splice(colliders.indexOf(c), 1); // (review polish) the Keeper's ground: see leaveOut
   // size, spawn, wrap: how far across this world is, its start, and the shortest way round it. solids and sites are for the tools that map and audit: what stands in the way, and the ground that places have claimed
-  return { discSpots, keeperGround: keeperW && { ...keeperW, reach: keeperReach }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, nibble, revive, snap, leave,
+  // the octopus's garden grows the band's own plants round him (garden.js): it asks for a plant's model, and for a material that sways and answers the fish as the band's own do
+  const grow = (o) => growing(o, time, wake), plantGeo = (name) => G[name];
+  return { grow, plantGeo, discSpots, keeperGround: keeperW && { ...keeperW, reach: keeperReach }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

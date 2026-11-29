@@ -9,6 +9,7 @@ import { spineChecks } from './spine_checks.mjs';
 import { magnetChecks } from './magnet_checks.mjs';
 import { tradeChecks, gaugeChecks } from './interact_checks.mjs';
 import { garden2Checks } from './garden2_checks.mjs';
+import { octo3Checks } from './octo3_checks.mjs';
 import { swallowerChecks } from './swallower_checks.mjs';
 import { kitefinChecks, stoneLayoutCheck } from './kitefin_checks.mjs';
 import { execFileSync } from 'node:child_process';
@@ -1531,6 +1532,9 @@ check('the garden eels fill the cistern rim (thirteen colonies, some holes empty
 await tradeChecks(ev, check);
 await gaugeChecks(ev, check);
 await garden2Checks(ev, check); // the garden's dishes in a line and its hideout; the hermit crabs' stall (garden2)
+await octo3Checks(ev, check); // the octopus, phase 3: a garden on every band, its plants, his cave and his hiding (octo3)
+{ const { garden3Audit } = await import('./garden3_fn.mjs'); const { out, fail } = await garden3Audit({ worlds: 60 });
+  check('octo3 in 60 worlds a band (the first with and without the nursery): every band has its octopus\'s garden, and no hunter\'s home lies within its kind\'s keep-clear of it; none moved in the first band', !fail.length && out.every((r) => r.laid === r.worlds) && out[0].movedWorlds === 0, `${out.map((r) => `band ${r.band + 1}: eased ${r.eased.join('/')}, moved in ${r.movedWorlds}`).join('; ')} ${fail.slice(0, 6).join('; ')}`); }
 await swallowerChecks(ev, check); // the Leech's two grades: two plain Leeches on the 2nd band, the black swallower on the 4th and 5th (leech2)
 
 // the goby and the pistol shrimp: a fast approach sends both down for a while; a slow one near by brings the goby's flick; a fish holding still near by
@@ -2185,10 +2189,11 @@ await ev(() => { const box = document.getElementById('f-crater'); if (box.checke
 await page.close();
 
 if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.evaluate(() => window.__game.sim(1.5, { dir: { x: 0.6, y: 0, z: -0.8 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false })); await snap(m, 'g-mobile'); console.log('mobile overflow', await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)); await m.close(); }
-// (the deep bands for the fingerprint checks below: the 3rd band whole, hunters and all; the 2nd, 4th and 5th with their hunters left out, because two jobs
-// of 28 Nov seated new hunters there on purpose (leech2: two Leeches on the 2nd, black swallowers on the 4th and 5th; biters3: Humboldt packs on the 4th and
-// 5th), each from a run of its own and each checked by its own fingerprints to have changed nothing but `hunters`; everything else in them is compared as before)
-const DEEP = [['2'], ['1,3,4', '--without', 'hunters']];
+// (the deep bands for the fingerprint checks below: all four with their hunters left out, because three jobs seated hunters there on purpose (leech2, 28 Nov:
+// two Leeches on the 2nd, black swallowers on the 4th and 5th; biters3, 28 Nov: Humboldt packs on the 4th and 5th; octo3, 29 Nov: every band's hunters' homes
+// keep clear of the octopus's garden, which moves some on all four, the 3rd included), each from a run of its own and each checked by its own fingerprints to
+// have changed nothing but `hunters`; everything else in them is compared as before)
+const DEEP = [['1,2,3,4', '--without', 'hunters']];
 // the bloom moved nothing in bands 2 to 5: their fingerprints are the same to the letter as at the commit the bloom was built on (tools/digest.mjs)
 { const run = (...a) => DEEP.map(([bands, ...w]) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, ...w, '1,2,3,777,4242', bands], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n')).join('\n');
   let before = '', now = ''; try { before = run('--ref', '2c586ca'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
@@ -2215,7 +2220,7 @@ const DEEP = [['2'], ['1,3,4', '--without', 'hunters']];
   const deepRun = (...a) => DEEP.map(([bands, ...w]) => run(bands, ...a, ...w)).join('\n');
   let deep = ['', ''], first = ['', ''], hooks = null; try { deep = [deepRun('--ref', '58001aa'), deepRun()]; first = [run('0', '--ref', '58001aa', '--without', 'hunters', '--leave', 'tables'), run('0', '--without', 'hunters', '--leave', 'tables')];
     hooks = execFileSync('node', [path.join(import.meta.dirname, 'biters_fn.mjs'), '--hooks'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().trim(); } catch (e) { deep[0] = `could not be read: ${e.message}`; }
-  check('the young Tail-biters moved nothing else: bands 2 to 5 of five worlds fingerprint as at 58001aa (hunters and all), the first band as there but for its hunters, and its hooks hang where they hung',
+  check('the young Tail-biters moved nothing else: bands 2 to 5 of five worlds fingerprint as at 58001aa (but for their hunters, see DEEP), the first band as there but for its hunters, and its hooks hang where they hung',
     deep[0] === deep[1] && deep[1].split('\n').length === 20 && first[0] === first[1] && first[1].split('\n').length === 5 && hooks === 'hooks same in 40 worlds', `${deep[0] === deep[1] ? '' : `deep before:\n${deep[0]}\nnow:\n${deep[1]}`} ${first[0] === first[1] ? '' : `first before:\n${first[0]}\nnow:\n${first[1]}`} ${hooks}`); }
 await browser.close(); server.close();
 

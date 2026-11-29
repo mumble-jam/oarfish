@@ -39,10 +39,10 @@ export async function garden2Audit({ worlds = 120, ref = 'a6de0e5', margin = 0.5
       for (const q of things) { const ds = things.map((o) => ({ k: o.kind, d: IA.reachOf(q.x, 1.5, q.z, o.x, 0, o.z, o.r) })).sort((a, b) => a.d - b.d); const gap = ds[1].d - ds[0].d;
         worst.pick = Math.min(worst.pick, gap); if (ds[0].k !== q.kind || gap < margin) note('pick', tag, `over ${q.kind} the nearest is ${ds[0].k}, ${ds[1].k} ${gap.toFixed(2)} m further`); }
       // nothing of the hideout on what he uses
-      const used = [...things.map((t) => [t.x, t.z, t.r]), [P.work.x, P.work.z, 0.5]], hard = [...P.wall.map((q) => [q.x, q.z, Math.max(q.w, q.d) * 0.5]), [P.column.x, P.column.z, 0.5], [P.stump.x, P.stump.z, 0.5], [P.jar.x, P.jar.z, P.jar.wide * 0.8]];
+      const used = [...things.map((t) => [t.x, t.z, t.r]), [P.work.x, P.work.z, 0.5]], hard = [...P.wall.map((q) => [q.x, q.z, Math.max(q.w, q.d) * 0.5]), [P.column.x, P.column.z, 0.5], [P.stump.x, P.stump.z, 0.5], [P.cave.x, P.cave.z, P.cave.r]];
       for (const [x, z, r] of used) for (const [hx, hz, hr] of hard) { const d = Math.hypot(x - hx, z - hz) - r - hr; worst.wall = Math.min(worst.wall, d); if (d < 0.3) note('wall', tag, `the hideout ${d.toFixed(2)} m from a thing he uses`); }
       // all inside its ground
-      const pts = [...P.ring, ...P.wall, P.column, P.stump, P.head, P.tail, ...P.dishes, ...P.discs]; const edge = Math.max(...pts.map((q) => Math.hypot(q.x - P.x, q.z - P.z) + 0.35)) - (P.R + GD.OCTOGARDEN.room);
+      const pts = [...P.ring, ...P.wall, P.column, P.stump, P.head, P.tail, ...P.dishes, ...P.discs, P.cave, P.cave.sherd]; const edge = Math.max(...pts.map((q) => Math.hypot(q.x - P.x, q.z - P.z) + 0.35)) - (P.R + GD.OCTOGARDEN.room);
       worst.edge = Math.max(worst.edge, edge); if (edge > 0) note('edge', tag, `${edge.toFixed(2)} m past the ground it was laid on`); }
     w.dispose();
   }

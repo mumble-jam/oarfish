@@ -43,6 +43,9 @@ async function survey(from) {
     swarms: w.schools.filter((s) => !s.of).map((s) => [s.hx, s.hz, s.n, s.kind || '']), puzzles: w.react.puzzles.map((p) => ({ kind: p.kind, x: p.x, z: p.z, cx: p.cache.x, cz: p.cache.z, hoops: (p.hoops || []).map((h) => [h.x, h.z]) })),
     fragments: w.react.fragments.map((f) => [f.x, f.z]), shells: shells.map((it) => [it.x, it.z]), jars: w.urns.map((u) => [u.x, u.z]), mural: w.react.mural && [w.react.mural.x, w.react.mural.z, w.react.mural.yaw], stations: w.react.stations.map((s) => [s.x, s.z]),
     leeches: foes.leeches.map((l) => [l.home.x, l.home.z, l.grade?.look === 'swallower' ? 1 : 0]), // the Leeches' homes, by grade (foes.js, LEECHES)
+    // the octopus's garden (octo3: one on every band, foes.js keeps the hunters' homes clear of it): its ground, and how far each kind of hunter's home keeps from it
+    garden: foes.garden && await (async () => { const { OCTOGARDEN } = await game.mod('garden.js'); const K = OCTOGARDEN.keep || {}, kinds = new Set([...foes.biters.filter((b) => !b.pack).map((b) => (b.grade?.lay ? 'young' : 'grown')), ...(foes.packs || []).map(() => 'mega'), ...foes.leeches.map((l) => (l.grade?.look === 'swallower' ? 'swallower' : 'leech')), ...foes.anglers.map(() => 'angler'), ...foes.hooks.map(() => 'hook'), ...foes.mines.map(() => 'drifter')]);
+      const rings = {}; for (const k of kinds) if (K[k] !== undefined) (rings[K[k]] ||= []).push(k); return { x: foes.garden.x, z: foes.garden.z, R: foes.garden.R, rings: Object.entries(rings).map(([d, ks]) => [+d, ks]), moved: (foes.moved || []).map((m) => [...m.from, ...m.to, m.kind]) }; })(),
     young: foes.biters.filter((b) => b.grade?.lay).map((b) => [b.home.x, b.home.z, 16 + b.grade.sense]), // the first band's young Tail-biters, and how far from home they can reach (they wander 16 m; foes.js)
     hunters: [...seat(foes.hooks, (h) => h), ...seat(foes.biters.filter((b) => !b.grade?.lay), (b) => b.home), ...seat(foes.anglers, (a) => a.home), ...seat(foes.mines, (m) => m.home), ...seat(foes.leeches, (l) => l.home)],
     bloom: w.bloom && await (async () => { const { BLOOM } = await game.mod('bloom.js'), b = w.bloom, N = BLOOM.nettle, k = N.train * Math.cos(N.sag); // the bloom water (bloom.js): its bells, its nettles and their trains, the squid's home
@@ -118,6 +121,8 @@ function draw({ panels, scale }) {
     // what is set down one at a time
     tiles(() => { for (const q of p.puzzles) { g.strokeStyle = TASK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(q.x), Y(q.z)); for (const [hx, hz] of q.hoops) g.lineTo(X(hx), Y(hz)); g.lineTo(X(q.cx), Y(q.cz)); g.stroke(); mark.cache(X(q.cx), Y(q.cz)); mark.puzzle(X(q.x), Y(q.z)); }
       for (const [x, z] of p.fragments) mark.fragment(X(x), Y(z)); for (const [x, z] of p.jars) mark.jar(X(x), Y(z)); for (const [x, z] of p.shells) mark.shell(X(x), Y(z)); for (const [x, z] of p.stations) mark.station(X(x), Y(z));
+      if (p.garden) { const G = p.garden, GC = '#2f8f5b'; dot(X(G.x), Y(G.z), G.R * scale, 'rgba(47,143,91,0.22)', GC, 2); for (const [d] of G.rings) dashed([5, 4], () => dot(X(G.x), Y(G.z), (G.R + d) * scale, null, GC, 1.1));
+        for (const [fx, fz, tx, tz] of G.moved) { g.strokeStyle = 'rgba(208,59,59,0.55)'; g.lineWidth = 1; dashed([2, 3], () => { g.beginPath(); g.moveTo(X(fx), Y(fz)); g.lineTo(X(tx), Y(tz)); g.stroke(); }); dot(X(fx), Y(fz), 3, null, HARM, 1); } }
       for (const [x, z] of p.hunters) mark.hunter(X(x), Y(z)); for (const [x, z, two] of p.leeches || []) mark.leech(X(x), Y(z), two); for (const [x, z, reach] of p.young || []) { dashed([3, 4], () => dot(X(x), Y(z), reach * scale, 'rgba(208,59,59,0.05)', HARM, 1)); mark.young(X(x), Y(z)); } if (p.mural) mark.mural(X(p.mural[0]), Y(p.mural[1]), p.mural[2]);
       if (p.bloom) { const b = p.bloom; for (const [x, z] of b.bells) mark.bell(X(x), Y(z)); for (const [x, z, bx, bz] of b.nettles) mark.nettle(X(x), Y(z), X(bx), Y(bz)); mark.squid(X(b.home[0]), Y(b.home[1])); }
       for (const [x, z, n] of p.swarms) mark.swarm(X(x), Y(z), n); });
@@ -157,6 +162,7 @@ function draw({ panels, scale }) {
     if (p.keeper && p.keeper.walks) label('Keeper’s ground', p.keeper.x, p.keeper.z, p.keeper.r * scale, {});
     if (p.nurse) label('Nursery jar', p.nurse.jar[0], p.nurse.jar[1], 8, { weight: 600, size: 12.5, color: '#0a7d8c' });
     if (p.mural) label('Mural', p.mural[0], p.mural[1], 9, {});
+    if (p.garden) { label('Octopus’s garden', p.garden.x, p.garden.z, p.garden.R * scale, { weight: 600, size: 12.5, color: '#2f8f5b' }); for (const [d, ks] of p.garden.rings) label(`${d} m: ${ks.join(', ')}`, p.garden.x, p.garden.z - p.garden.R - d, 3, { size: 10, color: '#2f8f5b' }); }
     if (p.bloom) label('Bloom water', p.bloom.x, p.bloom.z, p.bloom.R * scale, { weight: 600, size: 12.5 });
     if (p.quiet) { label('Sand flat', p.quiet.sand[0], p.quiet.sand[1], p.quiet.sand.R * scale, { weight: 600, size: 12.5 }); label('Reef head', p.quiet.reef[0], p.quiet.reef[1], p.quiet.reef.R * scale, { weight: 600, size: 12.5 });
       label('Kelp forest', p.quiet.kelp.mid[0], p.quiet.kelp.mid[1], p.quiet.kelp.R * scale * 0.6, { weight: 600, size: 12.5 }); }
@@ -196,6 +202,7 @@ function draw({ panels, scale }) {
     if (any('jars')) item((cx, cy) => mark.jar(cx, cy), 'Sealed jar');
     if (any('stations')) item((cx, cy) => mark.station(cx, cy), 'Cleaning station');
     if (any('hunters')) item((cx, cy) => mark.hunter(cx, cy), 'Hunter’s seat', 'hook, biter, angler, drifter, leech');
+    if (panels.some((q) => q.garden)) item((cx, cy) => { dot(cx, cy, 6, 'rgba(47,143,91,0.22)', '#2f8f5b', 2); dashed([5, 4], () => dot(cx, cy, 10, null, '#2f8f5b', 1.1)); }, 'Octopus’s garden', 'dashed: how far each kind of hunter’s home keeps from it; red dotted: a home moved for it');
     if (panels.some((q) => q.leeches?.some((l) => !l[2]))) item((cx, cy) => mark.leech(cx, cy, 0), 'Leech’s home', 'it roams 12 m about it');
     if (panels.some((q) => q.leeches?.some((l) => l[2]))) item((cx, cy) => mark.leech(cx, cy, 1), 'Black swallower’s home', 'the Leech’s second grade');
     if (panels.some((q) => q.young?.length)) item((cx, cy) => { dashed([3, 4], () => dot(cx, cy, 10, 'rgba(208,59,59,0.05)', HARM, 1)); mark.young(cx, cy); }, 'Young Tail-biter’s home', 'dashed: as far as it reaches from there');

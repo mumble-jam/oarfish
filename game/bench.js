@@ -29,7 +29,7 @@ export const BENCH = {
     { id: 'try', name: 'Try an effect', subs: [
       ['The Spine’s kill', ['dev-spine']],
       ['Hurt me', ['dev-lose', 'dev-cut', 'dev-sting', 'dev-crush', 'dev-fry']],
-      ['The world', ['dev-keeper', 'dev-discscatter', 'dev-discsdrop', 'dev-figures', 'dev-forget']]] },
+      ['The world', ['dev-keeper', 'dev-octofright', 'dev-discscatter', 'dev-discsdrop', 'dev-figures', 'dev-forget']]] },
     { id: 'show', name: 'Measure and show', subs: [
       ['Switches', ['dev-shapes', 'dev-marker', 'dev-seal', 'dev-tip', 'dev-mousejumps', 'dev-magnet']],
       ['This dive’s mix', ['dev-rest', 'dev-current']],

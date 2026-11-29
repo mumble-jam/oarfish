@@ -3,7 +3,7 @@
 export const BENCH_IDS = ['dev-grow', 'dev-keeper', 'dev-bloom', 'dev-fry', 'dev-sandflat', 'dev-reef', 'dev-kelpwood', 'dev-rest', 'dev-current', 'dev-shapes', 'dev-marker', 'dev-seal', 'dev-figures',
   'dev-frametime', 'dev-measure', 'dev-squid', 'dev-unlock', 'dev-forget', 'dev-lose', 'dev-cut', 'dev-sting', 'dev-crush', 'dev-grow1', 'dev-grow3', 'dev-tip', 'dev-mousejumps', 'dev-discs20', 'dev-discscap',
   'dev-discskinds', 'dev-discscatter', 'dev-discsdrop', 'dev-magnet', 'dev-mural-go', 'dev-mural-win', 'dev-mural-haul', 'dev-keeperstone', 'dev-octogarden', 'dev-crabtable', 'dev-shells3', 'dev-youngbiter',
-  'dev-grownbiter', 'dev-humboldt', 'dev-spine', 'dev-swallower-bring', 'dev-swallower-tail']; // every button the Workbench had with an id on 29 Nov, and the Spine's
+  'dev-grownbiter', 'dev-humboldt', 'dev-spine', 'dev-swallower-bring', 'dev-swallower-tail', 'dev-octofright']; // every button the Workbench had with an id on 29 Nov, and the Spine's
 export async function benchChecks(ev, check) {
   let s;
   // ---- every button is still there, once, under a heading; the containers that answer for their buttons whole; nothing left outside

@@ -50,7 +50,7 @@ export async function garden2Checks(ev, check) {
     out.deep = +deep.toFixed(2); out.walls = W.length; out.offer = g.interactOffer()?.kind || null;
     // from the open side the head comes to his den
     const f = G2.fresh(16, ['horn'], 10); G2.over(den.x, den.z, P.facing + Math.PI); out.front = g.interactOffer()?.kind || null; return out; });
-  check('the octopus\'s den is a hideout: walls, a column and a jar at his back stand solid (a fish swum at the den from behind is held out of every one of them), and from the open side the head comes to his den, where the chip asks him',
+  check('the octopus\'s den is a hideout: walls, a column and his cave (octo3: it took the jar\'s place) at his back stand solid (a fish swum at the den from behind is held out of every one of them), and from the open side the head comes to his den, where the chip asks him',
     s.walls >= 10 && s.deep < 0.12 && s.front === 'den', JSON.stringify(s));
 
   // ---- the hermit crabs' stall: its things stand round the crabs' table and clear of the line of crabs (each crab out from under every table and every

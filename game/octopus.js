@@ -9,6 +9,8 @@
 //   reach    one arm goes out to a thing on the bed, coils round it and brings it in under the web
 //   carry    the thing held under the web, the animal up on stiff arms, walking on them
 //   throw    it gathers a thing under the web, goes dark (the tell), swings its siphon under the arms and blasts the thing away; then pales again
+//   hide     pulled into a crevice: the body pressed flat and low, the arms drawn in tight round it and coming in last (their springs slower), the eyes up
+//            (octo3, 29 Nov: he hides in his cave from a hunter; octopuses squeeze flat into crevices and watch from the mouth: ours, as a pose)
 // Its skin, separately (`skin` in the library, `s.skin` in update): pale, mottled (its skin points raised), dark, blanched (pale with dark rings
 // round the eyes), passing clouds; or left to the mood. Going dark is meant to be the tell before a hard throw, so dark is near black-maroon.
 //
@@ -75,6 +77,7 @@ const MOODS = {
   reach: { skin: { tone: 0.5, mottle: 0.85, points: 0.5 }, high: 0.22, reach: 1.15, arch: 1.3, curl: 2.2, feel: 0.7, step: 9, pitch: 0, quick: 2.2 },
   carry: { skin: { tone: 0.5, mottle: 0.75, points: 0.3 }, high: 1.15, reach: 1.45, arch: 1.025, curl: 1.4, feel: 0.2, step: 0.6, pitch: 0.05, quick: 3.4 },
   throw: { skin: { tone: 0.5, mottle: 0.85, points: 0.5 }, high: 0.2, reach: 1.05, arch: 1.3, curl: 2.2, feel: 0.6, step: 9, pitch: 0, quick: 2.4 },
+  hide: { skin: { tone: 0.85, mottle: 0.3, points: 0 }, high: 0.06, reach: 0.38, arch: 1.04, curl: 9, feel: 0.1, step: 9, pitch: -0.12, quick: 0.9, flat: 0.55 },
 };
 const FEEL = { stiff: [3.2, 1.3], drag: [1.2, 3.4], ease: 0.85 };
 
@@ -210,7 +213,7 @@ export function octopusRig(a, pal, kind = 'neighbour') {
     p.t += dt; ground = s.ground || (() => 0);
     const sz = p.size, mood = MOODS[s.mood] ? s.mood : 'den', D = MOODS[mood], k = s.k ?? 0, was = p.mood; p.mood = mood; p.k = k;
     if (was !== mood && (mood === 'throw' || mood === 'reach')) { p.flung = false; }
-    group.scale.setScalar(sz);
+    p.flat = damp(p.flat ?? 1, D.flat ?? 1, 7, dt); group.scale.set(sz, sz * p.flat, sz); // (hiding: pressed flat)
     // the skin it wears: the mood's own, or the one asked for; the throw darkens on its own as it gathers
     const want = { ...MOODS[mood].skin, blanch: 0, clouds: 0, ...(s.skin && OCTO_SKINS[s.skin] ? OCTO_SKINS[s.skin] : {}) };
     if (mood === 'throw' && !s.skin) { const dark = ease((k - 0.08) / 0.2) * (1 - ease((k - 0.62) / 0.25)); want.tone = lerp(want.tone, 1, dark); want.mottle = lerp(want.mottle, 0.04, dark); want.points = lerp(want.points, 0, dark); }
