@@ -109,7 +109,7 @@ await ev(() => { window.__hold = true; const g = window.__game;
     const btn = document.getElementById('dev-keeperstone'); btn.click(); T.idle(0.3); const st = window.__bribe.debug.at();
     for (let t = 0; t < 20; t += 1 / 30) { const h = g.rig.snout, dx = st.x - h.x, dz = st.z - h.z, dd = Math.hypot(dx, dz); if (dd < 0.6) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, amount: 0 }); }
     return { verb: g.interactOffer()?.verb || null, chip: T.chip(), discs: g.discs.count, met: g.guard.state.met }; });
-  check('at the Keeper\'s stone (by the Workbench, with his price) the chip reads "R pay the Keeper"', s.verb === 'pay the Keeper' && s.chip === 'R' + s.verb && s.discs === 40 && !s.met, JSON.stringify(s)); }
+  check('at the Keeper\'s stone (by the Workbench, with his price) the chip reads "R bribe the Keeper"', s.verb === 'bribe the Keeper' && s.chip === 'R' + s.verb && s.discs === 40 && !s.met, JSON.stringify(s)); }
 
 // ---- 8. the rift opens when its keeper falls, and the fish goes down a band
 { const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 1e9; T.idle(0.3); const w = g.world.goal, r = g.world.rift;

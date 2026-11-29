@@ -85,8 +85,8 @@ export async function tradeChecks(ev, check) {
     const btn = document.getElementById('dev-keeperstone'), label = btn && btn.textContent; btn.click(); T.idle(0.3); const b = window.__bribe, st = b.debug.at(), d = Math.hypot(g.rig.snout.x - st.x, g.rig.snout.z - st.z), had = g.discs.count, met = g.guard.state.met;
     for (let t = 0; t < 20; t += 1 / 30) { const h = g.rig.snout, dx = st.x - h.x, dz = st.z - h.z, dd = Math.hypot(dx, dz); if (dd < 0.6) break; g.sim(1 / 30, { ...T.none(), dir: { x: dx / dd, y: 0, z: dz / dd }, amount: 0 }); } const verb = g.interactOffer()?.verb; g.interact(); T.idle(2);
     const out = { label, verb, d: +d.toFixed(1), had, met, left: g.discs.count, bribed: g.guard.bribed, open: g.guard.seal.state.open >= 0, metAfter: g.guard.state.met, again: (btn.click(), document.getElementById('dev-msg').textContent) }; g.startRun(4242); return out; });
-  check('the Workbench’s “Go to the Keeper’s stone, with 40 discs” puts the fish by his stone with his price; “pay the Keeper” shows over the stone and the key pays exactly that, opens the rift and starts no fight',
-    /Keeper.s stone, with 40 discs/.test(s.label) && s.verb === 'pay the Keeper' && s.d < 14 && s.had === 40 && !s.met && s.left === 0 && s.bribed && s.open && !s.metAfter && /paid already/.test(s.again), JSON.stringify(s));
+  check('the Workbench’s “Go to the Keeper’s stone, with 40 discs” puts the fish by his stone with his price; “bribe the Keeper” shows over the stone and the key pays exactly that, opens the rift and starts no fight',
+    /Keeper.s stone, with 40 discs/.test(s.label) && s.verb === 'bribe the Keeper' && s.d < 14 && s.had === 40 && !s.met && s.left === 0 && s.bribed && s.open && !s.metAfter && /taken his bribe already/.test(s.again), JSON.stringify(s));
 
   // ---- the octopus's garden (garden.js): placed in the first band; he is there and harmless; a rearrangement moves exactly the shells asked and
   // nothing else, takes the fee, is refused without enough discs and undone for nothing by swimming off; a bite still leaves its gap; the idle show waits
@@ -234,7 +234,7 @@ export async function bribeChecks(ev, check) {
     s.rest.lost === 0 && s.rest.bites === 0 && s.rest.near > 3 && BR_FIGHT.test(s.fighting) && s.fled.lost === 0 && s.fled.bites === 0 && s.fled.near > 1.5, JSON.stringify(s));
   // resting on it with his price, the key not pressed, pays nothing
   s = await ev(() => { const BR = window.BR, g = BR.g, b = BR.fresh(46); BR.outside(14); g.sim(0.5, BR.none); BR.over(3, new Set(), false); return { verb: BR.verb, discs: g.discs.count, paid: b.state.paid, bribed: g.guard.bribed }; });
-  check('resting on the Keeper’s stone with his price pays nothing (“pay the Keeper” shows over it, and only the key pays)', s.verb === 'pay the Keeper' && s.discs === 46 && s.paid === 0 && !s.bribed, JSON.stringify(s));
+  check('resting on the Keeper’s stone with his price pays nothing (“bribe the Keeper” shows over it, and only the key pays)', s.verb === 'bribe the Keeper' && s.discs === 46 && s.paid === 0 && !s.bribed, JSON.stringify(s));
   // too few: nothing is taken, the rings blink, the rift stays shut, and he does not take up with the fish
   s = await ev(() => { const BR = window.BR, g = BR.g, b = BR.fresh(12); BR.outside(14); g.sim(0.5, BR.none); const seen = BR.over(3);
     return { discs: g.discs.count, refused: b.state.refused, blink: b.debug.board.state.blink > 0 || b.state.log.some((l) => l.kind === 'refused'), done: g.guard.done, bribed: g.guard.bribed, shut: g.guard.seal.state.open < 0, met: g.guard.state.met, fought: [...seen].filter((x) => BR.fight.test(x)).join(), said: g.teach.learned['say:keeper-poor'] || false }; });
@@ -289,7 +289,7 @@ export async function bindChecks(ev, check, page, openTouch) {
   await ev(() => { const g = window.__game; if (g.run.state !== 'play') g.startRun(4242); g.setPaused(true); }); await page.click('#btn-binds'); await page.waitForTimeout(150);
   s = await ev(() => { document.getElementById('bind-reset').click(); const g = window.__game, b = g.binds, keysUsing = (code) => Object.entries(b.keys).filter(([, ks]) => ks.includes(code)).map(([a]) => a), padUsing = (n) => Object.entries(b.pad).filter(([, v]) => v === n).map(([a]) => a);
     const rows = document.getElementById('bind-grid')?.textContent || '', slot = document.querySelector('#bind-grid button[data-a="interact"][data-k="0"]')?.textContent;
-    const out = { key: b.keys.interact, pad: b.pad.interact, R: keysUsing('KeyR'), three: padUsing(3), listed: /Interact: trade or pay/.test(rows), slot }; g.setPaused(false); return out; });
+    const out = { key: b.keys.interact, pad: b.pad.interact, R: keysUsing('KeyR'), three: padUsing(3), listed: /Interact: trade or bribe/.test(rows), slot }; g.setPaused(false); return out; });
   check('the interact action is bound to R and to Triangle / Y (button 3) by default, nothing else uses either, and the Keys chapter lists it to be rebound',
     s.key.join() === 'KeyR' && s.pad === 3 && s.R.join() === 'interact' && s.three.join() === 'interact' && s.listed && s.slot === 'R', JSON.stringify(s));
   // a real R pressed at the crabs' table buys; pressed away from anything, nothing happens

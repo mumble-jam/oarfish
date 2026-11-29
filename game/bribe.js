@@ -39,9 +39,9 @@ export const BRIBE = {
   refuse: 2.5,
   seen: 18, // metres from the stone at which the head first sees it (the teaching line)
   words: {
-    seen: 'The Keeper’s stone. Each ring on it is a disc of his price. Bring a disc for every ring, press the key that shows over it, and he lets you by.',
+    seen: 'The Keeper’s stone. Each ring on it is a disc of his bribe. Bring a disc for every ring, press the key that shows over it, and he lets you by.',
     poor: 'Each empty ring on his stone is a disc you do not have yet. Find more in the ruins, or fight him.',
-    paid: 'He takes his price and steps aside. The rift is open.',
+    paid: 'He takes the bribe and steps aside. The rift is open.',
   },
 };
 
@@ -136,7 +136,7 @@ export function createBribe(scene, world, guard, hooks) {
     if (state.wait > 0) state.wait -= dt;
     const open = playing && !beaten && !bribed && state.wait <= 0, top = bed + topY * B.scale, sn = rig.snout || head;
     const d = open ? reachOf(sn.x, sn.y, sn.z, cx, top, cz, R) : Infinity;
-    state.offer = d < INTERACT.reach ? { kind: 'keeper', verb: 'pay the Keeper', word: 'Pay', x: cx, y: top + 0.9, z: cz, d, act: pay } : null;
+    state.offer = d < INTERACT.reach ? { kind: 'keeper', verb: 'bribe the Keeper', word: 'Bribe', x: cx, y: top + 0.9, z: cz, d, act: pay } : null;
     if (state.offer) holdGlow.position.set(cx, top + 0.35, cz);
     holdGlow.material.opacity += ((state.offer ? INTERACT.glow : 0) - holdGlow.material.opacity) * Math.min(1, 8 * dt);
   }

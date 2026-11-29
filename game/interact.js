@@ -9,7 +9,7 @@
 //   a dish with a shell in it    pick this shell; the same dish again: put it back
 //   another dish, one picked     place it here (swap them, where a shell lies there)
 //   his hoard stone              restyle my coat (free; each press the next style)
-//   the Keeper's stone           pay the Keeper                (bribe.js; works in the middle of the fight, as before)
+//   the Keeper's stone           bribe the Keeper              (bribe.js; works in the middle of the fight, as before)
 // What stays as it was, because stillness or the body is the activity itself: the cleaning stations, the goby and its shrimp, the puffer's circle,
 // the vent, the squid's shoal, the garden eels, every swarm, the capstan, the windows, hauling and the offering, diving into the rift (its own key).
 //

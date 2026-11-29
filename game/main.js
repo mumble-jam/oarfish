@@ -88,7 +88,7 @@ const ACTIONS = [
   ['up', 'Swim forward'], ['down', 'Swim back'], ['left', 'Swim left'], ['right', 'Swim right'],
   ['sprint', 'Dash, hold to sprint'], ['wrap', 'Wrap or coil, side picked for you'], ['wrapL', 'Wrap or coil left'], ['wrapR', 'Wrap or coil right'],
   ['oarL', 'Left oar, on the beat'], ['oarR', 'Right oar, on the beat'],
-  ['rise', 'Rise'], ['dive', 'Dive'], ['shed', 'Shed tail as bait'], ['interact', 'Interact: trade or pay'], ['pause', 'Pause'], ['full', 'Full screen'], ['hide', 'Keys and tools on screen'],
+  ['rise', 'Rise'], ['dive', 'Dive'], ['shed', 'Shed tail as bait'], ['interact', 'Interact: trade or bribe'], ['pause', 'Pause'], ['full', 'Full screen'], ['hide', 'Keys and tools on screen'],
   ['view', 'Switch camera'], ['behind', 'Bring the view behind you'], ['zoomIn', 'Zoom in'], ['zoomOut', 'Zoom out'],
 ];
 const STICK = new Set(['up', 'down', 'left', 'right']);
@@ -1301,10 +1301,10 @@ export async function start(saved = {}) {
   const K = (...ks) => ks.map((k) => `<kbd>${k}</kbd>`).join('');
   const row = (...parts) => { let h = ''; for (let i = 0; i < parts.length; i += 2) h += `<span class="pair">${parts[i]}<span>${parts[i + 1]}</span></span>`; return `<li class="key">${h}</li>`; }; // key caps, then what they do
   function legend() {
-    if (dev === 'pad') return row(K('Left stick'), 'steer', K(pb('sprint')), 'dash, hold to sprint') + row(K(pb('wrap')), 'wrap, or coil', K(pb('sprint')), 'tight') + row(K(pb('rise')), 'rise', K(pb('dive')), 'dive') + row(K(pb('oarL'), pb('oarR')), 'oars: in turn, on the beat') + row(K(pb('shed')), 'shed tail as bait', K(pb('interact')), 'trade or pay') + row(K(pb('pause')), 'pause', K(pb('hide')), 'hide this')
+    if (dev === 'pad') return row(K('Left stick'), 'steer', K(pb('sprint')), 'dash, hold to sprint') + row(K(pb('wrap')), 'wrap, or coil', K(pb('sprint')), 'tight') + row(K(pb('rise')), 'rise', K(pb('dive')), 'dive') + row(K(pb('oarL'), pb('oarR')), 'oars: in turn, on the beat') + row(K(pb('shed')), 'shed tail as bait', K(pb('interact')), 'trade or bribe') + row(K(pb('pause')), 'pause', K(pb('hide')), 'hide this')
       + `<li class="note">The right stick looks around; ${pb('behind')} brings the view behind you. ${pb('zoomIn')} and ${pb('zoomOut')} zoom.</li>`;
-    if (touch) return '<li class="note">Hold and drag: the fish swims to your finger. Hold on a swarm to wrap it. Pinch to zoom, drag with two fingers to look around. A button to trade or pay shows on the right while something is in reach.</li>';
-    return row(K(kb('up'), kb('left'), kb('down'), kb('right')), 'steer', K(kb('sprint')), 'dash, hold to sprint') + row(K(kb('wrapL'), kb('wrapR')), 'wrap, or coil', K(kb('sprint')), 'tight') + row(K(kb('rise')), 'rise', K(kb('dive')), 'dive') + row(K(kb('oarL'), kb('oarR')), 'oars: in turn, on the beat') + row(K(kb('shed')), 'shed tail as bait', K(kb('interact')), 'trade or pay') + row(K(kb('pause')), 'pause', K(kb('full')), 'full screen', K(kb('hide')), 'hide this')
+    if (touch) return '<li class="note">Hold and drag: the fish swims to your finger. Hold on a swarm to wrap it. Pinch to zoom, drag with two fingers to look around. A button to trade or bribe shows on the right while something is in reach.</li>';
+    return row(K(kb('up'), kb('left'), kb('down'), kb('right')), 'steer', K(kb('sprint')), 'dash, hold to sprint') + row(K(kb('wrapL'), kb('wrapR')), 'wrap, or coil', K(kb('sprint')), 'tight') + row(K(kb('rise')), 'rise', K(kb('dive')), 'dive') + row(K(kb('oarL'), kb('oarR')), 'oars: in turn, on the beat') + row(K(kb('shed')), 'shed tail as bait', K(kb('interact')), 'trade or bribe') + row(K(kb('pause')), 'pause', K(kb('full')), 'full screen', K(kb('hide')), 'hide this')
       + (feel.mode === 'look' ? `<li class="note">The mouse turns the view${look.locked || look.free ? '' : ': click the water to take it'}. Tilt the view up or down and the fish swims that way. Left button wraps, right button dashes and sprints, scroll zooms. On a trackpad a click with two fingers down is the right button; ${kb('wrapL')} and ${kb('wrapR')} wrap from the keys. ${kb('view')} goes back to pointing.</li>`
         : `<li class="note">Mouse: drag with the left button to look around. Hold both buttons to swim where you look, up and down too. Hold the right one to swim to the pointer. Scroll zooms. ${kb('view')} switches to the adventure camera.</li>`);
   }
@@ -1789,7 +1789,7 @@ export async function start(saved = {}) {
     mk('dev-mural-haul', 'A fragment, by the rift', () => { const F = world.react?.fragments?.find((f) => !f.gone && !f.held), r = world.rift; if (!F || !r) return 'No fragment left here, or no rift.'; if (run.haul) letGo('end');
       const u = 10, x = r.x + r.tx * u + r.nx * (r.mid(u) - r.w(u) - 6), z = r.z + r.tz * u + r.nz * (r.mid(u) - r.w(u) - 6); rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), Math.atan2(r.nx, r.nz)); focus.copy(rig.joints[0]); takeUp(F); run.safe = 3; });
     // the Keeper's stone (bribe.js): the fish put down 9 m outside it, on the side away from his ground, facing it, with at least his price in discs
-    mk('dev-keeperstone', `Go to the Keeper’s stone, with ${BRIBE.price} discs`, () => { if (run.floor !== 0) enterFloor(0, false); bribeStep(0); const b = bribe; if (!b) return 'This band’s keeper takes no bribe.'; if (guard?.done) return guard.bribed ? 'He has been paid already: the rift is open.' : 'He is beaten already: the rift is open.';
+    mk('dev-keeperstone', `Go to the Keeper’s stone, with ${BRIBE.price} discs`, () => { if (run.floor !== 0) enterFloor(0, false); bribeStep(0); const b = bribe; if (!b) return 'This band’s keeper takes no bribe.'; if (guard?.done) return guard.bribed ? 'He has taken his bribe already: the rift is open.' : 'He is beaten already: the rift is open.';
       if (discs.count < BRIBE.price) discs.give(BRIBE.price - discs.count); const P = b.plan, a = P.yaw + Math.PI, R = b.debug.R + 9, x = P.x + Math.sin(a) * R, z = P.z + Math.cos(a) * R;
       rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.6, z), P.yaw); focus.copy(rig.joints[0]); run.safe = 1.5; });
     $('dev-msg').before(row);
