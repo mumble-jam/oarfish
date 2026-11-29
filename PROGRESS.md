@@ -1,10 +1,37 @@
 # The Mason, built beside the Keeper (branch `mason`, from squid-play at e63d5cc): progress
 
-Brief: /home/claude/brief/voice-brief-29nov.md, batch 3 item 1 and the decisions at its end. The Keeper crab still keeps the first rift; the Mason is reached only from the Workbench.
+Brief: /home/claude/brief/voice-brief-29nov.md, batch 3 item 1 and George's decisions at its end. Step 1 of two: the Keeper crab still keeps the first rift; the Mason is reached only from the Workbench. Sheet: /home/claude/mason-sheet.jpg.
 
-- [x] Model (masonrig.js on the octopus's own 5.8 m rig, octopus.js only given a `shape` hook nobody else passes), fight and ground (mason.js), Node rating (tools/rate_mason.mjs)
-- [ ] main.js: the Workbench, ram, coil, bites, daze, music, teaching
-- [ ] The bribe's side (bribe.js), the instrument (music.js), the library entry, checks, pictures
+- [x] The model (masonrig.js on the octopus's own 5.8 m rig; octopus.js only gained a `shape` hook nobody else passes, so the garden octopus is as he was), the library entry (`masonkeeper`, Keepers of the rifts, in no band yet, 14 poses)
+- [x] The jar and the bounce; the coil and three crack stages; the arms' told bites; the naked run and the intercepting ram; phase two (shields, thrown shards); the bait for a short fish; the bribe's side (bribe.js: a plan and his name); his clay pots (music.js); the Workbench (five buttons); teaching lines
+- [x] Checks: tools/mason_checks.mjs (9, in test_boss and test_library; alone `node tools/mason_check.mjs`: all pass), tools/rate_mason.mjs (Node), test_quick (pass, 45 s), the fingerprints of all five bands in worlds 1, 7, 4242 against e63d5cc (the same)
+
+## How hard, measured (`node tools/rate_mason.mjs 4242,31,7,1,99`; scripted fish, the game's own rig, Node)
+
+| fish | segments | won | time | segments lost |
+|---|---|---|---|---|
+| rams only | 10 | 0 of 5 (dead in all) | 20 to 25 s | 7 (about 2 a ram from his mouth and his arms: one from the mouth every 3 s at most) |
+| rams only | 16 | 0 of 5 (dead in all) | 38 to 43 s | 13 |
+| coils, then rams him bare | 10 | 0 of 5 (dead) | 35 s | 7: its coil is too loose to squeeze fast and his arms take it under 8 |
+| coils, then rams him bare | 13 | 5 of 5 | 33 to 34 s | 3 to 4 |
+| coils, then rams him bare | 16 | 5 of 5 | 31 to 34 s | 3 to 5 |
+| shortest by bait: 7 segments, shed of one | 7 | 5 of 5 | 35 to 39 s | 3 (its three sheds; no bites) |
+| bribes (40 discs) | 10 | 5 of 5 | 26 s (to him settled) | 0 |
+
+The scripted fish play perfectly (they never miss an intercept); a person learning him will take longer (a missed intercept costs a refuge and another jar to crack; five refuges for three hurts). Its fight is 3 hurts (two in jars, one behind shields).
+
+## Decisions (made without George, with the reason; each overturnable)
+- 3 hurts, not more: a fish of 7 segments (the shortest that can shed three times at the shipped one-segment shed) can then win by bait alone, ending at 4; with 4 hurts it would need 8.
+- A bait-ram on him half out hurts him and knocks the shell off, and counts as that run's hurt (so a bait is never worth two hurts, and the coil stays worth learning).
+- Leaving mends nothing (the brief's item 8): what leaving buys is a rest from his arms, which letting go of the coil buys anyway.
+- He bites from the jar's mouth at most every 3 s, so a fish that keeps ramming loses about a segment per ram, not more.
+- Shards are thrown at a spot (where the middle of the body was 0.27 s before the throw) and take what is there as they come down: a long body cannot dodge a shard that flies on along its own line.
+- The coil squeezes from 0.45 of the way round (full speed from 0.6): the game's assisted coil round a ring this small settles at about 0.6 of the way round for bodies of 10 to 16 segments.
+- His stone on the Workbench stands 19 m from his den, toward one side; where it stands in the band is the swap job's (layStone).
+
+## Not known
+- Whether a person can coil a ring this small: the game's own assist holds a body of 13 or more round it well enough (the check and the Node fish), but a 10-segment fish's coil stays loose (about half way round) and his arms win. A fresh dive's fish (10) should feed first, bait him, or bribe him.
+- Nobody has played it or heard the clay pots; the shard in flight is small from the dive's cameras; the jar's painted band is dark and may read as wood; the plate camera at 10 m shows him small.
 
 # Check of the currents trial and the evening batch (branch `qa-currents`, from squid-play at 0a65956; the last full check was 3987862)
 

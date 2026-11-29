@@ -43,7 +43,7 @@ export function jarModel(pal) {
   m.skin(inner, (i, k) => (k % 2 ? inside : dim(inside, 0.8))); // dark inside, seen up the mouth
   return m.geometry();
 }
-// the cracks of each stage: zig-zag lines on the jar's skin, a little off it; stage 1 two from the rim, stage 2 more and longer, stage 3 across the belly
+// the cracks of each stage: zig-zag lines on the jar's skin, pale (the raw clay under the glaze and paint shows: they read on the dark band too), a little off it; stage 1 two from the rim, stage 2 more and longer, stage 3 across the belly
 export function crackModels(pal) {
   const J = MASONLOOK.jar, radius = (y) => { const P = J.prof; for (let i = 1; i < P.length; i++) if (y <= P[i][0]) { const t = (y - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return lerp(P[i - 1][1], P[i][1], t); } return P[P.length - 1][1]; };
   const on = (a, y, out = 0.012) => { const r = radius(y) + out; return [Math.sin(a) * r, y, Math.cos(a) * r]; };
@@ -52,7 +52,7 @@ export function crackModels(pal) {
   const crack = (m, a, y0, len, seed, w = 0.045) => { const pts = [[a, y0]]; let x = a, y = y0; for (let i = 0; i < 6; i++) { y += len / 6; x += (Math.sin(seed * 7.1 + i * 2.3) * 0.16); pts.push([x, y]); } line(m, pts, w, pal.crack);
     const j = Math.floor(2 + (seed % 3)), [ba, by] = pts[j]; line(m, [[ba, by], [ba + 0.22 * Math.sign(Math.sin(seed)), by + len * 0.18], [ba + 0.34 * Math.sign(Math.sin(seed)), by + len * 0.3]], w * 0.7, pal.crack); }; // with a branch
   const stages = [[[0.15, 0.04, 0.55, 1], [-0.65, 0.05, 0.45, 2]], [[0.15, 0.5, 0.45, 3], [2.3, 0.04, 0.7, 4], [-2.0, 0.05, 0.6, 5], [-0.65, 0.45, 0.5, 6]], [[1.1, 0.1, 1.1, 7], [3.4, 0.3, 0.9, 8], [-1.3, 0.6, 0.8, 9], [-2.8, 0.1, 1.2, 10], [0.6, 0.9, 0.5, 11]]];
-  return stages.map((list, s) => { const m = mesher(); for (const [a, y, len, seed] of list) crack(m, a, y, len, seed, 0.04 + 0.012 * s); return m.geometry(); });
+  return stages.map((list, s) => { const m = mesher(); for (const [a, y, len, seed] of list) crack(m, a, y, len, seed, 0.06 + 0.015 * s); return m.geometry(); });
 }
 // the shards a jar breaks into: twelve curved patches of its skin, each made round its own middle (`at`: where that middle lies on the jar)
 export function shardModels(pal) {
