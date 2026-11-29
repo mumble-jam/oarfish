@@ -359,6 +359,7 @@ export async function start(saved = {}) {
     bite(n, joint, from, kind) {
       if (game.safe()) return false;
       if (rig.dashT > 0 && Number.isInteger(joint) && joint <= Math.ceil(rig.spine.length / 3)) return false; // mid-dash the front of the body cannot be bitten; the tail still can
+      if (run.favour && FAVOUR.kinds.includes(kind)) { favourTook(joint, from, kind); return true; } // the puffer's favour takes it, before the Cap (favour.js)
       const cap = run.shells.findIndex((s) => s.type === 'cap');
       if (cap >= 0) { // the Cap takes it
         run.shells.splice(cap, 1); shellsChanged(); buildFish(run.segs);
@@ -369,6 +370,19 @@ export async function start(saved = {}) {
       return true;
     },
   };
+  // ---- the puffer's favour (favour.js): the next bite costs nothing. run.favour, given by the finished puffer's circle (sandflat.js hooks.favour)
+  const favourMark = createFavourMark($('scale')), favourFx = createFavourFx(scene), knocks = [];
+  function favourTook(joint, from, kind) {
+    run.favour = false; favourMark.set(false); run.safe = 1; run.favoured = (run.favoured || 0) + 1;
+    const J = rig.joints, j = Number.isInteger(joint) ? J[Math.min(Math.max(joint, 0), J.length - 1)] : J[J.length - 1], at = new THREE.Vector3(j.x, j.y, j.z);
+    favourFx.burst(at); music.favour?.(); moment('burst');
+    if (from && from.isVector3 && kind !== 'guard' && kind !== 'sum') { const d = new THREE.Vector3(from.x - at.x, 0, from.z - at.z); if (d.lengthSq() < 1e-6) d.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw)).negate(); knocks.push({ p: from, d: d.normalize(), left: FEEL.favour.knock }); } // it gets nothing, and is pushed back a little
+    tell('It took that bite for you, and it is spent.', 4, { kind: 'shell', title: 'The puffer’s favour' });
+    logFeel({ what: 'favour', joint, kind, at: run.time });
+  }
+  function giveFavour() { run.favour = true; favourMark.set(true); }
+  function favourStep(dt) { favourFx.update(dt); favourMark.set(!!run.favour);
+    for (let i = knocks.length - 1; i >= 0; i--) { const k = knocks[i], s = Math.min(k.left, (FEEL.favour.knock / FEEL.favour.knockT) * dt); k.p.addScaledVector(k.d, s); k.left -= s; if (k.left <= 1e-4) knocks.splice(i, 1); } }
   const bodyMetres = () => rig.length + 0.5;
   // what the bloom water's creatures may do to the dive (bloom.js): a nettle stings in length, as a bite does; the squid's try is kept in the nest
   const bloomHooks = { rig, safe: () => game.safe(), bite: (n, joint, from) => game.bite(n, joint, from, 'sting'), hurt: () => { pulse('hurt'); moment('bite'); }, segs: () => run.segs, playing: () => run.state === 'play',
@@ -383,7 +397,7 @@ export async function start(saved = {}) {
   let sand = null, sandDive = -1;
   const sandHooks = { rig, playing: () => run.state === 'play', shells: () => run.shells, pool: () => run.pool, say: (id, text) => say(id, text, 9), gulp: (i, n, v) => music.gulp(i, n, v), moment: (k, v) => moment(k, v),
     setDown(seg) { const i = run.shells.findIndex((s) => s.seg === seg); if (i < 0) return null; const [sh] = run.shells.splice(i, 1); shellsChanged(); buildFish(run.segs); return sh.type; },
-    drop: (x, z, type) => field?.drop(x, z, type, 1.0), purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), price: (i) => DISCS.price[Math.min(i, DISCS.price.length - 1)], pay: (n, to) => discs.take(n, to), room: () => roomForShell(), discMat: discs.material, tell: (t, h, o) => tell(t, h, o), rest() { run.stamina = 1; run.winded = false; run.dashCool = 0; pulse('grow'); }, kept: () => nest.sandflat || null, keep(v) { nest.sandflat = v; store.set('oarfish.nest', nest); } };
+    drop: (x, z, type) => field?.drop(x, z, type, 1.0), purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), price: (i) => DISCS.price[Math.min(i, DISCS.price.length - 1)], pay: (n, to) => discs.take(n, to), room: () => roomForShell(), discMat: discs.material, tell: (t, h, o) => tell(t, h, o), favour() { giveFavour(); pulse('grow'); }, kept: () => nest.sandflat || null, keep(v) { nest.sandflat = v; store.set('oarfish.nest', nest); } };
   // ---- the octopus's garden (garden.js): one in every band (since 29 Nov), laid from the band's world without changing it, made the first time a frame finds the fish in a band
   // that has one, and thrown away with that world. He moves the shells on the body for OCTOGARDEN.fee discs, and restyles the coat for nothing
   let garden = null;
@@ -525,6 +539,7 @@ export async function start(saved = {}) {
     session.dives++; track.reset();
     if (end.kind) { cam.zoom = 1; cam.pitch = feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL; cam.ease = null; } // an ending leaves the camera somewhere odd
     Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, spared: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 });
+    run.favour = false; run.favoured = 0; // the puffer's favour is the dive's (favour.js): none carried into the next
     run.pool = shellPool(nest.feats); // the kinds of shell this dive can turn up: what has been unlocked by now, and no more until the next
     shellsChanged();
     said.clear(); hintQueue.length = 0; hintT = 0;
@@ -1845,6 +1860,7 @@ export async function start(saved = {}) {
     mk('dev-crabtable', 'Go to the hermit crabs’ table, with 60 discs', () => { if (run.floor !== 0) enterFloor(0, false); const q = world.quiet?.sandflat, tb = q?.tables?.[Math.min(SANDFLAT.market.table, (q?.tables?.length || 1) - 1)]; if (!tb) return 'This band has no sand flat.';
       if (discs.count < 60) discs.give(60 - discs.count); const a = Math.atan2(q.x - tb.x, q.z - tb.z), R = tb.size + 6, x = tb.x + Math.sin(a) * R, z = tb.z + Math.cos(a) * R;
       rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), a + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.5; });
+    mk('dev-favour', 'Give me the puffer’s favour', () => { if (run.favour) return 'You have it already: the next bite costs you nothing.'; giveFavour(); return 'The puffer’s favour: the next bite costs you nothing (its mark is at the tail end of the gauge).'; });
     mk('dev-shells3', 'Give me three shells', () => { const spare = (run.pool || SHELL_TYPES).filter((t) => !run.shells.some((s) => s.type === t)); let n = 0;
       for (const t of spare) { if (n >= 3) break; if (!roomForShell()) { if (run.segs + 3 > MAX_SEGS) break; run.segs = Math.min(MAX_SEGS, run.segs + 3); buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); } if (giveShell(t)) n++; }
       return n ? null : 'No room for more shells.'; });
@@ -2481,6 +2497,7 @@ export async function start(saved = {}) {
     reef?.update(dt);
     sandStep(dt);
     gardenStep(dt);
+    favourStep(dt);
     kelp?.update(dt, camera);
     field?.update(dt, focus, world.time.value);
     if (foes.state.mineNear) say('mine', 'A spined drifter costs a segment if your body brushes it. Head first it only breaks: dash through it, or wrap it.', 8);
@@ -2627,9 +2644,9 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
+  Object.defineProperties(window.__game, { specimen: { value: specimen }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)
   window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks
   Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try
   Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep }, fryCrest: { value: fryCrest }, crest: { value: crest }, phraseStep: { value: () => phraseStep(run.debt) } }); // young fry and the debt (fry.js)
   return true;
 }
-  Object.defineProperties(window.__game, { specimen: { value: specimen }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)

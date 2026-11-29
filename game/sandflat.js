@@ -22,9 +22,9 @@
 //   THE PUFFER'S CIRCLE, which grows from dive to dive. True trait: a male white-spotted puffer ploughs a circle of ridges about two metres across
 //     over seven to nine days, dresses the peaks with shell fragments, and never uses a site twice (Kawase et al. 2013; Wikipedia). On the patch of
 //     fine sand: the circle is one stage further along at the start of each dive (kept in the nest); the puffer is there ploughing; a fragment
-//     carried in over it is set on a ridge and moves it on; a body swept fast over it flattens it back. Finished, the middle is calm water (the real
-//     middle's current is a quarter slower): a head held still there gets its breath back at once, for the rest of that dive, and the nest keeps a
-//     small ring of fragments for every circle finished. The dive after, the old circle lies flattening and a new one is begun on fresh sand beside it.
+//     carried in over it is set on a ridge and moves it on; a body swept fast over it flattens it back. Finished, it gives the fish THE PUFFER'S
+//     FAVOUR (favour.js; the owner, 29 Nov, in place of the old gift, the breath back in its calm middle, which he found worthless): the next bite
+//     costs nothing (hooks.favour), and the nest keeps a small ring of fragments for every circle finished. The dive after, the old circle lies flattening and a new one is begun on fresh sand beside it.
 //
 // It is made by main.js as the bloom water is, and runs beside it. Everything is kept in the first copy of the band (as the bloom's is) and drawn
 // in the copy the fish is in. What it asks of the dive is in `hooks` (main.js).
@@ -46,8 +46,9 @@ export const SANDFLAT = {
   // outermost holes and thinning outward over `out` metres (and inward over `in`), so the meadow reads as a round of bare sand with eels in it inside
   // a green fringe; a few low tufts among the holes (`among`). From each plant's own index (a hash, no run of numbers): nothing else moves. Kept
   // `hole` m off every eel's hole, and clear of the tables, the stall's things, the crabs' line, the burrows, the puffer's two circles and the way in.
-  // tries: how many places are tried; peak: the share kept at the thickest; eel: the share of eelgrass (else sea grass); s: their sizes
-  edge: { tries: 1400, out: 4.4, in: 1.4, peak: 0.85, eel: 0.45, among: 16, hole: 0.32, clear: 0.45, s: { seagrass: [0.95, 1.55], eelgrass: [0.75, 1.2], low: [0.55, 0.8] } },
+  // tries: how many places are tried; peak: the share kept at the thickest; eel: the share of eelgrass (else sea grass); s: their sizes; low: the size at the rim
+  // (of `s`), growing to the full size `out` m past it, so a low fringe does not hide the eels from the adventure camera
+  edge: { tries: 1400, out: 4.4, in: 1.4, peak: 0.85, eel: 0.45, among: 16, hole: 0.32, clear: 0.45, low: [0.5], s: { seagrass: [0.95, 1.55], eelgrass: [0.75, 1.2], low: [0.55, 0.8] } },
   pale: [1.11, 1.09, 1.13], // the creatures' own patches of sand are the bed's sand; the flat's is paler (world.js, paleA and paleB): this much paler // how near (m, to the place's middle) the fish has to be for anything here to be worked out; past it, all is still
   // THE EELS. ring: patches of twenty in hex rings `apart` metres apart, kept `keep` inside the rim. The fright: an eel goes all the way down when any
   // part of the body is nearer than `near` metres (3D, from a point `lift` over its hole), and `near` is `calm` m + `per` m for every m/s the body's
@@ -104,9 +105,9 @@ export const SANDFLAT = {
   // THE CIRCLE. scale: of the model (2.9 m across) and the fish. stages: how the shader draws it at each whole step (0 the first ring, 3 finished);
   // a dive adds `dive` steps at its start; a fragment set on it `frag`; a body swept over it faster than `careless` (or dashing) takes `flatten`
   // steps a second away, never below `floor`. Set: a fragment carried in, the head over it (within its radius), slower than `careless`. far: how far
-  // round the flat's middle (in metres along the arc) the next site is from the last. calm: within this part of the radius, slower than `still`,
-  // for `rest` seconds, the breath comes back (the finished circle's gift)
-  circle: { scale: 1.3, fish: 1.6, stages: [0.15, 0.4, 0.7, 1], dive: 1, frag: 0.35, careless: 2.4, flatten: 0.3, floor: 0, far: 5.5, calm: 0.5, still: 1.0, rest: 1.2, lap: 9, puff: 1.8 },
+  // round the flat's middle (in metres along the arc) the next site is from the last. Finished: the puffer's favour (favour.js), once. (Its calm middle
+  // giving the breath back, `calm`, `still`, `rest`, was taken out on 29 Nov: nothing in how the circle is built read it)
+  circle: { scale: 1.3, fish: 1.6, stages: [0.15, 0.4, 0.7, 1], dive: 1, frag: 0.35, careless: 2.4, flatten: 0.3, floor: 0, far: 5.5, lap: 9, puff: 1.8 },
   // the nest: a pale disc ahead and to the left of the start, with three eels on it (one up for each grade of the best crossing) and a small ring of
   // fragments for each circle finished (up to three shown)
   nest: { f: 1.9, r: -2.7, rings: 3 },
@@ -121,7 +122,8 @@ export const SANDFLAT = {
     full: 'You have no room for another shell. Grow longer first.',
     bought: 'Paid. Their empty shell goes down the line, and the smallest crab’s old one is yours: take it with your head. While you can pay, you can buy the next.',
     burrow: 'The goby keeps watch for its shrimp. Hold still near by and the shrimp goes back to digging.',
-    circle: 'A puffer builds this circle over many dives. Shell fragments set on it hurry it on.',
+    circle: 'A puffer builds this circle over many dives. Shell fragments set on it hurry it on. Finished, it does you a favour: the next bite costs you nothing.',
+    favour: 'The circle is finished. The puffer’s favour is yours: the next bite costs you nothing. Its mark is at the tail end of your length.',
   },
 };
 
@@ -145,7 +147,7 @@ export function circleSites(S) {
 // world: the band (world.quiet.sandflat is the plan). hooks, from main.js:
 //   rig; playing(); shells() (what the body wears: [{ type, seg }]); setDown(seg): that shell off the body, its kind returned; drop(x, z, type): a shell
 //   lying to be taken; pool() (the kinds this dive may turn up); say(id, text); gulp(i, n, v); moment(kind); kept() / keep(v): what the nest holds
-//   for the sand flat; fresh: is this the dive's first sight of the flat (a new dive: the circle moves on a step); rest(): the breath back; seed
+//   for the sand flat; fresh: is this the dive's first sight of the flat (a new dive: the circle moves on a step); favour(): the puffer's favour given; seed
 // Where the market's line stands. The head of it is at the foot of its table, toward the flat's middle; the line runs from there, each crab a
 // size down. A line laid straight along the table's side could run in under the next table (George, 28 Nov: 'the 3rd crab, and a bit of the 4th,
 // is under the table'), so the line is turned about its head until every crab stands clear of every table. Geometry alone: draws no numbers.
@@ -203,7 +205,7 @@ export function meadowEdge(S, holes, stall, line) {
     const a = h(i, 1) * Math.PI * 2, d = inner - D.in + (D.in + D.out) * Math.sqrt(h(i, 2)), x = M.x + Math.sin(a) * d, z = M.z + Math.cos(a) * d;
     const w = d < inner ? Math.pow((d - (inner - D.in)) / D.in, 2) : Math.exp(-(d - inner) / (D.out * 0.42)); // thick at the rim, thinning both ways
     if (h(i, 3) > w * D.peak) continue;
-    const eel = h(i, 4) < D.eel * (d < inner + 1.2 ? 1.3 : 0.7), kind = eel ? 'eelgrass' : 'seagrass', [s0, s1] = D.s[kind], s = lerp(s0, s1, h(i, 7)) * (d < inner ? 0.8 : 1);
+    const eel = h(i, 4) < D.eel * (d < inner + 1.2 ? 1.3 : 0.7), kind = eel ? 'eelgrass' : 'seagrass', [s0, s1] = D.s[kind], s = lerp(s0, s1, h(i, 7)) * lerp(D.low[0], 1, clamp((d - inner) / D.out, 0, 1)); // low at the rim, so the eels are seen over it from the side; fuller further out where it thins
     if (free(x, z, 0.25 * s)) put(kind, x, z, s, i, false); }
   // a few low tufts among the holes: short sea grass in the bare sand between the colonies
   for (let i = 0, n = 0; i < D.among * 8 && n < D.among; i++) { const j = 5000 + i, a = h(j, 1) * Math.PI * 2, d = (inner - 0.6) * Math.sqrt(h(j, 2)), x = M.x + Math.sin(a) * d, z = M.z + Math.cos(a) * d;
@@ -490,7 +492,7 @@ export function createSandflat(scene, world, hooks) {
   const slot = (n) => { const ridge = 1 + 2 * ((n * 5) % 14), a = (ridge / CIRCLE.ridges) * TAU, rr = 1.02 + 0.22 * ((n * 0.618) % 1); return new THREE.Vector3(Math.cos(a) * rr, 0.05, Math.sin(a) * rr).applyMatrix4(circ.object.matrix); };
   function setFrag(n, f = fragment(11)) { const p = slot(n); f.position.copy(p); f.position.y = world.drawn(p.x, p.z) + 0.07 + 0.06 * clamp(stageOf(C0.p) / 1, 0, 1); f.userData.halo.scale.setScalar(0.9); f.userData.halo.material.opacity = 0.55; placed.push(f); return f; }
   for (let n = 0; n < C0.frags; n++) setFrag(n);
-  const cs = state.circle = { p: C0.p, start: C0.p, flat: 0, lane: 0, q: 0, puffed: 0, fall: null, calmT: 0, rested: 0, gift: false };
+  const cs = state.circle = { p: C0.p, start: C0.p, flat: 0, lane: 0, q: 0, puffed: 0, fall: null, gift: false };
   function circleStep(dt, t) {
     const c = cs, cx = circ.object.position.x, cz = circ.object.position.z, playing = hooks.playing();
     // a body swept over it fast flattens it back
@@ -504,9 +506,7 @@ export function createSandflat(scene, world, hooks) {
       if (F.t >= 1) { c.fall = null; setFrag(F.n, F.f); C0.p = Math.min(3, C0.p + CI.frag); hooks.moment('cache'); hooks.gulp(Math.min(3, placed.length - 1), 4, 0.3); save(); note('placed', { p: C0.p, frags: C0.frags }); } }
     if (!state.circleSaid && dh < 10) { state.circleSaid = true; hooks.say('circle', SANDFLAT.words.circle); }
     // finished: the gift, once
-    if (C0.p >= 3 && !C0.paid && dh < 14 && playing) { C0.paid = true; C0.done++; c.gift = true; save(); nestMark(); hooks.moment('cache'); for (let i = 0; i < 4; i++) hooks.gulp(i, 4, 0.45); note('finished', { done: C0.done }); }
-    // the calm middle of a finished circle: the breath comes back
-    if (C0.p >= 3 && playing && dh < CIRCLE.middle * circ.object.scale.x * (1 + CI.calm) && rig.speed < CI.still) { c.calmT += dt; if (c.calmT > CI.rest) { c.calmT = 0; c.rested++; hooks.rest(); } } else c.calmT = 0;
+    if (C0.p >= 3 && !C0.paid && dh < 14 && playing) { C0.paid = true; C0.done++; c.gift = true; save(); nestMark(); hooks.moment('cache'); for (let i = 0; i < 4; i++) hooks.gulp(i, 4, 0.45); hooks.favour?.(); hooks.say('favour', SANDFLAT.words.favour); note('finished', { done: C0.done, favour: true }); }
     circ.rig.update(dt, { stage: stageOf(C0.p) }); circ.object.visible = !unseen(cx, cz, 4); if (old) old.object.visible = !unseen(old.object.position.x, old.object.position.z, 4);
     for (const f of placed) f.position.y = damp(f.position.y, world.drawn(f.position.x, f.position.z) + 0.05 + 0.07 * clamp(stageOf(C0.p), 0, 1), 3, dt);
     // the puffer: in along a valley belly down, stirring the middle, out over the ridges to the next; a body near it, or one sweeping over, and it puffs up

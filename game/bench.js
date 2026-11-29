@@ -25,6 +25,7 @@ export const BENCH = {
     { id: 'give', name: 'Give me things', subs: [
       ['Length', ['dev-grow', 'dev-grow1', 'dev-grow3']],
       ['Shells', ['dev-shells3', 'dev-unlock']],
+      ['Favours', ['dev-favour']],
       ['Discs', ['dev-discs20', 'dev-discscap', 'dev-discskinds']],
       ['The mural', ['dev-mural-win', 'dev-mural-haul']]] },
     { id: 'try', name: 'Try an effect', subs: [

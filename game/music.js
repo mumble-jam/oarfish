@@ -977,6 +977,15 @@ export function createMusic({ context = null } = {}) {
     },
     // the live muffle, for the checks: the lowpass's frequency and the level now
     get muffled() { return n ? { hz: n.muffle.frequency.value, dip: n.dip.gain.value } : null; },
+    // The puffer's favour took a bite (favour.js, FEEL.favour.sound): a soft puff, a round note gliding up a fifth, a few dry ticks of spines
+    favour(f = FEEL.favour.sound) {
+      if (!st.started || !n) return null;
+      const t = now() + 0.004, v = lerp(0.7, 1, params.react), at = [];
+      noise(t, { bp: f.bp, q: 0.9, attack: f.swell, decay: f.decay, gain: f.gain * v, out: n.fx });
+      tone(t + 0.01, { type: 'sine', f0: f.from, f1: f.to, glide: f.glide, attack: 0.02, decay: f.decay * 1.1, gain: f.gain * 0.55 * v, out: n.fx });
+      for (let i = 0; i < f.ticks; i++) { const dt = f.swell + f.span * (i / Math.max(1, f.ticks - 1)); noise(t + dt, { hp: f.tick, attack: 0.0008, decay: 0.008, gain: f.tickGain * v, out: n.fx }); at.push(+dt.toFixed(3)); }
+      return (st.fx.favour = { at: t, ticks: at });
+    },
     // A shed: a crisp snap, and a bright note from the chord the band is on at that moment (the lowest note of its voicing, as the piano plays it, at or over `above`), so it is in key
     snap(sn = FEEL.shed.snap, nt = FEEL.shed.note) {
       if (!st.started || !n) return null;

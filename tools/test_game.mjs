@@ -10,6 +10,7 @@ import { magnetChecks } from './magnet_checks.mjs';
 import { tradeChecks, gaugeChecks } from './interact_checks.mjs';
 import { garden2Checks } from './garden2_checks.mjs';
 import { octo3Checks } from './octo3_checks.mjs';
+import { batch2Checks } from './batch2_checks.mjs';
 import { swallowerChecks } from './swallower_checks.mjs';
 import { ringsChecks } from './rings_checks.mjs';
 import { kitefinChecks, stoneLayoutCheck } from './kitefin_checks.mjs';
@@ -1534,6 +1535,7 @@ await tradeChecks(ev, check);
 await gaugeChecks(ev, check);
 await garden2Checks(ev, check); // the garden's dishes in a line and its hideout; the hermit crabs' stall (garden2)
 await octo3Checks(ev, check); // the octopus, phase 3: a garden on every band, its plants, his cave and his hiding (octo3)
+await batch2Checks(ev, check); // 29 Nov evening: the Keeper bribed; the garden's order kept on leaving; the shell's label; the eels without their wall; the puffer's favour (batch2)
 { const { garden3Audit } = await import('./garden3_fn.mjs'); const { out, fail } = await garden3Audit({ worlds: 60 });
   check('octo3 in 60 worlds a band (the first with and without the nursery): every band has its octopus\'s garden, and no hunter\'s home lies within its kind\'s keep-clear of it; none moved in the first band', !fail.length && out.every((r) => r.laid === r.worlds) && out[0].movedWorlds === 0, `${out.map((r) => `band ${r.band + 1}: eased ${r.eased.join('/')}, moved in ${r.movedWorlds}`).join('; ')} ${fail.slice(0, 6).join('; ')}`); }
 await swallowerChecks(ev, check); // the Leech's two grades: two plain Leeches on the 2nd band, the black swallower on the 4th and 5th (leech2)
@@ -1561,7 +1563,7 @@ check('the goby and the pistol shrimp: coming near slowly brings the goby\'s fli
   && s.fast.went && s.fast.at > 2.5 && s.fast.down >= 10 && s.fast.back !== 'gone' && s.more.given === 2 && !s.more.frag && s.more.dig === 0, JSON.stringify(s));
 
 // the puffer's circle: a stage further at the start of each dive (kept in the nest); a fragment carried in over it is set on a ridge and moves it on; a body
-// swept fast over it flattens it back; finished, its calm middle gives the breath back, the nest keeps a ring for it, and the dive after a new one is begun
+// swept fast over it flattens it back; finished, it gives the puffer's favour (and its middle no longer gives the breath back), the nest keeps a ring for it, and the dive after a new one is begun
 // beside it, the old one left flattening. Empty the nest forgets all of it
 s = await ev(() => { const g = window.__game, T = window.T, out = {}, kept = JSON.stringify(g.nest), sand = () => (g.sim(0.1, T.none()), window.__sand), saved = () => JSON.parse(localStorage.getItem('oarfish.nest')).sandflat?.circle;
   g.nest.sandflat = null; localStorage.setItem('oarfish.nest', JSON.stringify(g.nest)); out.dives = [];
@@ -1572,7 +1574,7 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {}, kept = JSO
   // swept over at a sprint: flattened back
   { const p0 = sd.debug.C0.p; live(); SF.across(c.x, c.z, a + 1, RC + 6, 1, { sprint: true }); out.swept = { from: +p0.toFixed(2), to: +sd.debug.C0.p.toFixed(2) }; }
   // finished: the gift, the calm middle, the nest's ring
-  { sd.debug.C0.p = 2.9; sd.debug.fragment(); g.run.safe = 1e9; SF.across(c.x, c.z, a, RC + 5, 0); g.sim(1.2, T.none()); out.done = { p: +sd.debug.C0.p.toFixed(2), paid: sd.debug.C0.paid, done: sd.debug.C0.done, ring: sd.debug.mark?.userData.sandflat.rings, saved: saved()?.done };
+  { sd.debug.C0.p = 2.9; sd.debug.fragment(); g.run.safe = 1e9; SF.across(c.x, c.z, a, RC + 5, 0); g.sim(1.2, T.none()); out.done = { favour: g.run.favour, p: +sd.debug.C0.p.toFixed(2), paid: sd.debug.C0.paid, done: sd.debug.C0.done, ring: sd.debug.mark?.userData.sandflat.rings, saved: saved()?.done };
     g.run.stamina = 0.1; g.run.winded = true; T.put(c.x, g.world.height(c.x, c.z) + 1.6, c.z, 0); g.sim(0.05, T.none()); T.put(c.x - (g.rig.snout.x - c.x), g.rig.pos.y, c.z - (g.rig.snout.z - c.z), 0); live(); g.sim(2, T.none()); out.done.stamina = +g.run.stamina.toFixed(2); out.done.winded = g.run.winded; }
   // the dive after: a new circle on fresh sand beside the old, which lies flattening
   { SF.fresh(); g.run.safe = 1e9; sd = sand(); const C0 = sd.debug.C0, n = sd.debug.circle.object.position, o = sd.debug.old?.object.position; out.after = { p: C0.p, site: C0.site, left: C0.left, apart: o ? +Math.hypot(n.x - o.x, n.z - o.z).toFixed(1) : 0, old: o ? +sd.debug.old.rig.pose.stage.toFixed(2) : null, ring: sd.debug.mark?.userData.sandflat.rings };
@@ -1583,10 +1585,10 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {}, kept = JSO
   // and only the first band has any of it
   g.enterFloor(1, false); g.sim(0.2, T.none()); out.band2 = { sand: !!window.__sand, root: g.scene.children.some((x) => x.name === 'sandflat') };
   Object.assign(g.nest, JSON.parse(kept)); localStorage.setItem('oarfish.nest', kept); SF.fresh(); return out; });
-check('the puffer\'s circle is a step further at the start of each dive (the first ring, the valleys, the ridges), kept in the nest; a fragment carried in over it slowly is set on a ridge and moves it on; a body swept over it at a sprint flattens it back; finished, the nest keeps a ring for it and its calm middle gives the breath back; the dive after, a new one is begun on clear sand beside the old, which lies flattening; Empty the nest forgets the sand flat; no other band has any of it',
+check('the puffer\'s circle is a step further at the start of each dive (the first ring, the valleys, the ridges), kept in the nest; a fragment carried in over it slowly is set on a ridge and moves it on; a body swept over it at a sprint flattens it back; finished, the nest keeps a ring for it and the fish has the puffer\'s favour (its middle no longer gives the breath back); the dive after, a new one is begun on clear sand beside the old, which lies flattening; Empty the nest forgets the sand flat; no other band has any of it',
   s.dives.map((d) => d.p).join() === '0,1,2' && s.dives.map((d) => d.stage).join() === '0.15,0.4,0.7' && s.dives.every((d) => d.saved === d.p && Math.abs(d.drawn - d.stage) < 0.01)
   && s.frag.to === +(s.frag.from + 0.35).toFixed(2) && s.frag.frags === 1 && s.frag.placed === 1 && s.frag.saved === 1 && s.frag.onRidge && s.swept.to < s.swept.from - 0.1
-  && s.done.p >= 3 && s.done.paid && s.done.done === 1 && s.done.ring === 1 && s.done.saved === 1 && s.done.stamina === 1 && !s.done.winded
+  && s.done.p >= 3 && s.done.paid && s.done.done === 1 && s.done.ring === 1 && s.done.saved === 1 && s.done.favour === true && s.done.stamina < 1
   && s.after.p === 0 && s.after.site === 1 && s.after.left === 0 && s.after.apart > 4 && s.after.old === 1.3 && s.after.ring === 1 && s.after.clear > 1 && s.forgot === null && !s.band2.sand && !s.band2.root, JSON.stringify(s));
 // ---- the kelp forest's life (kelpwood.js): one box jelly in the clearing that sees the body, a shell under its patrol, and a fragment in the nook
 s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.safe = 1e9; T.idle(0.2); const k = g.kelp, C = k.plan.clearing, N = k.plan.nook, o = k.debug.off, it = k.shell, f = k.find;
@@ -2186,7 +2188,7 @@ await ev(() => { const box = document.getElementById('f-crater'); if (box.checke
   check('sinking into the rift\'s cloud the backdrop fades into the fog\'s colour', s.murk.fade < 0.01, JSON.stringify(s.murk)); }
 // nothing laid in any band changed: all five bands of three worlds fingerprint as at the commit before the backdrop (fc9fc84)
 { const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '4242,7,99', '0,1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let before = '', now = ''; try { before = run('--ref', 'fc9fc84', '--without', 'hunters', '--leave', 'tables'); now = run('--without', 'hunters', '--leave', 'tables'); } catch (e) { before = `could not be read: ${e.message}`; } // (the hunters: the first band's young Tail-biters were laid again since; see their check)
+  let before = '', now = ''; try { before = run('--ref', 'fc9fc84', '--without', 'hunters', '--leave', 'tables,meadow'); now = run('--without', 'hunters', '--leave', 'tables,meadow'); } catch (e) { before = `could not be read: ${e.message}`; } // (the hunters: the first band's young Tail-biters were laid again since; see their check)
   check('the crater backdrop lays nothing: all five bands of three worlds fingerprint the same as before it (commit fc9fc84), the hunters left out', before === now && now.split('\n').length === 15, before === now ? '' : `${before}\n----\n${now}`); }
 
 await page.close();
@@ -2206,7 +2208,7 @@ const DEEP = [['1,2,3,4', '--without', 'hunters']];
   check('the quiet side moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 5428c39)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
 // the octopus's garden changed nothing the world is built of: every band of three worlds fingerprints the same as before it (09401c4)
 { const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '4242,7,99', '0,1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let before = '', now = ''; try { before = run('--ref', '09401c4', '--without', 'hunters', '--leave', 'tables'); now = run('--without', 'hunters', '--leave', 'tables'); } catch (e) { before = `could not be read: ${e.message}`; } // (the hunters: see the young Tail-biters' check, next)
+  let before = '', now = ''; try { before = run('--ref', '09401c4', '--without', 'hunters', '--leave', 'tables,meadow'); now = run('--without', 'hunters', '--leave', 'tables,meadow'); } catch (e) { before = `could not be read: ${e.message}`; } // (the hunters: see the young Tail-biters' check, next)
   check('the octopus\'s garden moved nothing: all five bands of three worlds fingerprint the same as before it (commit 09401c4)', before === now && now.split('\n').length === 15, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
 // the garden's second pass and the crabs' stall (garden2): in 240 worlds the stall keeps clear of everything round it and the line of crabs of it, the
 // garden stands where it stood, its dishes each picked out by a 2 m reach; and the ruined tables changed nothing else in the band (bands 2 to 5 to the letter)
@@ -2214,14 +2216,14 @@ const DEEP = [['1,2,3,4', '--without', 'hunters']];
   check('garden2 in 240 worlds: the stall keeps clear of the other tables, the jar, the meadow, the puffer\'s circles, the burrows and the way in, the line of crabs of every table and every thing of the stall, the garden stands where it stood, its dishes run head first and each (and his den and hoard) is the nearest in reach over it, nothing of the hideout stands on what he uses', !fail.length, `${JSON.stringify(worst)} ${fail.slice(0, 6).join('; ')}`);
   const run = (bands, ...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,7,99,777,4242', bands], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
   const deepRun = (...a) => DEEP.map(([bands, ...w]) => run(bands, ...a, ...w)).join('\n');
-  let deep = ['', ''], first = ['', '']; try { deep = [deepRun('--ref', 'a6de0e5'), deepRun()]; first = [run('0', '--ref', 'a6de0e5', '--leave', 'tables'), run('0', '--leave', 'tables')]; } catch (e) { deep[0] = `could not be read: ${e.message}`; }
+  let deep = ['', ''], first = ['', '']; try { deep = [deepRun('--ref', 'a6de0e5'), deepRun()]; first = [run('0', '--ref', 'a6de0e5', '--leave', 'tables,meadow'), run('0', '--leave', 'tables,meadow')]; } catch (e) { deep[0] = `could not be read: ${e.message}`; }
   check('the sand flat\'s three ruined tables moved nothing else: bands 2 to 5 of seven worlds fingerprint as at a6de0e5, and the first band too once what lies within 2.6 m of a market table is left out',
     deep[0] === deep[1] && deep[1].split('\n').length === 28 && first[0] === first[1] && first[1].split('\n').length === 7, `${deep[0] === deep[1] ? '' : `deep before:\n${deep[0]}\nnow:\n${deep[1]}`} ${first[0] === first[1] ? '' : `first before:\n${first[0]}\nnow:\n${first[1]}`}`); }
 // the first band's young Tail-biters moved nothing: against the commit before them (58001aa), bands 2 to 5 fingerprint the same to the letter, hunters and all,
 // and the first band the same with its hunters left out; and in it the two hooks hang where they hung (the young ones draw from a run of their own)
 { const run = (bands, ...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', bands], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
   const deepRun = (...a) => DEEP.map(([bands, ...w]) => run(bands, ...a, ...w)).join('\n');
-  let deep = ['', ''], first = ['', ''], hooks = null; try { deep = [deepRun('--ref', '58001aa'), deepRun()]; first = [run('0', '--ref', '58001aa', '--without', 'hunters', '--leave', 'tables'), run('0', '--without', 'hunters', '--leave', 'tables')];
+  let deep = ['', ''], first = ['', ''], hooks = null; try { deep = [deepRun('--ref', '58001aa'), deepRun()]; first = [run('0', '--ref', '58001aa', '--without', 'hunters', '--leave', 'tables,meadow'), run('0', '--without', 'hunters', '--leave', 'tables,meadow')];
     hooks = execFileSync('node', [path.join(import.meta.dirname, 'biters_fn.mjs'), '--hooks'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().trim(); } catch (e) { deep[0] = `could not be read: ${e.message}`; }
   check('the young Tail-biters moved nothing else: bands 2 to 5 of five worlds fingerprint as at 58001aa (but for their hunters, see DEEP), the first band as there but for its hunters, and its hooks hang where they hung',
     deep[0] === deep[1] && deep[1].split('\n').length === 20 && first[0] === first[1] && first[1].split('\n').length === 5 && hooks === 'hooks same in 40 worlds', `${deep[0] === deep[1] ? '' : `deep before:\n${deep[0]}\nnow:\n${deep[1]}`} ${first[0] === first[1] ? '' : `first before:\n${first[0]}\nnow:\n${first[1]}`} ${hooks}`); }

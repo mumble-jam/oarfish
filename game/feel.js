@@ -14,6 +14,13 @@ export const FEEL = {
     crunch: { grains: 6, span: 0.07, low: 1400, high: 3800, thump: 0.5, gain: 0.55 }, // the crunch: short grains of noise spread over `span` s, bandpassed between low and high Hz, a low thump under them, how loud against the band
     muffle: { hz: 650, dip: 0.72, beats: 1, back: 0.22 }, // the band muffles: its lowpass falls to `hz` and its level to `dip` for `beats` of the band's beat, then comes back with this time constant (s)
   },
+  // the puffer's favour taking a bite (favour.js; the owner, 29 Nov). No freeze, no shake, no flash: a soft swell of spines and a soft sound of its own.
+  // time: s, the whole puff; out: the part of it the spines take to stand; hold: from here they are drawn back and fade; ball: its radius from and to (m);
+  // ballAlpha: how much of the pale ball is seen; reach: the spines' length (m); spines: how many; knock: metres the biter is pushed back, over `knockT` s
+  favour: { time: 0.75, out: 0.16, hold: 0.45, ball: [0.18, 0.5], ballAlpha: 0.55, reach: 0.42, spines: 22, knock: 1.4, knockT: 0.3,
+    // the sound: a breath puffing up (noise, bandpassed low, swelling in `swell` s and gone in `decay`), a round note gliding up a fifth under it
+    // (`from` to `to` Hz), and a few dry ticks of the spines (`ticks`, over `span` s, high and quiet). All on the fx bus, under the band's level
+    sound: { gain: 0.32, swell: 0.05, decay: 0.32, bp: 520, from: 330, to: 495, glide: 0.12, ticks: 5, span: 0.09, tick: 5200, tickGain: 0.09 } },
   shed: { // the tail dropped as bait: one press, instant, no freeze
     snap: { gain: 0.5, hz: 4200, decay: 0.03 }, // the snap: a dry click of noise (highpass at hz), how loud, how quick
     note: { gain: 0.16, decay: 0.9, above: 84 }, // the bright note: a note of the chord the band is on at that moment, at or over this MIDI note; how loud, how long it rings
