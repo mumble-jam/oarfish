@@ -6,12 +6,14 @@
 //   careful as coil, but lets go and backs off while an arm is told, and comes back
 //   bait    a fish too short to coil (7 segments, a shed of one): sheds by him, waits until he is half out for it, rams him; dodges shards
 //   bribe   40 discs: swims to his stone and bribes him (the stone is bribe.js's; here the call it makes)
-//   node tools/rate_mason.mjs [seeds] [--secs 300] [--each]     prints the table (seeds: 4242,31,7 by default)
+//   node tools/rate_mason.mjs [seeds] [--secs 300] [--each] [--inplace]     prints the table (seeds: 4242,31,7 by default; --inplace: the band's own Mason by the rift)
 import { load } from './headless.mjs';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const seeds = (args.find((a) => /^\d+(,\d+)*$/.test(a)) || '4242,31,7').split(',').map(Number), SECS = +opt('--secs', 300), each = args.includes('--each');
+const INPLACE = args.includes('--inplace'); // the first band's own Mason (his den on the band's keeper's ground, his stone on the rift's bank), not the Workbench's spare
 const game = await load(), THREE = game.THREE;
 const { createMason, layMasonGround, benchSpot, MASON } = await import('../game/mason.js');
+const { layStone } = await import('../game/bribe.js');
 const { OarfishRig, SPEED } = await import('../game/rig.js');
 const { buildOarfish } = await import('../game/oarfish.js');
 const { wrapRule } = await import('../game/world.js');
@@ -19,7 +21,9 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 function trial(seed, script, segs0) {
   const b = game.build(seed, 0), world = b.world, scene = b.scene;
-  const sp = world.spawn, at = benchSpot(world, { x: sp.x, z: sp.z, yaw: 0.9 }); const plan = layMasonGround(world, at);
+  const sp = world.spawn, kg = world.keeperGround, wrap = world.wrap || ((d) => d);
+  const at = INPLACE && kg ? { x: kg.x, z: kg.z, face: Math.atan2(wrap(sp.x - kg.x), wrap(sp.z - kg.z)) } : benchSpot(world, { x: sp.x, z: sp.z, yaw: 0.9 }); const plan = layMasonGround(world, at); // --inplace: the first band's own, where main.js lays him (bandMason)
+  const stone = INPLACE ? layStone(world) : null; // (in place, his stone is the rift's bank's, bribe.js layStone)
   let segs = segs0, dead = false, daze = 0, shed = 0, time = 0; const pieces = [], rule = wrapRule(0.6), log = { bites: 0, sheds: 0 };
   const rig = new OarfishRig(); const fit = () => rig.attach(buildOarfish({ bones: segs, merge: false, clip: false }).group); fit();
   const hooks = { bite(n, j) { if (dead) return false; segs -= n; log.bites += n; if (segs < 4) { dead = true; return true; } fit(); return true; }, daze(t, d, push) { daze = t; rig.yaw = Math.atan2(d.x, d.z); rig.speed = SPEED.swim * 0.6; rig.dashT = 0; }, event() {} };
@@ -59,7 +63,7 @@ function trial(seed, script, segs0) {
         else { inp.dir.set(0, 0, 0); inp.amount = 0; }
         if (d < 5 && d > 3.4 && wait <= 0 && !pieces.some((p) => !p.dead && p.life > 0.8) && segs - 1 >= 4) { const tip = rig.joints[rig.joints.length - 1]; pieces.push({ kind: 'decoy', pos: tip.clone(), life: 7, dead: false }); segs -= 1; log.sheds++; fit(); rig.boost = 1.6; wait = 3; } }
     }
-    else if (script === 'bribe') { const st = { x: plan.x + Math.sin(plan.face + 0.9) * 19, z: plan.z + Math.cos(plan.face + 0.9) * 19 }; if (steer(st.x, st.z, 1) < 2) { if (!S.bribed) m.bribe(st); inp.dir.set(0, 0, 0); inp.amount = 0; } }
+    else if (script === 'bribe') { const st = stone ? { x: stone.x + Math.sin(stone.yaw + Math.PI) * 2.8, z: stone.z + Math.cos(stone.yaw + Math.PI) * 2.8, at: stone } : { x: plan.x + Math.sin(plan.face + 0.9) * 19, z: plan.z + Math.cos(plan.face + 0.9) * 19 }; if (steer(st.x, st.z, 1) < 2) { if (!S.bribed) m.bribe(st.at || st); inp.dir.set(0, 0, 0); inp.amount = 0; } }
     inp.vertical = clamp((world.height(rig.pos.x, rig.pos.z) + 1.6 - rig.pos.y) * 1.2, -1, 1); // (a player holds the fish down at the jar's height: the bed falls away toward some dens)
     const dazed = daze > 0; if (dazed) { daze -= dt; inp.dash = false; } // dazed: nothing the player asks is done (main.js)
     rig.update(dt, dazed ? { dir: null, amount: 0, vertical: inp.vertical } : inp.dir && inp.dir.lengthSq() > 1e-6 ? inp : { ...inp, dir: null }, arena);

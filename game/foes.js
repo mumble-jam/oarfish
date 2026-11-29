@@ -8,6 +8,7 @@ import { make, geometry } from './npc.js';
 import { layStone, stoneBefore } from './bribe.js';
 import { layGarden, OCTOGARDEN } from './garden.js';
 import { shellSpots } from './shells.js';
+const BASIN_KEEP = 4; // metres past the Keeper's basin (his leash and reach) that no hunter's home lies within (the 3rd band)
 
 // ---------------------------------------------------------------- the grades of tail-biter: every number of how each hunts, in one place
 // A band says which grade its biters are in FLOORS (world.js, `grade`; 'grown' where it says nothing) and how many (`biters`).
@@ -808,6 +809,26 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
       a.home.set(x, world.height(x, z) + 2, z); a.pos.copy(a.home); a.group.position.copy(a.pos); } // (off its lamp plinth, if it had one: it lurks over the open bed)
     for (const h of hooks) { if (gap(h.x, h.z) > K.hook) continue; const [x, z] = away(h.x, h.z, K.hook); moved.push({ kind: 'hook', from: [h.x, h.z], to: [x, z] }); h.y0 += world.height(x, z) - world.height(h.x, h.z); h.x = x; h.z = z; }
     for (const m of mines) { if (gap(m.home.x, m.home.z) > K.drifter) continue; const [x, z] = away(m.home.x, m.home.z, K.drifter); moved.push({ kind: 'drifter', from: [m.home.x, m.home.z], to: [x, z] }); lift(m.home, x, z); m.pos.copy(m.home); m.mesh.position.copy(m.pos); }
+  }
+  // ------------------------------------------------------------ the Keeper's basin is nobody's home (the 3rd band since the swap of 29 Nov: world.keeperGround.basin)
+  // As for the garden above: every hunter is laid as it always was; then a home within the basin's keep-clear (his leash and reach, and `BASIN_KEEP` more) is
+  // moved, from a run of numbers of its own (seed * 977 + 61331 + band * 7919), to a spot in the home water clear of it, of the garden, of the start (20 m),
+  // of what places claim and of the rift. (Most already keep off it: openSpot keeps off the basin's claim; what came nearest were the two that keep by the
+  // cleaning station.) `moved` lists these too, kind 'basin:<kind>'.
+  const kg0 = world.keeperGround;
+  if (kg0?.basin && kg0.ground) {
+    const KR = kg0.ground.leash + kg0.ground.reach + BASIN_KEEP, brand = rng((((seed | 0) * 977) + 61331 + world.index * 7919) >>> 0), HW = Math.min(F.home || T, T), s0 = world.spawn;
+    const gapB = (x, z) => Math.hypot(world.wrap(x - kg0.x), world.wrap(z - kg0.z)) - KR, gapG = (x, z) => (garden ? Math.hypot(world.wrap(x - garden.x), world.wrap(z - garden.z)) - garden.R - 8 : 1);
+    const away = (x, z) => { for (let t = 0; t < 120; t++) { const nx = s0.x - HW / 2 + brand() * HW, nz = s0.z - HW / 2 + brand() * HW, far = (cx, cz, r) => Math.hypot(world.wrap(nx - cx), world.wrap(nz - cz)) > r;
+        if (gapB(nx, nz) > 1 && gapG(nx, nz) > 0 && far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r]) => far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(nx, nz) < -3)) return [nx, nz]; }
+      const dx = world.wrap(x - kg0.x), dz = world.wrap(z - kg0.z), d = Math.hypot(dx, dz) || 1; return [kg0.x + (dx / d) * (KR + 1), kg0.z + (dz / d) * (KR + 1)]; };
+    const lift = (v, x, z) => { const up = v.y - world.height(v.x, v.z); v.set(x, world.height(x, z) + up, z); };
+    for (const b of biters) { if (b.pack || gapB(b.home.x, b.home.z) > 0) continue; const [x, z] = away(b.home.x, b.home.z); moved.push({ kind: 'basin:biter', from: [b.home.x, b.home.z], to: [x, z] }); lift(b.home, x, z); b.pos.copy(b.home); b.wander.copy(b.home); b.mesh.position.copy(b.pos); }
+    for (const pk of packs) { if (gapB(pk.home.x, pk.home.z) > 0) continue; const [x, z] = away(pk.home.x, pk.home.z); moved.push({ kind: 'basin:mega', from: [pk.home.x, pk.home.z], to: [x, z] }); rehome(pk, x, z); }
+    for (const l of leeches) { if (gapB(l.home.x, l.home.z) > 0) continue; const [x, z] = away(l.home.x, l.home.z); moved.push({ kind: 'basin:leech', from: [l.home.x, l.home.z], to: [x, z] }); lift(l.home, x, z); l.pos.copy(l.home); l.wander.copy(l.home); l.actor.object.position.copy(l.pos); }
+    for (const a of anglers) { if (gapB(a.home.x, a.home.z) > 0) continue; const [x, z] = away(a.home.x, a.home.z); moved.push({ kind: 'basin:angler', from: [a.home.x, a.home.z], to: [x, z] }); a.home.set(x, world.height(x, z) + 2, z); a.pos.copy(a.home); a.group.position.copy(a.pos); }
+    for (const h of hooks) { if (gapB(h.x, h.z) > 0) continue; const [x, z] = away(h.x, h.z); moved.push({ kind: 'basin:hook', from: [h.x, h.z], to: [x, z] }); h.y0 += world.height(x, z) - world.height(h.x, h.z); h.x = x; h.z = z; }
+    for (const m of mines) { if (gapB(m.home.x, m.home.z) > 0) continue; const [x, z] = away(m.home.x, m.home.z); moved.push({ kind: 'basin:drifter', from: [m.home.x, m.home.z], to: [x, z] }); lift(m.home, x, z); m.pos.copy(m.home); m.mesh.position.copy(m.pos); }
   }
   // the hunters chasing the fish now within `r` of (x, z) (the octopus hides from them: garden.js). Chasing: a Tail-biter hunting, a pack closing or
   // striking, a Leech darting or fastened on, a black swallower likewise, an angler winding up or lunging
