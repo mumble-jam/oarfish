@@ -191,7 +191,9 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     let [x, z] = laid ? laid[i] : world.spots.biters[i] || world.openSpot(26); // in the shearing stalls, where there are any
     const st = world.react?.stations?.[0]; if (st && i >= F.biters - 2) { const a = st.yaw + (i - F.biters) * 2.4; x = st.x + Math.sin(a) * 15; z = st.z + Math.cos(a) * 15; } // and two of them keep near the cleaning station, where things hold still
     const G = laid ? GR : seats[i] || GR;
-    if (G.pack) { const wig = rand() * 6; let pk = packs[packs.length - 1]; if (!pk || pk.members.length >= G.pack || pk.grade !== G) pk = pack(x, z, G); member(pk, wig).seat = [x, z]; } // a seat of a pack: the pack lives at its first seat, and draws what every seat drew
+    if (G.pack) { const wig = rand() * 6; let pk = packs[packs.length - 1]; if (!pk || pk.members.length >= G.pack || pk.grade !== G) pk = pack(x, z, G);
+      if (st && i >= F.biters - 2 && !pk.station) { pk.station = true; rehome(pk, x, z); } // a pack holding a station's seat lives by the station (so two or more of the band's hunters do, as the promise has it), not at its first seat
+      member(pk, wig).seat = [x, z]; } // a seat of a pack: the pack lives at its first seat, and draws what every seat drew
     else biter(x, z, G, !!laid, () => (laid ? laid[i][2] : rand() * 6));
   }
   // one tail-biter of a grade, at home at (x, z); wig: its own phase (a function, so the run of numbers is drawn where it always was)
@@ -213,6 +215,12 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   // wider). A member's own state is what the component is told: roam, close (jetting to its place), hold (in it), tell, lunge, spent, flee, stun,
   // decoy, chew, circle (a station's truce).
   function pack(x, z, G) { const pk = { grade: G, home: new THREE.Vector3(x, world.height(x, z) + 3, z), members: [], phase: 'roam', t: 0, roles: new Map(), queue: [], next: 0, lured: null, lost: 0, rounds: 0, inPlace: 0 }; packs.push(pk); return pk; }
+  // a pack moved to live at (x, z): its home, and its members laid round it again as member() lays them (nothing drawn)
+  function rehome(pk, x, z) {
+    pk.home.set(x, world.height(x, z) + 3, z);
+    pk.members.forEach((b, k) => { const a = (k / pk.grade.pack) * Math.PI * 2 + 0.4, mx = x + Math.sin(a) * 3, mz = z + Math.cos(a) * 3;
+      b.pos.set(mx, world.height(mx, mz) + 3, mz); b.home.copy(b.pos); b.wander.copy(b.pos); b.mesh.position.copy(b.pos); });
+  }
   function member(pk, wig) {
     const G = pk.grade, k = pk.members.length, a = (k / G.pack) * Math.PI * 2 + 0.4, x = pk.home.x + Math.sin(a) * 3, z = pk.home.z + Math.cos(a) * 3;
     const actor = cast(G.look), mesh = actor.object, pos = new THREE.Vector3(x, world.height(x, z) + 3, z);

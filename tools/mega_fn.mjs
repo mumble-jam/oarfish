@@ -27,7 +27,8 @@ export async function layout({ worlds = 40, ref = '708b114' } = {}) {
   const now = await load(), was = await load({ ref }), [Fn, Fw] = await Promise.all([now.mod('foes.js'), was.mod('foes.js')]); const bad = [], count = {};
   for (let seed = 1; seed <= worlds; seed++) for (const band of [0, 1, 2, 3, 4]) {
     const a = now.build(seed, band), b = was.build(seed, band), fa = Fn.createFoes(a.scene, a.world, { seed }, {}), fb = Fw.createFoes(b.scene, b.world, { seed }, {});
-    const rest = (f) => JSON.stringify([f.hooks.map((h) => [h.x, h.z, h.y0, h.ph]), f.anglers.map((x) => [x.home.x, x.home.z, x.home.y, x.yaw, x.ph]), f.mines.map((m) => [m.home.x, m.home.y, m.home.z, m.ph]), f.leeches.map((l) => [l.home.x, l.home.y, l.home.z])]);
+    // (the leeches the commit compared with had, in its order; the Leeches' job, leech2, added more after them from runs of their own: two on the 2nd band, swallowers on the 4th and 5th)
+    const rest = (f) => JSON.stringify([f.hooks.map((h) => [h.x, h.z, h.y0, h.ph]), f.anglers.map((x) => [x.home.x, x.home.z, x.home.y, x.yaw, x.ph]), f.mines.map((m) => [m.home.x, m.home.y, m.home.z, m.ph]), f.leeches.slice(0, fb.leeches.length).map((l) => [l.home.x, l.home.y, l.home.z])]);
     if (rest(fa) !== rest(fb)) bad.push(`${seed}/${band + 1}: other hunters moved`);
     const seat = (x) => [+(x.seat ? x.seat[0] : x.home.x).toFixed(4), +(x.seat ? x.seat[1] : x.home.z).toFixed(4)].join();
     const kite = fa.biters.filter((x) => !x.pack), sq = fa.biters.filter((x) => x.pack), key = `${band + 1}:${kite.length}k${sq.length}s${fa.packs.length}p`; count[key] = (count[key] || 0) + 1;

@@ -5,8 +5,8 @@
 //   node tools/test_quick.mjs            (CHROME=/usr/bin/google-chrome in this sandbox; under the lock, as every browser run)
 // What it covers: the page boots with no console error; the front page wakes and F goes full screen and back; Dive dives; a dive starts on each of
 // the five bands; the pause menu's Settings and Keys chapters open; a bite and a shed; a shell picked up; the gauge draws; the interact chip at the
-// crabs' stall, the octopus's den and the Keeper's stone, and a real R at the stall buys; the rift opens and the fish goes down a band; the end
-// screen shows and gives the mouse back.
+// crabs' stall, the octopus's den and the Keeper's stone, and a real R at the stall buys; the rift opens and the fish goes down a band; the
+// Workbench's "Bring a Humboldt pack" and "Put a black swallower on my tail" do what they say; the end screen shows and gives the mouse back.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -117,6 +117,23 @@ await ev(() => { window.__hold = true; const g = window.__game;
     T.put(w.x + r.tx * 14 + r.nx * r.mid(14), r.y - 9, w.z + r.tz * 14 + r.nz * r.mid(14), 0); T.idle(0.1); const s1 = g.run.state; T.idle(3);
     return { open, s1, floor: g.run.floor, state: g.run.state, name: g.world.floor.name }; });
   check('with the keeper fallen the seal opens, and diving into the rift takes the fish down to the second band', s.open && s.s1 === 'descend' && s.floor === 1 && s.state === 'play', JSON.stringify(s)); }
+
+// ---- 8b. the Workbench's two new hunters: "Bring a Humboldt pack" brings three Humboldt squid ahead of the fish (4th band), and
+// "Put a black swallower on my tail" fastens one on the tail tip, which takes a segment at 4 s (5th band); no page error from either
+{ const e0 = errors.length;
+  const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.enterFloor(3, false); g.run.hush = 0; g.run.safe = 1e9; T.idle(0.2);
+    const n0 = g.foes.biters.length, p0 = g.foes.packs.length; window.__leaf?.show?.('work'); document.getElementById('dev-humboldt').click(); g.sim(0.1, T.none());
+    const pk = g.foes.packs[g.foes.packs.length - 1], pack = { added: [g.foes.biters.length - n0, g.foes.packs.length - p0], ids: pk ? pk.members.map((b) => b.actor.id).join() : '', d: pk ? +Math.hypot(pk.home.x - g.rig.snout.x, pk.home.z - g.rig.snout.z).toFixed(1) : 0 };
+    T.idle(2); pack.alive = pk ? pk.members.filter((b) => b.alive).length : 0;
+    g.enterFloor(4, false); g.run.hush = 0; g.run.segs = 14; g.run.longest = 14; g.run.debt.whole = 14; g.buildFish(14); T.idle(0.1);
+    for (const list of [g.foes.biters, g.foes.anglers || []]) for (const b of list) { b.alive = false; (b.mesh || b.group).visible = false; } for (const h of g.foes.hooks) h.y0 += 500;
+    for (const l of g.foes.leeches) if (l.grade?.look === 'swallower') l.pos.y += 500; // the band's own swallowers out of the way (the brought one is the one measured)
+    g.run.safe = 0; const l0 = g.foes.leeches.length; window.__leaf?.show?.('work'); document.getElementById('dev-swallower-tail').click(); g.sim(0.05, T.none());
+    const l = g.foes.leeches[l0], before = g.run.segs, sw = { look: l?.grade?.look, state: l?.state, tip: l ? l.joint === g.rig.joints.length - 1 : false };
+    T.idle(4.6); sw.lost = before - g.run.segs; g.setPaused(false); return { pack, sw }; });
+  check('the Workbench brings a Humboldt pack (three squid ahead of the fish) and puts a black swallower on the tail tip, which takes a segment, with no page error',
+    s.pack.added[0] === 3 && s.pack.added[1] === 1 && s.pack.ids === 'humboldt,humboldt,humboldt' && s.pack.d > 10 && s.pack.d < 18 && s.pack.alive === 3
+    && s.sw.look === 'swallower' && s.sw.state === 'on' && s.sw.tip && s.sw.lost === 1 && errors.length === e0, JSON.stringify({ ...s, errors: errors.slice(e0) })); }
 
 // ---- 9. the end screen shows and gives the mouse back (the adventure camera holds it; a click on the water takes it, if this browser grants it)
 { await ev(() => { const g = window.__game; g.startRun(4242); g.setMode('look'); g.setPaused(false); window.__hold = false; });

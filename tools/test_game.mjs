@@ -394,7 +394,7 @@ s = await ev(() => { const g = window.__game, T = window.T; const out = {};
     const meshes = []; g.scene.traverse((o) => { if (o.isInstancedMesh) meshes.push(o.count); });
     const bit = g.foes.biters[0], ang = g.foes.anglers[0], hk = g.foes.hooks[0];
     out[f] = { instanced: meshes.reduce((a, b) => a + b, 0), spots: [w.spots.biters.length, w.spots.anglers.length, w.spots.hooks.length], penned: w.schools.filter((x) => x.r < 1).length,
-      biterAtStall: bit ? w.spots.biters.some(([x, z]) => Math.hypot(bit.home.x - x, bit.home.z - z) < 0.5) : null, anglerOnPlinth: ang ? w.spots.anglers.some(([x, z]) => Math.hypot(ang.home.x - x, ang.home.z - z) < 0.5) : null, hookOverFloor: hk ? w.spots.hooks.some(([x, z]) => Math.hypot(hk.x - x, hk.z - z) < 0.5) : null }; }
+      biterAtStall: bit ? w.spots.biters.some(([x, z]) => Math.hypot((bit.pack ? bit.pack.home : bit.home).x - x, (bit.pack ? bit.pack.home : bit.home).z - z) < 0.5) : null /* a Humboldt squid lives round its pack's home, which is the seat (foes.js) */, anglerOnPlinth: ang ? w.spots.anglers.some(([x, z]) => Math.hypot(ang.home.x - x, ang.home.z - z) < 0.5) : null, hookOverFloor: hk ? w.spots.hooks.some(([x, z]) => Math.hypot(hk.x - x, hk.z - z) < 0.5) : null }; }
   return out; });
 console.log('      story census:', JSON.stringify(s));
 check('each band is dressed and the hunters are seated', s[0].penned >= 4 && s[1].biterAtStall === true && s[1].hookOverFloor === true && s[2].anglerOnPlinth === true && s[3].biterAtStall === true, '');
@@ -2181,11 +2181,15 @@ await ev(() => { const box = document.getElementById('f-crater'); if (box.checke
 await page.close();
 
 if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.evaluate(() => window.__game.sim(1.5, { dir: { x: 0.6, y: 0, z: -0.8 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false })); await snap(m, 'g-mobile'); console.log('mobile overflow', await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)); await m.close(); }
+// (the deep bands for the fingerprint checks below: the 3rd band whole, hunters and all; the 2nd, 4th and 5th with their hunters left out, because two jobs
+// of 28 Nov seated new hunters there on purpose (leech2: two Leeches on the 2nd, black swallowers on the 4th and 5th; biters3: Humboldt packs on the 4th and
+// 5th), each from a run of its own and each checked by its own fingerprints to have changed nothing but `hunters`; everything else in them is compared as before)
+const DEEP = [['2'], ['1,3,4', '--without', 'hunters']];
 // the bloom moved nothing in bands 2 to 5: their fingerprints are the same to the letter as at the commit the bloom was built on (tools/digest.mjs)
-{ const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', '1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
+{ const run = (...a) => DEEP.map(([bands, ...w]) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, ...w, '1,2,3,777,4242', bands], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n')).join('\n');
   let before = '', now = ''; try { before = run('--ref', '2c586ca'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
   check('the bloom water moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 2c586ca)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
-{ const run = (...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', '1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
+{ const run = (...a) => DEEP.map(([bands, ...w]) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, ...w, '1,2,3,777,4242', bands], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n')).join('\n');
   let before = '', now = ''; try { before = run('--ref', '5428c39'); now = run(); } catch (e) { before = `could not be read: ${e.message}`; }
   check('the quiet side moved nothing in bands 2 to 5: twenty worlds fingerprint the same as before it was built (commit 5428c39)', before === now && now.split('\n').length === 20, before === now ? '' : `before:\n${before}\nnow:\n${now}`); }
 // the octopus's garden changed nothing the world is built of: every band of three worlds fingerprints the same as before it (09401c4)
@@ -2197,13 +2201,15 @@ if (shots) { const m = await open({ width: 390, height: 780 }, true); await m.ev
 { const { garden2Audit } = await import('./garden2_fn.mjs'); const { fail, worst } = await garden2Audit({ worlds: 120 });
   check('garden2 in 240 worlds: the stall keeps clear of the other tables, the jar, the meadow, the puffer\'s circles, the burrows and the way in, the line of crabs of every table and every thing of the stall, the garden stands where it stood, its dishes run head first and each (and his den and hoard) is the nearest in reach over it, nothing of the hideout stands on what he uses', !fail.length, `${JSON.stringify(worst)} ${fail.slice(0, 6).join('; ')}`);
   const run = (bands, ...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,7,99,777,4242', bands], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let deep = ['', ''], first = ['', '']; try { deep = [run('1,2,3,4', '--ref', 'a6de0e5'), run('1,2,3,4')]; first = [run('0', '--ref', 'a6de0e5', '--leave', 'tables'), run('0', '--leave', 'tables')]; } catch (e) { deep[0] = `could not be read: ${e.message}`; }
+  const deepRun = (...a) => DEEP.map(([bands, ...w]) => run(bands, ...a, ...w)).join('\n');
+  let deep = ['', ''], first = ['', '']; try { deep = [deepRun('--ref', 'a6de0e5'), deepRun()]; first = [run('0', '--ref', 'a6de0e5', '--leave', 'tables'), run('0', '--leave', 'tables')]; } catch (e) { deep[0] = `could not be read: ${e.message}`; }
   check('the sand flat\'s three ruined tables moved nothing else: bands 2 to 5 of seven worlds fingerprint as at a6de0e5, and the first band too once what lies within 2.6 m of a market table is left out',
     deep[0] === deep[1] && deep[1].split('\n').length === 28 && first[0] === first[1] && first[1].split('\n').length === 7, `${deep[0] === deep[1] ? '' : `deep before:\n${deep[0]}\nnow:\n${deep[1]}`} ${first[0] === first[1] ? '' : `first before:\n${first[0]}\nnow:\n${first[1]}`}`); }
 // the first band's young Tail-biters moved nothing: against the commit before them (58001aa), bands 2 to 5 fingerprint the same to the letter, hunters and all,
 // and the first band the same with its hunters left out; and in it the two hooks hang where they hung (the young ones draw from a run of their own)
 { const run = (bands, ...a) => execFileSync('node', [path.join(import.meta.dirname, 'digest.mjs'), ...a, '1,2,3,777,4242', bands], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  let deep = ['', ''], first = ['', ''], hooks = null; try { deep = [run('1,2,3,4', '--ref', '58001aa'), run('1,2,3,4')]; first = [run('0', '--ref', '58001aa', '--without', 'hunters', '--leave', 'tables'), run('0', '--without', 'hunters', '--leave', 'tables')];
+  const deepRun = (...a) => DEEP.map(([bands, ...w]) => run(bands, ...a, ...w)).join('\n');
+  let deep = ['', ''], first = ['', ''], hooks = null; try { deep = [deepRun('--ref', '58001aa'), deepRun()]; first = [run('0', '--ref', '58001aa', '--without', 'hunters', '--leave', 'tables'), run('0', '--without', 'hunters', '--leave', 'tables')];
     hooks = execFileSync('node', [path.join(import.meta.dirname, 'biters_fn.mjs'), '--hooks'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().trim(); } catch (e) { deep[0] = `could not be read: ${e.message}`; }
   check('the young Tail-biters moved nothing else: bands 2 to 5 of five worlds fingerprint as at 58001aa (hunters and all), the first band as there but for its hunters, and its hooks hang where they hung',
     deep[0] === deep[1] && deep[1].split('\n').length === 20 && first[0] === first[1] && first[1].split('\n').length === 5 && hooks === 'hooks same in 40 worlds', `${deep[0] === deep[1] ? '' : `deep before:\n${deep[0]}\nnow:\n${deep[1]}`} ${first[0] === first[1] ? '' : `first before:\n${first[0]}\nnow:\n${first[1]}`} ${hooks}`); }

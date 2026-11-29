@@ -731,3 +731,26 @@ The three jobs merged without the full suites (a6de0e5 interact + gauge, eb2e853
 - The sparks are small from the plate camera; the rasp has not been heard.
 - The belly's sac does not bend with the swim (its own material); not seen moving.
 - test_teach has no swallower check (the teaching line is checked in test_game).
+
+# QA of the enemy grades (branch `qa-enemies`, from squid-play at e46ad68)
+
+The two jobs merged without the full suites (c24d4a7 Tail-biters in three grades, e46ad68 Leeches in two grades; last fully checked 770c17b), checked with all seven suites once, failures triaged, failing suites re-run.
+
+| suite | first run | after fixes |
+|---|---|---|
+| test_game (19 min, under the 30 min limit) | 254 pass, 7 fail | 261 pass, 0 fail (19 min) |
+| test_controls | 71 pass | not re-run |
+| test_leaf | 36 pass | |
+| test_library | 22 pass, 2 fail | 24 pass |
+| test_boss | 42 pass | |
+| test_teach | 12 pass | |
+| test_title | 60 pass | |
+
+- [x] game "a cleaning station in every band that has tail-biters, with two of them living near it": **the game was wrong** (job T). In the 5th band (two packs on six seats) the two seats kept by the station belonged to the second pack, but a pack lives at its first seat, so no hunter lived within 32 m of the station in any world (0 of 4 tried; the 4th band was fine, its station seats are kitefin). The player would have had a free, quiet station in the hardest band. `foes.js`: a pack holding a station seat lives at it (`rehome`, nothing drawn); now three squid live by it in the 5th band of every world tried. The seats (`b.seat`) are unchanged, so `mega_fn layout` still passes; the 5th band's rows of the swim table in Job T's notes were measured before this and were not re-measured.
+- [x] game "each band is dressed and the hunters are seated": **the check was out of date** (job T). The 4th band's first Tail-biter is now a Humboldt squid, which lives 3 m round its pack's home; the check reads the pack's home for a squid (the seat), as it reads a biter's home.
+- [x] game "in 40 worlds the 4th band has three kitefin and one pack…": **the check was out of date** (job L moved it: two Leeches on the 2nd band, swallowers on the 4th and 5th). `mega_fn.mjs layout` compares the leeches 708b114 had (the first ones, laid as before), not the ones added after them from their own runs.
+- [x] game, four fingerprint checks against older commits (bloom 2c586ca, quiet side 5428c39, ruined tables a6de0e5, young Tail-biters 58001aa): **out of date** (both jobs re-seated hunters on purpose, each checked by its own fingerprints to change only `hunters`). Bands 2, 4, 5 are now compared with `--without hunters`; the 3rd band is still compared whole, hunters and all (`DEEP` in test_game.mjs). Checked by hand: all four the same, 20 lines each.
+- [x] library "the pause menu opens the specimen library": **out of date** (both jobs): 87 to 89 entries (the Humboldt squid, the black swallower).
+- [x] library "the squid … a shoal of five lives in the first band, and no other": **out of date** (job T): the Humboldt squid are drawn by the same rig, whose group is named `squid`; the count leaves out the band's Tail-biters' meshes. The bloom's shoal is still counted as before (5,0,0,0,0).
+- [x] No chance failures this time.
+- [x] `tools/test_quick.mjs`: one more check (15): the Workbench's "Bring a Humboldt pack" (three squid about 14 m ahead, alive after 2 s, in the 4th band) and "Put a black swallower on my tail" (fastened on the tip, one segment gone after 4.6 s, in the 5th band), no page error. Measured 37 and 38 s against 39 s for the old set in the same sitting: the cost is inside the noise.
