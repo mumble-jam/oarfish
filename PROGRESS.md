@@ -1,3 +1,32 @@
+# The batch of 29 Nov evening: bribe, the garden's order kept, the shell's label, the eels without their wall, the puffer's favour (branch batch2, from squid-play at e8e2077): progress
+
+Brief: /home/claude/brief/batch-29nov-evening.md, items 1 to 5. Sheet: /home/claude/batch2-sheet.jpg. Checks: `tools/batch2_checks.mjs` (in test_game; alone `node tools/batch2_check.mjs [page] [node] [--shots] [--before <dir>]`), `tools/meadow_fn.mjs` (Node).
+
+- [x] 1. The Keeper is bribed, not paid: the chip "bribe the Keeper", the touch button "Bribe", his lines ("Each ring on it is a disc of his bribe", "He takes the bribe and steps aside"), the controls ("Interact: trade or bribe", "trade or bribe"), the Workbench ("He has taken his bribe already"), README, CLAUDE.md. Code names unchanged.
+- [x] 2. The octopus's garden: swimming away (more than 4 m out of his ground) brings the shells back in the order laid out in his dishes, with the same flight; the fee (5) is taken then if anything moved; a bite or growth while they lie there does the same; a shell picked and not placed goes back to its own dish; while he hides, the same. The den's "take your shells back" stays. A line the first time: "Your shells come back to you in the order you laid them out." The work line now ends "When you swim away they come back to you in the new order."
+- [x] 3. The shell's label (`specimen.js`): a printed specimen card beside the chip at his dishes (the shell in reach, or the one picked with where it lies and where it would go), and at the crabs' stall with the price.
+- [x] 4. The garden eels' meadow without its wall: the rim's stones gone; sea grass and eelgrass, low at the rim and fuller and thinner outward, a few low tufts among the holes.
+- [x] 5. The puffer's favour (`favour.js`): the finished circle gives the next bite for nothing; the old breath-back is gone.
+- [ ] The seven suites (a separate job runs them).
+
+## For the admin's Activities page
+- **The octopus's garden**: bring your head to his den and ask him to lay out your shells (5 discs to begin); pick a shell, then the dish it should go to (each dish is a place on your body, the head end by the stone head); a label shows each shell's name, what it does worn and shed, and which place the dish stands for. When you swim away, your shells come back to you in the order you laid out, and he takes his 5 discs if you moved anything (nothing moved, nothing taken). You can also finish at once at his den: "take your shells back". A bite or growing while they lie in his dishes also brings them back in your order.
+- **The garden eels**: their meadow on the sand flat is a round of bare sand edged by sea grass and eelgrass (no wall). Cross it slowly and smoothly so none goes all the way down; the best crossing is kept in the nest.
+- **The puffer's circle**: it grows a stage each dive; carry shell fragments over it to hurry it on; do not sweep over it fast. Finished, it gives the puffer's favour: the next bite costs you nothing (its mark is at the tail end of your length gauge). Used by one bite; kept through the dive's bands, not into the next dive.
+
+## Decisions (made without George, with the reason; each overturnable)
+- The fee is taken as the shells set off home, only if the order changed; a fish with fewer than 5 discs by then keeps its order and he takes what it has (the player's work is never lost). The den's take-back and leaving now behave the same (the den no longer refuses for want of discs either: it takes what there is).
+- A bite while they lie in his dishes: what the fish owns now is laid in the arranged order; a shell the bite took (by where it rode on the body before) is gone; a shell with no place left goes to its own place or the free place nearest the head. His fee is taken then too, if anything moved.
+- The label sits beside the chip on the first side (right, left, above, below) that covers none of the chip, the dishes it is about, the fish or the HUD; else a corner of the picture. Its CSS is injected by `specimen.js` (index.html not touched).
+- The stall's label: done (cost little: the offer carries the shell and the price).
+- The meadow's plants are laid by sandflat.js from hashes (not in the world's fingerprint): band 1's fingerprint changes only by the rim's 43 stones (world 4242; `digest.mjs --leave tables,meadow` matches e8e2077 in worlds 1, 7, 99, 123, 4242), bands 2 to 5 untouched. The rim's stones were never solid and nothing was placed by them (the stall, the puffer's circles, the crabs' line keep off the meadow's ring by geometry, unchanged).
+- The favour counts as bites: Tail-biters of every grade and the Humboldt squid ('biter'), the Angler, the black swallower's swallow, the Leech's bite when there is nothing eaten to eat, every keeper's bite or blow, the Sum's, the Workbench's "Lose a segment". Not: stings (sea nettle, box jelly), hooks, the spined drifter's brush, the rift's toll, a shed. It is spent before the Cap. The biter is pushed back 1.4 m (keepers and the Sum are not pushed). A line each time it takes one ("It took that bite for you, and it is spent.").
+
+## Not known
+- Nobody has played any of it. The card's placement was checked from both cameras at three dishes and three turns of the view (it covered nothing every time), not in a real play session; on a small phone it may often fall back to a corner.
+- The favour's sound has not been heard (only that it is asked for); the puff was seen in stills only.
+- From the adventure camera the meadow's fringe is a band of grass in front of the eels; kept low at the rim so the eels show over it, judged in one still.
+
 # Check of the queue of 29 Nov (branch `qa-batch1`, from squid-play at e8e2077; the last full check was 9e6bce4)
 
 The seven suites once each on e8e2077, failures sorted into the game's and the checks', then only the failed suite again.
