@@ -1287,11 +1287,14 @@ float seaLight(vec2 p, float t) {
       blocks.push({ x: g.x, y: top + 0.73, z: g.z, q: qY(g.yaw + Math.PI / 2), s: S(1.3, 0.34, 2.0), color: stoneTones[0] }, { x: g.x, y: top + 1.07, z: g.z, q: qY(g.yaw + Math.PI / 2), s: S(1.42, 0.1, 2.15), color: district },
         { x: g.x, y: top + 1.17, z: g.z, q: qY(g.yaw + Math.PI / 2), s: S(0.8, 0.3, 0.85), color: stoneTones[0] }, { x: g.x, y: top + 1.47, z: g.z, q: qY(g.yaw + Math.PI / 2), s: S(0.9, 0.08, 0.95), color: district });
       paveRoad(g.x + fx * 3.5, g.z + fz * 3.5, g.x - fx * 3.5, g.z - fz * 3.5, 1.1, 1.15); };
-    // ---- the sand flat: the cistern's rim, broken; the market tables at one edge; sea grass round the edge; nothing else stands on it
-    { const M = S2.meadow, n = Math.round((Math.PI * 2 * M.r) / 1.2);
+    // ---- the sand flat: the market tables at one edge; sea grass round the edge; nothing else stands on it. The cistern's rim round the garden eels'
+    // meadow is gone (the owner, 29 Nov: 'i'd got rid of the walls around the eels. i'd rather prefer them to be blended into the natural vegetation';
+    // the meadow's soft edge of eelgrass and sea grass is sandflat.js's, `SANDFLAT.edge`). Its stones are still worked out, and not laid: every number
+    // they drew from `drand` and every corner of the drawn bed they asked for is asked as before, so nothing laid after them moves
+    { const M = S2.meadow, n = Math.round((Math.PI * 2 * M.r) / 1.2), gone = () => {};
       for (let i = 0; i < n; i++) { if (drand() < 0.2) continue; const a = (i / n) * Math.PI * 2 + dr(-0.03, 0.03), x = M.x + Math.sin(a) * M.r, z = M.z + Math.cos(a) * M.r, down = drand() < 0.15;
-        blocks.push({ x, y: drawnY(x, z) - (down ? 0.3 : 0.14), z, q: qY(a + dr(-0.06, 0.06), down ? dr(0.25, 0.5) : 0, dr(-0.04, 0.04)), s: S(dr(1.0, 1.2), dr(0.38, 0.55), 0.46), color: stoneLike(dpick(stoneTones)) });
-        if (i % 7 === 3) blocks.push({ x, y: drawnY(x, z) + 0.36, z, q: qY(a), s: S(1.05, 0.08, 0.5), color: district }); } // a painted coping stone here and there
+        gone({ x, y: drawnY(x, z) - (down ? 0.3 : 0.14), z, q: qY(a + dr(-0.06, 0.06), down ? dr(0.25, 0.5) : 0, dr(-0.04, 0.04)), s: S(dr(1.0, 1.2), dr(0.38, 0.55), 0.46), color: stoneLike(dpick(stoneTones)) });
+        if (i % 7 === 3) gone({ x, y: drawnY(x, z) + 0.36, z, q: qY(a), s: S(1.05, 0.08, 0.5), color: district }); } // (a painted coping stone here and there, likewise)
       for (const t of S2.tables) table(t.x, t.z, t.size, 2 + Math.floor(rand() * 3), t.role || 'stall');
       const grass = [], [g0, g1] = QUIET_GRASS;
       for (let i = 0, want = Math.round(Math.PI * ((S2.R + g1) ** 2 - (S2.R + g0) ** 2) * 0.5); i < want * 2 && grass.length < want; i++) {

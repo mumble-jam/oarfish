@@ -29,7 +29,7 @@
 // It is made by main.js as the bloom water is, and runs beside it. Everything is kept in the first copy of the band (as the bloom's is) and drawn
 // in the copy the fish is in. What it asks of the dive is in `hooks` (main.js).
 import * as THREE from 'three';
-import { make, geometry } from './npc.js';
+import { make, geometry, tonesOf } from './npc.js';
 import { CIRCLE, GARDEN, HERMIT, shellBit } from './critters.js';
 import { SHELLS, shellMaterial } from './shells.js';
 import { rng, clamp, lerp, damp, glowTexture } from './geo.js';
@@ -41,6 +41,13 @@ import { QUIET } from './quiet.js';
 // ---------------------------------------------------------------- every number, in one place
 export const SANDFLAT = {
   wake: 46,
+  // THE MEADOW'S SOFT EDGE (the owner, 29 Nov: 'i'd got rid of the walls around the eels. i'd rather prefer them to be blended into the natural
+  // vegetation'; the cistern's rim world.js laid round it is gone). Sea grass and eelgrass in a ring round the meadow, thickest just outside the
+  // outermost holes and thinning outward over `out` metres (and inward over `in`), so the meadow reads as a round of bare sand with eels in it inside
+  // a green fringe; a few low tufts among the holes (`among`). From each plant's own index (a hash, no run of numbers): nothing else moves. Kept
+  // `hole` m off every eel's hole, and clear of the tables, the stall's things, the crabs' line, the burrows, the puffer's two circles and the way in.
+  // tries: how many places are tried; peak: the share kept at the thickest; eel: the share of eelgrass (else sea grass); s: their sizes
+  edge: { tries: 1400, out: 4.4, in: 1.4, peak: 0.85, eel: 0.45, among: 16, hole: 0.32, clear: 0.45, s: { seagrass: [0.95, 1.55], eelgrass: [0.75, 1.2], low: [0.55, 0.8] } },
   pale: [1.11, 1.09, 1.13], // the creatures' own patches of sand are the bed's sand; the flat's is paler (world.js, paleA and paleB): this much paler // how near (m, to the place's middle) the fish has to be for anything here to be worked out; past it, all is still
   // THE EELS. ring: patches of twenty in hex rings `apart` metres apart, kept `keep` inside the rim. The fright: an eel goes all the way down when any
   // part of the body is nearer than `near` metres (3D, from a point `lift` over its hole), and `near` is `calm` m + `per` m for every m/s the body's
@@ -181,6 +188,27 @@ export function marketLine(S, stall = stallPlan(S)) {
   let tan = tan0, clear = clearOf(tan0), swing = 0;
   if (clear < 0) for (const a of K.swing) { const u = turned(a), c = clearOf(u); if (c > clear) { tan = u; clear = c; swing = a; } if (c >= 0) break; }
   return { table, mid, foot, tan, ds, clear, swing, was: clearOf(tan0) };
+}
+
+// The meadow's soft edge (SANDFLAT.edge): [{ kind: 'seagrass' | 'eelgrass', x, z, s, yaw, k (a number of its own, for its tint), among }].
+// Pure: geometry and hashes only. holes: [[x, z]] the eels' holes; stall: stallPlan's; line: marketLine's.
+export function meadowEdge(S, holes, stall, line) {
+  const D = SANDFLAT.edge, M = S.meadow, h = (i, k) => { const v = Math.sin(i * 91.7 + k * 47.3 + 0.21) * 24634.6345; return v - Math.floor(v); };
+  const solid = [...S.tables.map((t) => [t.x, t.z, t.size]), ...(stall ? ['fan', 'rack', 'sign', 'heap', 'basket'].flatMap((k) => stall[k].parts) : []), ...S.burrows.map((b) => [b.x, b.z, 1.1]),
+    ...circleSites(S).map((c) => [c.x, c.z, S.puffer.r + 0.35]), [S.gate.x, S.gate.z, 3.5], ...(line ? line.ds.map(({ d, k }) => [line.foot.x + line.tan.x * d, line.foot.z + line.tan.z * d, 0.45 * k + 0.3]) : [])];
+  const free = (x, z, r) => solid.every(([a, b, rr]) => Math.hypot(x - a, z - b) > rr + r + D.clear) && holes.every(([a, b]) => Math.hypot(x - a, z - b) > D.hole + r * 0.5);
+  const inner = Math.max(...holes.map(([a, b]) => Math.hypot(a - M.x, b - M.z)), M.r - 1) + 0.15; // the outermost holes: the fringe starts just past them
+  const out = [], put = (kind, x, z, s, i, among) => out.push({ kind, x, z, s, yaw: h(i, 5) * Math.PI * 2, k: h(i, 6), among });
+  for (let i = 0; i < D.tries; i++) {
+    const a = h(i, 1) * Math.PI * 2, d = inner - D.in + (D.in + D.out) * Math.sqrt(h(i, 2)), x = M.x + Math.sin(a) * d, z = M.z + Math.cos(a) * d;
+    const w = d < inner ? Math.pow((d - (inner - D.in)) / D.in, 2) : Math.exp(-(d - inner) / (D.out * 0.42)); // thick at the rim, thinning both ways
+    if (h(i, 3) > w * D.peak) continue;
+    const eel = h(i, 4) < D.eel * (d < inner + 1.2 ? 1.3 : 0.7), kind = eel ? 'eelgrass' : 'seagrass', [s0, s1] = D.s[kind], s = lerp(s0, s1, h(i, 7)) * (d < inner ? 0.8 : 1);
+    if (free(x, z, 0.25 * s)) put(kind, x, z, s, i, false); }
+  // a few low tufts among the holes: short sea grass in the bare sand between the colonies
+  for (let i = 0, n = 0; i < D.among * 8 && n < D.among; i++) { const j = 5000 + i, a = h(j, 1) * Math.PI * 2, d = (inner - 0.6) * Math.sqrt(h(j, 2)), x = M.x + Math.sin(a) * d, z = M.z + Math.cos(a) * d;
+    const [s0, s1] = D.s.low, s = lerp(s0, s1, h(j, 7)); if (!holes.every(([a2, b2]) => Math.hypot(x - a2, z - b2) > 0.7) || !free(x, z, 0.2)) continue; put('seagrass', x, z, s, j, true); n++; }
+  return out;
 }
 
 export function createSandflat(scene, world, hooks) {
@@ -433,6 +461,19 @@ export function createSandflat(scene, world, hooks) {
 
   // ================================================================ the circle
   const CI = SANDFLAT.circle, sites = circleSites(S);
+  // ================================================================ the meadow's soft edge (meadowEdge): in the band's own growing materials, so they sway and lean out of the
+  // fish's way as the band's own grass does; their places kept in the world's metres for the copy the fish is in (as the octopus's plants, garden.js)
+  const edge = meadowEdge(S, allEels.map((e) => [e.x, e.z]), stall, marketLine(S, stall)), edgeMeshes = [];
+  { const C = new THREE.Color(), geos = { seagrass: 'tuft', eelgrass: 'eelgrass' }, mats = { seagrass: { sway: 1.3, give: 0.35 }, eelgrass: { sway: 1.4, give: 0.35 } };
+    for (const kind of ['seagrass', 'eelgrass']) { const list = edge.filter((q) => q.kind === kind), geo = world.plantGeo?.(geos[kind]); if (!list.length || !geo || !world.grow) continue;
+      const tones = tonesOf(kind), m = own(new THREE.InstancedMesh(geo, own(world.grow(mats[kind])), list.length)); m.name = `meadow-${kind}`; m.userData.list = list; m.castShadow = false; m.receiveShadow = true;
+      list.forEach((q, i) => m.setColorAt(i, C.set(tones[Math.floor(q.k * tones.length) % tones.length]))); m.instanceColor.needsUpdate = true; root.add(m); edgeMeshes.push(m); } }
+  const edgeAt = { x: NaN, z: NaN };
+  function seatEdge() { if (edgeAt.x === off.x && edgeAt.z === off.z) return; edgeAt.x = off.x; edgeAt.z = off.z;
+    const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    for (const m of edgeMeshes) { m.position.set(-off.x, 0, -off.z);
+      m.userData.list.forEach((q, i) => { q4.setFromAxisAngle(Y, q.yaw); m.setMatrixAt(i, m4.compose(v.set(q.x + off.x, world.drawn(q.x, q.z) - 0.04 * q.s, q.z + off.z), q4, sc.setScalar(q.s))); });
+      m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); } }
   const C0 = Object.assign({ p: 0, site: 0, done: 0, frags: 0, left: -1, paid: false }, kept.circle || {});
   if (hooks.fresh && kept.circle) { // a new dive: the circle is a step further on; a finished one is left, and a new one begun beside it
     if (C0.p >= 3 && C0.paid) Object.assign(C0, { left: C0.site, site: (C0.site + 1) % sites.length, p: 0, frags: 0, paid: false });
@@ -510,7 +551,7 @@ export function createSandflat(scene, world, hooks) {
   function update(dt, camera) {
     state.t += dt; const t = state.t;
     sight = camera && scene.fog ? scene.fog.far : null; if (camera) eye.copy(camera.position);
-    off.x = T * Math.round((rig.pos.x - S.x) / T); off.z = T * Math.round((rig.pos.z - S.z) / T); root.position.set(off.x, 0, off.z);
+    off.x = T * Math.round((rig.pos.x - S.x) / T); off.z = T * Math.round((rig.pos.z - S.z) / T); root.position.set(off.x, 0, off.z); seatEdge();
     head.set(rig.snout.x - off.x, rig.snout.y, rig.snout.z - off.z);
     J.length = 0; for (const j of rig.joints) J.push(new THREE.Vector3(j.x - off.x, j.y, j.z - off.z));
     state.near = Math.hypot(head.x - S.x, head.z - S.z) < S.R + SANDFLAT.wake;
@@ -533,7 +574,7 @@ export function createSandflat(scene, world, hooks) {
     if (mark) world.react?.nest?.group.remove(mark);
   }
   // for the checks and the pictures
-  const debug = { stall, solids, get board() { return board; }, get stock() { return stock; }, price: priceNow, tableTop, off, patches, allEels, crabs, foot, table, kinds, burrows: state.burrows, circle: circ, old, fish, sites, placed, noise, C0, RC, get mark() { return mark; },
+  const debug = { stall, edge, edgeMeshes, solids, get board() { return board; }, get stock() { return stock; }, price: priceNow, tableTop, off, patches, allEels, crabs, foot, table, kinds, burrows: state.burrows, circle: circ, old, fish, sites, placed, noise, C0, RC, get mark() { return mark; },
     fragment: () => { const f = fragment(); state.carry = f; return f; }, stageOf };
   return { update, dispose, pushOut, world, state, debug, plan: S };
 }

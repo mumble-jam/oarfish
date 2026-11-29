@@ -6,6 +6,8 @@
 //                                                                     58001aa, are in `hunters`; everything else in it must still be the same)
 //   node tools/digest.mjs --leave tables 4242 0                      leaves out every piece and instance within 2.6 m of a sand-flat market table (the three
 //                                                                     nobody keeps were laid as ruins on 28 Nov, garden2; everything else must still be the same)
+//   node tools/digest.mjs --leave tables,meadow 4242 0               and every piece within 0.9 m of the garden eels' meadow's ring, where the cistern's rim stood
+//                                                                     until 29 Nov (batch2)
 // One line to a world. What goes into it: the world's size, start and way down; the bed (its height, the height as drawn, and the mesh that is
 // drawn, from five places); every piece that is scattered, with its turn and its tint; every other instanced thing, cloud and swarm fish included;
 // what is solid; the ground that places claim; swarms, puzzles, fragments, cleaning stations, the mural, jars, pilot fish, chimes, hunters' seats;
@@ -30,7 +32,8 @@ const tried = (fn) => { try { return fn(); } catch (e) { return `could not be ma
 for (const seed of seeds) for (const band of bands) {
   const { scene, world: w, size, spawn, solids, sites } = game.build(seed, band), r = w.rift, out = {};
   const wrapD = (d) => d - size * Math.round(d / size), skipAt = leave.includes('tables') ? (w.quiet?.sandflat?.tables || []).map((t) => [t.x, t.z]) : [];
-  const skip = (x, z) => skipAt.some(([tx, tz]) => Math.hypot(wrapD(x - tx), wrapD(z - tz)) < 2.6);
+  const mead = leave.includes('meadow') && w.quiet?.sandflat?.meadow; // (--leave meadow: the stones of the cistern's rim round the garden eels, taken away on 29 Nov, batch2: every piece within 0.9 m of that ring)
+  const skip = (x, z) => skipAt.some(([tx, tz]) => Math.hypot(wrapD(x - tx), wrapD(z - tz)) < 2.6) || (mead && Math.abs(Math.hypot(wrapD(x - mead.x), wrapD(z - mead.z)) - mead.r) < 0.9);
   out.frame = text({ size, spawn: v3(spawn), goal: plain(w.goal), hall: w.hall && plain(w.hall), rift: r && { ...plain(r), ins: [-30, -8, 0, 8, 30].flatMap((u) => [-20, -6, 0, 6, 20].map((a) => r.in(r.x + r.tx * u + r.nx * a, r.z + r.tz * u + r.nz * a))), w: [-30, -8, 0, 8, 30].map(r.w), mid: [-30, -8, 0, 8, 30].map(r.mid) } });
   // the bed: as it is meant, as it is drawn, and the mesh itself with its colours (the green patches are colours)
   { const hs = []; for (let x = 0.7; x < size; x += 3.7) for (let z = 1.1; z < size; z += 3.7) hs.push(w.height(x, z), w.drawn(x, z));
@@ -41,8 +44,9 @@ for (const seed of seeds) for (const band of bands) {
       const bed = scene.children.find((o) => o.isMesh && !o.isInstancedMesh), n = bed.geometry.drawRange.count * 3;
       meshes.push(bed.geometry.attributes.position.array.subarray(0, n), bed.geometry.attributes.color.array.subarray(0, n));
       scene.traverse((o) => { if (!o.isInstancedMesh) return; let m = o.instanceMatrix.array.slice(), c = o.instanceColor ? o.instanceColor.array.slice() : null;
-        if (skipAt.length) { const keep = []; for (let i = 0; i < m.length / 16; i++) if (!skip(m[i * 16 + 12], m[i * 16 + 14])) keep.push(i); m = Float32Array.from(keep.flatMap((i) => [...m.subarray(i * 16, i * 16 + 16)])); if (c) c = Float32Array.from(keep.flatMap((i) => [...c.subarray(i * 3, i * 3 + 3)])); }
-        everything.push(new Float32Array([o.count]), m); if (c) everything.push(c); }); }
+        let count = o.count;
+        if (skipAt.length || mead) { const keep = []; for (let i = 0; i < m.length / 16; i++) if (!skip(m[i * 16 + 12], m[i * 16 + 14])) keep.push(i); else if (mead && i < o.count) count--; m = Float32Array.from(keep.flatMap((i) => [...m.subarray(i * 16, i * 16 + 16)])); if (c) c = Float32Array.from(keep.flatMap((i) => [...c.subarray(i * 3, i * 3 + 3)])); } // (with the meadow left out, the count is of what is kept: the rim's stones were drawn)
+        everything.push(new Float32Array([count]), m); if (c) everything.push(c); }); }
     out.bed = text(hs) + bytes(meshes); out.instances = bytes(everything); }
   out.pieces = text(w.pieces().filter((p) => !skip(p.x, p.z)).map((p) => [p.name, p.x, p.y, p.z, p.sx, p.sy, p.sz, p.tilt])); // (how each is turned, and its tint, are in `instances`)
   out.solids = text(solids.map((c) => [c.x, c.y, c.z, c.r, c.top, !!c.off]));
