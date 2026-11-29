@@ -32,6 +32,7 @@ import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
 import { createBribe, BRIBE } from './bribe.js';
 import { createMason, layMasonGround, benchSpot, MASON } from './mason.js';
+import { layBasin, createBasin, BASIN } from './basin.js';
 import { createSpecimen, SPECIMEN } from './specimen.js';
 import { FAVOUR, createFavourMark, createFavourFx } from './favour.js';
 import { createCrater, CRATER } from './crater.js';
@@ -332,7 +333,7 @@ export async function start(saved = {}) {
   let mods = shellMods([]), field = null; // what the worn shells add up to; the shells lying about this band
   let world = null, foes = null, bloom = null; // bloom: what lives at the bloom water, in the first band (bloom.js)
   const wrapD = (d) => (world ? world.wrap(d) : d); // the shortest way round the world the dive is in: each band says how far across it is
-  let sum = null, arena = null, guard = null; // guard: what keeps this band's rift // the last band's boss, and the band's collisions with the boss's body added
+  let sum = null, arena = null, guard = null, basin = null; // guard: what keeps this band's rift // the last band's boss, and the band's collisions with the boss's body added
   // how the dive ends, once the Sum is dealt with: 'open' (its head ringed) or 'close' (its gap filled)
   const end = { kind: null, swap: 0, quake: 0, vista: 0, turn: 0, burst: -9 };
   const cine = () => run.state === 'opening' || run.state === 'rise' || run.state === 'surface' || run.state === 'closing';
@@ -541,7 +542,16 @@ export async function start(saved = {}) {
     return null;
   }
   function masonPut(far = 14) { const P = mason.plan, x = P.x + Math.sin(P.face) * far, z = P.z + Math.cos(P.face) * far; rig.reset(new THREE.Vector3(x, world.height(x, z) + 1.6, z), P.face + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.2; }
+  // ---- the Lamplighter, benched (guards.js, BENCHED; the owner, 29 Nov): in no band since the Keeper crab took the 3rd rift. The Workbench brings him
+  // (Bring the Lamplighter) to hang 14 m ahead of the fish over open bed and live his fight there, keeping no rift; taken away on a second press, a new band or the dive's end
+  let benched = null;
+  const lampGame = { bite: (n, joint, from) => game.bite(n, joint, from, 'guard'), event(kind) { if (kind === 'windup') music.flourish('lamplighter', 'fill'); else if (kind === 'laststand') music.flourish('lamplighter', 'solo'); else if (kind === 'clang') moment('burst'); else if (kind === 'hit') { moment('kill'); pulse('grow'); } else if (kind === 'down') say('lamp-down', 'The Lamplighter is beaten. (He keeps no rift yet: he is on the bench.)', 7); } };
+  function lampClear() { benched?.dispose(); benched = null; }
+  function lampBuild() { if (benched) { lampClear(); return 'The Lamplighter is gone.'; } if (world.hall) return 'Not in the palace hall.';
+    const f = rig.forward, x = rig.pos.x + f.x * 14, z = rig.pos.z + f.z * 14; benched = createGuard(scene, world, { seed: run.seed, floor: run.floor, kind: 'lamplighter', at: { x, z } }, lampGame); benched.world = world; return null; }
+  function lampStep(dt) { if (benched && (benched.world !== world || run.state === 'dead' || run.state === 'won')) lampClear(); if (!benched) return; benched.update(dt, sctx); }
   function masonStep(dt) {
+    lampStep(dt);
     if (guard?.kind === 'mason') masonShort(guard); // (the band's own: it is stepped with the band's guard)
     if (mason && (mason.world !== world || run.state === 'dead' || run.state === 'won')) masonClear();
     if (!mason) return;
@@ -549,6 +559,7 @@ export async function start(saved = {}) {
     mason.update(dt, sctx); masonStone?.update(dt);
     masonShort(mason);
   }
+  Object.defineProperty(window, '__lamp', { get: () => ({ lamp: benched, build: lampBuild, clear: lampClear }), configurable: true }); // for the checks
   Object.defineProperty(window, '__mason', { get: () => ({ mason, stone: masonStone, MASON, build: masonBuild, clear: masonClear, put: masonPut, said: (id) => said.has(id) || !!teach.learned[`say:${id}`], /* (said in this dive, or learned before: each line is said once) */ get daze() { return masonDaze; } }), configurable: true }); // for the checks
   function sandStep(dt) { if (sand && sand.world !== world) { sand.dispose(); sand = null; }
     if (!sand && world?.quiet?.sandflat && run.floor === 0) { sand = createSandflat(scene, world, { ...sandHooks, seed: run.seed, fresh: sandDive !== session.dives }); sandDive = session.dives; }
@@ -631,10 +642,11 @@ export async function start(saved = {}) {
     Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null });
     if (tut.on && field.items[0]) { const it = field.items[0]; it.taken = true; it.group.visible = false; tut.prize = it.type; } // the band's first shell waits in the sealed jar
     $('btn-skip').hidden = !tut.on;
-    guard?.dispose(); guard = null;
+    guard?.dispose(); guard = null; basin?.dispose(); basin = null;
     if (world.hall) sum = createSum(scene, world, { seed: run.seed }, sumGame); // the palace: its wall is the Sum
     else if (index === 0) guard = bandMason(index); // every rift has its keeper: the first band's is the Mason (mason.js), on the band's keeper's ground
-    else guard = createGuard(scene, world, { seed: run.seed, floor: index, seal: devSee.seal }, guardGame); // the others' are guards.js's: the Shearer, the Keeper (the 3rd band), the Warden
+    else { if (world.keeperGround?.basin) { const bp = layBasin(world, run.seed); basin = bp ? createBasin(scene, world, bp, basinHooks, { band: index }) : null; } // the 3rd band's: the Keeper in his basin of columns (basin.js)
+      guard = createGuard(scene, world, { seed: run.seed, floor: index, seal: devSee.seal, cover: basin }, guardGame); } // the others' are guards.js's: the Shearer, the Keeper (the 3rd band), the Warden
     arena = { height: world.height, ceiling: world.ceiling, pushOut(p, r) { world.pushOut(p, r); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); mason?.pushOut(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { guard?.bend?.(items, r); } }; // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
     Object.assign(end, { kind: null, swap: 0, quake: 0, vista: 0, burst: -9 }); cam.shake = 0;
     goalEl.style.display = ''; fade(false);
@@ -988,6 +1000,7 @@ export async function start(saved = {}) {
       else if (kind === 'ate') { pulse('grow'); }
       else if (kind === 'tear') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.1); cam.shake = Math.max(cam.shake, 0.5); }
       else if (kind === 'rage') { cam.shake = Math.max(cam.shake, 0.7); music.flourish(guard?.kind, 'solo'); if (guard?.kind === 'keeper') say('keeper-rage', 'It is quicker now, and it digs. Watch the sand.', 6, 'warn'); else say('shearer-rage', 'It is quicker now, and comes back down its line. Watch the silt.', 6, 'warn'); }
+      else if (kind === 'smashwind') say('keeper-column', 'It cannot see you behind the column, so it breaks the column. Get clear of it.', 7, 'warn'); // (basin.js) the first time its claw goes up over a column
       else if (kind === 'aimed') say('shearer-still', 'It feels the water you move. Hold still and its line slides off you.', 7);
       else if (kind === 'sawturned') say('shearer-saw', 'Its saw turns a ram. Come at its side when it is spent, or when the saw is stuck.', 7);
       else if (kind === 'tooth') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.08); cam.shake = Math.max(cam.shake, 0.4); }
@@ -1000,6 +1013,8 @@ export async function start(saved = {}) {
       }
     },
   };
+  // the Keeper's basin (basin.js): a column his great claw breaks
+  const basinHooks = { event(kind, at) { if (kind === 'smash') { moment('shatter'); run.freeze = Math.max(run.freeze, 0.06); if (at && Math.hypot(wrapD(at.x - rig.pos.x), wrapD(at.z - rig.pos.z)) < 30) cam.shake = Math.max(cam.shake, 0.55); } } };
   const sumGame = {
     take: (n) => game.bite(n, null, null, 'sum'),
     event(kind) {
@@ -1023,7 +1038,7 @@ export async function start(saved = {}) {
   // the screen goes to one colour and comes back from it; it goes as it came, in the colour it came in
   function fade(on, colour = '', seconds = 0) { if (on) fadeEl.style.background = colour; fadeEl.style.transitionDuration = seconds ? `${seconds}s` : ''; fadeEl.classList.toggle('on', on); }
   function riseInto(index) { // up out of the rift it once went down
-    sum?.dispose(); sum = null; field?.dispose(); field = null; guard?.dispose(); guard = null;
+    sum?.dispose(); sum = null; field?.dispose(); field = null; guard?.dispose(); guard = null; basin?.dispose(); basin = null;
     world.dispose(); spineFx.clear(); foes.dispose(); bloom?.dispose(); bloom = null;
     kelp?.dispose(); kelp = null;
     run.floor = index;
@@ -1039,7 +1054,7 @@ export async function start(saved = {}) {
     music.setScene(index, FLOORS.length);
   }
   function surface() { // under an empty sky
-    world.dispose(); spineFx.clear(); foes.dispose(); bloom?.dispose(); bloom = null; field?.dispose(); field = null; guard?.dispose(); guard = null;
+    world.dispose(); spineFx.clear(); foes.dispose(); bloom?.dispose(); bloom = null; field?.dispose(); field = null; guard?.dispose(); guard = null; basin?.dispose(); basin = null;
     kelp?.dispose(); kelp = null;
     const at = { x: rig.pos.x, z: rig.pos.z };
     world = createSurface(scene, at, { x: at.x - Math.sin(cam.yaw) * 10, z: at.z - Math.cos(cam.yaw) * 10 }); // the raft lies beyond the fish, in view
@@ -1251,6 +1266,7 @@ export async function start(saved = {}) {
     for (const h of foes.hooks) most('hook', nearBy(h, 14));
     if (guard && !guard.done) most(guard.kind, nearBy(guard.pos, 30));
     if (mason && !mason.done) most('mason', nearBy(mason.worldPos, 30)); // the Mason on the Workbench: his clay pots
+    if (benched && !benched.done) most('lamplighter', nearBy(benched.pos, 30)); // the benched Lamplighter, brought by the Workbench: his celesta
     if (sum) most('sum', sum.state.awake ? 1 : 0.35 * nearBy(world.hall, 40));
     bloom?.cast(most, nearBy);
     kelp?.cast(most, nearBy);
@@ -1989,6 +2005,7 @@ export async function start(saved = {}) {
     mk('dev-mason', 'Fight the Mason', () => { if (mason) { masonClear(); return 'The Mason and his ground are gone.'; } return fresh(); });
     mk('dev-mason-half', 'The Mason, jar half broken', () => fresh() || (mason.debug.squeezeTo(0.5), null));
     mk('dev-mason-naked', 'The Mason, naked', () => { const no = fresh(); if (no) return no; masonPut(7); mason.debug.naked(); return null; });
+    mk('dev-lamplighter', 'Bring the Lamplighter', () => lampBuild()); // (benched: in no band; he hangs 14 m ahead and lives his fight, keeping no rift)
     mk('dev-mason-two', 'The Mason, phase two', () => fresh() || (mason.debug.phase2(), null));
     mk('dev-mason-stone', `Go to a spare Mason’s stone, with ${BRIBE.price} discs`, () => { const no = mason ? null : masonBuild(); if (no) return no; if (mason.done) return mason.bribed ? 'He has taken his bribe already.' : 'He is beaten already.';
       if (discs.count < BRIBE.price) discs.give(BRIBE.price - discs.count); const P = masonStone.plan, a = P.yaw + Math.PI, R = masonStone.debug.R + 9, x = P.x + Math.sin(a) * R, z = P.z + Math.cos(a) * R;
@@ -2566,6 +2583,7 @@ export async function start(saved = {}) {
       const charged = run.charge >= 1, blow = guard?.ram(rig.snout, charged ? LENGTH.charge.blows : 1);
       if (blow && blow.bounced) { rig.dashT = 0; run.kick = 0.5; } // it shrugged the ram off
       else if (blow) hits.push(blow);
+      const lblow = benched?.ram(rig.snout, charged ? LENGTH.charge.blows : 1); if (lblow && lblow.bounced) { rig.dashT = 0; run.kick = 0.5; } else if (lblow) hits.push(lblow); // (the benched Lamplighter, if the Workbench brought him)
       const mblow = mason?.ram(rig.snout, charged ? LENGTH.charge.blows : 1); // the Mason (mason.js): his jar rings and turns it; bare, or half out for a bait, it hurts him
       if (mblow && mblow.bounced) { rig.dashT = 0; run.kick = 0.5; } else if (mblow) hits.push(mblow);
       if (hits.length) {
@@ -2687,6 +2705,7 @@ export async function start(saved = {}) {
       Object.assign(sctx, { rig, pos: rig.pos, joints: rig.joints, pieces: foes.pieces, total: bodyMetres() - 0.05, focus, time: world.time.value, playing: run.state === 'play' });
       sum?.update(dt, sctx); guard?.update(dt, sctx);
     }
+    basin?.update(dt, rig.pos); // (its broken columns coming down, and the copy of the band the fish is in)
     bribeStep(dt);
     masonStep(dt);
     if (hitView.on) hitView.draw(guard && guard.shapes ? guard.shapes(sctx) : []); // the testing tool: what the fight believes, drawn over the picture
@@ -2816,7 +2835,7 @@ export async function start(saved = {}) {
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
     get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
-    crater, CRATER, interact, interactOffer, INTERACT, track, TRACK, setDev, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
+    crater, CRATER, interact, interactOffer, INTERACT, track, TRACK, setDev, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get basin() { return basin; }, BASIN, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read

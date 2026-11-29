@@ -1,10 +1,14 @@
-// The keeper of a rift. Each band's rift is kept by one creature, and the way down stays shut until it has
-// been dealt with. The four differ, and each is a place to use one of the fish's tools:
-//   band 1  the Keeper       armoured; a fight to be read, blow by blow          ram a leg while it is open, then ram it again or go round it; four legs
+// The keeper of a rift. Each band's rift is kept by one creature, and the way down stays shut until it has been dealt with. Since the swap of 29 Nov
+// (the owner's brief, batch 3) the order is:
+//   band 1  the Mason        mason.js: an octopus in a jar; the shield fight      coil round the jar to crack it, ram him bare on his run; a shed tail as bait; or bribe him (40 discs)
 //   band 2  the Shearer      a fight of lines and stillness                       ram its flank while it is spent or stuck (a row of teeth each); wrap the saw to snap it
-//   band 3  the Lamplighter  hangs over the rift and lunges; takes a bait first  ram or wrap it while its lamp is out
+//   band 3  the Keeper       a giant crab in an open basin of columns (basin.js); a fight to be read, blow by blow; ram a leg while it is open, then ram it again or go round it; four legs.
+//                            Its great claw breaks the columns that hide a fish, so cover shrinks as the fight goes on
 //   band 4  the Warden       an eel circling the mouth that tightens on a fish   ram its head, or bait the head out and wrap it
-// Any of them can be beaten by rams alone, so a short body is never stuck.
+//   band 5  the Sum          boss.js: the palace's wall, made of oarfish tails
+// The Lamplighter (an angler grown huge: hangs over a rift and lunges, takes a bait first; ram or wrap it while its lamp is out) is benched: in no band,
+// kept whole here, and made only by the Workbench (Bring the Lamplighter), so bringing him back is placing him somewhere.
+// Any of them can be beaten by a short body: the Shearer, the Keeper and the Warden by rams alone; the Mason by a shed tail as bait and a ram (mason.js).
 
 import * as THREE from 'three';
 import { canWrap } from './world.js';
@@ -13,7 +17,10 @@ import { make, paintOf } from './npc.js';
 import { fishBody, struck as takes, gap, pushOut as pushFrom, onSeg as onLeg, FISH } from './shapes.js';
 import { createSeal, SEAL } from './seal.js';
 
-const KINDS = ['keeper', 'shearer', 'lamplighter', 'warden'];
+// Which keeper this file makes for each band (bands from 0). The first band's is the Mason (mason.js, made by main.js); the 5th's is the Sum (boss.js).
+// The Lamplighter is benched (the owner, 29 Nov): in no band, his fight, model, music and library entry kept, made only by the Workbench (`kind`, `at`).
+const KINDS = [null, 'shearer', 'keeper', 'warden'];
+export const BENCHED = ['lamplighter'];
 // The Keeper's fight, made the way a Souls boss is. Every blow is shown before it lands, lands where it was aimed and not where the fish has got to,
 // takes whatever part of the body is still there (the part nearest the tail, so a dash that carries the head clear does not save what trails), and
 // leaves the Keeper open for a moment. Its shell turns a ram. What can be hurt is its legs, and only while it is open: a ram numbs a leg; a second
@@ -63,6 +70,24 @@ export const KEEPER_FIGHT = {
   bait: { reach: 8, walk: 3.4, feed: 3.4, near: 2.7, most: 6 }, // near: how close it must get to eat; most: how long it will try to get to one. A tail lying where it cannot get that close (past its leash, or out over the rift) it leaves, and does not go for again
 };
 const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// The Keeper as the giant of the 3rd band (KEEPER_BASIN in world.js, `scale` 1.4): the same fight, blow by blow, with every distance, height and speed in it
+// `k` times as great (his reach, his steps, his stomp, his run, how far off he takes up with a fish and how far off he watches it) and every time as it was
+// (each wind-up, rest and opening as long as before, so the fight reads as it always did). His ground's `leash` and `edge` are the basin's. What the
+// fish must do does not grow: a ram still lands within `leg.reach` of his skin (his legs are k times as thick, so they are easier to find), and how many
+// segments a blow takes is the same. Speeds grow with him (a leg k times as long, stepping as often), except the run of his charge, which grows by
+// the square root of k (`run`: a crab k times as big could run k times as fast, and the fish could no longer get out of its way: see PROGRESS.md).
+export function keeperFight(k = 1, ground = null) {
+  const F = KEEPER_FIGHT; if (k === 1 && !ground) return F; const m = (v) => v * k;
+  return { ...F, near: m(F.near), leash: ground ? ground.leash : m(F.leash), edge: ground ? ground.edge : m(F.edge), walk: F.walk.map(m), close: m(F.close),
+    slam: { ...F.slam, reach: m(F.slam.reach), step: m(F.slam.step), high: m(F.slam.high), shock: m(F.slam.shock), shockHigh: m(F.slam.shockHigh) },
+    sweep: { ...F.sweep, reach: m(F.sweep.reach), low: m(F.sweep.low) }, jab: { ...F.jab, reach: m(F.jab.reach) },
+    charge: { ...F.charge, from: m(F.charge.from), to: m(F.charge.to), speed: F.charge.speed * Math.sqrt(k), slack: m(F.charge.slack) },
+    dig: { ...F.dig, speed: m(F.dig.speed), burst: m(F.dig.burst), high: m(F.dig.high) },
+    stomp: { ...F.stomp, under: m(F.stomp.under), high: m(F.stomp.high), lift: m(F.stomp.lift), spike: m(F.stomp.spike) },
+    leg: { ...F.leg, room: m(F.leg.room), knock: m(F.leg.knock), lifted: m(F.leg.lifted) }, haul: { ...F.haul, topple: m(F.haul.topple), pull: m(F.haul.pull) },
+    shed: { ...F.shed, reach: m(F.shed.reach), high: m(F.shed.high), bait: m(F.shed.bait) }, wave: { ...F.wave, far: m(F.wave.far), near: m(F.wave.near) },
+    awake: m(F.awake), watch: m(F.watch), view: m(F.view), bait: { ...F.bait, reach: m(F.bait.reach), walk: m(F.bait.walk), near: m(F.bait.near) }, k };
+}
 
 // The Shearer's fight. Where the Keeper's is about where a body lies round it, this one is about lines, and about holding still.
 // It feels the water a fish moves. Winding up, its line (drawn on the water) follows a tail that is moving, and slides off one that is not: hold still and
@@ -81,12 +106,15 @@ export const SHEARER_FIGHT = {
   bait: 10, front: 1.0, stun: 1.5, snap: 2, // front: how far round from dead ahead, in radians, the saw still turns a ram
 };
 
-export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SEAL.looks[0] } = {}, game) {
-  const kind = KINDS[floor], tint = paintOf(floor);
+// opts.kind and opts.at: a keeper made away from its rift, by the Workbench (the benched Lamplighter: `at` { x, z } is where it lives, and it keeps no seal)
+// opts.cover: what stands in the Keeper's basin (basin.js): it hides a fish, and its great claw breaks it
+export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SEAL.looks[0], kind: asked = null, at = null, cover = null } = {}, game) {
+  const kind = asked || KINDS[floor], tint = paintOf(floor), sealed = !at; if (!kind) throw new Error(`guards.js makes no keeper for band ${floor + 1}`);
   const rand = rng(seed * 61 + floor * 311 + 7), rr = (a, b) => a + (b - a) * rand();
   const rift = world.rift, T = world.size; // T: how far across this world is (the first band is wider than the others)
-  // where it lives: over the middle of the rift, or, for the Keeper, which walks, on the shelf at the near edge
-  const well = kind === 'keeper' ? { x: rift.x - rift.nx * 24, y: rift.y, z: rift.z - rift.nz * 24 } : world.goal, Y0 = well.y; // the level of the shelf at the rift's edge
+  // where it lives: over the middle of the rift, or, for the Keeper, which walks, the middle of the band's keeper's ground (world.keeperGround: the 3rd
+  // band's basin) at the level of the shelf at the rift's edge; or, made by the Workbench, where it was put
+  const kg = world.keeperGround, well = at ? { x: at.x, y: world.height(at.x, at.z), z: at.z } : kind === 'keeper' ? { x: kg ? kg.x : rift.x - rift.nx * 24, y: rift.y, z: kg ? kg.z : rift.z - rift.nz * 24 } : world.goal, Y0 = well.y;
   const root = new THREE.Group(); scene.add(root);
   const trash = [];
   const keep = (o) => { trash.push(o); return o; };
@@ -96,9 +124,11 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
   const warn = sprite('#ff7f96', 1), lure = actor.parts.glow || null; // the Lamplighter's lamp comes with it
   const rig = actor.rig || null, was = new THREE.Vector3(), fishWas = new THREE.Vector3(); // the Keeper walks on its own legs (crab.js): it is told where it is, and stands there as its feet find the ground
   // the seal over the rift while its keeper lives (seal.js): only the picture of it; what keeps the fish out is pushOut, below
-  let seal = createSeal(root, world, { floor, look });
+  const noSeal = () => ({ update() {}, dispose() {}, gone() {}, state: { gone: true, shut: false }, group: null }); // (made away from a rift: nothing to seal)
+  let seal = sealed ? createSeal(root, world, { floor, look }) : noSeal();
   // what it has left, as beads over its back
-  const F = KEEPER_FIGHT, Z = SHEARER_FIGHT, HP = { keeper: F.legs, shearer: Z.rows, lamplighter: 3, warden: 4 }[kind];
+  const K = kind === 'keeper' ? (kg?.ground?.scale || 1) : 1, F = kind === 'keeper' ? keeperFight(K, kg?.ground?.scale ? kg.ground : null) : KEEPER_FIGHT, Z = SHEARER_FIGHT, HP = { keeper: F.legs, shearer: Z.rows, lamplighter: 3, warden: 4 }[kind];
+  if (kind === 'keeper' && K !== 1) mesh.scale.multiplyScalar(K); // the giant (crab.js reads its size from its own scale every frame: its legs, claws and the shapes its blows are judged by grow with it)
   const beadGeo = keep(new THREE.SphereGeometry(0.16, 6, 5)), beadMat = keep(new THREE.MeshBasicMaterial({ color: '#f2faf7' })); // in the fog like the rest of it: unfogged, the four beads showed from across the band, a marker to the Keeper
   const beads = Array.from({ length: HP }, () => { const b = new THREE.Mesh(beadGeo, beadMat); root.add(b); return b; });
   // the warden's body
@@ -112,7 +142,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
   let yaw = 0, bait = null;
   const target = { x: 0, y: 0, z: 0, room: { keeper: F.leg.room, shearer: 0.55, lamplighter: 0.8, warden: 0.6 }[kind], orbit: 1.2, fit: 0.7, can: false, left: 1, threat: 1, progress: 0, arcStart: 0, arcSign: 1, sweep: 1 };
   const set = (state, t = 0) => { S.state = state; S.t = S.T = t; if (state !== 'tired') S.stuck = false; }; // T: how long it was given, so a pose can tell how far through it is
-  const HOME = { keeper: [8.6, 3.6], shearer: [11, 2.6], lamplighter: [0, 3.4], warden: [4.2, 1.6] }[kind]; // distance from the middle of where it lives, height over the shelf
+  const HOME = { keeper: [8.6 * K, 3.6 * K], shearer: [11, 2.6], lamplighter: [0, 3.4], warden: [4.2, 1.6] }[kind]; // distance from the middle of where it lives, height over the shelf
   pos.set(well.x + Math.sin(S.ang) * HOME[0], Y0 + HOME[1], well.z + Math.cos(S.ang) * HOME[0]);
   if (kind === 'warden') slabs.forEach((s, i) => s.p.set(well.x + Math.sin(S.ang - (i + 1) * 0.24) * S.R, pos.y, well.z + Math.cos(S.ang - (i + 1) * 0.24) * S.R));
 
@@ -191,11 +221,11 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
   function ram(snout, power = 1) { // power: how many blows this one counts for
     if (kind === 'keeper') return ramKeeper(snout, power);
     if (kind === 'shearer') return ramShearer(snout, power);
-    if (S.done || snout.distanceTo(pos) > { keeper: 2.1, shearer: 1.5, lamplighter: 1.9, warden: 1.3 }[kind]) return null;
+    if (S.done || snout.distanceTo(pos) > { shearer: 1.5, lamplighter: 1.9, warden: 1.3 }[kind]) return null;
     if (S.stun > 0.3 && S.flash > 0.2) return null; // one ram, one blow
     if (!vulnerable()) { S.stun = 0.4; S.flash = 0.5; game.event('clang', pos); return { kind: 'guard', pos: pos.clone(), food: 0, bounced: true }; } // lit, the Lamplighter shrugs it off
     if (kind === 'warden') S.spin *= -1;
-    for (let i = 0; i < power && !S.done; i++) hurt({ keeper: 1.6, shearer: 1.5, lamplighter: 1.2, warden: 1.3 }[kind]);
+    for (let i = 0; i < power && !S.done; i++) hurt({ shearer: 1.5, lamplighter: 1.2, warden: 1.3 }[kind]);
     return { kind: 'guard', pos: pos.clone(), food: 0 };
   }
   const tailNear = (ctx, reach) => { const J = ctx.joints, N = J.length - 1; for (let j = Math.ceil(N * 0.4); j <= N; j++) if (J[j].distanceTo(pos) < reach) return j; return -1; };
@@ -222,7 +252,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
   // the Keeper on its ground: it walks, round what stands, no farther from the middle of its ground than its leash and never out over the rift
   const hold = () => { const dx = pos.x - W.x, dz = pos.z - W.z, d = Math.hypot(dx, dz); if (d > F.leash) { pos.x = W.x + dx / d * F.leash; pos.z = W.z + dz / d * F.leash; }
     const inn = rift.in(pos.x, pos.z) + F.edge; if (inn > 0) { pos.x -= rift.nx * inn; pos.z -= rift.nz * inn; } };
-  const move = (dt) => { const x0 = pos.x, z0 = pos.z; pos.addScaledVector(vel, dt); world.steer(pos, 1.2); hold(); pos.y = damp(pos.y, world.height(pos.x, pos.z) + HOME[1], 3, dt); return Math.hypot(pos.x - x0, pos.z - z0); };
+  const move = (dt) => { const x0 = pos.x, z0 = pos.z; pos.addScaledVector(vel, dt); world.steer(pos, 1.2 * K); hold(); pos.y = damp(pos.y, world.height(pos.x, pos.z) + HOME[1], 3, dt); return Math.hypot(pos.x - x0, pos.z - z0); };
   const walk = (dt, to, speed) => { v.subVectors(to, pos).setY(0); const d = v.length(); if (d > 1e-3) vel.lerp(v.multiplyScalar(speed / d), 1 - Math.exp(-3 * dt)); move(dt); return d; };
   const turnTo = (dt, a, rate) => { yaw += clamp(wrapPi(a - yaw), -rate * dt, rate * dt); };
   const struckAt = (ctx, test) => { const J = ctx.joints; for (let j = J.length - 1; j >= 0; j--) if (test(J[j])) return j; return -1; }; // whatever part of the body is in a blow's way: the part nearest the tail (the Shearer's swipe)
@@ -231,7 +261,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
   const blow = { t: 'cap', a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0, role: 'blow' }, slamAt = { t: 'prism', a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0, y0: 0, h: 0, role: 'blow' }, shock = { t: 'prism', a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0, y0: 0, h: 0, role: 'blow' }, burst = { t: 'prism', a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0, y0: 0, h: 0, role: 'blow' };
   // the great claw coming down at `at` (on the bed): where its hand and fingers will be, stood up from the bed to `high`, and the jolt where the fingers hit
   // (before the blow, `at` is where it is aimed, and the crab will take a step toward it first if it is far: the shape is worked out for where it will stand)
-  const stepTo = (at, out) => { out.set(at.x - pos.x, 0, at.z - pos.z); const far = out.length(); return out.multiplyScalar(far > F.slam.step ? Math.min(far - F.slam.step, 1.4) / far : 0); }, STEP = new THREE.Vector3(), AT2 = new THREE.Vector3();
+  const stepTo = (at, out) => { out.set(at.x - pos.x, 0, at.z - pos.z); const far = out.length(); return out.multiplyScalar(far > F.slam.step ? Math.min(far - F.slam.step, 1.4 * K) / far : 0); }, STEP = new THREE.Vector3(), AT2 = new THREE.Vector3();
   const slamShape = (at, now) => { if (now) rig.strike(true, at, 0.6, blow); else { stepTo(at, STEP); rig.landing(true, AT2.copy(at).sub(STEP), 0.6, blow); blow.a.add(STEP); blow.b.add(STEP); } const bed = world.height(at.x, at.z); slamAt.a.copy(blow.a); slamAt.b.copy(blow.b); slamAt.r = blow.r; slamAt.y0 = bed - 0.5; slamAt.h = F.slam.high + 0.5;
     shock.a.copy(blow.b); shock.b.copy(blow.b); shock.r = F.slam.shock; shock.y0 = world.height(blow.b.x, blow.b.z) - 0.5; shock.h = F.slam.shockHigh + 0.5; return slamAt; };
   const burstShape = () => { const bed = world.height(pos.x, pos.z); burst.a.copy(pos); burst.b.copy(pos); burst.r = (SOL[0] && SOL[0].rx || rig.SHELL.r[0]) + F.dig.burst; burst.y0 = bed - 0.5; burst.h = F.dig.high + 0.5; return burst; };
@@ -305,7 +335,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
       const J = ctx.joints, N = J.length - 1, raging = S.lost >= F.rage, q = raging ? F.haste : 1, speed = F.walk[raging ? 1 : 0], rate = F.turn[raging ? 1 : 0];
       let nj = 0, nd = 1e9; for (let j = 0; j <= N; j++) { const d = Math.hypot(J[j].x - pos.x, J[j].z - pos.z); if (d < nd) { nd = d; nj = j; } } // the part of the body nearest it: that is what it goes for
       const P = J[nj], bearing = Math.atan2(P.x - pos.x, P.z - pos.z), off = wrapPi(bearing - yaw), k = S.T > 0 ? clamp(1 - S.t / S.T, 0, 1) : 0;
-      const engaged = awake && nd < F.near && Math.hypot(P.x - W.x, P.z - W.z) < F.leash + 7;
+      const engaged = awake && nd < F.near && Math.hypot(P.x - W.x, P.z - W.z) < F.leash + 7 * K;
       S.jabT -= dt; S.chargeT -= dt; S.digT -= dt; S.jabbed -= dt;
       if (S.state !== 'dig' && S.state !== 'under' && S.state !== 'rise') S.sink = Math.max(0, S.sink - 5 * dt);
       // a shed tail is a parry: whatever it was winding up for, it leaves it and goes to eat
@@ -317,10 +347,19 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
       { const c = clamp((F.wave.far - nd) / (F.wave.far - F.wave.near), 0, 1); S.wave.up = awake && nd < F.wave.far ? lerp(0.5, 1, c) : 0; S.wave.hz = S.state === 'stalk' && engaged && S.cool > 0 && S.cool <= F.wave.warn ? F.wave.frantic : lerp(F.wave.slow, F.wave.quick, c); }
       if (S.state === 'stalk' && S.under > F.belly.linger && S.bellyT <= 0 && !S.held) { set('heave', F.belly.tell * q); S.danger = 0.9; game.event('windup', pos); } // a body has lingered under it: it heaves itself up to drop its weight
       if (S.state === 'stalk') { // it turns to the body and closes with it, and picks its blow by where the body lies
+        S.smash = null; // (a blow at a column that was broken off, by a bait or a hurt, is forgotten)
         turnTo(dt, bearing, rate * lameTurn); if (nd > F.close) walk(dt, P, speed); else { vel.multiplyScalar(Math.exp(-6 * dt)); move(dt); }
         let below = null, bd = 1e9; for (const c of BODY) { const m = v2.copy(c.a).lerp(c.b, 0.5), d = Math.hypot(m.x - pos.x, m.z - pos.z); if (d < F.stomp.under && m.y - world.height(m.x, m.z) < F.stomp.high && d < bd) { bd = d; below = below || new THREE.Vector3(); below.copy(m); } } // a body under it: out of the great claw's reach
+        const hid = cover && !below && engaged ? cover.hidden(pos, P) : null; S.hidden = hid ? (hid.standing !== undefined ? `column ${hid.id}` : `fragment ${hid.id}`) : '';
         if (!engaged) set('idle');
         else if (below) { if (S.cool <= 0 && S.stompT <= 0 && !S.held) stomp(below, q); } // under it, the claws cannot get at it: it stomps
+        else if (hid) { // (basin.js) the part it goes for is hidden behind cover: it cannot aim at it. A standing column in its great claw's reach it breaks with
+          // its slam, told as every slam is (the wind-up, its eyes on the spot, the footprint on the bed); a fish behind it takes the cost only if the claw reaches it.
+          // Hidden behind a fragment, or a column out of reach, it keeps walking at the fish, round what is in the way (world.steer)
+          if (nd <= F.close) walk(dt, P, speed);
+          if (S.cool <= 0 && hid.standing) { const c = cover.at(hid, pos), d = Math.hypot(c.x - pos.x, c.z - pos.z);
+            if (d < F.slam.reach + hid.solid.r) { S.last = 'slam'; S.once = false; S.smash = hid; aim.set(c.x, world.height(c.x, c.z), c.z); set('slam', F.slam.wind * q * (clawSide ? F.lame.slow : 1)); game.event('windup', pos); game.event('smashwind', aim); } }
+        }
         else if (S.cool <= 0) {
           let lying = 0; for (let j = 0; j <= N; j++) { const dx = J[j].x - pos.x, dz = J[j].z - pos.z; if (Math.hypot(dx, dz) < F.sweep.reach && J[j].y < pos.y + F.sweep.low && Math.abs(wrapPi(Math.atan2(dx, dz) - yaw)) < 1.6) lying++; }
           const begin = (what, t) => { S.last = what; S.once = false; aim.copy(P); set(what, t); if (what === 'slam' || what === 'dig') game.event('windup', pos); }; // its biggest blows have a fill to them
@@ -333,7 +372,8 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
       }
       else if (S.state === 'slam') { // the great claw goes up. For the first part of that it still follows the body; then it is aimed, and the mark shows where
         warnSize = 2.6; S.danger = 0.8;
-        if (k < F.slam.aim) { aim.copy(P); turnTo(dt, bearing, 5); }
+        if (S.smash) turnTo(dt, Math.atan2(aim.x - pos.x, aim.z - pos.z), 5); // (on a column: it stays on the column)
+        else if (k < F.slam.aim) { aim.copy(P); turnTo(dt, bearing, 5); }
         v.subVectors(aim, pos).setY(0); const d = v.length(); if (d > F.slam.reach) aim.set(pos.x + v.x * F.slam.reach / d, 0, pos.z + v.z * F.slam.reach / d);
         aim.y = world.height(aim.x, aim.z); vel.multiplyScalar(Math.exp(-6 * dt)); move(dt);
         if (k >= F.slam.aim) { slamShape(aim, false); markCaps(slamAt, shock); } // the mark is the claw's own footprint, and the jolt where its fingers will hit
@@ -376,7 +416,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
       else if (S.state === 'fetch') { // to the bait, by the shortest way
         if (!bait || bait.dead || bait.life < 0.4) { bait = null; set('stalk'); }
         else if (Math.hypot(bait.pos.x - W.x, bait.pos.z - W.z) > F.leash + F.bait.near || rift.in(bait.pos.x, bait.pos.z) + F.edge > F.bait.near || S.t < -F.bait.most) { spurned.add(bait); bait = null; set('stalk'); } // out of its ground, or it has been at it too long: it gives up, and that one it will not go for again
-        else { bait.life = Math.max(bait.life, 0.9); turnTo(dt, Math.atan2(bait.pos.x - pos.x, bait.pos.z - pos.z), rate * 1.5); if (walk(dt, bait.pos, F.bait.walk) < 2.7) { vel.set(0, 0, 0); set('feed', F.bait.feed); } }
+        else { bait.life = Math.max(bait.life, 0.9); turnTo(dt, Math.atan2(bait.pos.x - pos.x, bait.pos.z - pos.z), rate * 1.5); if (walk(dt, bait.pos, F.bait.walk) < F.bait.near) { vel.set(0, 0, 0); set('feed', F.bait.feed); } }
       }
       else if (S.state === 'feed') { if (bait && !bait.dead) bait.life = Math.max(bait.life, 0.5); if (S.t <= 0) { if (bait) bait.life = 0.2; bait = null; set('stalk'); S.cool = 0.5; } } // both claws at its mouth: open
       else if (S.state === 'dig') { warnSize = 2; S.sink = Math.min(1, S.sink + dt / F.dig.down); vel.set(0, 0, 0); if ((S.puffT -= dt) <= 0) { S.puffT = 0.08; silt(pos, 2, 2.4); } if (S.t <= 0) set('under', rr(F.dig.under[0], F.dig.under[1])); } // it shuffles itself down into the sand
@@ -390,15 +430,18 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
         if (S.t <= 0) { world.steer(pos, 1.2); hold(); struckShow(burstShape()); const j = hitBy(burst); if (j >= 0 && game.bite(F.dig.cost, j, pos)) S.bites++; // its shell, coming up
           game.event('slam', pos); silt(pos, 10, 3); yaw = bearing; set('rest', F.dig.rest * q); }
       }
-      else { // nobody near: its round
-        S.ang += dt * 0.17; aim.set(W.x + Math.sin(S.ang) * HOME[0], 0, W.z + Math.cos(S.ang) * HOME[0]); aim.y = world.height(aim.x, aim.z) + HOME[1]; // over the ground as it lies, not at one height
+      else { // nobody near: its round (in the basin, it wanders: to a spot of its basin and on to the next, every `roam` seconds or when it gets there)
+        if (cover) { if (!S.roam || (S.roamT -= dt) <= 0 || Math.hypot(W.x + S.roam.x - pos.x, W.z + S.roam.z - pos.z) < 2.5) { const a = rand() * 6.28, r = rr(0.25, 0.8) * F.leash; S.roam = { x: Math.sin(a) * r, z: Math.cos(a) * r }; S.roamT = rr(8, 13); }
+          aim.set(W.x + S.roam.x, 0, W.z + S.roam.z); }
+        else { S.ang += dt * 0.17; aim.set(W.x + Math.sin(S.ang) * HOME[0], 0, W.z + Math.cos(S.ang) * HOME[0]); }
+        aim.y = world.height(aim.x, aim.z) + HOME[1]; // over the ground as it lies, not at one height
         v.subVectors(aim, pos).setY(0); const d = v.length();
         // Walking straight at a wall of things it is pushed straight back, and gets nowhere. So if it has got nowhere for a while it turns
         // aside and walks along the wall, one way and then, if that was no good, the other, until it is past it.
         watch.t += dt; if (watch.t > 2.5) { if (d > 3 && Math.hypot(pos.x - watch.p.x, pos.z - watch.p.z) < 0.7) { watch.side = watch.side > 0 ? -1 : 1; watch.dodge = 3.2; } watch.p.copy(pos); watch.t = 0; }
         if (watch.dodge > 0) { watch.dodge -= dt; v.applyAxisAngle(UP, watch.side * 1.35); }
-        if (d > 1e-3) vel.lerp(v.multiplyScalar(1.5 / d), 1 - Math.exp(-2 * dt));
-        pos.addScaledVector(vel, dt); world.steer(pos, 1.2); // round a column, not through it
+        if (d > 1e-3) vel.lerp(v.multiplyScalar(1.5 * K / d), 1 - Math.exp(-2 * dt));
+        pos.addScaledVector(vel, dt); world.steer(pos, 1.2 * K); // round a column, not through it
         pos.y = damp(pos.y, world.height(pos.x, pos.z) + HOME[1], 3, dt);
         const face = awake && pos.distanceTo(fish) < F.watch ? Math.atan2(fish.x - pos.x, fish.z - pos.z) : Math.atan2(pos.x - W.x, pos.z - W.z); // it watches a fish that is near; otherwise it looks out from its ground
         yaw += wrapPi(face - yaw) * (1 - Math.exp(-2.4 * dt));
@@ -518,14 +561,18 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
       const id = S.done || S.stun > 0 ? '' : st === 'slam' || st === 'sweep' || st === 'sweeping' || st === 'jab' || st === 'stuck' || st === 'feed' ? st : st === 'run' ? 'charge' : st === 'rest' ? (S.jabbed > 0 ? 'jabbed' : 'spent') : '';
       rig.walker.legs.forEach((l, i) => { l.lame = S.leg[i] === 1; l.cracked = S.leg[i] === 3 || S.leg[i] === 1; l.raised = !!S.stomp && S.stomp.leg === i && (st === 'stomp' || st === 'stomped'); });
       rig.update(dt, { x: pos.x, z: pos.z, yaw, vx: (pos.x - was.x) * kk, vz: (pos.z - was.z) * kk, ground: world.footing, floor: S.sink > 0.05 ? undefined : world.footing(v.set(pos.x, 0, pos.z)).y, time: ctx.time,
-        wary: awake && !S.done ? clamp(1.3 - close / 11, 0, 1) : 0, look: fish, act: id ? { id, k, at: st === 'feed' && bait ? bait.pos : aim } : null,
+        wary: awake && !S.done ? clamp(1.3 - close / (11 * K), 0, 1) : 0, look: fish, act: id ? { id, k, at: st === 'feed' && bait ? bait.pos : aim } : null,
         tuck: !S.done && st === 'charge', stun: S.stun > 0, limp: S.done, sink: S.sink, rage: S.lost >= F.rage, list: S.list, wave: S.wave, heave: st === 'heave' ? 1 : 0, drop: st === 'drop' || st === 'grounded' ? 1 : 0 }); // (rage: only so that it can be seen to rage)
       const clear = pos.y - (rig.walker.body.ground + HOME[1]) - 0.7; if (clear > 0 && !S.done) mesh.position.y += clear; // lifted off the ground, it is drawn where it is
       mesh.updateMatrix(); solidsNow();
       // The blows, judged against the crab as it is now drawn: what lands this frame, and what is sweeping or running through the water
       if (S.pending === 'slam') { slamShape(aim, true); const j = Math.max(hitBy(slamAt), hitBy(shock)); struckShow(slamAt); struckShow(shock); // the claw as it lands, and where its fingers hit the bed
         if (j >= 0) { aim.y = BODY.find((c) => c.j === j).b.y - 0.2; rig.strike(true, aim, 0.6, blow); if (game.bite(F.slam.cost, j, pos)) S.bites++; } // it closes on the body if the body is there; if not, it goes into the bed
-        game.event('slam', aim); silt(shock.a, 8); }
+        game.event('slam', aim); silt(shock.a, 8);
+        if (cover) { for (const c of cover.columns) { if (!c.standing) continue; const p = cover.at(c, pos); v2.set(p.x, 0, p.z); // (basin.js) what its claw comes down on breaks: the column it was aimed at, and any other the claw lands on
+            const ax = blow.a.x, az = blow.a.z, bx = blow.b.x - ax, bz = blow.b.z - az, l2 = bx * bx + bz * bz || 1, t = clamp(((p.x - ax) * bx + (p.z - az) * bz) / l2, 0, 1), dd = Math.hypot(p.x - ax - bx * t, p.z - az - bz * t);
+            if (c === S.smash || dd < blow.r + c.solid.r) { cover.smash(c, pos); S.broke = (S.broke || 0) + 1; } }
+          S.smash = null; } }
       else if (S.pending === 'stomp' && S.stomp) { let spike = null; for (const sh of SOL) if (sh.leg === S.stomp.leg) spike = sh; stompShape(); if (spike) { stompAt.a.copy(spike.b).setY(stompAt.a.y); stompAt.b.copy(spike.b).setY(stompAt.a.y); } // the spike as it is drawn, driven down
         struckShow(stompAt); const j = hitBy(stompAt); if (j >= 0 && game.bite(F.stomp.cost, j, pos)) S.bites++; S.stomp.stuck = F.stomp.stuck; silt(S.stomp.at, 6, 2); game.event('stomp', S.stomp.at); }
       else if (S.pending === 'drop') { dropShape(); struckShow(dropAt); const j = hitBy(dropAt); if (j >= 0 && game.bite(F.belly.cost, j, pos)) S.bites++; silt(pos, 14, 3.2); game.event('slam', pos); S.under = 0; S.bellyT = F.belly.every; }
@@ -545,9 +592,9 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
       if (!S.done) mesh.rotation.z = S.stun > 0 ? 0.35 * Math.sin(ctx.time * 16) : 0;
     }
     mat.emissiveIntensity = 0.12 + 0.9 * S.flash;
-    warn.position.copy(pos).y += kind === 'keeper' ? 2.4 : 0.6; // over the Keeper's back, where it can be seen from above warn.scale.setScalar(Math.max(0.01, warnSize * (1 + 0.15 * Math.sin(ctx.time * 30)))); warn.visible = warnSize > 0 && !S.done;
+    warn.position.copy(pos).y += kind === 'keeper' ? 2.4 * K : 0.6; // over the Keeper's back, where it can be seen from above warn.scale.setScalar(Math.max(0.01, warnSize * (1 + 0.15 * Math.sin(ctx.time * 30)))); warn.visible = warnSize > 0 && !S.done;
     if (lure) { const lit = !S.done && S.state !== 'dim' && S.stun <= 0; lure.scale.setScalar(damp(lure.scale.x, lit ? (S.state === 'windup' ? 5 : 3) : 0.4, 8, dt)); }
-    beads.forEach((b, i) => { b.visible = !S.done && i < S.hp && !(S.sink > 0.5); b.position.set(pos.x + (i - (HP - 1) / 2) * 0.5, pos.y + (kind === 'keeper' ? 3 : 2.1), pos.z); });
+    beads.forEach((b, i) => { b.visible = !S.done && i < S.hp && !(S.sink > 0.5); b.position.set(pos.x + (i - (HP - 1) / 2) * 0.5 * K, pos.y + (kind === 'keeper' ? 3 * K : 2.1), pos.z); });
     seal.update(dt, ctx, S.done); // it opens when the keeper falls (the Mason, who takes a bribe, is mason.js)
 
     S.wrap = null;
@@ -563,8 +610,8 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
   // (The crab took a bribe on the first band until the swap of 29 Nov: the Mason takes it now, mason.js; no keeper here takes one.)
   // while the keeper lives the rift is sealed: the ledges can be swum over, but nothing goes down between the walls (seal.js draws it)
   function pushOut(p, radius) {
-    if (kind === 'keeper' && SOL.length && S.sink < 0.5 && Math.abs(p.x - pos.x) < 7 && Math.abs(p.z - pos.z) < 7) for (let pass = 0; pass < 2; pass++) for (const sh of SOL) pushFrom(sh, p, FISH.head); // the Keeper is solid: its shell and legs turn the head aside
-    if (S.done) return;
+    if (kind === 'keeper' && SOL.length && S.sink < 0.5 && Math.abs(p.x - pos.x) < 7 * K && Math.abs(p.z - pos.z) < 7 * K) for (let pass = 0; pass < 2; pass++) for (const sh of SOL) pushFrom(sh, p, FISH.head); // the Keeper is solid: its shell and legs turn the head aside
+    if (S.done || !sealed) return;
     const top = rift.ledgeY + 0.5 + radius;
     if (p.y < top && rift.in(p.x, p.z) > rift.ledge - 0.3) p.y = top;
   }
@@ -572,7 +619,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
   // thick the body is there, and each is turned out of the shell and the legs. The trail is kept, so a body pushed to one side of a leg stays on that side.
   function bend(items, radiusOf) {
     if (kind !== 'keeper' || !SOL.length || S.sink >= 0.5) return;
-    for (let i = 0; i < items.length; i++) { const p = items[i].p; if (Math.abs(p.x - pos.x) > 7 || Math.abs(p.z - pos.z) > 7) continue; const r = radiusOf(i); if (r < 0) break; for (const sh of SOL) pushFrom(sh, p, r); }
+    for (let i = 0; i < items.length; i++) { const p = items[i].p; if (Math.abs(p.x - pos.x) > 7 * K || Math.abs(p.z - pos.z) > 7 * K) continue; const r = radiusOf(i); if (r < 0) break; for (const sh of SOL) pushFrom(sh, p, r); }
   }
   function dispose() { seal.dispose(); for (const m of bedMarks) { m.fill.geometry.dispose(); m.rim.geometry.dispose(); } scene.remove(root); for (const o of trash) o.dispose(); }
   const wrapped = () => { if (kind === 'shearer') { S.snapped = true; target.progress = 0; game.event('snap', pos); return tooth(Z.snap, 2.6); } // the saw goes, and two rows with it
@@ -600,5 +647,5 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
   const fadeStrikes = (dt) => { for (let i = strikes.length - 1; i >= 0; i--) if ((strikes[i].life -= dt) <= 0) strikes.splice(i, 1); };
   // reseal: the testing tools' 'Closed rift: glass / shoal'. A rift already open stays open
   const reseal = (to) => { seal.dispose(); seal = createSeal(root, world, { floor, look: to }); if (S.done) seal.gone(); };
-  return { update, ram, pushOut, reseal, get seal() { return seal; }, bend, dispose, wrapped, shapes, state: S, kind, pos, rig, mesh, get yaw() { return yaw; }, get ring() { return S.wrap; }, get done() { return S.done; }, get beaten() { return S.done; }, get bribed() { return false; }, get view() { return kind === 'keeper' && !S.done && S.near ? F.view : 0; }, debug: { set, fall, hurt, numb, tear, crack, legAt, solids: () => SOL, body: () => BODY, forget: () => { strikes.length = 0; }, limbs: () => limbs, leg: (i) => rig.walker.legs[i].foot, charge(x, y, z) { aim.set(x, y, z); vel.subVectors(aim, pos).setLength(10.5); S.mode = 'slash'; S.stuck = false; S.cut = 0; set('charge', 1.4); }, tooth } }; // (debug.charge: for the checks, a slash at a point)
+  return { update, ram, pushOut, reseal, get seal() { return seal; }, fight: F, scale: K, cover, home: well, bend, dispose, wrapped, shapes, state: S, kind, pos, rig, mesh, get yaw() { return yaw; }, get ring() { return S.wrap; }, get done() { return S.done; }, get beaten() { return S.done; }, get bribed() { return false; }, get view() { return kind === 'keeper' && !S.done && S.near ? F.view : 0; }, debug: { set, fall, hurt, numb, tear, crack, legAt, solids: () => SOL, body: () => BODY, forget: () => { strikes.length = 0; }, limbs: () => limbs, leg: (i) => rig.walker.legs[i].foot, charge(x, y, z) { aim.set(x, y, z); vel.subVectors(aim, pos).setLength(10.5); S.mode = 'slash'; S.stuck = false; S.cut = 0; set('charge', 1.4); }, tooth } }; // (debug.charge: for the checks, a slash at a point)
 }
