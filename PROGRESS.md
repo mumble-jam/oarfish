@@ -754,3 +754,35 @@ The two jobs merged without the full suites (c24d4a7 Tail-biters in three grades
 - [x] library "the squid … a shoal of five lives in the first band, and no other": **out of date** (job T): the Humboldt squid are drawn by the same rig, whose group is named `squid`; the count leaves out the band's Tail-biters' meshes. The bloom's shoal is still counted as before (5,0,0,0,0).
 - [x] No chance failures this time.
 - [x] `tools/test_quick.mjs`: one more check (15): the Workbench's "Bring a Humboldt pack" (three squid about 14 m ahead, alive after 2 s, in the 4th band) and "Put a black swallower on my tail" (fastened on the tip, one segment gone after 4.6 s, in the 5th band), no page error. Measured 37 and 38 s against 39 s for the old set in the same sitting: the cost is inside the noise.
+
+# The octopus, phase 3 (branch `octo3`, from squid-play at 6f01bef; brief /home/claude/brief/octopus-phase3.md)
+
+## Done
+- [x] Part 1 (6652690): a garden on every band, always; bands 2 to 5 by `OCTOGARDEN.deep` (a quiet corner as far from the start as it can be); `per` / `live` gone (the owner's word, 29 Nov). Hunters' homes keep clear of it (`OCTOGARDEN.keep`, moved from a run of their own); the first band unchanged to the letter. Column light per band. Workbench "Go to the octopus's garden" on every band. Library text reworded.
+- [x] Part 2 (a977e00): his clumps and the band's growth round him (`layPlants`, `PLANTS`), five new plant models in the library.
+- [x] Part 3 (a977e00, tuned after): the cave (the jar went; its neck by the mouth), hiding from a chasing hunter, trading paused, `finishJob` (nothing lost), the teaching line, Workbench "Frighten the octopus".
+- [x] Checks: test_quick before (44 s) and after (38 s), `octo3_check.mjs` (all parts and the 200-world Node audit), `interact_check.mjs trade`, `garden2_check.mjs`, `garden2_fn`, `mega_fn layout`, `biters_fn --hooks`, digests. Added to test_game (octo3Checks, garden3Audit 60 worlds) and test_library (count 94, the five plants); not run as suites.
+
+## Numbers (tools/garden3_fn.mjs 200; the first band 400 with and without the nursery)
+| band | from the start (least / median / most) | eased | homes moved in | kinds moved |
+|---|---|---|---|---|
+| 1 | 78.1 / 89.4 / 99.6 | never | 0 | |
+| 2 | 76.1 / 94.4 / 100.8 | never | 87 | leech 75, drifter 39 |
+| 3 | 76.5 / 94.4 / 100.6 | never | 175 | kitefin 150, leech 113, drifter 48, hook 23 |
+| 4 | 76.9 / 94.5 / 100.7 | never | 154 | leech 132, angler 68, drifter 50, swallower 35, hook 7 |
+| 5 | 68.8 / 87.0 / 100.9 | never | 176 | leech 137, angler 116, swallower 69, drifter 40 |
+Least past its ground: rift 12.0 (band 1) / 14.1, keeper's ground 36.0, the way 32.6 (band 1) / 36.5, station 58.0. Plants 86 to 98 a garden (least 66). Pieces: 152 to 178, triangles 11.8 k to 22.4 k (band 5: 34.8 k).
+
+## Decisions (made without George, with the reason)
+- The jar went (the cave took its place); its broken neck lies by the mouth: one den, plainly his, and the jar read as a second home.
+- Hook keep-clear 6 m (not 8 or 10): it takes only what touches it, and 6 keeps every first band as it was (world 59 with the nursery has one 6.3 m past the ground).
+- Spined drifters keep clear too (8 m), though the brief did not list them: one in his garden would cost a segment while trading.
+- He backs into his cave (mantle first, arms last, face to the mouth); a shell in his arms is set into the dish the plan has for it as he goes.
+- The chip, while he hides, is a line with no key ('he is hiding in his cave'), over the thing in reach.
+- Hiding distance 14.5 m from his garden's middle (9 m past its ground); out 3 s after.
+
+## Open
+- Deep twilight, world 4242: his eye glints did not show from the close camera when hidden (the 1st band's do). Look at it in the page.
+- Hidden, his arm tips show at the mouth and can pass through the side rocks.
+- The harp sponge is 552 faces; band 5's garden is about three times the old garden's triangles. Only near the garden; nobody has measured a frame there.
+- The five new models were each judged in one still.
