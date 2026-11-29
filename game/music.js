@@ -749,6 +749,7 @@ export function createMusic({ context = null } = {}) {
     // schedule() will give it), its number (bar * 4 + beat) and length, and where its swung eighth falls. `beat` is one beat it has scheduled, by number. `chordOf` is its chord in a bar.
     adopt(c) { if (!ctx && c) ctx = c; return ctx === c; },
     get context() { return ctx; },
+    get fxBus() { return n.fx || null; }, // (currentsfx.js: the currents' rush goes in with the bite's and the shed's own sounds, after the band's muffle, through the volume dial)
     grid() {
       if (!st.started) return null;
       const late = lerp(0.5, 0.74, params.swing), b = st.beats[st.beats.length - 1];

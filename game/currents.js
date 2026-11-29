@@ -42,6 +42,7 @@ export const CURRENTS = {
   lip: 1.5, // a stream's line ends this far short of the rift's edge (its mouth's last metres die away over the lip)
   gap: 7, // metres of still water kept between two currents (other than two arms of one spring, near it)
   keep: { start: 13, ground: 21, rift: 3, site: 0, ruin: 0.55, station: 16, garden: 7, shell: 4, urn: 3, swarm: 2, hook: 4 }, // metres kept clear past each thing's own radius
+  giveUp: 4, // seconds a hunter held at a strong current's edge rests before it hunts again (main.js curFoes)
   home: 7, // a hunter's home within this of a current is moved
   tries: 30, // attempts at laying a band before the best is taken (tools/currents_fn.mjs says how often it is laid again)
   zones: 2, // an attempt is taken when it has its bonus spring and cuts the band into at least this many zones
@@ -284,7 +285,7 @@ export function moveHomes(plan, world, homes, seed) {
       if (plan.keep.some(([kx, kz, kr]) => Math.hypot(wrap(x - kx), wrap(z - kz)) < kr)) continue;
       p.x = x; p.z = z; break;
     }
-    out.push({ kind: h.kind, from, to: [p.x, p.z] });
+    out.push({ kind: h.kind, from, to: [p.x, p.z], who: h.who });
   }
   return out;
 }

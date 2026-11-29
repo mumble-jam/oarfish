@@ -22,6 +22,7 @@ export const TRACK = {
   hold: 0.25, spring: 170, damp: 0.86, // the beat before the track settles (s); the settle's spring and how near critical its damping is
   ink: '#06222e', // the line round a sign (the game's ink, as on the design page)
   pulse: 520, // ms: a sign pulsing once (the Spine's kill)
+  want: { size: 5, drop: 4, fade: 0.6 }, // the mark of the length a strong current wants (currents.js): a small caret under the bar at that segment (px), and its fade (s)
 };
 
 const esc = (n) => +n.toFixed(2);
@@ -94,9 +95,23 @@ export function createTrack(root, opts) {
           { duration: K.pulse, easing: 'ease-out' }); }
       st.pulse = null; }
   }
+  // the length a strong current wants, near one (main.js, currents.js): a small caret under the bar at that segment's tick, a dotted stalk up to the
+  // bar; filled when the body reaches it, hollow when it is short of it (so it reads without colour: the bar stops before a hollow mark). null: none.
+  const wantEl = document.createElement('i'); wantEl.className = 'track-want'; wantEl.setAttribute('aria-hidden', 'true');
+  wantEl.style.cssText = `position: absolute; top: 100%; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity ${K.want.fade}s;`;
+  ruler.appendChild(wantEl); const wst = { n: null, ok: null, px: -1 };
+  function want(n) {
+    if (n == null) { wantEl.style.opacity = '0'; wst.n = null; root.removeAttribute('data-want'); return; }
+    const ok = st.segs >= n, px = n * tickPx;
+    if (n !== wst.n || ok !== wst.ok || px !== wst.px) { const W = K.want.size, D = K.want.drop;
+      wantEl.style.left = `${px}px`;
+      wantEl.innerHTML = `<svg width="${2 * W + 2}" height="${W + D + 2}" style="position: absolute; left: ${-W - 1}px; top: ${-2}px; overflow: visible" aria-hidden="true"><path d="M${W + 1} 0V${D}" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5 1.5"/><path d="M${W + 1} ${D}l${W} ${W}h${-2 * W}z" fill="${ok ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
+      Object.assign(wst, { n, ok, px }); root.dataset.want = `${n}${ok ? '' : ' short'}`; }
+    wantEl.style.opacity = '0.9';
+  }
   // a shell's sign pulses once, on the next frame (main.js: the Spine's kill)
   function pulse(type) { st.pulse = type; }
   // a new dive, or anything that is not a loss (the body set by a tool): no fall, no settle
   function reset() { st.key = ''; st.segs = 0; st.x = st.v = st.hold = 0; st.shells = []; for (const el of root.querySelectorAll('.track-fall, .track-lost')) el.remove(); }
-  return { update, reset, pulse, state: st, get tick() { return tickPx; } };
+  return { update, reset, pulse, want, state: st, get tick() { return tickPx; }, get wanting() { return wst.n; } };
 }

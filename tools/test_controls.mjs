@@ -24,6 +24,7 @@ const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${o
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 820 }, permissions: ['clipboard-read', 'clipboard-write'] })).newPage();
 page.on('pageerror', (e) => { failures++; console.log('[pageerror]', e.message); });
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(m.text())) console.log(`[${m.type()}]`, m.text().slice(0, 300)); });
+await page.addInitScript(() => { try { localStorage.setItem('oarfish.currents', '0'); } catch {} }); // the currents (the 2nd band's trial) off: this suite's older band-2 checks were written for a band without them; tools/currents_checks.mjs switches them on for its own
 await page.addInitScript(() => { window.__noNursery = true;
   // a stand-in for the browser's device access: one DualSense on a cable, on current firmware, that the player may pick
   window.hidSent = []; window.hidPick = true;

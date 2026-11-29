@@ -32,6 +32,8 @@ import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
 import { createBribe, BRIBE } from './bribe.js';
 import { createCrater, CRATER } from './crater.js';
 import { createTrack, TRACK } from './lengthtrack.js';
+import { CURRENTS, currentsOn, layBand, moveHomes, carry } from './currents.js';
+import { createCurrentsFx, CURFX } from './currentsfx.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
@@ -395,6 +397,70 @@ export async function start(saved = {}) {
     if (!garden && world && world.spawn && !world.gardenTried) { world.gardenTried = true; const plan = layGarden(world, run.seed, run.floor, shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 })); if (plan) garden = createGarden(scene, world, plan, gardenHooks); }
     garden?.update(dt, camera); }
   Object.defineProperty(window, '__garden', { get: () => garden, configurable: true }); // for the checks: window.__garden
+  // ---- currents (currents.js lays them and says what the water does; currentsfx.js draws them and makes them heard): the owner's brief of 29 Nov,
+  // BATCH 2, a TRIAL on the 2nd band only (CURRENTS.bands). Laid at a band's first frame, from runs of numbers of their own (nothing in the world
+  // moves; hunters' homes in or by a current are moved, `moveHomes`). The switch "Currents on the 2nd band" (Workbench; localStorage
+  // 'oarfish.currents', on unless '0'): off, the band is as it was. What the water does here: it carries the fish's head and every point of the
+  // trail its body follows (so the body streams); in strong water a body shorter than the current wants pushes upstream at `short` of its own
+  // (`carry`); a strong current holds every hunter out at its edge, and one chasing gives up there; a weak one carries them; a shed tail and loose
+  // discs in the water drift with it (discs never past the rift's edge: they stop 2 m short of it, and what lies on the bed is not swept).
+  const curSwitch = { on: (() => { try { return localStorage.getItem('oarfish.currents') !== '0'; } catch { return true; } })() };
+  let cur = null, curBalk = new WeakSet();
+  const curO = { x: 0, z: 0, k: 0, tier: null, grip: 1 }, curW = {}, curH = {};
+  function curShell() { // the cache's shell: a rare one if the dive's pool has one not worn or lying about (the four that are unlocked by feats first), else any such
+    const have = new Set([...run.shells.map((s) => s.type), ...(field?.items || []).filter((it) => !it.taken).map((it) => it.type)]), pool = (run.pool || SHELL_TYPES).filter((t) => !have.has(t));
+    return pool.find((t) => SHELL_FEATS[t]) || pool[pool.length - 1] || null; }
+  function curBuild() {
+    const shells = shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 }), gp = layGarden(world, run.seed, run.floor, shells);
+    const plan = layBand(world, run.seed, run.floor, { garden: gp, shells, hooks: foes.hooks.map((h) => ({ x: h.x, z: h.z })) });
+    const homes = [...foes.biters.filter((b) => !b.pack).map((b) => ({ kind: 'biter', home: b.home, who: [b] })), ...foes.packs.map((pk) => ({ kind: 'pack', home: pk.home, who: foes.biters.filter((b) => b.pack === pk) })),
+      ...foes.leeches.map((l) => ({ kind: 'leech', home: l.home, who: [l] })), ...foes.anglers.map((a) => ({ kind: 'angler', home: a.home, who: [a] })), ...foes.mines.map((m) => ({ kind: 'drifter', home: m.home, who: [m] }))];
+    const moved = moveHomes(plan, world, homes, run.seed);
+    for (const m of moved) for (const h of m.who || []) if (h.pos) { h.pos.x = m.to[0]; h.pos.z = m.to[1]; h.wander?.set?.(m.to[0], h.pos.y, m.to[1]); } // (a band's first frame: every hunter is at home)
+    const fx = createCurrentsFx(scene, world, plan, { music, dropShell: (x, z, t) => field?.drop(x, z, t, 1.0), burst: (x, y, z, n) => discs.burst(x, y, z, n), shellType: curShell });
+    return { world, plan, fx, moved, dt: 1 / 60 };
+  }
+  function curStep(dt) {
+    const want = curSwitch.on && world && currentsOn(run.floor) && !world.hall && world.rift;
+    if (cur && (cur.world !== world || !want)) { cur.fx.dispose(); cur = null; track.want(null); }
+    if (!cur && want && foes && field) cur = curBuild();
+    if (!cur) return;
+    cur.dt = dt;
+    if (run.state === 'play' && dt > 0) {
+      const f = cur.plan.field, c = carry(f, rig.pos.x, rig.pos.z, rig.forward.x * rig.speed, rig.forward.z * rig.speed, run.segs, curO);
+      if (c.k > 0.002) { rig.pos.x += c.x * dt; rig.pos.z += c.z * dt; }
+      for (const t of rig.trail) { const w = f.at(t.p.x, t.p.z, curW); if (w.k > 0.002) { t.p.x += w.x * dt; t.p.z += w.z * dt; } } // the whole body is carried, each part by the water it is in
+      if (c.k > 0.4) say('current', 'A current. Go with it and you fly. Against it, row the oars (a sprint helps), or go round. The water always runs down toward the rift.', 9, 'teach', { first: true });
+    }
+    cur.fx.update(dt, { camera, head: rig.joints[0], on: true });
+    const nr = cur.fx.near, strongNear = nr.tier === 'strong' && nr.level > 0.12 && cur.plan.wants;
+    track.want(strongNear && run.state === 'play' ? cur.plan.wants : null);
+    if (strongNear && run.state === 'play') say('strongwater', `Strong water. Only the oars with a sprint beat it, and only a body ${cur.plan.wants} segments long: the mark under your scale.`, 9, 'teach', { first: true });
+  }
+  // hunters see the world through this: what stands, and the currents (a strong one holds them out at its edge, a weak one carries them)
+  function foesWorld(w) { return Object.create(w, { pushOut: { value(p, r) { w.pushOut(p, r); curHold(p); }, writable: true, configurable: true } }); }
+  function curHold(p) {
+    if (!cur || run.state !== 'play') return;
+    const f = cur.plan.field, w = f.at(p.x, p.z, curH); if (!w.k) return;
+    if (w.tier === 'strong' && w.k > 0.12) { const c = w.c;
+      if (c.kind === 'spring') { const dx = world.wrap(p.x - c.x), dz = world.wrap(p.z - c.z), r = Math.hypot(dx, dz) || 1, to = c.r1 + CURRENTS.edge * 0.6; // (out of the ring: nothing lives in its eye) p.x += (dx / r) * (to - r); p.z += (dz / r) * (to - r); }
+      else { const ux = w.x / w.speed, uz = w.z / w.speed, sd = Math.sign(w.side) || 1, out = c.half + CURRENTS.edge * 0.6 - Math.abs(w.side); p.x += uz * sd * out; p.z += -ux * sd * out; }
+      curBalk.add(p); return; }
+    const k = f.bedK(p.y - world.height(p.x, p.z)); p.x += w.x * cur.dt * k; p.z += w.z * cur.dt * k; // weak water carries it as it carries the fish
+  }
+  // after the hunters have moved: one held at a strong current's edge while chasing gives up the chase there (and rests before the next)
+  function curFoes(dt) {
+    if (!cur || run.state !== 'play') { curBalk = new WeakSet(); return; }
+    for (const b of foes.biters) if (curBalk.has(b.pos)) {
+      if (b.pack) { if (b.state === 'close' || b.state === 'hold' || b.state === 'tell') { b.pack.lost = 1e6; b.state = 'roam'; b.t = 0; b.balked = (b.balked || 0) + 1; } }
+      else if (b.state === 'hunt') { b.state = 'roam'; b.t = 0; b.chase = 0; b.cool = Math.max(b.cool, CURRENTS.giveUp); b.gaveUp = (b.gaveUp || 0) + 1; b.balked = (b.balked || 0) + 1; } }
+    for (const l of foes.leeches) if (curBalk.has(l.pos) && l.state === 'dart') { l.state = 'roam'; l.t = 0; l.cool = Math.max(l.cool || 0, CURRENTS.giveUp); l.balked = (l.balked || 0) + 1; }
+    curBalk = new WeakSet();
+    const f = cur.plan.field, drift = (o, y) => { if (world.rift.in(o.x, o.z) > -2) return; const w = f.at(o.x, o.z, curW); if (!w.k) return; const k = f.bedK(y - world.height(o.x, o.z)); o.x += w.x * dt * k; o.z += w.z * dt * k; };
+    for (const p of foes.pieces) drift(p.pos, p.pos.y); // a shed tail, and what a kill leaves, drift with the water
+    for (const l of discs.debug.loose) if (l.mode === 'fly' || l.mode === 'drift') drift(l, l.y); // loose discs too, never over the rift's edge; what lies on the bed stays
+  }
+  Object.defineProperty(window, '__currents', { get: () => ({ cur, switch: curSwitch, CURRENTS, CURFX, step: curStep }), configurable: true }); // for the checks
   // ---- the Keeper's stone (bribe.js): his price, BRIBE.price discs, laid on it as rings; paid, he steps aside and the rift opens with no fight. Made with
   // the band's keeper (only those in BRIBE.kinds take one), thrown away with it: so a new dive's Keeper must be paid or beaten again
   let bribe = null;
@@ -475,7 +541,7 @@ export async function start(saved = {}) {
       nest: index === 0 ? { record: nest.record, fragments: nest.fragments, places: SHELL_TYPES.map((type) => ({ type, found: nest.shells.includes(type), sign: SHELL_FEATS[type] || null, open: !SHELL_FEATS[type] || !!nest.feats[SHELL_FEATS[type]] })) } : null });
     nestShells.length = 0; // the shells the nest has to show, each over its own place (the world made the places; the shells are this file's to make)
     if (world.react?.nest) for (const p of world.react.nest.places) if (p.found) { const m = kit.mesh(p.type, 0.95); m.position.set(p.x, p.y, p.z); world.react.nest.group.add(m); nestShells.push({ m, p, ph: nestShells.length * 1.7 }); }
-    foes = createFoes(scene, world, { seed: run.seed }, game);
+    foes = createFoes(scene, foesWorld(world), { seed: run.seed }, game);
     bloom?.dispose(); bloom = world.bloom ? createBloom(scene, world, bloomHooks) : null;
     reef = createReef(scene, world, reefHooks); // (it goes when the world does)
     field?.dispose(); field = createShellField(scene, world, kit, { seed: run.seed, floor: index, count: world.hall ? 2 : 3, types: run.pool || SHELL_TYPES });
@@ -879,7 +945,7 @@ export async function start(saved = {}) {
     kelp?.dispose(); kelp = null;
     run.floor = index;
     world = createWorld(scene, { seed: run.seed, floor: index, calm });
-    foes = createFoes(scene, world, { seed: run.seed }, game);
+    foes = createFoes(scene, foesWorld(world), { seed: run.seed }, game);
     arena = world;
     applyLook(world.floor);
     const g = world.goal;
@@ -1774,6 +1840,26 @@ export async function start(saved = {}) {
       rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.6, z), P.yaw); focus.copy(rig.joints[0]); run.safe = 1.5; });
     $('dev-msg').before(row);
   }
+  { // ---- testing tools for the currents (currents.js; the trial on the 2nd band): the switch, and the fish put by a weak current, a strong one, the bonus spring
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-currents-row';
+    const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(b); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.appendChild(b); return b; };
+    const label = () => `Currents on the 2nd band: ${curSwitch.on ? 'on' : 'off'}`;
+    const sw = mk('dev-currents', label(), (b) => { curSwitch.on = !curSwitch.on; try { localStorage.setItem('oarfish.currents', curSwitch.on ? '1' : '0'); } catch {} b.textContent = label(); curStep(0); return `Currents ${curSwitch.on ? 'on' : 'off'}${run.floor === 1 ? '' : ' (they are on the 2nd band only)'}. A new dive lays the band ${curSwitch.on ? 'with' : 'without'} them; hunters moved for them stay moved in this one.`; });
+    const there = () => { if (!curSwitch.on) return 'The currents are switched off.'; if (run.floor !== 1) enterFloor(1, false); curStep(0); return cur ? null : 'This band has no currents.'; };
+    const put = (x, z, yaw, up = 2.6) => { rig.reset(new THREE.Vector3(x, world.height(x, z) + up, z), yaw); focus.copy(rig.joints[0]); run.safe = 1.5; };
+    // beside the middle of the trunk (or the longest weak current), 9 m off its bank, facing across it
+    mk('dev-cur-weak', 'Go to a weak current', () => { const no = there(); if (no) return no; const list = cur.plan.list.filter((c) => c.tier === 'weak'), c = list.find((x) => x.id === 'trunk') || list.sort((a, b) => b.len - a.len)[0]; if (!c) return 'No weak current here.';
+      const i = Math.floor(c.pts.length / 2), [ax, az] = c.pts[i - 1] || c.pts[i], [bx, bz] = c.pts[i], l = Math.hypot(bx - ax, bz - az) || 1, nx = (bz - az) / l, nz = -(bx - ax) / l, d = c.half + 9;
+      put(bx + nx * d, bz + nz * d, Math.atan2(-nx, -nz)); });
+    // outside the bonus spring's ring of strong water, on the side away from the rift, facing its eye across it
+    mk('dev-cur-strong', 'Go to a strong current', () => { const no = there(); if (no) return no; const s = cur.plan.spring; if (!s) return 'No strong current here.';
+      let ax = world.wrap(s.x - world.goal.x), az = world.wrap(s.z - world.goal.z); const l = Math.hypot(ax, az) || 1; ax /= l; az /= l; const d = s.r1 + 7;
+      put(s.x + ax * d, s.z + az * d, Math.atan2(-ax, -az)); });
+    // in the spring's calm eye, by the cache, facing out the way the water leaves toward the rift
+    mk('dev-cur-bonus', 'Go to the bonus area', () => { const no = there(); if (no) return no; const s = cur.plan.spring; if (!s) return 'No bonus spring here.';
+      const ax = world.wrap(world.goal.x - s.x), az = world.wrap(world.goal.z - s.z), l = Math.hypot(ax, az) || 1; put(s.x - (ax / l) * 1.6, s.z - (az / l) * 1.6, Math.atan2(ax, az), 2.2); });
+    void sw; $('dev-msg').before(row);
+  }
   { // ---- testing tools for the octopus's garden (garden.js): go there, and shells to have him move
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-garden';
     const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
@@ -2297,6 +2383,7 @@ export async function start(saved = {}) {
     if (run.state === 'play') end.quake = Math.max(0, end.quake - dt * 0.5);
     fall(dt);
     run.safe = Math.max(0, run.safe - dt); run.hush = Math.max(0, (run.hush || 0) - dt);
+    curStep(dt); // (the currents: carries the body before it swims, so its own swim is what is left)
     rig.update(dt, inp, arena);
     tail.step(dt); // (tail.js) buds, the wound, the flinch and the calm sign, after the rig has posed the body
     discs.update(dt, { take: run.state === 'play' && !adrift.on, focus, time: world.time.value, visible: fish.mesh.visible }); // (discs.js) taken, drifting, and the coat laid on the body as it is posed
@@ -2407,7 +2494,7 @@ export async function start(saved = {}) {
     { const st = run.state === 'play' ? world.react?.stations.find((x) => x.k > 0.02) : null; // a cleaning station at work: the hunters come round, closer as it goes, and do not bite
       ctx.truce = st ? { x: st.cx, y: st.top + 0.9, z: st.cz, r: lerp(CLEAN.ring[0], CLEAN.ring[1], st.k), call: CLEAN.call, most: CLEAN.most, grace: CLEAN.grace } : null; }
     ctx.fear = clamp(0.45 * rig.length, 0.6, 1.75); // a short body cannot hide its tail behind its own head
-    foes.update(dt, ctx); spineFx.step(dt);
+    foes.update(dt, ctx); curFoes(dt); spineFx.step(dt);
     if (run.state === 'play' && !said.has('ram') && foes.biters.some((b) => b.alive && b.grade?.lay && b.pos.distanceTo(rig.snout) < b.grade.sense + 8)) teachBiters(); // the first young Tail-biter met
     if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'Humboldt squid hunt as a pack: one behind you, two ahead at your sides. The one that goes white strikes next: turn on it, or change your pace.', 9); // the first pack that closes
     bloom?.update(dt, camera);

@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { rng, lerp, clamp, soup, M, glowTexture, beamTexture, poolTexture } from './geo.js';
-import { mesher, ringY, ringZ, shaded, alive, tint, dim, bright, growing, WAKE } from './kit.js';
+import { mesher, ringY, ringZ, shaded, alive, tint, dim, bright, growing, WAKE, FLOW } from './kit.js';
 import { swarmKit, swarmFor, register, tonesOf, paintOf, stoneOf, TEMPER } from './npc.js';
 import { layBloom } from './bloom.js';
 import { layQuiet, laneDistance, QUIET } from './quiet.js';
@@ -651,16 +651,37 @@ export function createWorld(scene, { seed = 1, floor = 0, calm = false, nursery 
   tGeo.setAttribute('normal', new THREE.BufferAttribute(tNor, 3));
   const tMat = mat(new THREE.MeshLambertMaterial({ vertexColors: true }));
   tMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = time; sh.uniforms.uSea = seaLight;
+    sh.uniforms.uTime = time; sh.uniforms.uSea = seaLight; sh.uniforms.uFlow = FLOW.map; sh.uniforms.uFlowOn = FLOW.on; sh.uniforms.uFlowSize = FLOW.size; // (FLOW: the currents, kit.js)
     sh.vertexShader = 'varying vec2 vSea;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSea = transformed.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   { // ripples the current has combed into the sand: fine, and fading with distance before they can shimmer
     float ph = dot(vSea, vec2(5.6, 4.1)) + 1.6 * sin(vSea.y * 0.61 - vSea.x * 0.37) + 0.9 * sin(vSea.x * 1.7 + vSea.y * 0.4);
     float keep = clamp(1.0 - fwidth(ph) * 0.55, 0.0, 1.0);
     diffuseColor.rgb *= 1.0 + 0.085 * keep * (smoothstep(-0.3, 0.95, sin(ph)) - 0.6);
+    if (uFlowOn > 0.5) { // a current over it (currentsfx.js): ripples combed across the water, steep on their downstream side, scour lines along it,
+      // a pale line at each bank (the shear line), all bolder in strong water
+      vec4 cf = texture2D(uFlow, vSea / uFlowSize);
+      float ck = cf.b;
+      if (ck > 0.003) {
+        vec2 cd = normalize(cf.rg * 2.0 - 1.0 + vec2(1e-4)), cn = vec2(-cd.y, cd.x);
+        float st = cf.a > 0.75 ? 1.0 : 0.0;
+        float rp = dot(vSea, cd) * (2.4 - 0.6 * st) + 0.9 * sin(dot(vSea, cn) * 0.55);
+        float saw = fract(rp / 6.2832);
+        float rip = smoothstep(0.0, 0.78, saw) * (1.0 - smoothstep(0.78, 1.0, saw));
+        float comb = smoothstep(0.55, 1.0, sin(dot(vSea, cn) * 3.1 + 1.3 * sin(dot(vSea, cd) * 0.21)));
+        float keepC = clamp(1.0 - fwidth(rp) * 0.5, 0.0, 1.0);
+        float inC = smoothstep(0.15, 0.7, ck);
+        diffuseColor.rgb *= 1.0 + inC * keepC * ((0.16 + 0.1 * st) * (rip - 0.45) + (0.07 + 0.07 * st) * comb) - 0.08 * st * inC;
+        float bank = 1.0 - smoothstep(0.0, 0.16, abs(ck - 0.42));
+        diffuseColor.rgb += vec3(0.11 + 0.07 * st) * bank;
+      }
+    }
   }`);
     sh.fragmentShader = `uniform float uTime;
 uniform float uSea;
+uniform sampler2D uFlow;
+uniform float uFlowOn;
+uniform float uFlowSize;
 varying vec2 vSea;
 // light rippling through the surface far above: a few warped sine ridges
 float seaLight(vec2 p, float t) {

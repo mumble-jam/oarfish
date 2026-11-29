@@ -149,15 +149,18 @@ export function alive(material, { glow = 1, swim = null } = {}) {
 // showing it where nothing is passing.
 export const WAKE = 12;
 const STILL = { value: Array.from({ length: WAKE }, () => new THREE.Vector4()), bound: { value: new THREE.Vector3() } };
+// The water's way over a band, for what grows to lean and flutter along (currentsfx.js fills it on a band with currents; `on` 0 everywhere else):
+// a texture a metre a texel over the band's square, its way in r and g, how far into a current in b, its tier in a (half weak, whole strong)
+export const FLOW = { map: { value: null }, on: { value: 0 }, size: { value: 144 } };
 export function growing({ sway = 0, glow = 0, double = true, give = 0, shy = 0 } = {}, time, wake = STILL) {
   const m = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: double ? THREE.DoubleSide : THREE.FrontSide }), amp = { value: sway }, lit = { value: glow };
   const react = give > 0 || shy > 0, near = { value: 0 };
   m.userData.near = near;
   if (react) m.defines = { ...(shy > 0 ? { TUCK: '' } : {}), WAKE };
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = time; sh.uniforms.uSway = amp; sh.uniforms.uGlow = lit;
+    sh.uniforms.uTime = time; sh.uniforms.uSway = amp; sh.uniforms.uGlow = lit; sh.uniforms.uFlow = FLOW.map; sh.uniforms.uFlowOn = FLOW.on; sh.uniforms.uFlowSize = FLOW.size;
     if (react) { sh.uniforms.uWake = wake; sh.uniforms.uWakeBound = wake.bound || STILL.bound; sh.uniforms.uGive = { value: give }; sh.uniforms.uShy = { value: shy }; sh.uniforms.uNear = near; }
-    sh.vertexShader = `uniform float uTime;\nuniform float uSway;\n${react ? 'uniform vec4 uWake[WAKE];\nuniform vec3 uWakeBound;\nuniform float uGive;\nuniform float uShy;\nuniform float uNear;\n#ifdef TUCK\nattribute vec4 tuck;\n#endif\n' : ''}` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = `uniform float uTime;\nuniform float uSway;\nuniform sampler2D uFlow;\nuniform float uFlowOn;\nuniform float uFlowSize;\n${react ? 'uniform vec4 uWake[WAKE];\nuniform vec3 uWakeBound;\nuniform float uGive;\nuniform float uShy;\nuniform float uNear;\n#ifdef TUCK\nattribute vec4 tuck;\n#endif\n' : ''}` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   #ifdef USE_INSTANCING
     float kph = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.53 + length(instanceMatrix[1].xyz) * 2.3; // (review polish) and by its own height, so neighbours of a row do not sway as one
     float kt = uTime * (0.86 + 0.28 * fract(abs(instanceMatrix[0].x * 7.3 + instanceMatrix[2].z * 5.1))); // (review polish) each at its own tempo
@@ -191,6 +194,20 @@ ${react ? `    vec3 kroot = instanceMatrix[3].xyz;
     }
 ` : ''}    transformed.x += sin(kt * 1.1 + kph + position.y * 2.4) * 0.17 * kb;
     transformed.z += cos(kt * 0.9 + kph * 1.7 + position.y * 2.0) * 0.13 * kb;
+    if (uFlowOn > 0.5) { // in a current (currentsfx.js): bent along the water, harder in strong water, and fluttering across it
+      vec3 kwr = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
+      vec4 kf = texture2D(uFlow, kwr.xz / uFlowSize);
+      float kk = kf.b * (0.55 + 0.6 * kf.a);
+      if (kk > 0.01) {
+        vec2 kd = kf.rg * 2.0 - 1.0;
+        float kh = length(instanceMatrix[1].xyz), ky = position.y * position.y;
+        vec3 ks = vec3(kd.x, 0.0, kd.y) * kk * 0.6 * kh * ky;
+        ks.xz += vec2(-kd.y, kd.x) * sin(uTime * (6.0 + 5.0 * kf.a) + kph * 3.0 + position.y * 5.0) * 0.05 * kk * kh * position.y;
+        transformed.x += dot(instanceMatrix[0].xyz, ks) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
+        transformed.z += dot(instanceMatrix[2].xyz, ks) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz);
+        transformed.y -= 0.45 * kk * kk * ky * position.y;
+      }
+    }
   #endif`);
     sh.fragmentShader = 'uniform float uGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR_ALPHA\n  totalEmissiveRadiance += vColor.rgb * (1.0 - vColor.a) * uGlow;\n#endif');
   };
