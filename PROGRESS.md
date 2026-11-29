@@ -1,3 +1,30 @@
+# Check of the queue of 29 Nov (branch `qa-batch1`, from squid-play at e8e2077; the last full check was 9e6bce4)
+
+The seven suites once each on e8e2077, failures sorted into the game's and the checks', then only the failed suite again.
+
+| suite | first run | after fixes |
+|---|---|---|
+| test_game | 253 pass, 1 fail, and cut off at the 1800 s limit (my Node measuring for B ran beside it); run again whole: 286 pass, 2 fail, inside the limit | 288 pass (1302 s) |
+| test_controls | 76 pass | |
+| test_leaf | 36 pass | |
+| test_library | 25 pass | |
+| test_boss | 42 pass | |
+| test_teach | 12 pass | |
+| test_title | 61 pass | |
+
+- [x] The 1800 s limit: the suite offers no way to split it (one page, one script). The first run passed the limit because I was running Node measurements beside it on the two CPUs; with mine stopped, both later runs finished whole (about 22 to 29 min, the other builder's jobs running). The limit was not raised.
+- [x] game "the magnet's strength … nothing of it is saved": **the check was out of date** (7acc86b, the Workbench regrouped). The Workbench now remembers the last buttons pressed (`recent` in `localStorage['oarfish.bench']`), so `#dev-magnet` is written there: a button's id, not the strength. The check leaves only that list out of what it searches, and now also holds that every entry of it is a plain key (`#id`, `band:n`, `bring:id`); the bench's other fields and every other key are searched as before.
+- [x] game "the layout against 708b114" (`mega_fn.mjs layout`): **out of date** (2230692, the octopus moved hunters' homes clear of his garden on bands 2 to 5, on purpose). Each move `foes.moved` lists is put back before comparing, and only after it is shown to be that move (it lay within its kind's keep-clear, `OCTOGARDEN.keep`, and now lies clear; the 1st band must move none); a home put back is compared to 1e-4 m; a moved angler's height is not compared (laid anew over the open bed, off its plinth). 227 moves put back in 40 worlds, nothing else differs.
+- [x] Chance, each passed on the identical re-run: game "Show the idle figures … no joint jumps" (a jump of 0.105, then 0.071; known), and game "a straight swim past a column at 1 m does not scrape a black swallower off" (one column 2.13 of 3 m against a limit of 2.1, then 1.56; the first run had 1.66). Not known before: the margin is thin and the number moves from run to run.
+- [x] `tools/test_quick.mjs`, one more check (16): the Workbench's ring switch goes as today, engraver, motes, as today (a frame drawn each, no page error) and one dash plays one cymbal voice (one hit, none merged, a voice made, its wait under 0.4 s). 36 s against 37 s for the old set in the same sitting.
+
+## Why standing to fight costs so much more in the 4th band (`mega_fn.mjs swims`, route `fight`, 20 to 40 worlds; experiments in a copy of the tool, not committed)
+- Reproduced: band 4 loses 16.6 (11.9 by squid, 3.4 by kitefin), 31 of 40 die; band 5 loses 2.3, none die.
+- The cause is the 4th band's kitefin, and mostly not their own bites: take them out and the 4th band's pack takes 3.0 (20 worlds), as in the 5th. Leave them in but make their bites cost nothing: still 12.5 by squid. Leave them in harmless and have the scripted fish ignore them: 3.0.
+- So it is the fish's answer to them. In every world the 4th band's first kitefin lives 9.6 m from the pack's home (the next seat of the same stalls), inside the water the fish circles; the scripted fish dashes away from any kitefin near its back (18 dashes in two minutes against 7 in the 5th). Those dashes spend the stamina and the dash's cooldown: of 229 tells, 86 came when the fish was too tired to dash at the white one (none of 307 in the 5th band), 75 on cooldown. With endless stamina the squid still take 9.3: the dashes away also throw the fish off its answer (every dash away is one it cannot use on the next tell, and carries it 1 s off its ring).
+- Ruled out: the pack's leash (no pack in either band gave up in the fight: the fish never leaves its home); one pack against two (the 5th band with its second pack taken out: 2.25, the same); the volley's cooldown (the same rounds, about 7, in both).
+- So a player who stands and fights a pack in the 4th band is fighting it in a kitefin's home water too. Nothing was rebalanced.
+
 # The rings round what can be looped, in three looks (branch rings, from squid-play at 950ef49): progress
 
 The owner, 29 Nov: 'i think they could be much more artistic things than just white/red stroke'; two looks to try, a switch in the Workbench, he picks after playing. A look job: no rule of play changed. Sheet: /home/claude/rings-sheet.jpg.
