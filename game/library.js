@@ -210,5 +210,5 @@ export function createLibrary({ renderer, root, onClose, onHear }) {
   function open(id) { S.open = true; S.changed = false; root.hidden = false; pick(NPC[id] ? id : S.id); $('#lib-close').focus({ preventScroll: true }); }
   function close() { if (!S.open) return; S.open = false; root.hidden = true; shown?.dispose(); shown = null; stand.clear(); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* not allowed here */ } onClose?.(S.changed); }
   const step = (d) => { const all = inOrder(), i = all.findIndex((s) => s.id === S.id); pick(all[(i + d + all.length) % all.length].id); root.querySelector(`#lib-list [data-id="${S.id}"]`)?.scrollIntoView({ block: 'nearest' }); };
-  return { scene, camera, open, close, frame, step, pick, state: S, get isOpen() { return S.open; } };
+  return { scene, camera, open, close, frame, step, pick, state: S, get isOpen() { return S.open; }, get actor() { return shown?.actor || null; } }; // (actor: what is on the stand, for the checks)
 }

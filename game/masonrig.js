@@ -122,9 +122,9 @@ export function masonRig(a, pal) {
     if ((i === 1 || i === 6) && p.shieldK[i === 1 ? 0 : 1] > 0.01) { const s = i === 1 ? 1 : -1, k = p.shieldK[i === 1 ? 0 : 1];
       E.copy(p.seat).addScaledVector(FWD, 1.05).addScaledVector(LEFT, s * 0.85); E.y = ground(E.x, E.z) + 1.05; M.copy(pts[0]).addScaledVector(UP, 0.8).addScaledVector(LEFT, s * 0.5); bend(arm, pts, M, E, k); }
     // the throw: L1 swung up and back over the head with the shard, the tell, and then flung forward
-    if (i === 0 && S.wind) { const k = S.wind.k; E.copy(p.seat).addScaledVector(UP, 2.3).addScaledVector(FWD, -0.9 + 1.4 * ease((k - 0.92) / 0.08)).addScaledVector(LEFT, 0.5); E.y += ground(p.seat.x, p.seat.z); M.copy(pts[0]).addScaledVector(UP, 1.3); bend(arm, pts, M, E, ease(k / 0.3)); }
+    if (i === 0 && S.wind) { const k = S.wind.k; E.copy(p.seat).addScaledVector(UP, 2.3).addScaledVector(FWD, -0.9 + 1.4 * ease((k - 0.92) / 0.08)).addScaledVector(LEFT, 0.5); M.copy(pts[0]).addScaledVector(UP, 1.3); bend(arm, pts, M, E, ease(k / 0.3)); }
     // a jar coming onto him: the two front arms up to it
-    if ((i === 0 || i === 7) && S.don) { const D = S.don; E.set(D.x, ground(D.x, D.z) + 0.6, D.z).lerp(V.copy(p.seat).addScaledVector(UP, 1.4 + ground(p.seat.x, p.seat.z)), ease(D.k)); M.copy(pts[0]).addScaledVector(UP, 0.7); bend(arm, pts, M, E, 1 - ease((D.k - 0.75) / 0.25)); }
+    if ((i === 0 || i === 7) && S.don) { const D = S.don; E.set(D.x, ground(D.x, D.z) + 0.6, D.z).lerp(V.copy(p.seat).addScaledVector(UP, 1.4), ease(D.k)); M.copy(pts[0]).addScaledVector(UP, 0.7); bend(arm, pts, M, E, 1 - ease((D.k - 0.75) / 0.25)); }
     // beaten: every arm laid out flat and straight on the bed
     if (S.mood === 'down') { R0.copy(pts[0]); V2.copy(arm.out).applyAxisAngle(UP, group.rotation.y); E.copy(R0).addScaledVector(V2, len * 0.9); E.y = ground(E.x, E.z) + 0.05; M.lerpVectors(R0, E, 0.4); M.y = ground(M.x, M.z) + 0.1; bend(arm, pts, M, E, clamp(p.downK, 0, 1)); }
   }
@@ -150,7 +150,7 @@ export function masonRig(a, pal) {
     // the jar he wears
     if (p.wasArmour === 'jar' && armour !== 'jar') { if (s.knocked) knockOff(yaw); else if (s.broke) shatter(); }
     p.wasArmour = armour;
-    const donning = s.don && s.don.kind === 'jar';
+    const donning = !!(s.don && s.don.kind === 'jar'); // (booleans: three.js hides only what is `false`)
     jar.visible = armour === 'jar' || donning;
     p.ring = Math.max(0, p.ring - dt * 1.6); if (s.rung) p.ring = 1;
     if (jar.visible) { const k = donning ? ease(s.don.k) : 1, lift = L.jar.rim + 0.08 * Math.sin(p.t * 1.7) * 0.2;
@@ -160,9 +160,9 @@ export function masonRig(a, pal) {
       crackMat.opacity = Math.max(...p.crackShow); crackMat.emissiveIntensity = 0.25 * clamp(s.squeeze || 0, 0, 1); } // (a faint warm light in the cracks as it is squeezed: it comes up and goes, never pulses)
     // the shields
     const want = armour === 'shields' ? s.shields ?? 2 : 0;
-    for (let i = 0; i < 2; i++) { const on = i < want || (s.don && s.don.kind === 'drums' && s.don.k > 0.6); p.shieldK[i] = damp(p.shieldK[i], on ? 1 : 0, on ? 5 : 30, dt);
+    for (let i = 0; i < 2; i++) { const on = i < want || !!(s.don && s.don.kind === 'drums' && s.don.k > 0.6); p.shieldK[i] = damp(p.shieldK[i], on ? 1 : 0, on ? 5 : 30, dt);
       if (!on && shields[i].visible && p.shieldK[i] < 0.5) letFall(i);
-      const arm = octo.arms[i === 0 ? 1 : 6], sh = shields[i]; sh.visible = on && p.shieldK[i] > 0.05; if (sh.visible) { sh.position.copy(drawn(arm, 0.62)); sh.rotation.set(Math.PI / 2, yaw, 0, 'YXZ'); sh.position.addScaledVector(FWD, 0.15); } }
+      const arm = octo.arms[i === 0 ? 1 : 6], sh = shields[i]; sh.visible = !!on && p.shieldK[i] > 0.05; if (sh.visible) { sh.position.copy(drawn(arm, 0.62)); sh.rotation.set(Math.PI / 2, yaw, 0, 'YXZ'); sh.position.addScaledVector(FWD, 0.15); } }
     if (s.don && s.don.kind === 'drums' && s.don.k <= 0.6) for (let i = 0; i < 2; i++) { const sh = shields[i]; sh.visible = true; sh.position.set(s.don.x + (i ? 0.1 : 0), ground(s.don.x, s.don.z) + i * L.drum.h, s.don.z).lerp(V.copy(p.seat).addScaledVector(UP, 1).addScaledVector(LEFT, i ? -0.85 : 0.85), ease(s.don.k / 0.6)); sh.rotation.set(Math.PI / 2 * ease(s.don.k / 0.6), yaw, 0, 'YXZ'); }
     // the shard: held up in the throwing arm through the wind-up, then where the fight says it is
     held.visible = !!s.wind; if (s.wind) { held.position.copy(drawn(octo.arms[0], 1)); held.rotation.set(p.t * 2, p.t * 3, 0); held.scale.setScalar(1.6); }
@@ -187,18 +187,18 @@ export function masonRig(a, pal) {
   // ---- on the stand in the library: each pose played over and over
   const stand = { time: 0, id: null, loop: -1 };
   function show(dt, state, speed, lift = 1, skin = '') {
-    const id = state.id; if (stand.id !== id) { stand.id = id; stand.time = 0; stand.loop = -1; tidy(); }
+    const id = state.id; if (stand.id !== id) { stand.id = id; stand.time = 0; stand.loop = -1; tidy(); p.shieldK = [0, 0]; for (const sh of shields) sh.visible = false; }
     stand.time += dt; const t = stand.time, bed = () => -lift, wat = rig.watch || new THREE.Vector3(0, 1.4 - lift, 8);
     const s = { x: 0, z: 0, yaw: 0.12 * Math.sin(t * 0.2), ground: bed, watch: wat, mood: 'sit', armour: 'jar', stage: 0, squeeze: 0, skin };
-    if (id === 'bounce') { const k = t % 2.4; s.rung = k < dt * 1.5; s.narrow = k < 1.2 ? 1 : 0; }
-    else if (id === 'reach') { const k = t % 2.6; s.arm = { i: 2, at: new THREE.Vector3(1.6, 1.5 - lift, 1.8), phase: k < 0.8 ? 'tell' : k < 1.0 ? 'strike' : 'back', k: k < 0.8 ? k / 0.8 : k < 1 ? (k - 0.8) / 0.2 : Math.min(1, (k - 1) / 0.6) }; }
+    if (id === 'bounce') { const k = t % 3; s.rung = k < dt * 1.5; s.narrow = k < 2.4 ? 1 : 0; }
+    else if (id === 'reach') { const k = t % 3.2; s.arm = { i: 1, at: new THREE.Vector3(1.4, 1.5 - lift, 2.2), phase: k < 2.2 ? 'tell' : k < 2.4 ? 'strike' : 'back', k: k < 2.2 ? Math.min(1, k / 0.8) : k < 2.4 ? (k - 2.2) / 0.2 : Math.min(1, (k - 2.4) / 0.6) }; } // (the tell held longer than in the fight, to be looked at)
     else if (id === 'crack1' || id === 'crack2' || id === 'crack3') { s.stage = +id.slice(-1); s.squeeze = s.stage / 3; s.narrow = 0.5; }
     else if (id === 'break') { const n = Math.floor(t / 4); if (n !== stand.loop) { stand.loop = n; tidy(); p.wasArmour = 'jar'; } const k = t % 4; s.stage = 3; s.armour = k < 1.2 ? 'jar' : 'none'; s.broke = k >= 1.2; s.mood = k < 1.2 ? 'sit' : 'reel'; }
     else if (id === 'naked') { s.armour = 'none'; s.mood = 'crawl'; }
     else if (id === 'jet') { s.armour = 'none'; s.mood = 'jet'; }
     else if (id === 'half') { s.out = 1; s.arm = { i: 0, at: new THREE.Vector3(0, 0.3 - lift, 3.2), phase: 'strike', k: 1 }; }
     else if (id === 'shields') { s.armour = 'shields'; s.shields = 2; }
-    else if (id === 'throw') { s.armour = 'shields'; s.shields = 2; const k = t % 2.4; if (k < 1.1) s.wind = { k: k / 1.1 }; else { const f = (k - 1.1) / 1.3; s.shot = new THREE.Vector3(0.5, 2.3 - lift - f * 1.2, 0.5 + f * 9); } }
+    else if (id === 'throw') { s.armour = 'shields'; s.shields = 2; const k = t % 3.2; if (k < 2.2) s.wind = { k: Math.min(0.99, k / 1.1) }; else { const f = (k - 2.2) / 1; s.shot = new THREE.Vector3(0.5, 2.3 - lift - f * 1.2, 0.5 + f * 9); } }
     else if (id === 'down') { s.armour = 'none'; s.mood = 'down'; }
     else if (id === 'settled') { s.mood = 'settled'; s.narrow = 0.35; }
     if (s.armour === 'jar') p.wasArmour = 'jar';

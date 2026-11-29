@@ -2,6 +2,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 import { bribeChecks } from './interact_checks.mjs';
+import { masonChecks } from './mason_checks.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 const server = http.createServer((req, res) => {
@@ -321,6 +322,9 @@ check('four legs gone and the Keeper is done (it raged from two)', s.legs === 4 
 
 // ---- the Keeper's bribe (bribe.js; guards.js `bribe`): his stone, paid with the interact key: tools/interact_checks.mjs
 await bribeChecks(ev, check);
+
+// ---- the Mason (mason.js), built beside the Keeper by the Workbench: tools/mason_checks.mjs
+await masonChecks(ev, check);
 
 await ev(() => { try { localStorage.clear(); } catch {} });
 await browser.close(); server.close();

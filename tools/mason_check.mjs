@@ -1,7 +1,7 @@
 // The Mason (mason.js): his checks alone (tools/mason_checks.mjs, in the page; run by test_boss too). The fight over whole fights is tools/rate_mason.mjs (Node).
 //   node tools/mason_check.mjs   (under the lock, as every browser run)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
-import { masonChecks } from "./mason_checks.mjs";
+import { masonChecks, masonLibraryChecks } from "./mason_checks.mjs";
 import { chromium } from 'playwright';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -41,6 +41,7 @@ const page = await open({ width: 1280, height: 760 });
 await page.evaluate(() => { const g = window.__game; const none = () => ({ dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false }); window.T = { none, idle(s) { g.sim(s, none()); } }; });
 const ev = (fn, arg) => page.evaluate(fn, arg);
 await masonChecks(ev, check);
+await masonLibraryChecks(ev, check);
 await browser.close(); server.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nall Mason checks passed');
 process.exit(failures ? 1 : 0);

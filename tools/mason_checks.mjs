@@ -95,3 +95,16 @@ export async function masonChecks(ev, check) {
   check('his clay pots sit in with the band near him and are what the band carries from afar while he stands; beaten, he lies down, a shell is dropped for the fish, the line is said, and the band lets him go',
     s.cast > 0.2 && s.far === 'mason' && s.down && s.shells === 1 && s.said && s.castAfter === 0, JSON.stringify(s));
 }
+
+// The Mason in the specimen library (test_library runs it; the runner too): among the Keepers of the rifts, in no band yet, every pose
+export async function masonLibraryChecks(ev, check) {
+  const s = await ev(() => { const g = window.__game, L = g.lib; g.setPaused(true); if (!L.isOpen) g.openLibrary('masonkeeper'); L.pick('masonkeeper'); L.frame(0.3);
+    const btn = document.querySelector('#lib-list [data-id="masonkeeper"]'); let head = btn && btn.previousElementSibling; while (head && head.tagName !== 'H3') head = head.previousElementSibling;
+    const out = { group: head ? head.textContent : null, where: document.getElementById('lib-where').textContent, states: document.querySelectorAll('[data-set="state"] button').length, poses: {} };
+    const btns = [...document.querySelectorAll('[data-set="state"] button')];
+    btns.forEach((b, i) => { b.click(); L.state.state = i; for (let k = 0; k < 40; k++) L.frame(0.05); const r = L.actor ? L.actor.rig : null; out.poses[i] = r ? { jar: r.jar.visible === true, shields: r.shields.filter((x) => x.visible === true).length, narrow: +(1 - r.eyes[0].e.scale.y).toFixed(2) } : null; });
+    return out; });
+  const P = s.poses, ok = P[0] && P[0].jar && P[1] && P[1].narrow > 0.2 && P[5] && P[5].jar && P[7] && !P[7].jar && P[10] && !P[10].jar && P[10].shields === 2 && P[12] && !P[12].jar;
+  check('the Mason is in the library among the Keepers of the rifts, in no band yet, with fourteen poses: in his jar (worn, his eyes under its rim), the bounce (eyes narrowed), cracked, broken, bare, half out, two shields, the throw, beaten, bribed',
+    /Keepers of the rifts/.test(s.group || '') && /in no band/i.test(s.where) && s.states === 14 && ok, JSON.stringify(s)); 
+}

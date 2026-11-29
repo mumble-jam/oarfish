@@ -236,7 +236,7 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
     if (st === 'sit') {
       // the squeeze: a coil held round the jar
       if (S.armour === 'jar' && target.can && held >= M.squeeze.from && playing) { S.squeeze += (dt / M.squeeze.time) * clamp((held - M.squeeze.from) / (M.squeeze.full - M.squeeze.from), 0.4, 1); if (!S.said.coil) { S.said.coil = 1; event('squeeze'); } }
-      if (S.armour === 'jar') { const stage = S.squeeze >= 1 ? 3 : S.squeeze >= 2 / 3 ? 2 : S.squeeze >= 1 / 3 ? 1 : 0; if (stage > S.stage) { S.stage = stage; S.narrow = 0.9; event('crack'); note('crack', { stage }); } if (S.squeeze >= 1) { S.broke = true; event('break'); return bare('broken'); } }
+      if (S.armour === 'jar') { const stage = S.squeeze >= 0.75 ? 3 : S.squeeze >= 0.5 ? 2 : S.squeeze >= 0.25 ? 1 : 0; /* three stages to be read, then it breaks */ if (stage > S.stage) { S.stage = stage; S.narrow = 0.9; event('crack'); note('crack', { stage }); } if (S.squeeze >= 1) { S.broke = true; event('break'); return bare('broken'); } }
       if (S.armour === 'shields') { if (target.can && held >= M.shields.from && playing) S.shieldT += dt; if (S.shieldT >= M.shields.hold) { S.shieldT = 0; S.shields--; event('shieldoff'); note('shieldoff', { left: S.shields }); if (S.shields <= 0) return bare('shields'); } }
       // a shed tail near him: he goes for it, shell and all
       const b = playing ? ctx.pieces?.find((p) => p.kind === 'decoy' && !p.dead && p.life > 0.8 && !spurned.has(p) && V.copy(p.pos).sub(off).distanceTo(pos) < M.bait.near && Math.hypot(p.pos.x - off.x - W.x, p.pos.z - off.z - W.z) < M.leash + 3) : null;
@@ -342,7 +342,7 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
   const mouth = (out = new THREE.Vector3()) => out.set(pos.x + fwdX() * 0.6 + off.x, bedAt(pos.x, pos.z) + 0.7, pos.z + fwdZ() * 0.6 + off.z);
   const debug = {
     set, fall, hurt, bare, plan, W, // for the checks and the Workbench
-    squeezeTo(v) { S.squeeze = v; S.stage = v >= 1 ? 3 : v >= 2 / 3 ? 2 : v >= 1 / 3 ? 1 : 0; },
+    squeezeTo(v) { S.squeeze = v; S.stage = v >= 0.75 ? 3 : v >= 0.5 ? 2 : v >= 0.25 ? 1 : 0; },
     naked() { S.broke = true; bare('bench'); },
     phase2() { S.hurts = M.phase2; S.hp = M.hp - M.phase2; for (const r of plan.refuges) if (r.kind === 'jar') r.used = true; S.armour = 'shields'; S.shields = 2; S.squeeze = 0; S.stage = 0; S.throwT = M.throw.first; set('sit'); S.said.shields = 1; event('shields'); },
     jar: () => { jarAxis(); return { a: JA.clone().add(off), b: JB.clone().add(off) }; }, head: () => headOut().clone().add(off), crown: () => crown().clone().add(off),

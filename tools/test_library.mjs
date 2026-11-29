@@ -1,6 +1,7 @@
 // Scripted checks of the specimen library and of the components behind it: the library and the game make the same creatures.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
+import { masonLibraryChecks } from './mason_checks.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 const server = http.createServer((req, res) => {
@@ -284,6 +285,8 @@ s = await ev(async () => { const g = window.__game, L = g.lib, N = await import(
     JSON.stringify(both.map((o) => ({ den: o.den, crawl: o.crawl, jet: o.jet, reach: o.reach, throw: o.throw })), (k, v) => (typeof v === 'number' ? +v.toFixed(3) : v)));
   check('the pause menu’s testing tool brings each octopus onto the bed beside the fish, and takes it away again',
     ['octopus', 'mason'].every((id) => T[id] && T[id].here === 1 && T[id].pressed === 'true' && T[id].near < 20 && T[id].onBed > 0 && T[id].onBed < 1.5 && T[id].gone && /only to look at/.test(T[id].msg)), JSON.stringify(T, (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v))); }
+// ---- the Mason as a keeper (masonrig.js on the octopus's own rig): tools/mason_checks.mjs
+await masonLibraryChecks(ev, check);
 console.log(failures ? `${failures} check(s) failed` : 'all library checks passed');
 await browser.close(); server.close();
 process.exit(failures ? 1 : 0);
