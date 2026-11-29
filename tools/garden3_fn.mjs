@@ -17,6 +17,9 @@ export async function garden3Audit({ worlds = 200, bands = [0, 1, 2, 3, 4] } = {
       const P = GD.layGarden(w, seed, band, SH.shellSpots(w, { seed, floor: band, count: w.hall ? 2 : 3 }));
       if (!P) { fail.push(`band ${band + 1} world ${seed}: no garden`); w.dispose(); continue; }
       row.laid++; row.eased[P.eased]++;
+      { const C = GD.OCTOGARDEN.plants.clear; row.plants = (row.plants || 0) + P.plants.length; row.minPlants = Math.min(row.minPlants ?? Infinity, P.plants.length);
+        for (const q of P.plants) for (const [tx, tz, tr] of P.things) { const dd = Math.hypot(q.x - tx, q.z - tz) - tr; row.worst.plant = Math.min(row.worst.plant ?? Infinity, dd); if (dd < C.thing - 1e-9) fail.push(`band ${band + 1} world ${seed}: a ${q.kind} ${dd.toFixed(2)} m from a thing he uses`); if (dd < C.low && q.tall > C.lowTall + 1e-9) fail.push(`band ${band + 1} world ${seed}: a ${q.kind} ${q.tall.toFixed(2)} m tall ${dd.toFixed(2)} m from a thing he uses`); }
+        if (P.plants.length < 30) fail.push(`band ${band + 1} world ${seed}: only ${P.plants.length} plants`); }
       const d = (x, z) => Math.hypot(w.wrap(x - P.x), w.wrap(z - P.z)), s0 = w.spawn; row.dist.push(d(s0.x, s0.z));
       if (w.rift) row.worst.rift = Math.min(row.worst.rift, -w.rift.in(P.x, P.z) - P.R);
       row.worst.keeper = Math.min(row.worst.keeper, d(w.goal.x, w.goal.z) - P.R); row.worst.start = Math.min(row.worst.start, d(s0.x, s0.z));
@@ -36,7 +39,7 @@ export async function garden3Audit({ worlds = 200, bands = [0, 1, 2, 3, 4] } = {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const n = +(process.argv[2] || 60), bands = (process.argv[3] || '0,1,2,3,4').split(',').map(Number), { out, fail } = await garden3Audit({ worlds: n, bands });
   for (const r of out) { const q = (k) => r.dist[Math.min(r.dist.length - 1, Math.floor(k * r.dist.length))]?.toFixed(1);
-    console.log(`band ${r.band + 1}: ${r.laid}/${r.worlds} gardens; eased 0/1/2/3 steps: ${r.eased.join('/')}; from the start ${q(0)} / ${q(0.5)} / ${q(0.999)} m (least / median / most); past its ground: rift ${r.worst.rift.toFixed(1)}, keeper's ground ${r.worst.keeper.toFixed(1)}, the way ${r.worst.way.toFixed(1)}, station ${r.worst.station.toFixed(1)} m (least); hunters' homes at least ${r.worst.home.toFixed(1)} m past their keep-clear; worlds with a home moved ${r.movedWorlds} (${JSON.stringify(r.moved)})`); }
+    console.log(`band ${r.band + 1}: ${r.laid}/${r.worlds} gardens; eased 0/1/2/3 steps: ${r.eased.join('/')}; from the start ${q(0)} / ${q(0.5)} / ${q(0.999)} m (least / median / most); past its ground: rift ${r.worst.rift.toFixed(1)}, keeper's ground ${r.worst.keeper.toFixed(1)}, the way ${r.worst.way.toFixed(1)}, station ${r.worst.station.toFixed(1)} m (least); hunters' homes at least ${r.worst.home.toFixed(1)} m past their keep-clear; worlds with a home moved ${r.movedWorlds} (${JSON.stringify(r.moved)}); plants ${Math.round(r.plants / r.laid)} a garden (least ${r.minPlants}), none nearer what he uses than ${r.worst.plant.toFixed(2)} m`); }
   console.log(fail.length ? fail.slice(0, 40).join('\n') : 'all held');
   process.exit(fail.length ? 1 : 0);
 }
