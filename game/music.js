@@ -47,7 +47,7 @@ export const CAST = {
   biter: { name: 'muted trumpet' }, angler: { name: 'vibraphone' }, hook: { name: 'plucked string' }, drifter: { name: 'woodblock' }, leech: { name: 'bass clarinet' },
   squid: { name: 'pizzicato' }, moonjelly: { name: 'music box' }, nettle: { name: 'bowed bass' }, // the bloom water's three (bloom.js): quiet, and only near
   boxjelly: { name: 'glass' }, // the kelp forest's box jelly (kelpwood.js)
-  keeper: { name: 'tuba', lead: true }, shearer: { name: 'tenor saxophone', lead: true }, lamplighter: { name: 'celesta', lead: true }, warden: { name: 'bowed cello', lead: true }, sum: { name: 'organ', lead: true },
+  keeper: { name: 'tuba', lead: true }, mason: { name: 'clay pots', lead: true }, shearer: { name: 'tenor saxophone', lead: true }, lamplighter: { name: 'celesta', lead: true }, warden: { name: 'bowed cello', lead: true }, sum: { name: 'organ', lead: true },
 };
 
 // This band's keeper heard from afar (George took the marker to the rift away so that players explore, and asked for this in its place:
@@ -375,6 +375,12 @@ export function createMusic({ context = null } = {}) {
       for (const cents of [-5, 5]) { const o = osc('sawtooth', mtof(m), t, t + dur + 0.4); o.detune.value = cents; if (to) { o.frequency.setValueAtTime(mtof(m), t + dur * 0.45); o.frequency.exponentialRampToValueAtTime(mtof(to), t + dur * 0.95); } o.connect(f); }
       f.connect(g);
     },
+    pot(t, m, dur, v) { // a clay jar struck with the flat of a hand: a round hollow note that knocks first and dies soon, with a wooden overtone (the Mason's)
+      const f = mtof(m), len = Math.min(Math.max(dur, 0.35), 1.1), g = ctx.createGain(); env(g.gain, t, 0.003, 0.5 * v, len * 0.8); g.connect(C());
+      const o = osc('sine', f * 1.035, t, t + len + 0.2); o.frequency.exponentialRampToValueAtTime(f, t + 0.035); o.connect(g); // the mouth of the jar: the note bends down onto itself as it is struck
+      for (const [k, level, d] of [[2.02, 0.16, 0.35], [3.9, 0.08, 0.12]]) { const og = ctx.createGain(); env(og.gain, t, 0.002, level * v, len * d); osc('sine', f * k, t, t + len * d + 0.1).connect(og); og.connect(C()); }
+      noise(t, { bp: Math.min(2400, f * 6), q: 1.6, attack: 0.001, decay: 0.018, gain: 0.16 * v, out: C() }); // the knock of the hand
+    },
     organ(t, midis, dur, v) { // every stop out: the whole chord, swelling
       const g = held(t, 0.35, 0.11 * v, dur);
       for (const m of midis) for (const [k, level] of [[1, 1], [2, 0.5], [3, 0.3], [4, 0.18]]) { const og = ctx.createGain(); og.gain.value = level; osc('sine', mtof(m) * k, t, t + dur + 0.4).connect(og); og.connect(g); }
@@ -426,6 +432,7 @@ export function createMusic({ context = null } = {}) {
   };
   const lamp = (ch) => voicing(ch, 79), vibe = (ch, b) => { const vo = voicing(ch, 67); return vo[b % vo.length]; }, bell = (ch, b) => { const vo = voicing(ch, 84); return vo[b % vo.length]; };
   const TURN = {
+    mason: { voice: 'pot', slot: 1, low: 45, len: 0.55, land: (nx) => bassPitch(nx.root, 45) + 12 }, // the Mason (mason.js): his jars, struck
     keeper: { voice: 'tuba', slot: 0, low: 26, land: (nx) => bassPitch(nx.root, 36), before: (ch) => bassPitch(ch.root, 36), three: (ch) => bassPitch(ch.root + 7, 36), threeDur: (beat) => beat * 1.25 },
     shearer: { voice: 'sax', slot: 0, low: 50, len: 0.7, land: (nx) => 55 + nx.root }, // its run starts on the root
     lamplighter: { voice: 'celesta', slot: 0, low: 70, len: 1.4, land: (nx) => lamp(nx)[3] + 12, before: (ch) => lamp(ch)[2], three: (ch) => lamp(ch)[1], threeDur: () => 1.5 },
@@ -501,6 +508,9 @@ export function createMusic({ context = null } = {}) {
       if (tick === 0 && bar % 2 === 0 && may(0.6 + 0.4 * p)) { const m = bassPitch(ch.root + ch.q.tones[1], 40); voices.cello(t, m, beat * 5, v * 0.55, m - 1); }
     } else if (id === 'boxjelly') { // two high glassy notes a step apart, held, on the off-beats: closer, and they come every beat
       if ((tick === 3 || tick === 9 || (p > 0.6 && (tick === 0 || tick === 6))) && may(0.35 + 0.5 * p)) { const m = deg(6, 72); voices.vibes(t, m, beat * 0.9, v * 0.5); voices.vibes(t + 0.06, m + 1, beat * 0.8, v * 0.35); }
+    } else if (id === 'mason') { // jars knocked in turn: root, fifth, the octave, and back down a step, a tumbling figure that leaves the second half of the bar room
+      const fig = { 0: 0, 2: 4, 3: 7, 5: 5, 8: 4, 9: 2 };
+      if (tick in fig && (tick < 6 || may(0.35 + 0.5 * p))) voices.pot(t, deg(fig[tick], 48), tick === 3 ? beat * 0.9 : beat * 0.5, v * (tick === 0 ? 1 : 0.8));
     } else if (id === 'keeper') { // oom, pah: the root and its fifth, slow and heavy
       if (tick === 0 || tick === 6) voices.tuba(t, bassPitch(ch.root + (tick === 0 ? 0 : 7), 36), beat * 1.25, v);
     } else if (id === 'shearer') { // a run up the scale, then two jabs
@@ -614,6 +624,7 @@ export function createMusic({ context = null } = {}) {
   // While it has the floor its ordinary part is left out, and it plays in the band's time, on the band's chords.
   const SHOW = {
     keeper: { voice: 'tuba', base: 36, fill: [7, 5, 4, 2, 0], low: 0, high: 9, len: 0.9 },
+    mason: { voice: 'pot', base: 55, fill: [7, 4, 2, 0, 2, 4, 7], low: -3, high: 12, len: 0.45 },
     shearer: { voice: 'sax', base: 55, fill: [0, 2, 4, 6, 7, 9], low: 0, high: 14, len: 0.5 },
     lamplighter: { voice: 'celesta', base: 79, fill: [9, 7, 6, 4, 2, 0, 2, 4], low: -2, high: 11, len: 1.2 },
     warden: { voice: 'cello', base: 45, fill: [0, 4, 7], low: 0, high: 9, len: 1.6 },
@@ -952,6 +963,10 @@ export function createMusic({ context = null } = {}) {
       else if (kind === 'win') { kit.crash(t, 0.9); const major = [0, 4, 7, 11, 14, 19].map((iv) => 60 + tonic() + iv); major.forEach((m, i) => pianoNote(t + i * 0.11, m, 2.2, 0.8)); }
       else if (kind === 'start') { st.alive = true; applyParams(0.3); kit.splash(t, 0.5); }
       else if (kind === 'dash') dashHit(v); // choked, and on the band's grid (DASH)
+      // the Mason's jar (mason.js): rung by a ram, cracking under a coil, breaking. Clay, in the band's chord
+      else if (kind === 'clang') { dropDash(); voices.pot(t, low + 24, 0.9, 0.9 * v); voices.pot(t + 0.01, low + 31, 0.7, 0.45 * v); kit.rim(t, 0.8 * v); kit.tom(t + 0.04, 0.6 * v, 84); }
+      else if (kind === 'crack') { for (let i = 0; i < 7; i++) noise(t + i * 0.011 * (1 + (i % 3)), { hp: 900, bp: 1800 + 900 * (i % 4), q: 2, attack: 0.001, decay: 0.01 + 0.01 * (i % 2), gain: 0.32 * v }); voices.pot(t + 0.02, low + 24 + 2 * strength, 0.5, 0.5 * v); kit.rim(t, 0.6 * v); }
+      else if (kind === 'shatter') { for (let i = 0; i < 16; i++) noise(t + i * 0.014 + (i % 5) * 0.006, { hp: 700, bp: 1200 + 400 * (i % 7), q: 1.5, attack: 0.001, decay: 0.02 + 0.03 * (i % 3) / 2, gain: 0.4 * v * (1 - i / 20) }); kit.crash(t, 0.7 * v); kit.kick(t, v); voices.pot(t, low + 19, 0.6, 0.7 * v); voices.pot(t + 0.06, low + 12, 0.8, 0.6 * v); }
       else if (kind === 'ram') { dropDash(); kit.kick(t, v); kit.rim(t, v); kit.tom(t + 0.05, 0.9 * v, 70); kit.splash(t, 0.5 * v); }
       // the Sum: it wakes; its circle opens; its circle closes
       else if (kind === 'wake') { kit.swell(t, 0.9, 1.4); kit.crash(t + 1.4, 0.8); kit.tom(t + 1.4, 1, 46); kit.tom(t + 1.62, 1, 40); brass(t + 1.4, [low + 12, low + 13, low + 19], 2.2, 1); }

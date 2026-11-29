@@ -22,7 +22,7 @@ import { INTERACT, reachOf } from './interact.js';
 
 export const BRIBE = {
   price: 40, // THE price, in discs (the hermit crabs' dearest shell is 40; a beaten Keeper pays out 24)
-  kinds: ['keeper'], // which keepers take one (guards.js KINDS). The other three are as they were
+  kinds: ['keeper', 'mason'], // which keepers take one (guards.js KINDS, and the Mason, mason.js: built beside the Keeper, his stone laid with him by the Workbench). The other three are as they were
   // where the stone stands (the owner, 28 Nov: from the old place, 24.5 m out toward the start, what paying does could not be seen): on the rift's
   // bank, to one side of his ground, so that the seal over the rift opens beside the fish that pays. `along`: metres along the rift from its
   // middle, tried in turn, the side away from the mural first; `bank`: metres from the rift's line to the stone's rim (on level bank, never on the
@@ -42,6 +42,8 @@ export const BRIBE = {
     seen: 'The Keeper’s stone. Each ring on it is a disc of his bribe. Bring a disc for every ring, press the key that shows over it, and he lets you by.',
     poor: 'Each empty ring on his stone is a disc you do not have yet. Find more in the ruins, or fight him.',
     paid: 'He takes the bribe and steps aside. The rift is open.',
+    // the Mason's (mason.js): the same stone, the same price, his own name
+    mason: { seen: 'The Mason’s stone. Each ring on it is a disc of his bribe. Bring a disc for every ring, press the key that shows over it, and he lets you by.', poor: 'Each empty ring on his stone is a disc you do not have yet. Find more in the ruins, or fight him.', paid: 'He takes the bribe and goes back into his den. The way is open.' },
   },
 };
 
@@ -83,10 +85,11 @@ export function stoneBefore(world) {
 }
 
 // The stone in the dive. hooks, from main.js: rig; playing(); purse(); kinds(); pay(n, to(i)); discMat; say(id, text); tell(text, secs, o); moment(kind)
-export function createBribe(scene, world, guard, hooks) {
-  const B = BRIBE, T = world.size, rig = hooks.rig;
-  const plan = layStone(world); if (!plan || !guard || !B.kinds.includes(guard.kind)) return null;
-  const root = new THREE.Group(); root.name = 'keeperstone'; scene.add(root);
+// opts.plan: where the stone stands ({ x, z, yaw }), for a keeper whose ground is not the band's keeper's (the Mason on the Workbench); left out, layStone's
+export function createBribe(scene, world, guard, hooks, opts = {}) {
+  const B = BRIBE, T = world.size, rig = hooks.rig, who = guard?.kind === 'mason' ? 'Mason' : 'Keeper', W = guard?.kind === 'mason' ? B.words.mason : B.words, id = guard?.kind || 'keeper';
+  const plan = opts.plan || layStone(world); if (!plan || !guard || !B.kinds.includes(guard.kind)) return null;
+  const root = new THREE.Group(); root.name = `${id}stone`; scene.add(root);
   const owned = [], own = (o) => { owned.push(o); return o; };
   const bed = Math.min(...[[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => world.drawn(plan.x + a * B.top * B.scale, plan.z + b * B.top * B.scale))); // the lowest of the bed under it: the drum goes into the bed, never hangs
   const stand = new THREE.Group(); stand.position.set(plan.x, bed, plan.z); stand.rotation.y = plan.yaw; stand.scale.setScalar(B.scale); root.add(stand);
@@ -117,7 +120,7 @@ export function createBribe(scene, world, guard, hooks) {
     const fx = rig.pos.x, fz = rig.pos.z; off.x = T * Math.round((fx - plan.x) / T); off.z = T * Math.round((fz - plan.z) / T); root.position.set(off.x, 0, off.z); // the copy of the band the fish is in
     const cx = plan.x + off.x, cz = plan.z + off.z, J = rig.joints, head = J[0], dHead = Math.hypot(head.x - cx, head.z - cz), price = B.price;
     const G = guard.state, beaten = guard.state.done, bribed = !!G.bribed, playing = hooks.playing();
-    if (!state.seen && playing && !beaten && !bribed && dHead < B.seen) { state.seen = true; hooks.say('keeper-stone', B.words.seen); note('seen', { d: +dHead.toFixed(1) }); }
+    if (!state.seen && playing && !beaten && !bribed && dHead < B.seen) { state.seen = true; hooks.say(`${id}-stone`, W.seen); note('seen', { d: +dHead.toFixed(1) }); }
     // the price on the stone: before it is paid, a ring a disc, filled for each the fish carries; paid, the discs as they land; taken, nothing
     if (beaten || (bribed && state.taken)) board.show(false);
     else if (!bribed) { board.show(true); const have = Math.min(hooks.purse(), price); if (board.state.price !== price || board.state.have !== have) board.set(price, have, hooks.kinds()); }
@@ -127,7 +130,7 @@ export function createBribe(scene, world, guard, hooks) {
     board.update(dt, state.t);
     // the discs on their way from the stone to his mouth
     let nf = 0;
-    if (bribed && G.state === 'take' && !state.taken) { const k = clamp(1 - G.t / Math.max(1e-3, G.T), 0, 1), yaw = guard.yaw; MOUTH.set(guard.pos.x + Math.sin(yaw) * 2.4, guard.pos.y + 0.2, guard.pos.z + Math.cos(yaw) * 2.4);
+    if (bribed && G.state === 'take' && !state.taken) { const k = clamp(1 - G.t / Math.max(1e-3, G.T), 0, 1), yaw = guard.yaw; if (guard.mouth) guard.mouth(MOUTH); else MOUTH.set(guard.pos.x + Math.sin(yaw) * 2.4, guard.pos.y + 0.2, guard.pos.z + Math.cos(yaw) * 2.4); // (the Mason's mouth is under his web: mason.js)
       for (let i = 0; i < price; i++) { const go = (i / price) * 0.8, e = clamp((k - go) / 0.2, 0, 1); if (e <= 0 || e >= 1) continue; slot(price - 1 - i, V); const s = e * e * (3 - 2 * e);
         V.lerp(MOUTH, s); V.y += Math.sin(Math.PI * s) * 1.4; Q.setFromEuler(E.set(s * 6, i + s * 9, 0)); flyers.setMatrixAt(nf, M4.compose(V, Q, S3.setScalar(0.15 * (1 - 0.6 * s)))); paint(flyers, nf, state.kinds[(price - 1 - i) % Math.max(1, state.kinds.length)] || 'copper', i * 0.13, i * 0.37, 0); nf++; } }
     if (bribed && !state.taken && (G.state === 'aside' || G.state === 'settled')) { state.taken = true; note('taken'); }
@@ -136,16 +139,16 @@ export function createBribe(scene, world, guard, hooks) {
     if (state.wait > 0) state.wait -= dt;
     const open = playing && !beaten && !bribed && state.wait <= 0, top = bed + topY * B.scale, sn = rig.snout || head;
     const d = open ? reachOf(sn.x, sn.y, sn.z, cx, top, cz, R) : Infinity;
-    state.offer = d < INTERACT.reach ? { kind: 'keeper', verb: 'bribe the Keeper', word: 'Bribe', x: cx, y: top + 0.9, z: cz, d, act: pay } : null;
+    state.offer = d < INTERACT.reach ? { kind: id, verb: `bribe the ${who}`, word: 'Bribe', x: cx, y: top + 0.9, z: cz, d, act: pay } : null;
     if (state.offer) holdGlow.position.set(cx, top + 0.35, cz);
     holdGlow.material.opacity += ((state.offer ? INTERACT.glow : 0) - holdGlow.material.opacity) * Math.min(1, 8 * dt);
   }
   function pay() { // the key pressed at the stone
     if (!state.offer) return false; state.offer = null; const price = B.price, purse = hooks.purse();
-    if (purse < price) { state.wait = B.refuse; state.refused++; board.refuse(); hooks.moment('burst'); hooks.say('keeper-poor', B.words.poor); note('refused', { price, purse }); return true; }
+    if (purse < price) { state.wait = B.refuse; state.refused++; board.refuse(); hooks.moment('burst'); hooks.say(`${id}-poor`, W.poor); note('refused', { price, purse }); return true; }
     const kinds = hooks.kinds(); state.kinds = kinds.slice(kinds.length - price).reverse(); // (the coat pays its last discs first: `take`)
     const ok = hooks.pay(price, (i) => slot(i)); // the discs fly off the body onto the stone
-    if (ok && guard.bribe({ x: plan.x, z: plan.z })) { state.paid += price; state.at = state.t; board.set(price, 0, state.kinds); hooks.moment('shed'); hooks.say('keeper-paid', B.words.paid); note('paid', { price, purse }); }
+    if (ok && guard.bribe({ x: plan.x, z: plan.z })) { state.paid += price; state.at = state.t; board.set(price, 0, state.kinds); hooks.moment('shed'); hooks.say(`${id}-paid`, W.paid); note('paid', { price, purse }); }
     else note('failed', { price, purse });
     return true;
   }

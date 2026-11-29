@@ -47,7 +47,7 @@ export const MASON = {
   // don: seconds to get into a shell (hurtable in the first `open` of it); cower: with nothing left to run to he cowers in his den, and is hurt every `cower` s at most
   bait: { near: 10, reach: 2.4, out: 0.5, hold: 2.0, eat: 1.6, walk: 1.5, ram: 1.4, most: 9 }, // he goes for a shed tail within `near`; half out within `reach` of it; ram: a snout this near his head
   shields: { room: 0.42, hold: 1.6, from: 0.45, close: 0.5 }, // a coil held `hold` s round him takes a shield off (a closing coil counts `close` of that)
-  throw: { every: 3.4, first: 2, wind: 0.9, aim: 0.7, speed: 11, hit: 0.55, cost: 1, range: 17, min: 3.5, life: 2.2 },
+  throw: { every: 3.4, first: 2, wind: 0.9, aim: 0.7, speed: 11, hit: 0.6, land: 1.6, cost: 1, range: 17, min: 3.5, life: 2.2 }, // aimed at a spot (where the middle of the body was at `aim` of the wind-up): it takes what is within `hit` of it in its last `land` metres
   home: { walk: 1.3, far: 7 }, // back to the den with his shell, at `walk`, when the fish is more than `far` from him
   bribe: { stand: 3.6, walk: 1.6, take: 2.6, most: 14 },
   words: { // each said once (main.js)
@@ -288,9 +288,10 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
     else if (R.phase === 'strike') { R.k = R.t / A.strike; if (R.t >= A.strike) { const j = tailmostWithin(R.at, A.hit); if (j >= 0 && playing) bite(A.cost, j, 'arm'); else note('miss', { arm: R.i }); R.phase = 'back'; R.t = 0; } }
     else { R.k = R.t / A.back; if (R.t >= A.back) { S.arm = null; S.cool = target.progress > 0.5 ? A.coiled : A.every; } } }
   function stepThrow(dt, fish, dMe, playing) { const H = M.throw;
-    if (S.shot) { const s = S.shot; s.p.addScaledVector(s.v, dt); s.life -= dt; const j = tailmostWithin(s.p, H.hit); if (j >= 0 && playing) { bite(H.cost, j, 'shard'); event('shardhit', s.p); S.shot = null; } else if (s.life <= 0 || s.p.y < bedAt(s.p.x, s.p.z)) S.shot = null; }
+    if (S.shot) { const s = S.shot; s.p.addScaledVector(s.v, dt); s.life -= dt; const left = s.to.distanceTo(s.p), j = left < H.land ? tailmostWithin(s.p, H.hit) : -1; // (thrown at a spot: it takes what is there as it comes down on it, and breaks on the bed)
+      if (j >= 0 && playing) { bite(H.cost, j, 'shard'); event('shardhit', s.p); S.shot = null; } else if (s.life <= 0 || s.v.dot(V.subVectors(s.to, s.p)) < 0 || s.p.y < bedAt(s.p.x, s.p.z)) { event('shardland', s.p); S.shot = null; } }
     if (S.wind) { const w = S.wind; w.t += dt; w.k = w.t / H.wind; const mid = FJ[Math.floor(FJ.length / 2)] || fish; if (w.k < H.aim) w.at.copy(mid);
-      if (w.t >= H.wind) { const from = crown().clone(); from.y += 2.2; S.shot = { p: from, v: w.at.clone().sub(from).setLength(H.speed), life: H.life }; S.wind = null; S.throwT = H.every; event('throw'); note('throw'); } return; }
+      if (w.t >= H.wind) { const from = crown().clone(); from.y += 2.2; S.shot = { p: from, to: w.at.clone(), v: w.at.clone().sub(from).setLength(H.speed), life: H.life }; S.wind = null; S.throwT = H.every; event('throw'); note('throw'); } return; }
     if (!playing || S.arm || S.state === 'half') return;
     if ((S.throwT -= dt) <= 0 && dMe > H.min && dMe < H.range) { const mid = FJ[Math.floor(FJ.length / 2)] || fish; S.wind = { t: 0, k: 0, at: mid.clone() }; event('windup'); note('wind'); } }
   const turnTo = (dt, a, rate) => { yaw += clamp(wrapPi(a - yaw), -rate * dt, rate * dt); };
@@ -343,7 +344,7 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
     set, fall, hurt, bare, plan, W, // for the checks and the Workbench
     squeezeTo(v) { S.squeeze = v; S.stage = v >= 1 ? 3 : v >= 2 / 3 ? 2 : v >= 1 / 3 ? 1 : 0; },
     naked() { S.broke = true; bare('bench'); },
-    phase2() { S.hurts = M.phase2; S.hp = M.hp - M.phase2; for (const r of plan.refuges) if (r.kind === 'jar') r.used = true; S.armour = 'shields'; S.shields = 2; S.squeeze = 0; S.stage = 0; S.throwT = M.throw.first; set('sit'); },
+    phase2() { S.hurts = M.phase2; S.hp = M.hp - M.phase2; for (const r of plan.refuges) if (r.kind === 'jar') r.used = true; S.armour = 'shields'; S.shields = 2; S.squeeze = 0; S.stage = 0; S.throwT = M.throw.first; set('sit'); S.said.shields = 1; event('shields'); },
     jar: () => { jarAxis(); return { a: JA.clone().add(off), b: JB.clone().add(off) }; }, head: () => headOut().clone().add(off), crown: () => crown().clone().add(off),
     get bait() { return bait; }, target,
   };

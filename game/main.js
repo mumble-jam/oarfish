@@ -31,6 +31,7 @@ import { createShow } from './figures.js';
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
 import { createBribe, BRIBE } from './bribe.js';
+import { createMason, layMasonGround, benchSpot, MASON } from './mason.js';
 import { createSpecimen, SPECIMEN } from './specimen.js';
 import { FAVOUR, createFavourMark, createFavourFx } from './favour.js';
 import { createCrater, CRATER } from './crater.js';
@@ -291,7 +292,7 @@ export async function start(saved = {}) {
   const pad = createPad();
   let dev = 'keys'; // what the player last touched: 'keys' (keyboard, mouse, finger) or 'pad'
   // a moment of the game, told to the band and, on a controller, to its motors
-  const RUMBLE = { dash: [0, 0.3, 70], ram: [0.8, 0.6, 140], wake: [0.8, 0.4, 900], open: [1, 0.8, 900], close: [0.3, 0.6, 1200], bite: [0.9, 0.5, 260], snag: [0.7, 0.9, 220], shed: [0.4, 0.7, 160], catch: [0, 0.45, 110], kill: [0.5, 0.7, 180], grow: [0, 0.25, 90], crest: [0.5, 0.5, 320], cache: [0.6, 0.6, 260], surge: [0.5, 0.6, 200], burst: [0.2, 0.5, 120], flit: [0, 0.22, 70], part: [0.15, 0.4, 110], descend: [0.3, 0.2, 500], dead: [1, 0.6, 700], win: [0.2, 0.5, 600] };
+  const RUMBLE = { clang: [0.6, 0.5, 160], crack: [0.3, 0.5, 90], shatter: [0.9, 0.7, 260], dash: [0, 0.3, 70], ram: [0.8, 0.6, 140], wake: [0.8, 0.4, 900], open: [1, 0.8, 900], close: [0.3, 0.6, 1200], bite: [0.9, 0.5, 260], snag: [0.7, 0.9, 220], shed: [0.4, 0.7, 160], catch: [0, 0.45, 110], kill: [0.5, 0.7, 180], grow: [0, 0.25, 90], crest: [0.5, 0.5, 320], cache: [0.6, 0.6, 260], surge: [0.5, 0.6, 200], burst: [0.2, 0.5, 120], flit: [0, 0.22, 70], part: [0.15, 0.4, 110], descend: [0.3, 0.2, 500], dead: [1, 0.6, 700], win: [0.2, 0.5, 600] };
   function moment(kind, strength) {
     music.hit(kind, strength);
     const r = RUMBLE[kind];
@@ -488,6 +489,56 @@ export async function start(saved = {}) {
     if (!bribe && guard && world && !guard.bribeTried) { guard.bribeTried = true; bribe = createBribe(scene, world, guard, bribeHooks); if (bribe) bribe.guard = guard; }
     bribe?.update(dt); }
   Object.defineProperty(window, '__bribe', { get: () => bribe, configurable: true }); // for the checks: window.__bribe
+  // ---- the Mason (mason.js; the owner's brief of 29 Nov, batch 3 item 1): the keeper the first band will have, built beside the Keeper crab, who keeps
+  // the rift for now. Only the Workbench brings him (Fight the Mason): his den and ground on clear seabed near the fish, away from the band's keeper, its
+  // rift and its seal; with his stone (bribe.js) at the edge of his ground. Taken away on a second press, when the band changes, or when the dive ends.
+  let mason = null, masonStone = null, masonDaze = 0;
+  const masonWords = (S) => () => !!mason && !mason.done && !!S(mason.state);
+  const masonGame = {
+    bite: (n, joint, from) => game.bite(n, joint, from, 'guard'),
+    daze(t, dir, push) { masonDaze = t; rig.dashT = 0; rig.yaw = Math.atan2(dir.x, dir.z); rig.speed = push; rig.yawRate = 0; cam.shake = Math.max(cam.shake, 0.35); }, // bounced off his jar: turned away, pushed off, nothing asked of it is done for a moment
+    event(kind, pos) {
+      if (kind === 'clang') { moment('clang'); say('mason-bounce', MASON.words.bounce, 8, 'teach'); }
+      else if (kind === 'clunk') moment('ram');
+      else if (kind === 'squeeze') say('mason-coil', MASON.words.coil, 9, 'teach', { while: masonWords((S) => S.armour === 'jar') });
+      else if (kind === 'crack') { moment('crack', mason ? mason.state.stage / 3 : 1); cam.shake = Math.max(cam.shake, 0.2); }
+      else if (kind === 'break') { moment('shatter'); run.freeze = Math.max(run.freeze, 0.08); cam.shake = Math.max(cam.shake, 0.5); }
+      else if (kind === 'bare') say('mason-naked', MASON.words.naked, 6, 'teach', { while: masonWords((S) => S.armour === 'none') });
+      else if (kind === 'hurt') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.1); cam.shake = Math.max(cam.shake, 0.45); }
+      else if (kind === 'shieldoff' || kind === 'knocked') { moment('burst'); cam.shake = Math.max(cam.shake, 0.3); }
+      else if (kind === 'shields') { music.flourish('mason', 'solo'); say('mason-shields', MASON.words.shields, 9, 'warn', { while: masonWords((S) => S.armour === 'shields') }); }
+      else if (kind === 'windup') music.flourish('mason', 'fill');
+      else if (kind === 'shardhit') moment('burst');
+      else if (kind === 'down') { // what a first-band keeper gives (guardGame's 'down'): its discs and a shell the fish is not wearing; the way down is the band's keeper's while the Keeper keeps the rift
+        moment('kill'); pulse('grow'); run.kick = 1; feat('guard');
+        if (pos) discs.burst(pos.x, (pos.y ?? world.height(pos.x, pos.z)) + 1.2, pos.z, DISCS.pay.keeper);
+        const spare = run.pool.filter((t) => !run.shells.some((x) => x.type === t));
+        if (field && spare.length && pos) field.drop(pos.x, pos.z, spare[(run.seed + run.floor * 7 + 3) % spare.length], 1.1);
+        say('mason-down', mason && mason.seal ? 'The Mason is beaten. The rift is open.' : 'The Mason is beaten. (On the Workbench the rift is still the Keeper’s.)', 7); }
+    },
+  };
+  function masonClear() { masonStone?.dispose(); masonStone = null; mason?.dispose(); mason = null; masonDaze = 0; }
+  // build him on clear seabed near the fish; the fish put 14 m out on his den's open side, facing him. Returns what to say, or null
+  function masonBuild() {
+    if (world.hall || !world.rift) return 'Not in the palace hall.';
+    if (mason) return null;
+    const avoid = []; if (garden?.plan) avoid.push([garden.plan.x, garden.plan.z, (garden.plan.extent || 8) + 2]);
+    const at = benchSpot(world, { x: rig.pos.x, z: rig.pos.z, yaw: rig.yaw }, avoid); if (!at) return 'No clear seabed for him near here.';
+    const plan = layMasonGround(world, at); mason = createMason(scene, world, { plan }, masonGame); mason.world = world;
+    const sa = plan.face + 0.9, sx = plan.x + Math.sin(sa) * (MASON.leash + 8), sz = plan.z + Math.cos(sa) * (MASON.leash + 8); // his stone: at the edge of his ground, out of his reach
+    masonStone = createBribe(scene, world, mason, bribeHooks, { plan: { x: sx, z: sz, yaw: Math.atan2(plan.x - sx, plan.z - sz) } });
+    return null;
+  }
+  function masonPut(far = 14) { const P = mason.plan, x = P.x + Math.sin(P.face) * far, z = P.z + Math.cos(P.face) * far; rig.reset(new THREE.Vector3(x, world.height(x, z) + 1.6, z), P.face + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.2; }
+  function masonStep(dt) {
+    if (mason && (mason.world !== world || run.state === 'dead' || run.state === 'won')) masonClear();
+    if (!mason) return;
+    Object.assign(sctx, { rig, pos: rig.pos, joints: rig.joints, pieces: foes.pieces, total: bodyMetres() - 0.05, focus, time: world.time.value, playing: run.state === 'play' });
+    mason.update(dt, sctx); masonStone?.update(dt);
+    const g = mason.ring, S = mason.state; // a body too short to coil round his jar, by him: the bait is the way in
+    if (g && !g.can && S.armour === 'jar' && run.state === 'play' && Math.hypot(wrapD(mason.worldPos.x - rig.pos.x), wrapD(mason.worldPos.z - rig.pos.z)) < 10 && (S.bounces > 0 || run.time - (S.metAt ??= run.time) > 6)) say('mason-short', MASON.words.short, 10, 'teach');
+  }
+  Object.defineProperty(window, '__mason', { get: () => ({ mason, stone: masonStone, MASON, build: masonBuild, clear: masonClear, put: masonPut, said: (id) => said.has(id) || !!teach.learned[`say:${id}`], // (said in this dive, or learned before: each line is said once) get daze() { return masonDaze; } }), configurable: true }); // for the checks
   function sandStep(dt) { if (sand && sand.world !== world) { sand.dispose(); sand = null; }
     if (!sand && world?.quiet?.sandflat && run.floor === 0) { sand = createSandflat(scene, world, { ...sandHooks, seed: run.seed, fresh: sandDive !== session.dives }); sandDive = session.dives; }
     sand?.update(dt, camera); }
@@ -572,7 +623,7 @@ export async function start(saved = {}) {
     guard?.dispose(); guard = null;
     if (world.hall) sum = createSum(scene, world, { seed: run.seed }, sumGame); // the palace: its wall is the Sum
     else guard = createGuard(scene, world, { seed: run.seed, floor: index, seal: devSee.seal }, guardGame); // every rift has its keeper
-    arena = { height: world.height, ceiling: world.ceiling, pushOut(p, r) { world.pushOut(p, r); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { guard?.bend?.(items, r); } }; // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
+    arena = { height: world.height, ceiling: world.ceiling, pushOut(p, r) { world.pushOut(p, r); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); mason?.pushOut(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { guard?.bend?.(items, r); } }; // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
     Object.assign(end, { kind: null, swap: 0, quake: 0, vista: 0, burst: -9 }); cam.shake = 0;
     goalEl.style.display = ''; fade(false);
     applyLook(world.floor);
@@ -603,6 +654,7 @@ export async function start(saved = {}) {
   const track = createTrack($('scale'), { every: SLOT_EVERY, max: MAX_SEGS, colour: (t) => SHELLS[t]?.colour || '#ddd', name: (t) => SHELLS[t]?.name || t });
   function startRun(seed = (Math.random() * 1e6) | 0) {
     session.dives++; track.reset();
+    masonClear(); // (the Workbench's Mason goes with the dive)
     if (end.kind) { cam.zoom = 1; cam.pitch = feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL; cam.ease = null; } // an ending leaves the camera somewhere odd
     Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, spared: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 });
     run.favour = false; run.favoured = 0; // the puffer's favour is the dive's (favour.js): none carried into the next
@@ -1087,7 +1139,7 @@ export async function start(saved = {}) {
   // (the pen offers the wrap keys beside the left mouse button: on a trackpad a click with two fingers down is the right button, which dashes)
   // the interact button (interact.js): what can be traded or paid for in reach of the head now, the nearest of the hermit crabs' table, the octopus's
   // den, hoard and dishes, and the Keeper's stone. One press, one action; a press with nothing in reach does nothing
-  function interactOffer() { if (run.state !== 'play' || paused) return null; return pickOffer(sand?.state.market.offer, garden?.state.offer, bribe?.state.offer); }
+  function interactOffer() { if (run.state !== 'play' || paused) return null; return pickOffer(sand?.state.market.offer, garden?.state.offer, bribe?.state.offer, masonStone?.state.offer); }
   function interact() { const o = interactOffer(); if (!o) return false; o.act(); return true; }
   const promptEl = $('prompt'), actBtn = $('btn-act'); let promptKey = '';
   function prompt() {
@@ -1186,6 +1238,7 @@ export async function start(saved = {}) {
     for (const m of foes.mines) if (m.alive) most('drifter', nearBy(m.pos, 14));
     for (const h of foes.hooks) most('hook', nearBy(h, 14));
     if (guard && !guard.done) most(guard.kind, nearBy(guard.pos, 30));
+    if (mason && !mason.done) most('mason', nearBy(mason.worldPos, 30)); // the Mason on the Workbench: his clay pots
     if (sum) most('sum', sum.state.awake ? 1 : 0.35 * nearBy(world.hall, 40));
     bloom?.cast(most, nearBy);
     kelp?.cast(most, nearBy);
@@ -1195,11 +1248,13 @@ export async function start(saved = {}) {
   // the band's repeating edge, from the fish, against the way the camera looks on the level (the fish's heading if it looks straight down).
   const earDir = new THREE.Vector3();
   function keeperAt() {
-    if (!guard || guard.done) return null;
-    const dx = wrapD(guard.pos.x - rig.pos.x), dz = wrapD(guard.pos.z - rig.pos.z);
+    let who = guard && !guard.done ? { kind: guard.kind, pos: guard.pos } : null; // the band's keeper, or the Workbench's Mason if he is nearer
+    if (mason && !mason.done) { const mp = mason.worldPos; if (!who || Math.hypot(wrapD(mp.x - rig.pos.x), wrapD(mp.z - rig.pos.z)) < Math.hypot(wrapD(who.pos.x - rig.pos.x), wrapD(who.pos.z - rig.pos.z))) who = { kind: 'mason', pos: mp }; }
+    if (!who) return null;
+    const dx = wrapD(who.pos.x - rig.pos.x), dz = wrapD(who.pos.z - rig.pos.z);
     camera.getWorldDirection(earDir); let fx = earDir.x, fz = earDir.z; const l = Math.hypot(fx, fz);
     if (l < 0.05) { fx = Math.sin(rig.yaw); fz = Math.cos(rig.yaw); } else { fx /= l; fz /= l; }
-    return { id: guard.kind, d: Math.hypot(dx, dz), side: -dx * fz + dz * fx, ahead: dx * fx + dz * fz };
+    return { id: who.kind, d: Math.hypot(dx, dz), side: -dx * fz + dz * fx, ahead: dx * fx + dz * fz };
   }
   function nowPlaying(dt) { // what the band is playing, for whoever is tuning it
     nowT -= dt;
@@ -1910,6 +1965,19 @@ export async function start(saved = {}) {
       rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.6, z), P.yaw); focus.copy(rig.joints[0]); run.safe = 1.5; });
     $('dev-msg').before(row);
   }
+  { // ---- testing tools for the Mason (mason.js): fight him, try each beat of his fight, his stone. He is built beside the band's own keeper, never instead of it
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-mason-row';
+    const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(b); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.appendChild(b); return b; };
+    const fresh = () => { masonClear(); const no = masonBuild(); if (no) return no; masonPut(); return null; };
+    mk('dev-mason', 'Fight the Mason', () => { if (mason) { masonClear(); return 'The Mason and his ground are gone.'; } return fresh(); });
+    mk('dev-mason-half', 'The Mason, jar half broken', () => fresh() || (mason.debug.squeezeTo(0.5), null));
+    mk('dev-mason-naked', 'The Mason, naked', () => { const no = fresh(); if (no) return no; masonPut(7); mason.debug.naked(); return null; });
+    mk('dev-mason-two', 'The Mason, phase two', () => fresh() || (mason.debug.phase2(), null));
+    mk('dev-mason-stone', `Go to the Mason with ${BRIBE.price} discs`, () => { const no = mason ? null : masonBuild(); if (no) return no; if (mason.done) return mason.bribed ? 'He has taken his bribe already.' : 'He is beaten already.';
+      if (discs.count < BRIBE.price) discs.give(BRIBE.price - discs.count); const P = masonStone.plan, a = P.yaw + Math.PI, R = masonStone.debug.R + 9, x = P.x + Math.sin(a) * R, z = P.z + Math.cos(a) * R;
+      rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.6, z), P.yaw); focus.copy(rig.joints[0]); run.safe = 1.5; return null; });
+    $('dev-msg').before(row);
+  }
   { // ---- testing tools for the currents (currents.js; the trial on the 2nd band): the switch, and the fish put by a weak current, a strong one, the bonus spring
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-currents-row';
     const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(b); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.appendChild(b); return b; };
@@ -2170,7 +2238,7 @@ export async function start(saved = {}) {
     else if (run.rest > STAMINA.pause) run.stamina = Math.min(1, run.stamina + dt / STAMINA.regen);
     if (run.winded && run.stamina >= cost) run.winded = false;
   }
-  const ringable = () => { const big = sum?.ring || guard?.ring; return big ? [...world.schools, big] : world.schools; }; // swarms, and the Sum's head while it holds still
+  const ringable = () => { const big = sum?.ring || guard?.ring, mr = mason?.ring; const l = big ? [...world.schools, big] : world.schools; return mr ? [...l, mr] : l; }; // swarms, and the Sum's head while it holds still
   const ringableToo = () => [...(world.react?.posts || []), ...(world.react?.fragments || []).map((f) => f.ring)]; // and, when none of those is in reach, a capstan or a fragment in the ruins
   // what the wrap keys would go round from here, and how far off it is: the nearest swarm or keeper in reach, else the nearest thing in the ruins
   function nearestRing() {
@@ -2300,7 +2368,7 @@ export async function start(saved = {}) {
       if (cam.ease.t <= 0) cam.ease = null;
     }
     cam.pitch = clamp(cam.pitch, V.low, 1.4);
-    cam.dist = damp(cam.dist, 10.6 + 1.2 * bodyMetres() + (guard?.view || 0), dt ? 1.5 : 1e3, dt || 1); // step back as the body grows, and while the tall Keeper is near (guard.view)
+    cam.dist = damp(cam.dist, 10.6 + 1.2 * bodyMetres() + Math.max(guard?.view || 0, mason?.view || 0), dt ? 1.5 : 1e3, dt || 1); // step back as the body grows, and while the tall Keeper is near (guard.view)
     cam.fov = damp(cam.fov, V.fov, dt ? 3 : 1e3, dt || 1); cam.k = damp(cam.k, V.k, dt ? 3 : 1e3, dt || 1);
     if (Math.abs(camera.fov - cam.fov) > 0.01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
     const d = cam.dist * cam.zoom * cam.fit * cam.k, cp = Math.cos(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
@@ -2418,6 +2486,7 @@ export async function start(saved = {}) {
   const body = { joints: rig.joints, snout: rig.snout, total: 3.5, assist: feel.assist };
   function step(dt, forced) {
     let inp = forced || (adrift.on ? figures(dt) : readInput(dt));
+    if (masonDaze > 0) { masonDaze -= dt; if (run.state === 'play') inp = idle; } // (bounced off the Mason's jar: nothing asked is done for a moment)
     struck.clear(); latch.sprint = latch.wrap = false; // read: what was pressed while the dive was held is in this step's input
     if (run.state === 'play' && run.haul && (inp.coil || inp.tight)) inp = { ...inp, coil: 0, tight: false }; // a body with a load in it cannot coil
     if (run.state === 'play') { effort(dt, inp); inp = assist(inp); }
@@ -2480,6 +2549,8 @@ export async function start(saved = {}) {
       const charged = run.charge >= 1, blow = guard?.ram(rig.snout, charged ? LENGTH.charge.blows : 1);
       if (blow && blow.bounced) { rig.dashT = 0; run.kick = 0.5; } // it shrugged the ram off
       else if (blow) hits.push(blow);
+      const mblow = mason?.ram(rig.snout, charged ? LENGTH.charge.blows : 1); // the Mason (mason.js): his jar rings and turns it; bare, or half out for a bait, it hurts him
+      if (mblow && mblow.bounced) { rig.dashT = 0; run.kick = 0.5; } else if (mblow) hits.push(mblow);
       if (hits.length) {
         for (const h of hits) { if (h.food) mote(h.pos, h.food); if (h.killed) for (let i = 0; i < 2; i++) foes.spawnPiece(h.pos, 'debris'); }
         run.stamina = Math.min(1, run.stamina + (STAMINA.dash * mods.dashCost) / mods.stamina); run.dashCool = 0; // a ram that lands pays for itself
@@ -2559,6 +2630,13 @@ export async function start(saved = {}) {
           else if (run.time - end.burst > 2) { end.burst = run.time; moment('burst'); } // a body too short to hold it
         }
       }
+      if (mason?.ring) { // the Mason's jar, or him: held round it squeezes (mason.js), closed round it counts once more
+        const g = mason.ring, w = rig.wrap(g.x, g.y, g.z, g.room * 2 + 3.5);
+        g.progress = clamp(w.angle / rule.sweep, 0, 1); g.arcStart = w.start; g.arcSign = w.sign; g.sweep = rule.sweep / (Math.PI * 2);
+        g.fit = g.room * rule.squeeze; g.orbit = clamp((0.9 * (bodyMetres() - 0.05)) / rule.sweep, g.fit + 0.1, g.room * 0.95 + 0.3);
+        if (g.can) wrapBest = Math.max(wrapBest, g.progress);
+        if (w.angle >= rule.sweep && w.minD >= g.fit * 0.88 && g.can) mason.wrapped();
+      }
       if (guard && !guard.done && (Math.hypot(wrapD(world.goal.x - rig.pos.x), wrapD(world.goal.z - rig.pos.z)) < 20 || Math.hypot(wrapD(guard.pos.x - rig.pos.x), wrapD(guard.pos.z - rig.pos.z)) < 30)) say('guard', 'Something keeps this rift. Deal with it and the way down opens.', 7, 'teach', { first: true }); // (review polish) said as its ground is first met, before it takes up
       if (overRift()) { const owed = tollOf(run.segs), full = riftToll(run.segs); // the mural's carvings have made it lighter: said once, the first time it shows (with the toll's own line, if that has not been said)
         if (owed && owed < full) { const first = !said.has('toll') && !teach.learned['say:toll'];
@@ -2593,6 +2671,7 @@ export async function start(saved = {}) {
       sum?.update(dt, sctx); guard?.update(dt, sctx);
     }
     bribeStep(dt);
+    masonStep(dt);
     if (hitView.on) hitView.draw(guard && guard.shapes ? guard.shapes(sctx) : []); // the testing tool: what the fight believes, drawn over the picture
 
     // caught things streak to the mouth
