@@ -61,6 +61,7 @@ const padTap = async (ev, i) => { await ev((i) => { window.__pad.on = true; wind
 const { page, ctx, ev } = await open('?title=1');
 await page.waitForFunction('window.__front?.ready === true', null, { timeout: 120000 });
 await page.waitForFunction('window.__ready === true', null, { timeout: 180000 });
+await page.waitForFunction('window.__front.warmed === true', null, { timeout: 60000 }); // (the dive drawn once behind the page, as it opens: title.js warmDive; nothing after that)
 await sleep(400);
 { const a = await ev(() => ({ shown: !document.getElementById('front').hidden, state: window.__front.state, holds: window.__front.holds, time: window.__game.run.time, frame: window.__game.renderer.info.render.frame, calls: window.__game.renderer.info.render.calls, played: window.__game.session.played }));
   await sleep(1500);
@@ -160,12 +161,16 @@ await ev(() => { window.__pad.on = false; });
 
 // ---- 7. by mouse: Dive starts a dive, the page's music goes, the band comes in
 { const before = await ev(() => window.__game.run.time);
+  const warm = await ev(() => { const R = window.__game.renderer; return { warmed: window.__front.warmed, programs: R.info.programs.length, geo: R.info.memory.geometries, sand: !!window.__sand, garden: !!window.__garden }; }); // (the dive made ready behind the page: title.js warmDive)
   await page.mouse.move(10, 10);
   await page.click('#front .menu button.dive');
   await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {});
   await sleep(1500);
   const s = await ev(() => ({ state: window.__front.state, hidden: document.getElementById('front').hidden, holds: window.__front.holds, time: window.__game.run.time, play: window.__game.run.state, paused: window.__game.paused, front: window.__front.music.playing, band: window.__game.music.running, cls: document.documentElement.className }));
   const L = await landing(ev);
+  const after = await ev(() => { const R = window.__game.renderer; return { programs: R.info.programs.length, geo: R.info.memory.geometries }; });
+  check('the dive is made ready behind the page before Dive (its shaders compiled, its picture drawn once, the sand flat and the garden made), so the dive-in\'s last frames compile and build next to nothing (before 29 Nov: about fifty programs and a hundred geometries in one frame at the release, a hitch of half a second to a second here)',
+    warm.warmed && warm.programs > 40 && warm.sand && warm.garden && after.programs - warm.programs <= 6 && after.geo - warm.geo <= 12, JSON.stringify({ warm, after }));
   check('clicking Dive starts a dive: the page is gone, the dive runs', s.state === 'gone' && s.hidden && !s.holds && s.time > before && s.play === 'play' && !s.paused && !/front-over/.test(s.cls), JSON.stringify(s));
   check('in the dive the page\'s music has let go (its hand-over rings out under the band), and the band plays', !s.front && s.band, JSON.stringify(s));
   check('the hand-over run lands on the band\'s second downbeat, on the same clock, within 3 ms', L.same && L.bar === 1 && L.off !== null && Math.abs(L.off) < 3, JSON.stringify(L)); }

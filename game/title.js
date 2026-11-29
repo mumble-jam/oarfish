@@ -640,6 +640,23 @@ export async function openFront({ boot }) {
     end.after(back2);
     back2.addEventListener('click', () => comeBack());
     music.duck(0);
+    warmDive();
+  }
+  // ---- the dive's picture made ready behind the page (the owner, 29 Nov: 'a short freeze closer to the end of the animation'). Nothing of the
+  // dive is drawn while the page holds it, so the first time it was drawn was at the release, 1.3 s into the dive-in, under the water's colour and
+  // just before the page lifts: every shader of the dive compiled there (about fifty programs) and every geometry and texture in view sent to the
+  // card, in one frame (measured here, tools/title_hitch.mjs: 0.5 to 1.1 s, against the 0.12 to 0.18 s of the frames round it); and the first step
+  // of the dive built what a dive makes the first time it is stepped (the sand flat's creatures, the octopus's garden, the Keeper's stone: g.prepare). Now it is done once
+  // while the page idles: those are made, the shaders are compiled (in the background where the browser can), and then the dive is drawn once where it will open,
+  // behind the paper, which is never seen. Done again for the fresh dive made behind the page when it comes back. `F.warmed` says it is done.
+  async function warmDive() {
+    const g = game; F.warmed = false; if (!g) return;
+    const R = g.renderer;
+    try { g.prepare?.(); } catch { /* made at the release, as before */ }
+    try { g.snap?.(); if (R.compileAsync) await R.compileAsync(g.scene, g.camera); else R.compile(g.scene, g.camera); } catch { /* the draw below compiles what is left */ }
+    await new Promise((ok) => setTimeout(ok, 0));
+    try { if (F.holds && F.state !== 'diving' && game === g) { g.snap?.(); R.render(g.scene, g.camera); } } catch { /* nothing lost: the release draws it as before */ }
+    F.warmed = true;
   }
 
   // ---- diving in: the paper takes the colour of water, the fish straightens and swims off the page, and the dive is there
@@ -707,6 +724,7 @@ export async function openFront({ boot }) {
       F.holds = true; g.look.ever = false;
       if (g.paused) g.setPaused(false);
       g.startRun(); // a fresh dive, waiting behind the page
+      warmDive(); // (its picture made ready behind the page: see warmDive)
       root.style.transition = ''; F.state = 'menu'; root.classList.add('awake');
       F.music.start(); setCur(0); last = performance.now(); wake(); padStart();
     }, FRONT.back.fade * 1000 + 30);
