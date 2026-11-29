@@ -12,6 +12,7 @@ import { garden2Checks } from './garden2_checks.mjs';
 import { octo3Checks } from './octo3_checks.mjs';
 import { currentsChecks } from './currents_checks.mjs';
 import { swallowerChecks } from './swallower_checks.mjs';
+import { ringsChecks } from './rings_checks.mjs';
 import { kitefinChecks, stoneLayoutCheck } from './kitefin_checks.mjs';
 import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -2060,6 +2061,7 @@ await stoneLayoutCheck(check);
 
 // ---- the Tail-biters' three grades: the young one's cookiecutter look, the Humboldt squid's pack (tools/mega_checks.mjs; alone: node tools/mega_check.mjs)
 { const { megaNodeChecks, megaPageChecks } = await import('./mega_checks.mjs'); await megaNodeChecks(check); await megaPageChecks(ev, check); }
+{ const { squid2NodeChecks, squid2PageChecks } = await import('./squid2_checks.mjs'); await squid2NodeChecks(check); await squid2PageChecks(ev, check); } // the Humboldt squid's second pass and the dash's cymbal (squid2)
 
 // ---- the first band's young Tail-biters (foes.js, BITERS.young; the component 'youngbiter' in npc.js)
 { const { youngLayout } = await import('./biters_fn.mjs'); const r = await youngLayout({ worlds: 60 }), G = r.grade;
@@ -2130,6 +2132,7 @@ check('a dash head-first breaks a young Tail-biter, a loop closed round it takes
 await feelChecks(ev, check);
 await shedChecks(ev, check);
 await spineChecks(ev, check); // the Spine's kill (batch1) // the Settings dial "Shed": one, two and three segments (batch1; the page sheds three otherwise, as these checks were written for)
+await ringsChecks(ev, check); // the rings' three looks and the Workbench's switch (rings)
 
 // ---- the crater painted far off (game/crater.js): every band has it, the opening shrinks and dims band by band, it is fixed by compass
 // direction (a lap round the band and across its wrap changes nothing of it), "Lighter picture" draws it simpler, and the switch turns it off whole

@@ -26,6 +26,7 @@ import { createTail, TAIL } from './tail.js';
 import { FEEL } from './feel.js';
 import { createSpineKill } from './spinekill.js';
 import { createBench } from './bench.js';
+import { createRingLooks, RINGLOOK } from './rings.js';
 import { createShow } from './figures.js';
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
@@ -131,6 +132,7 @@ export async function start(saved = {}) {
   const canvas = renderer.domElement;
 
   const scene = new THREE.Scene();
+  const ringLooks = createRingLooks(THREE, scene, { calm, floor: () => run.floor }); // the rings' look (rings.js; drawn from ringsBefore)
   scene.background = new THREE.Color();
   scene.fog = new THREE.Fog(0x000000, 16, 74);
   const hemi = new THREE.HemisphereLight('#ffffff', '#ffffff', 2);
@@ -1792,6 +1794,24 @@ export async function start(saved = {}) {
   $('dev-figures').addEventListener('click', () => { adrift.tool(); setPaused(false); }); // the idle show at once, and each press the next act of FIG.tool.order (the hang first, then every dance and swim), begun at once and named as it begins; a key or a click gives the fish back
   $('dev-marker').addEventListener('click', () => { devSee.marker = !devSee.marker; $('dev-marker').setAttribute('aria-pressed', String(devSee.marker)); stir(); showDev(devSee.marker ? 'The old marker is back, for you only: it points to the rift (or to the nursery’s lesson) with how far it is.' : 'Marker off, as a player has it.'); });
   $('dev-seal').addEventListener('click', () => { devSee.seal = SEAL.looks[(SEAL.looks.indexOf(devSee.seal) + 1) % SEAL.looks.length]; $('dev-seal').textContent = `Closed rift: ${devSee.seal}`; guard?.reseal(devSee.seal); stir(); showDev(devSee.seal === 'glass' ? 'A closed rift is sealed by a sheet like a second surface.' : 'A closed rift is filled by a shoal of small silver fish.'); });
+  { // ---- the rings' look (rings.js): as today, the engraver's line, drifting motes; every ring at once, kept in the browser. And a place to see both states
+    const rb = document.createElement('button'); rb.type = 'button'; rb.id = 'dev-rings'; const rbText = () => `Rings: ${ringLooks.name()}`; rb.textContent = rbText(); $('dev-seal').after(rb);
+    rb.addEventListener('click', () => { ringLooks.next(); rb.textContent = rbText(); stir();
+      showDev({ today: 'Rings as today: a pale stroke when you are long enough, coral when not.', engraver: 'Rings drawn as an engraver’s line on the plate: whole and ticked when you are long enough, broken red dashes when not.', motes: 'Rings of drifting motes: an even band when you are long enough, ragged coral clumps drifting off when not.' }[ringLooks.look]); });
+    const pb = document.createElement('button'); pb.type = 'button'; pb.id = 'dev-ringpair'; pb.textContent = 'Go to a swarm too big for me and one I can loop'; rb.after(pb);
+    pb.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.');
+      const plain = (sc) => sc.left > 0 && !sc.bloom && !sc.of && !sc.split && sc.kind !== 'glow' && !sc.emptied && !(sc.young > 0) && sc.ring; // (a fry home shows no ring to a short fish: fry.js)
+      const near = (a, b) => Math.hypot(a.x - rig.snout.x, a.z - rig.snout.z) - Math.hypot(b.x - rig.snout.x, b.z - rig.snout.z);
+      const first = (list) => list.filter((sc) => !sc.kind)[0] || list[0]; // a swarm with no temper first (one that bolts or parts in two moves the picture)
+      const big = first(world.schools.filter((sc) => plain(sc) && !sc.can).sort(near)), small = first(world.schools.filter((sc) => plain(sc) && sc.can && sc !== big).sort(near));
+      if (!big) return showDev('No swarm here is too big for you: lose some length first (Hurt me), then try again.');
+      if (!small) return showDev('No swarm here is small enough for you to loop: grow first, or go to another band.');
+      const gap = big.ball + small.ball + 3.2;
+      small.hx = big.x + gap; small.hz = big.z; small.px = small.pz = 0; small.r = 0; small.sx = small.sz = 0; // (with no wander its middle is its home, brought to the copy of the band the fish is in)
+      const mx = big.x + gap / 2, mz = big.z, x = mx, z = mz - 4.5;
+      rig.reset(new THREE.Vector3(x, world.height(x, z) + 3, z), 0); focus.copy(rig.joints[0]); run.safe = 1.5;
+      setPaused(false); if (e.isTrusted) grab(true); stir(); });
+  }
   { // ---- testing tools for the tail (tail.js): every kind of loss and growth without a fight, and which way the tip goes
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-tail';
     const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
@@ -1991,7 +2011,10 @@ export async function start(saved = {}) {
   const TURN_SHIPPED = { turn: 66, turnsize: 66, turnheight: 20, turnall: 0 };
   // The keeper heard from afar (FAR in music.js) is a switch in the same way: on as shipped (100); a code from before it gives it on.
   const FAR_SHIPPED = { farcarry: 100 };
-  for (const [k, v] of Object.entries({ ...TURN_SHIPPED, ...FAR_SHIPPED })) { if (!MUSIC_KEYS.includes(k)) MUSIC_KEYS.push(k); SHIPPED_MUSIC.all[k] ??= v; }
+  // The dash's cymbal (DASH in music.js; George, 29 Nov): choked (a new hit cuts the last off over 40 ms: 16 of 10 to 200 ms) and on the band's grid
+  // of triplet eighths (50 of swung eighths / triplet eighths / sixteenths), both on as shipped; a code from before them gives these.
+  const DASH_SHIPPED = { dashchoke: 100, dashlen: 16, dashquant: 100, dashgrid: 50 };
+  for (const [k, v] of Object.entries({ ...TURN_SHIPPED, ...FAR_SHIPPED, ...DASH_SHIPPED })) { if (!MUSIC_KEYS.includes(k)) MUSIC_KEYS.push(k); SHIPPED_MUSIC.all[k] ??= v; }
   const prefs = store.get('oarfish.music', {});
   if (!prefs.all) { prefs.all = {}; for (const k of MUSIC_KEYS) if (Number.isFinite(prefs[k])) prefs.all[k] = prefs[k]; } // settings saved by the first version
   prefs.zones ||= {};
@@ -2019,6 +2042,7 @@ export async function start(saved = {}) {
     if (!Object.keys(got).length) return 'That code has no settings in it.';
     if (!Object.keys(TURN_SHIPPED).some((k) => k in got)) Object.assign(got, TURN_SHIPPED); // a code from before the turnaround: its shipped setting
     if (!('farcarry' in got)) Object.assign(got, FAR_SHIPPED); // and from before the keeper carried far
+    if (!Object.keys(DASH_SHIPPED).some((k) => k in got)) Object.assign(got, DASH_SHIPPED); // and from before the dash's cymbal had its dials
     if (zone === null) Object.assign(prefs.all, got); else prefs.zones[zone] = { ...preset(zone), ...got };
     savePrefs(); showPreset();
     if (zone !== null) return `Applied to ${zoneName(zone)} only.`;
@@ -2297,6 +2321,10 @@ export async function start(saved = {}) {
   const RINGS = { fade: 0.6, halo: 0.55, every: 0.5 };
   const ringState = new Map(), ringNudge = { x: { value: new THREE.Vector2() }, y: { value: new THREE.Vector2() } }, ringHalo = new THREE.Group();
   let ringScan = 0;
+  // the rings round what can be looped, in the look chosen on the Workbench (rings.js; the owner, 29 Nov): `today` leaves every line as it was;
+  // another look draws them itself and keeps the owners' lines out of the picture by their layers (ringsBefore skips those)
+  const ringVisit = (fn) => { for (const sc of world?.schools || []) if (sc.ring) fn(sc.ring, sc.arc, sc); const L = sum?.lines; if (L) fn(L.ring, L.arc, L.target); };
+  let ringClock = 0;
   const ringLike = (o) => o.isLine && o.material && o.material.isLineBasicMaterial && !o.material.vertexColors && o.material.depthTest !== false;
   function ringsStep(dt) {
     if ((ringScan -= dt || 0) <= 0 || !dt) { ringScan = RINGS.every; const seen = new Set();
@@ -2312,7 +2340,8 @@ export async function start(saved = {}) {
     st.copies.set(base, c); return c; };
   const ringDrawn = [];
   function ringsBefore() { renderer.getDrawingBufferSize(seeSize); ringNudge.x.value.set(2 / seeSize.x, 0); ringNudge.y.value.set(0, 2 / seeSize.y);
-    for (const [o, st] of ringState) { if (!o.visible || !o.parent) continue; const base = o.material, c = ringCopy(st, base);
+    { const now = performance.now(), dt = ringClock ? Math.min(0.1, (now - ringClock) / 1000) : 0; ringClock = now; ringLooks.frame(dt, ringVisit, camera, renderer); }
+    for (const [o, st] of ringState) { if (!o.visible || !o.parent || !o.layers.test(camera.layers)) continue; const base = o.material, c = ringCopy(st, base);
       for (const m of [c.fade, c.x, c.y]) { m.color.copy(base.color); m.blending = base.blending; m.depthWrite = base.depthWrite; m.fog = base.fog; }
       c.fade.opacity = base.opacity * st.k; c.x.opacity = c.y.opacity = base.opacity * st.k * RINGS.halo;
       o.material = c.fade; ringDrawn.push([o, base]);
@@ -2451,13 +2480,15 @@ export async function start(saved = {}) {
           say('toobig', 'That swarm is too big to wrap yet. Its ring turns pale when your body is long enough.', 8);
         }
       }
-      const big = foes.catchWith((pos, room) => {
+      const ringed = foes.catchWith((pos, room, held) => {
         const w = rig.wrap(pos.x, pos.y, pos.z, room * 2 + 3.5);
         if (w.angle < rule.sweep || w.minD < room) return false;
-        flashWrap(w.k, pos.y);
+        if (!held) flashWrap(w.k, pos.y); // (a Humboldt squid already held in the coil: it is kept, with nothing shown again)
         return true;
       });
+      const big = ringed.filter((g) => !g.held), held = ringed.filter((g) => g.held); // held: a Humboldt squid, stunned in the coil and not taken (foes.js BITERS.mega.stunOnly)
       for (const g of big) mote(g.pos, g.food);
+      if (held.length) { moment('ram', 0.7); run.freeze = Math.max(run.freeze, 0.05); run.kick = Math.max(run.kick, 0.4); }
       if (fishCaught || big.length) { // the catch lands: the world holds for an instant, the band hits as hard as the catch was big, and a catch soon after another adds to the band
         const size = clamp(Math.sqrt((fishCaught + big.length * 12) / SWARMS.h.n), 0, 1);
         run.chain = run.chainT > 0 ? Math.min(CHAIN.top, run.chain + 1) : 0; run.chainT = CHAIN.window;
@@ -2496,7 +2527,7 @@ export async function start(saved = {}) {
     ctx.fear = clamp(0.45 * rig.length, 0.6, 1.75); // a short body cannot hide its tail behind its own head
     foes.update(dt, ctx); curFoes(dt); spineFx.step(dt);
     if (run.state === 'play' && !said.has('ram') && foes.biters.some((b) => b.alive && b.grade?.lay && b.pos.distanceTo(rig.snout) < b.grade.sense + 8)) teachBiters(); // the first young Tail-biter met
-    if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'Humboldt squid hunt as a pack: one behind you, two ahead at your sides. The one that goes white strikes next: turn on it, or change your pace.', 9); // the first pack that closes
+    if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'Humboldt squid hunt as a pack: one behind you, two ahead at your sides. The one that goes pale strikes next: dash on, or turn on it. A dash or a coil only stuns one, and the others close in while it recovers. Often the best answer is to sprint away: a pack will not follow you far from its water.', 11); // the first pack that closes
     bloom?.update(dt, camera);
     fryStep(dt);
     reef?.update(dt);
@@ -2648,6 +2679,7 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
+  window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks
   Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try
   Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep }, fryCrest: { value: fryCrest }, crest: { value: crest }, phraseStep: { value: () => phraseStep(run.debt) } }); // young fry and the debt (fry.js)
   return true;

@@ -10,6 +10,8 @@
 // turn (how often: off, every 8, 4 or 2 bars), turnsize (one passing note up to a run of four), turnheight (how far below its
 // landing note a walk-up starts), and turnall (0: only the keepers turn round; 1: the other creatures too). And one switch:
 // farcarry (1: this band's keeper is heard from afar, and from the side it is on, FAR below; 0: only near, in the middle, as before).
+// And four for the dash's cymbal (DASH, below): dashchoke (1: a new hit cuts off the last), dashlen (how long that cut takes), dashquant (1: the
+// hit waits for the band's grid), dashgrid (0: swung eighths, 0.5: triplet eighths, 1: sixteenths).
 
 import { FEEL } from './feel.js';
 
@@ -66,8 +68,19 @@ export const FAR = {
   smooth: 0.12, // s: how quickly the level, the side and the dark follow the fish and the camera
 };
 
+// The dash's cymbal (George, 29 Nov: tapping Shift several times in a row stacked the hits, 'tss tss', muddy and off the band's time). Two
+// cures, both on as shipped, each a dial in the band's drawer:
+//   choke     a new hit cuts the one before off, as a drummer grabs the cymbal: the old voice fades to nothing over `len` (the dial: `least` to
+//             `most` seconds), ending as the new one starts (sooner, if the old one started later than that), so the two never sound together
+//   quantise  the hit sounds on the band's grid (swung eighths, triplet eighths or sixteenths of its beat), not at the key press. Sound cannot be
+//             played in the past, so 'nearest' is: if the press comes no more than `slack` after a point of the grid, it plays at once (that
+//             little late); otherwise on the next point. Two presses that fall to the same point make one hit. Only the sound waits: the dash
+//             itself, its movement and the hands' buzz (main.js moment), happen at the press.
+// `lead`: every hit of the band is put this far ahead of now (hit() below), so that it is never scheduled in the past.
+export const DASH = { lead: 0.012, slack: 0.025, least: 0.01, most: 0.2, grids: ['swung eighths', 'triplet eighths', 'sixteenths'] };
+
 export function createMusic({ context = null } = {}) {
-  const params = { volume: 0.7, dream: 0.6, energy: 0.5, menace: 0.5, react: 0.7, swing: 0.6, band: 0.5, turn: 0.66, turnsize: 0.66, turnheight: 0.2, turnall: 0, farcarry: 1 };
+  const params = { volume: 0.7, dream: 0.6, energy: 0.5, menace: 0.5, react: 0.7, swing: 0.6, band: 0.5, turn: 0.66, turnsize: 0.66, turnheight: 0.2, turnall: 0, farcarry: 1, dashchoke: 1, dashlen: 0.16, dashquant: 1, dashgrid: 0.5 };
   const st = { intensity: 0.3, pulse: 0, tension: 0, life: 0, harmony: 0, beats: [], chain: 0, heat: 0, solo: { deg: 7, rest: 0, left: 0 }, show: null, licks: 0, cast: {}, sitting: [], turnBy: null, barAt: 0, showEnd: -1, back: null, far: null, ear: null, log: null, where: null, speed: 0, coil: 0, danger: 0, low: false, alive: true, floor: 0, floors: 5, mood: 1, bar: 0, tick: 0, beatStart: 0, started: false, muted: false, duck: 1, fx: {} };
   let ctx = context, virtual = context ? 0 : null, timer = null;
   let n = null; // audio nodes
@@ -189,6 +202,7 @@ export function createMusic({ context = null } = {}) {
     env(g.gain, t, attack, gain, decay);
     node.connect(g); g.connect(out);
     src.start(t, Math.random() * 1.5); src.stop(t + attack + decay + 0.05);
+    return { src, g, end: t + attack + decay };
   }
   function tone(t, { type = 'sine', f0, f1 = 0, glide = 0.08, attack = 0.003, decay, gain, out = n.drums }) {
     const o = ctx.createOscillator(), g = ctx.createGain();
@@ -207,11 +221,49 @@ export function createMusic({ context = null } = {}) {
     kick(t, v) { tone(t, { f0: 118, f1: 46, glide: 0.09, attack: 0.002, decay: 0.2, gain: 0.6 * v }); },
     tom(t, v, f = 120) { tone(t, { f0: f * 1.35, f1: f, glide: 0.1, decay: 0.26, gain: 0.5 * v }); noise(t, { bp: f * 6, q: 1, decay: 0.05, gain: 0.05 * v }); },
     crash(t, v) { noise(t, { hp: 3000, attack: 0.004, decay: 1.5, gain: 0.6 * v }); noise(t, { bp: 5200, q: 1.4, decay: 0.9, gain: 0.5 * v }); },
-    splash(t, v) { noise(t, { hp: 4200, decay: 0.32, gain: 0.6 * v }); },
+    splash(t, v, out) { return noise(t, { hp: 4200, decay: 0.32, gain: 0.6 * v, out: out || n.drums }); },
     swell(t, v, len = 1.4) { noise(t, { hp: 2600, attack: len, decay: 0.5, gain: 0.55 * v }); },
   };
   // the drums are written down too (st.log), as `drum:<what>`, for the tools and checks that read the band without hearing it
   for (const k of Object.keys(kit)) { const f = kit[k]; kit[k] = (t, ...r) => { if (st.log) st.log.push({ voice: 'drum:' + k, at: st.where, t, v: r[0], tag: st.tag || null }); return f(t, ...r); }; }
+  // ---- the dash's cymbal (DASH, above): choked and put on the band's grid. `st.dash` is the voice still ringing (or waiting to); `st.fx.dash` keeps
+  // the last 32 hits for the checks and tools (press: when it was asked for; at: when it sounds; wait: at - press; off: how far after its point of the
+  // grid it sounds; point: that point; grid; merged: a press that fell to a hit already waiting; choked: [from, to] of the fade that cut it off)
+  const dashGrid = () => DASH.grids[Math.round(clamp(params.dashgrid, 0, 1) * 2)];
+  const dashChoke = () => DASH.least + (DASH.most - DASH.least) * clamp(params.dashlen, 0, 1);
+  // the points of the grid in one beat, as shares of it: the band's swung eighth is its own late off-beat (`swingLate`)
+  const gridFracs = (g) => (g === 'swung eighths' ? [0, swingLate()] : g === 'triplet eighths' ? [0, 1 / 3, 2 / 3] : [0, 0.25, 0.5, 0.75]);
+  // the point of the grid at or before t and the one after it, from the beats the band has scheduled (it keeps the last sixteen, scheduled
+  // up to 0.16 s ahead); past the last of them, at its length
+  function gridAround(t, g = dashGrid()) {
+    const B = st.beats; let i = -1; for (let k = B.length - 1; k >= 0; k--) if (B[k].at <= t + 1e-9) { i = k; break; }
+    let at, dur; if (i < 0) { const b = B[0] || { at: st.nextTime, dur: st.beatDur }; dur = b.dur; at = b.at - Math.ceil((b.at - t) / dur) * dur; }
+    else { const b = B[i]; dur = b.dur; at = b.at + Math.floor((t - b.at) / dur) * dur; }
+    const nextAt = i >= 0 && B[i + 1] && Math.abs(at - B[i].at) < 1e-9 ? B[i + 1].at : at + dur, fr = gridFracs(g);
+    const pts = [...fr.map((f) => at + f * dur), nextAt];
+    let prev = pts[0], next = nextAt; for (const p of pts) { if (p <= t + 1e-9) prev = p; else { next = p; break; } }
+    return { prev, next, beat: dur, grid: g };
+  }
+  function dashHit(v) {
+    const press = now() + DASH.lead, quant = params.dashquant >= 0.5, last = st.dash;
+    let at = press, off = 0, point = press, g = null;
+    if (quant && st.beats.length) { const q = gridAround(press); g = q.grid;
+      if (press - q.prev <= DASH.slack) { at = press; off = press - q.prev; point = q.prev; } else { at = q.next; point = q.next; } }
+    const rec = { press: +(press - DASH.lead).toFixed(4), at, wait: +(at - press).toFixed(4), off: +off.toFixed(4), point, grid: g, merged: false, choked: null };
+    const log = (st.fx.dash ||= []); log.push(rec); if (log.length > 32) log.shift();
+    if (last && Math.abs(last.at - at) < 0.004) { rec.merged = true; return rec; } // two presses that fall to the same point are one hit
+    if (last && params.dashchoke >= 0.5 && last.end > at - 1e-4) { // the drummer's hand on the cymbal: the ringing one fades out as the new one comes in
+      const to = at, from = Math.max(now(), last.at, to - dashChoke()), gn = last.choke.gain;
+      gn.cancelScheduledValues(from); gn.setValueAtTime(1, from); gn.linearRampToValueAtTime(0, to);
+      last.end = to; last.rec.choked = [+from.toFixed(4), +to.toFixed(4)];
+    }
+    const choke = ctx.createGain(); choke.connect(n.drums);
+    const voice = kit.splash(at, 0.3 * v, choke);
+    st.dash = { at, end: voice ? voice.end : at + 0.33, choke, rec, voice };
+    return rec;
+  }
+  // a hit that drops the dash's cymbal still waiting (a ram: it has its own cymbal, now)
+  function dropDash() { const d = st.dash; if (!d || d.at <= now() + 1e-4) return; const gn = d.choke.gain; gn.cancelScheduledValues(now()); gn.setValueAtTime(0, now()); d.end = d.at; d.rec.dropped = true; }
   function bassNote(t, midi, dur, v) {
     const f = mtof(midi), filt = ctx.createBiquadFilter(), g = ctx.createGain();
     filt.type = 'lowpass'; filt.Q.value = 1.2;
@@ -714,6 +766,8 @@ export function createMusic({ context = null } = {}) {
     },
     // what FAR makes of a keeper `f` metres off ({ id, d, side, ahead }); for the checks and the tools
     hearing: (f) => ear(f), FAR,
+    // the dash's cymbal (DASH): where the grid is round time t, for the checks and tools
+    dashGrid: (t) => gridAround(t), DASH,
     // what the band is doing right now, for the drawer
     describe() { return st.started ? { mood: MOODS[st.mood].name, key: ['D', 'C', 'B flat', 'A', 'G'][Math.min(st.floor, 4)], bpm: Math.round(60 / st.beatDur), intensity: st.intensity, energy: energyNow(), sitting: st.sitting.map((id) => CAST[id].name) } : null; },
     // one creature's instrument on its own, two bars of it, for the library
@@ -897,8 +951,8 @@ export function createMusic({ context = null } = {}) {
       else if (kind === 'dead') { kit.crash(t, 0.6); kit.tom(t, 1, 60); kit.tom(t + 0.18, 1, 46); brass(t, [low + 12, low + 13, low + 18], 1.6, 0.9); }
       else if (kind === 'win') { kit.crash(t, 0.9); const major = [0, 4, 7, 11, 14, 19].map((iv) => 60 + tonic() + iv); major.forEach((m, i) => pianoNote(t + i * 0.11, m, 2.2, 0.8)); }
       else if (kind === 'start') { st.alive = true; applyParams(0.3); kit.splash(t, 0.5); }
-      else if (kind === 'dash') { kit.splash(t, 0.3 * v); }
-      else if (kind === 'ram') { kit.kick(t, v); kit.rim(t, v); kit.tom(t + 0.05, 0.9 * v, 70); kit.splash(t, 0.5 * v); }
+      else if (kind === 'dash') dashHit(v); // choked, and on the band's grid (DASH)
+      else if (kind === 'ram') { dropDash(); kit.kick(t, v); kit.rim(t, v); kit.tom(t + 0.05, 0.9 * v, 70); kit.splash(t, 0.5 * v); }
       // the Sum: it wakes; its circle opens; its circle closes
       else if (kind === 'wake') { kit.swell(t, 0.9, 1.4); kit.crash(t + 1.4, 0.8); kit.tom(t + 1.4, 1, 46); kit.tom(t + 1.62, 1, 40); brass(t + 1.4, [low + 12, low + 13, low + 19], 2.2, 1); }
       else if (kind === 'open') { kit.crash(t, 1); kit.kick(t, 1); kit.snare(t, 0.9); brass(t, [low + 12, low + 19, low + 26], 2.4, 0.9); up.forEach((m, i) => pianoNote(t + 0.5 + i * 0.16, m + 12, 2.4, 0.8)); st.tension = 0; }

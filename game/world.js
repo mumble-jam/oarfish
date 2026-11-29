@@ -1400,6 +1400,7 @@ float seaLight(vec2 p, float t) {
   owned.push({ dispose: () => ringGeo.dispose() });
   const line = (color, opacity) => mat(new THREE.LineBasicMaterial({ color, transparent: true, opacity, fog: false }));
   const ringYes = line('#f2faf7', 0.32), ringNo = line('#ff7f96', 0.5), arcYes = line('#ffffff', 0.95), arcNo = line('#ff7f96', 0.9), insideYes = line('#ffe9b8', 0.95); // (insideYes: how much of the body is in a cleaning station's ring)
+  ringNo.userData.short = arcNo.userData.short = true; // (rings.js: a ring drawn coral says the body is too short, whatever look draws it)
   for (const sc of schools) {
     sc.ring = add(new THREE.Line(ringGeo, ringYes)); sc.arc = add(new THREE.Line(ringGeo.clone(), arcYes));
     owned.push({ dispose: () => sc.arc.geometry.dispose() });

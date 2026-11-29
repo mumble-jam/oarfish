@@ -61,10 +61,26 @@ export const BITERS = {
 //   ram      metres from the snout within which a dash head-first breaks one (a biter's is 0.85; this is a bigger animal); room: how wide it is to a
 //            loop (a biter's 0.22); fear: how many times the body's own fear distance (ctx.fear) it keeps from the head
 //   station  a band with it keeps its cleaning station; at the station's truce each squid takes one of its places, as a biter does (CLEAN.most)
+//   stunOnly a hit only stuns it, as it does the Angler (the owner, 29 Nov: the difficulty is the pack, not toughness; only the Angler and this squid,
+//            so a kill perk never becomes a must against anything else). A dash head-first, a loop closed round it (it is held while the body keeps
+//            round it, and stunned), a burst, the Horn, a crest's shock: stunned. Only a kill perk kills one: the Spine (the one that strikes a fish
+//            wearing it, or reaches its bait) and the Tusk on a ram (as the Tusk kills an Angler on a ram)
+//   stun     a stunned one: `ram` / `held` / `blast` seconds limp where it was knocked (`knock` m/s back along the dash; held, it hangs in the coil and the
+//            time starts again every frame the body is still round it), then it jets `away` metres off the body at `speed` m/s, and it is out of
+//            the hunt `out` seconds in all from the hit before it comes back to its pack
+//   cover    while one of a pack is out the others cover it and press harder: the one nearest it takes a place between it and the fish's head (at
+//            least `near` m from the head, at most `far`, about halfway), and the rest strike as soon as one is in place (no waiting for all in
+//            place) and come again `rest` seconds after a round (not 8). And whenever one of a pack is dealt with (stunned, or sent off by the
+//            head in its tell), the others that are near the body go into their tell at once, together, from where they are (`tell` seconds), at most every
+//            `every` seconds: so turning on one turns your tail to the others
+//   leash    metres from its home past which a pack gives up the chase (the head that far off), and will not take up again until the head is `back`
+//            metres nearer home and `cool` seconds have gone: a fish that flees at a sprint shakes it (tools/mega_fn.mjs swims, route flee)
 BITERS.mega = { look: 'humboldt', bite: 3, pack: 3, hunt: 5.2, roam: 1.1, sense: 16, drop: 26, lose: 2, chase: Infinity, rest: 8, wake: 0, station: true,
   press: { back: 4 }, flank: { ahead: 3, out: 5 }, ready: 2.2, hold: 0.5, most: 6,
   strike: { tell: 0.8, gap: 0.65, lunge: 10, long: 0.25, reach: 1.0, spent: 1.8, order: ['near', 'press', 'far'] },
-  wide: 1.8, ram: 1.25, room: 0.5, fear: 1.3, mark: 2 };
+  wide: 1.8, ram: 1.25, room: 0.5, fear: 1.3, mark: 2,
+  stunOnly: true, stun: { ram: 1.0, held: 1.4, blast: 1.6, knock: 5, away: 11, speed: 4.2, out: 5.5 }, cover: { near: 3.2, far: 7, rest: 1.5, tell: 0.8, every: 3, within: 9 },
+  leash: { far: 36, back: 6, cool: 6 } };
 // A band's hunters, seat by seat: [[grade, ...]]. `grade` in FLOORS is one grade's name (all of the band's `biters` are of it) or a mix, { name: count, ... },
 // laid seat by seat in that order (a pack takes `pack` seats in a row). Every seat is laid with the numbers a seat always drew, whatever sits in it.
 export const gradesOf = (floor) => { const g = (floor && floor.grade) || 'grown', n = (floor && floor.biters) || 0;
@@ -229,8 +245,18 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     pk.members.push(b); biters.push(b); return b;
   }
   const P1 = new THREE.Vector3(), P2 = new THREE.Vector3(), HD = new THREE.Vector3(), SD = new THREE.Vector3();
-  const free = (b) => b.alive && b.state !== 'decoy' && b.state !== 'chew'; // a member that is the pack's: not drawn off by a bait
-  const busy = (b) => b.state === 'tell' || b.state === 'lunge' || b.state === 'spent' || b.state === 'stun' || b.state === 'flee';
+  const free = (b) => b.alive && b.state !== 'decoy' && b.state !== 'chew' && !out(b); // a member that is the pack's: not drawn off by a bait, not stunned out of it
+  const out = (b) => b.state === 'stun' || b.state === 'retreat'; // stunned, and going back to its pack's cover (BITERS.mega.stun)
+  const busy = (b) => b.state === 'tell' || b.state === 'lunge' || b.state === 'spent' || b.state === 'stun' || b.state === 'retreat' || b.state === 'flee';
+  // a squid hit (stunOnly): limp for `limp` seconds, knocked along `push` if given, then it goes back out of the fight (updateSquid's 'retreat'); its
+  // pack covers it (updatePack). Returns true if it was not already out
+  function daze(b, limp, push = null) {
+    const S = b.grade.stun, was = out(b), limpNow = b.state === 'stun';
+    b.state = 'stun'; b.t = Math.max(limpNow ? b.t : 0, limp); b.outT = Math.max(b.outT || 0, S.out); b.lured = null; b.mark.visible = false;
+    if (push) b.vel.copy(push).setY(0).setLength(S.knock);
+    if (!was) { b.stuns = (b.stuns || 0) + 1; if (b.pack) { b.pack.covering = true; b.pack.pressNow = true; } }
+    return !was;
+  }
   // the nearest joint of the back two thirds to p: [index, distance]
   function backJoint(J, p) { const N = J.length - 1; let best = -1, bd = Infinity; for (let j = Math.ceil(N / 3); j <= N; j++) { const d = p.distanceToSquared(J[j]); if (d < bd) { bd = d; best = j; } } return [best, Math.sqrt(bd)]; }
   // where each role stands now, from the body as it is: [press, side A, side B]
@@ -244,41 +270,62 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   }
   // give the free members the roles, the fewest metres between them: with three, press and both sides; with two, press and the side nearer them; one, press
   function cast3(pk, ctx) {
-    const live = pk.members.filter(free), at = places(pk, ctx), names = live.length >= 3 ? ['press', 'a', 'b'] : live.length === 2 ? ['press', null] : ['press'];
+    let live = pk.members.filter(free); const at = places(pk, ctx), hurt = pk.members.find((b) => b.alive && out(b));
+    pk.coverer = null; pk.hurt = hurt || null;
+    if (hurt && live.length >= 2) { // the one nearest the stunned one covers it; the rest take the roles as ever
+      const c = live.reduce((m, b) => (b.pos.distanceTo(hurt.pos) < m.pos.distanceTo(hurt.pos) ? b : m)); pk.coverer = c; live = live.filter((b) => b !== c); }
+    const names = live.length >= 3 ? ['press', 'a', 'b'] : live.length === 2 ? ['press', null] : ['press'];
     if (names[1] === null) { const m = live.reduce((s, b) => s.add(b.pos), new THREE.Vector3()).multiplyScalar(1 / live.length); names[1] = m.distanceTo(at.a) < m.distanceTo(at.b) ? 'a' : 'b'; }
     const perms = (xs) => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r])));
     let best = null, bd = Infinity; for (const p of perms(names.slice(0, live.length))) { const d = p.reduce((s, r, i) => s + live[i].pos.distanceTo(at[r]), 0); if (d < bd) { bd = d; best = p; } }
-    pk.roles.clear(); live.forEach((b, i) => pk.roles.set(b, best ? best[i] : 'press')); pk.cast = live.length;
+    pk.roles.clear(); live.forEach((b, i) => pk.roles.set(b, best ? best[i] : 'press')); if (pk.coverer) pk.roles.set(pk.coverer, 'cover'); pk.cast = live.length + (pk.coverer ? 1 : 0);
+  }
+  // the coverer's place: on the line from the fish's head to the stunned one, about halfway, never nearer the head than cover.near
+  function coverAt(pk, ctx) {
+    const G = pk.grade, H = ctx.joints[0], X = pk.hurt.pos, d = H.distanceTo(X), k = clamp(d * 0.5, G.cover.near, Math.max(G.cover.near, Math.min(G.cover.far, d - 1)));
+    return new THREE.Vector3().subVectors(X, H).setLength(k).add(H);
   }
   function updatePack(pk, dt, ctx) {
     const G = pk.grade, J = ctx.joints, live = pk.members.filter(free);
     near(pk.home, ctx.focus); pk.t += dt;
     if (pk.lured && (!pk.lured.alive || (pk.lured.state !== 'decoy' && pk.lured.state !== 'chew'))) pk.lured = null;
     if (!live.length) { pk.phase = 'roam'; return; }
-    if (live.length !== pk.cast) cast3(pk, ctx); // one gone (to a bait, or broken): the rest take the roles again
+    const hurtNow = pk.members.find((b) => b.alive && out(b)) || null;
+    if (live.length !== pk.cast || hurtNow !== pk.hurt) cast3(pk, ctx); // one gone (to a bait, broken or stunned) or back: the rest take the roles again
+    pk.covering = !!hurtNow;
+    if (pk.cool > 0) pk.cool -= dt;
+    pk.pressCool = (pk.pressCool || 0) - dt;
+    if (pk.pressNow && pk.phase !== 'roam' && pk.pressCool <= 0 && G.cover) { // one of it dealt with: the others near the body strike together, now
+      pk.pressCool = G.cover.every; pk.presses = (pk.presses || 0) + 1;
+      for (const b of live) if ((b.state === 'hold' || b.state === 'close') && backJoint(J, b.pos)[1] < G.cover.within && pk.roles.get(b) !== 'cover') { b.state = 'tell'; b.t = G.cover.tell; b.target = backJoint(J, b.pos)[0]; }
+    }
+    pk.pressNow = false;
+    const home = Math.hypot(ctx.joints[0].x - pk.home.x, ctx.joints[0].z - pk.home.z); // (pk.home is the copy nearest the fish: near() above)
     let nearest = Infinity; for (const b of live) nearest = Math.min(nearest, backJoint(J, b.pos)[1]);
     const truce = ctx.truce && live.some((b) => Math.hypot(b.pos.x - ctx.truce.x, b.pos.z - ctx.truce.z) < ctx.truce.call);
     if (pk.phase === 'roam') {
-      if (!truce && !game.safe() && ctx.time >= live[0].wake && nearest < G.sense && live.some((b) => b.cool <= 0)) { pk.phase = 'close'; pk.t = 0; pk.inPlace = 0; cast3(pk, ctx); }
+      if (!truce && !game.safe() && ctx.time >= live[0].wake && nearest < G.sense && live.some((b) => b.cool <= 0) && !(pk.cool > 0) && (!G.leash || home < G.leash.far - G.leash.back)) { pk.phase = 'close'; pk.t = 0; pk.inPlace = 0; cast3(pk, ctx); }
       return;
     }
+    if (G.leash && home > G.leash.far) { // it will not follow the fish out of its water: shaken off
+      pk.phase = 'roam'; pk.lost = 0; pk.cool = G.leash.cool; pk.shaken = (pk.shaken || 0) + 1; for (const b of live) if (!busy(b)) { b.state = 'roam'; b.t = 0; } return; }
     // give up: everything far, or a station's truce
     pk.lost = nearest > G.drop ? pk.lost + dt : 0;
     if (pk.lost > G.lose || truce) { pk.phase = 'roam'; pk.lost = 0; for (const b of live) if (!busy(b)) b.state = 'roam'; return; }
     if (pk.phase === 'close') {
       const ready = live.filter((b) => b.state === 'hold').length;
       pk.inPlace = ready === live.length ? pk.inPlace + dt : 0;
-      if (pk.inPlace >= G.hold || (pk.t > G.most && ready > 0)) { // a round: in quick turns, the flanker nearer the tail first, then the presser, then the other
+      if (pk.inPlace >= G.hold || (pk.t > G.most && ready > 0) || (pk.covering && ready > 0)) { // (while one is out the rest press harder: they strike as soon as one is in place) // a round: in quick turns, the flanker nearer the tail first, then the presser, then the other
         const T = J[J.length - 1], who = (r) => live.find((b) => pk.roles.get(b) === r), A = who('a'), B = who('b');
         const [nr, fr] = A && B ? (A.pos.distanceTo(T) <= B.pos.distanceTo(T) ? [A, B] : [B, A]) : [A || B, null];
-        pk.queue = G.strike.order.map((o) => (o === 'press' ? who('press') : o === 'near' ? nr : fr)).filter((b) => b && b.state === 'hold');
+        pk.queue = G.strike.order.map((o) => (o === 'press' ? who('press') : o === 'near' ? nr : fr)).filter((b) => b && b.state === 'hold' && pk.roles.get(b) !== 'cover');
         pk.phase = 'strike'; pk.t = 0; pk.next = 0; pk.rounds++;
       }
     } else if (pk.phase === 'strike') {
       pk.next -= dt;
       if (pk.next <= 0 && pk.queue.length) { const b = pk.queue.shift(); if (free(b) && b.state === 'hold') { b.state = 'tell'; b.t = G.strike.tell; b.target = backJoint(J, b.pos)[0]; } pk.next = G.strike.gap; }
       if (!pk.queue.length && !live.some((b) => b.state === 'tell' || b.state === 'lunge')) { pk.phase = 'rest'; pk.t = 0; }
-    } else if (pk.phase === 'rest' && pk.t > G.rest) { pk.phase = 'close'; pk.t = 0; pk.inPlace = 0; cast3(pk, ctx); }
+    } else if (pk.phase === 'rest' && pk.t > (pk.covering && G.cover ? G.cover.rest : G.rest)) { pk.phase = 'close'; pk.t = 0; pk.inPlace = 0; cast3(pk, ctx); }
   }
   function updateSquid(b, dt, ctx) {
     near(b.pos, ctx.focus); near(b.home, ctx.focus); near(b.wander, ctx.focus); near(b.aim, ctx.focus);
@@ -289,7 +336,17 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     if (b.lured && (b.lured.dead || (b.state !== 'decoy' && b.state !== 'chew'))) b.lured = null;
     b.mark.visible = !!b.lured;
     const fear = ctx.fear * G.fear;
-    if (b.state === 'stun') { aim.copy(b.pos); speed = 0; if (b.t <= 0) { b.state = 'roam'; b.cool = 1.5; } }
+    if (G.stunOnly) b.outT = Math.max(0, (b.outT || 0) - dt);
+    if (b.state === 'stun' && G.stunOnly) { // limp where it was knocked (or held in a coil: catchWith keeps the time up), then back out of the fight
+      aim.copy(b.pos); speed = 0; b.held = b.held && b.t > 0;
+      if (b.t <= 0) { b.state = 'retreat'; b.held = false; }
+    } else if (b.state === 'retreat') { // jetting off the body to its pack's cover, mantle first; back in the hunt when its time out is up
+      let dn = Infinity; for (const q of J) dn = Math.min(dn, b.pos.distanceTo(q)); // away from the head, until the whole body is `away` off
+      aim.subVectors(b.pos, ctx.snout).setY(0); if (aim.lengthSq() < 1e-4) aim.set(1, 0, 0);
+      const far = dn >= G.stun.away; aim.setLength(far ? 0.5 : G.stun.away).add(b.pos); speed = far ? 1 : G.stun.speed;
+      if (b.outT <= 0) { b.state = pk.phase === 'roam' ? 'roam' : 'close'; b.cool = 0; b.t = 0; }
+    }
+    else if (b.state === 'stun') { aim.copy(b.pos); speed = 0; if (b.t <= 0) { b.state = 'roam'; b.cool = 1.5; } }
     else if (b.state === 'chew') { aim.copy(b.wander); speed = 0.5; face = b.wander; if (b.t <= 0) { b.state = 'roam'; b.cool = 3.5; } }
     else if (b.state === 'flee') { aim.subVectors(b.pos, ctx.snout).setLength(6).add(b.pos); speed = 5; if (b.t <= 0) { b.state = 'roam'; b.cool = 1; } }
     else if (b.state === 'lunge') { // committed: it goes where it aimed, and takes the part of the body it aimed at if that part is there (a joint either side counts)
@@ -298,7 +355,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
       if (hit >= 0 && game.bite(G.bite, hit, b.pos, 'biter')) { b.state = 'spent'; b.t = S.spent; b.struck++; b.bit = (b.bit || 0) + 1; }
       else if (b.t <= 0 || b.pos.distanceTo(b.aim) < 0.3) { b.state = 'spent'; b.t = S.spent; b.struck++; b.missed = (b.missed || 0) + 1; }
     } else if (b.state === 'spent') { aim.copy(b.pos).y -= 0.3; speed = 0.4; if (b.t <= 0) b.state = pk.phase === 'roam' ? 'roam' : 'close'; }
-    else if (b.pos.distanceTo(ctx.snout) < fear) { b.state = 'flee'; b.t = 1.1; aim.subVectors(b.pos, ctx.snout).setLength(6).add(b.pos); speed = 5; } // it will not come near the jaws: a tell broken off is a strike lost
+    else if (b.pos.distanceTo(ctx.snout) < fear) { if (b.state === 'tell' && pk.phase !== 'roam') pk.pressNow = true; b.state = 'flee'; b.t = 1.1; aim.subVectors(b.pos, ctx.snout).setLength(6).add(b.pos); speed = 5; } // it will not come near the jaws: a tell broken off is a strike lost
     else if (decoy) {
       b.state = 'decoy'; b.lured = decoy; pk.lured = b; aim.copy(decoy.pos); speed = G.hunt; face = decoy.pos;
       if (b.pos.distanceTo(decoy.pos) < 0.9) { b.state = 'chew'; b.t = decoy.life + 1.5; b.wander.copy(decoy.pos); decoy.fed++; game.baited?.(decoy, b, 'biter'); }
@@ -311,8 +368,8 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
       const j = Math.min(Math.max(b.target, 0), N), P = J[j]; face = P; aim.copy(b.pos); speed = 0.3;
       b.prev ??= P.clone(); const vel = P2.subVectors(P, b.prev).multiplyScalar(1 / Math.max(dt, 1e-4)); b.prev.copy(P);
       if (b.t <= 0) { const d = b.pos.distanceTo(P), tt = d / S.lunge; b.aim.copy(P).addScaledVector(vel, tt); b.state = 'lunge'; b.t = b.pos.distanceTo(b.aim) / S.lunge + S.long; b.prev = null; }
-    } else if (pk.phase !== 'roam' && pk.roles.has(b)) { // its place in the pack
-      const at = places(pk, ctx, pk.phase === 'rest' ? G.wide : 1)[pk.roles.get(b)];
+    } else if (pk.phase !== 'roam' && pk.roles.has(b)) { // its place in the pack (the coverer: between the stunned one and the fish)
+      const role = pk.roles.get(b), at = role === 'cover' && pk.hurt ? coverAt(pk, ctx) : places(pk, ctx, pk.phase === 'rest' ? G.wide : 1)[role];
       at.y = Math.max(at.y, world.height(at.x, at.z) + 0.8); const d = b.pos.distanceTo(at);
       aim.copy(at); speed = Math.min(G.hunt, 1.2 + d * 1.6); b.state = d < G.ready ? 'hold' : 'close'; face = d < G.ready * 2 ? J[Math.floor(N / 2)] : null;
       if (b.pos.distanceTo(ctx.snout) < 16) state.stalked++;
@@ -323,14 +380,14 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     if (b.state === 'tell') { state.flared++; state.stalked++; }
     v2.subVectors(aim, b.pos);
     if (v2.lengthSq() > 1e-6) v2.setLength(Math.min(speed, v2.length() / Math.max(dt, 1e-4))); else v2.set(0, 0, 0);
-    b.vel.lerp(v2, 1 - Math.exp(-(b.state === 'lunge' ? 14 : 4) * dt));
+    b.vel.lerp(v2, 1 - Math.exp(-(b.state === 'lunge' ? 14 : b.state === 'stun' ? 2.2 : 4) * dt)); // (knocked, it drifts to a stop)
     b.pos.addScaledVector(b.vel, dt);
     world.pushOut(b.pos, 0.6);
     b.pos.y = clamp(b.pos.y, world.height(b.pos.x, b.pos.z) + 0.8, world.ceiling);
     // which way it points: its arms to what it faces; jetting, the mantle first (its arms streaming behind); else the way it goes
     const sp = b.vel.length(); let want = b.yaw;
     if (face) want = Math.atan2(face.x - b.pos.x, face.z - b.pos.z);
-    else if (sp > 0.3) want = Math.atan2(b.vel.x, b.vel.z) + (b.state === 'close' || b.state === 'flee' || b.state === 'decoy' ? Math.PI : 0);
+    else if (sp > 0.3) want = Math.atan2(b.vel.x, b.vel.z) + (b.state === 'close' || b.state === 'flee' || b.state === 'retreat' || b.state === 'decoy' ? Math.PI : 0);
     let dy = want - b.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw += dy * (1 - Math.exp(-(b.state === 'tell' || b.state === 'lunge' ? 14 : 5) * dt));
     b.wig += dt;
     if (b.actor.drive) b.actor.drive(dt, { x: b.pos.x, y: b.pos.y, z: b.pos.z, yaw: b.yaw, pitch: b.state === 'spent' ? 0.3 : 0, state: b.state });
@@ -682,14 +739,14 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   // stop every hunter within reach for a while (only: 'angler' or 'biter' to spare the other kind)
   function stun(pos, radius, seconds, only = null) {
     let n = 0;
-    if (only !== 'angler') for (const b of biters) if (b.alive && b.pos.distanceTo(pos) < radius) { b.state = 'stun'; b.t = seconds; n++; }
+    if (only !== 'angler') for (const b of biters) if (b.alive && b.pos.distanceTo(pos) < radius) { if (b.grade.stunOnly) daze(b, seconds); else { b.state = 'stun'; b.t = seconds; } n++; }
     if (only !== 'biter') for (const a of anglers) if (a.alive && a.pos.distanceTo(pos) < radius) { a.state = 'stun'; a.t = seconds; a.vel.set(0, 0, 0); a.bait = null; n++; }
     return n;
   }
   // a burst: biters within reach are broken, anglers stunned
   function blast(pos, radius) {
     const got = [];
-    for (const b of biters) if (b.alive && b.pos.distanceTo(pos) < radius) { fell(b); got.push({ kind: 'biter', pos: b.pos.clone(), food: 1, killed: true }); }
+    for (const b of biters) if (b.alive && b.pos.distanceTo(pos) < radius) { if (b.grade.stunOnly) { daze(b, b.grade.stun.blast); continue; } fell(b); got.push({ kind: 'biter', pos: b.pos.clone(), food: 1, killed: true }); } // (a Humboldt squid is stunned, as an angler is)
     for (const m of mines) if (m.alive && m.pos.distanceTo(pos) < radius) { fell(m); got.push({ kind: 'mine', pos: m.pos.clone(), food: 1, killed: true }); }
     for (const l of leeches) if (l.alive && l.state !== 'on' && l.pos.distanceTo(pos) < radius) { fell(l); got.push({ kind: 'leech', pos: l.pos.clone(), food: 1, killed: true }); }
     stun(pos, radius + 0.5, 3, 'angler');
@@ -703,15 +760,21 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     for (const m of mines) if (m.alive && m.pos.distanceToSquared(snout) < 0.8 * 0.8) { fell(m); got.push({ kind: 'mine', pos: m.pos.clone(), food: 1 + tusk, killed: true }); } // head first, a drifter just breaks
     for (const l of leeches) if (l.alive && l.state !== 'on' && l.pos.distanceToSquared(snout) < 0.7 * 0.7) { fell(l); got.push({ kind: 'leech', pos: l.pos.clone(), food: 1 + tusk, killed: true }); }
     if (tusk) for (const a of anglers) if (a.alive && a.pos.distanceToSquared(snout) < 1.3 * 1.3) { fell(a); got.push({ kind: 'angler', pos: a.pos.clone(), food: 3, killed: true }); }
-    for (const b of biters) if (b.alive && b.pos.distanceToSquared(snout) < (b.grade.ram || 0.85) ** 2) { b.alive = false; b.mesh.visible = false; got.push({ kind: 'biter', pos: b.pos.clone(), food: (b.lured ? 2 : 1) + tusk, killed: true, baited: !!b.lured }); b.lured = null; } // broken at the bait, it is worth more
+    for (const b of biters) if (b.alive && b.grade.stunOnly && !tusk && b.pos.distanceToSquared(snout) < b.grade.ram ** 2) { // without the Tusk a ram only stuns a Humboldt squid, as it does an angler
+      if (out(b)) continue; daze(b, b.grade.stun.ram, forward); got.push({ kind: 'biter', pos: b.pos.clone(), food: 0, killed: false, stunned: true }); }
+    for (const b of biters) if (b.alive && !(b.grade.stunOnly && !tusk) && b.pos.distanceToSquared(snout) < (b.grade.ram || 0.85) ** 2) { b.alive = false; b.mesh.visible = false; got.push({ kind: 'biter', pos: b.pos.clone(), food: (b.lured ? 2 : 1) + tusk, killed: true, baited: !!b.lured }); b.lured = null; } // broken at the bait, it is worth more
     for (const a of anglers) if (a.alive && a.state !== 'stun' && a.pos.distanceToSquared(snout) < 1.3 * 1.3) { a.state = 'stun'; a.t = 3.2; a.vel.copy(forward).multiplyScalar(5); got.push({ kind: 'angler', pos: a.pos.clone(), food: 0, killed: false }); }
     return got;
   }
 
   // hunters the body has gone round: `ringed(pos, room)` is the game's own test, `room` how wide the hunter is
+  // A Humboldt squid ringed is held, not taken (stunOnly): stunned, and kept so while the body stays round it (ringed's third argument: it has been
+  // held already, so the game need not show the ring closing again); it is returned once, as { held: true, food: 0 }, when it is first held
   function catchWith(ringed) {
     const got = [];
-    for (const b of biters) if (b.alive && ringed(b.pos, b.grade.room || 0.22)) { b.alive = false; b.mesh.visible = false; got.push({ pos: b.pos.clone(), food: 3, kind: 'biter' }); }
+    for (const b of biters) if (b.alive && b.grade.stunOnly) { const held = b.state === 'stun' && b.held;
+      if (ringed(b.pos, b.grade.room, held)) { if (!held) got.push({ pos: b.pos.clone(), food: 0, kind: 'biter', held: true }); daze(b, b.grade.stun.held); b.t = b.grade.stun.held; b.held = true; } }
+    for (const b of biters) if (b.alive && !b.grade.stunOnly && ringed(b.pos, b.grade.room || 0.22)) { b.alive = false; b.mesh.visible = false; got.push({ pos: b.pos.clone(), food: 3, kind: 'biter' }); }
     for (const m of mines) if (m.alive && ringed(m.pos, 0.35)) { fell(m); got.push({ pos: m.pos.clone(), food: 2, kind: 'mine' }); }
     for (const l of leeches) if (l.alive && l.state !== 'on' && ringed(l.pos, 0.18)) { fell(l); got.push({ pos: l.pos.clone(), food: 2, kind: 'leech' }); }
     for (const a of anglers) if (a.alive && ringed(a.pos, 0.72)) { a.alive = false; a.group.visible = false; got.push({ pos: a.pos.clone(), food: 6, kind: 'angler' }); }
@@ -749,11 +812,11 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   // the hunters chasing the fish now within `r` of (x, z) (the octopus hides from them: garden.js). Chasing: a Tail-biter hunting, a pack closing or
   // striking, a Leech darting or fastened on, a black swallower likewise, an angler winding up or lunging
   function chasers(x, z, r) { const out = [], r2 = r * r, close = (p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r2;
-    for (const b of biters) if (b.alive && (b.state === 'hunt' || (b.pack && b.alive && (b.pack.phase === 'close' || b.pack.phase === 'strike') && b.state !== 'flee' && b.state !== 'stun' && b.state !== 'decoy' && b.state !== 'chew')) && close(b.pos)) out.push(b);
+    for (const b of biters) if (b.alive && (b.state === 'hunt' || (b.pack && b.alive && (b.pack.phase === 'close' || b.pack.phase === 'strike') && b.state !== 'flee' && b.state !== 'stun' && b.state !== 'retreat' && b.state !== 'decoy' && b.state !== 'chew')) && close(b.pos)) out.push(b);
     for (const l of leeches) if (l.alive && (l.state === 'dart' || l.state === 'on') && close(l.pos)) out.push(l);
     for (const a of anglers) if (a.alive && (a.state === 'windup' || a.state === 'lunge') && close(a.pos)) out.push(a);
     return out; }
   // something has made the tail-biters near `pos` start back: for `seconds` they make off from the head
-  function startle(pos, radius, seconds) { let n = 0; for (const b of biters) if (b.alive && b.state !== 'stun' && b.state !== 'chew' && b.pos.distanceTo(pos) < radius) { b.state = 'flee'; b.t = seconds; n++; } return n; }
+  function startle(pos, radius, seconds) { let n = 0; for (const b of biters) if (b.alive && b.state !== 'stun' && b.state !== 'retreat' && b.state !== 'chew' && b.pos.distanceTo(pos) < radius) { b.state = 'flee'; b.t = seconds; n++; } return n; }
   return { update, catchWith, ram, stun, startle, blast, kill, spineKill, spawnPiece, dispose, state, biters, packs, anglers, hooks, pieces, mines, leeches, bring, bringPack, bringSwallower, sparks, chasers, garden, moved };
 }

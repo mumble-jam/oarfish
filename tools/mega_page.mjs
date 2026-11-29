@@ -2,13 +2,13 @@
 // folder, the page with no nursery, the camera asked for (`mode`: 'point', the plate, as every check; 'look', the adventure camera), held.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
-const ROOT = path.resolve(import.meta.dirname, '..');
+const HERE = path.resolve(import.meta.dirname, '..'), ROOT = process.env.GAME_ROOT ? path.resolve(process.env.GAME_ROOT) : HERE; // GAME_ROOT: another copy of the game (its three.js still from here)
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.json': 'application/json' };
 export async function openGame({ mode = 'point', size = { width: 1200, height: 760 } } = {}) {
   const server = http.createServer((req, res) => {
     let u = decodeURIComponent(req.url.split('?')[0]); if (u === '/') u = '/index.html';
     const CDN = '/npm/three@0.170.0/';
-    const p = u.startsWith(CDN) ? path.resolve(ROOT, 'node_modules/three', u.slice(CDN.length)) : path.join(ROOT, u);
+    const p = u.startsWith(CDN) ? path.resolve(HERE, 'node_modules/three', u.slice(CDN.length)) : path.join(ROOT, u);
     if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
     if (u === '/index.html') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync(p, 'utf8').replaceAll('https://cdn.jsdelivr.net', '')); }
     res.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(res);

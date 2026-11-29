@@ -18,7 +18,8 @@ export const BENCH = {
       ['Places in the first band', ['dev-bloom', 'dev-sandflat', 'dev-reef', 'dev-kelpwood', 'dev-octogarden', 'dev-crabtable']],
       ['By the rift', ['dev-mural-go', 'dev-keeperstone']],
       ['The 2nd band’s currents (a trial)', ['dev-cur-weak', 'dev-cur-strong', 'dev-cur-bonus', 'dev-currents']],
-      ['Hunters', ['dev-youngbiter']]] },
+      ['Hunters', ['dev-youngbiter']],
+      ['Swarms', ['dev-ringpair']]] },
     { id: 'bring', name: 'Bring a creature', subs: [
       ['Hunters, awake', ['dev-grownbiter', 'dev-humboldt', 'dev-swallower-bring', 'dev-swallower-tail']],
       ['Bring one to look at (not in the dive yet)', ['#dev-bring']]] },
@@ -32,7 +33,7 @@ export const BENCH = {
       ['Hurt me', ['dev-lose', 'dev-cut', 'dev-sting', 'dev-crush', 'dev-fry']],
       ['The world', ['dev-keeper', 'dev-octofright', 'dev-discscatter', 'dev-discsdrop', 'dev-figures', 'dev-forget']]] },
     { id: 'show', name: 'Measure and show', subs: [
-      ['Switches', ['dev-shapes', 'dev-marker', 'dev-seal', 'dev-tip', 'dev-mousejumps', 'dev-magnet']],
+      ['Switches', ['dev-shapes', 'dev-marker', 'dev-seal', 'dev-rings', 'dev-tip', 'dev-mousejumps', 'dev-magnet']],
       ['This dive’s mix', ['dev-rest', 'dev-current']],
       ['Frame time', ['dev-frametime', 'dev-measure']]] },
   ],

@@ -1,3 +1,19 @@
+# The rings round what can be looped, in three looks (branch rings, from squid-play at 950ef49): progress
+
+The owner, 29 Nov: 'i think they could be much more artistic things than just white/red stroke'; two looks to try, a switch in the Workbench, he picks after playing. A look job: no rule of play changed. Sheet: /home/claude/rings-sheet.jpg.
+
+- [x] Found every ring of the family and its states (see CLAUDE.md, *The rings round what can be looped*): swarms (all tempers, twins' halves, the nursery's pens, the bloom's fry), the fry's homes (no ring for a fish shorter than `FRY.snap.below`), the Sum's head. States: long enough, too short, too short and tried (the swarm bursts, `sc.burst`), being closed (the arc, how far), closed (the owner hides it, the swarm taken), no longer needed (hidden: swarm emptied, not cornered, body hauling). Keepers, fragments and capstans are ringable but draw no ring.
+- [x] `game/rings.js`: the engraver's line and the drifting motes, every state, the band's tones, reduced motion; the owners untouched but for a `userData.short` mark on the coral materials (world.js, boss.js) and `sum.lines` (boss.js).
+- [x] The switch (`#dev-rings`) and `Go to a swarm too big for me and one I can loop` (`#dev-ringpair`); bench.js lists both.
+- [x] Checks: `tools/rings_check.mjs` (alone, under the lock: every state of both looks, the switch, the reload, reduced motion, the cost, the picture as today against 950ef49 pixel for pixel, pictures); `tools/rings_checks.mjs` in test_game (not run here: the full suites are run at the end of the queue).
+- [ ] The owner plays both and picks; then the other look and the switch can go.
+
+## Decisions (made without George, with the reason)
+- The owners keep every line and its state; the looks read them and hide them by layers. So no check that reads a ring's colour or `.visible` changed, and "as today" is the very same picture.
+- Dark ink in the two bright bands, pale ink (with a dark edge) in the three dark ones: a plate's black ink does not read on the 4th and 5th bands' water.
+- The engraver's closing flourish puts a small printed star where the loop began (the arc's start), not at the head: the head is where the fish is, and the star would sit under it.
+- A ring the owner hides without a catch fades over 0.3 s instead of vanishing (today's line vanishes at once).
+
 # The Tail-biters in three grades: the young one as a cookiecutter, the Humboldt squid in packs (branch biters3, from squid-play at 708b114): progress
 
 Brief: /home/claude/brief/enemy-grades.md, JOB T (George, 28 Nov). Sheet: /home/claude/biters3-sheet.jpg.
@@ -807,3 +823,70 @@ Least past its ground: rift 12.0 (band 1) / 14.1, keeper's ground 36.0, the way 
 - The Spine from the adventure camera: a biter that bites the tail is near the bottom of the picture and is left behind as the fish swims; the burst, bloom and ring read there for about 0.3 s, the body and its quills mostly fall out of the picture (and under the HUD's caption). The bait version is usually behind the camera. Nobody has heard the crack and choke.
 - The hitch: what was measured here is compile and upload on a software renderer; on George's machine with a graphics card the same work (fifty programs compiled in one frame) is the usual cause of exactly this kind of freeze, but it has not been measured there. Two small "basic" programs still compile at the release. The page now stalls a little longer once as it opens (where it already stalled for the world).
 - The Workbench's Recent buttons press the real one by script, so the adventure camera does not grab the mouse from them as a real press of the button does.
+
+# Batch 1 of the voice brief of 29 Nov, items 1 and 2 (branch `squid2`, from squid-play at 950ef49; brief /home/claude/brief/voice-brief-29nov.md)
+
+## Done (one commit each, the small one first)
+- [x] Item 1, the dash's cymbal (`music.js` DASH): choked (a new hit fades the last out over 40 ms, ending as it starts) and on the band's grid (triplet eighths as shipped; swung eighths or sixteenths; at once if under 25 ms past a point, else the next point; two presses on one point are one hit). Four dials in the band's drawer (Choke, Choke length, On the beat, Grid), saved and in preset codes. Only the sound waits. `tools/dash_fn.mjs`.
+- [x] Item 2, the Humboldt squid: a hit only stuns it (a dash head-first, a coil that holds it, a burst, the Horn); only the Spine or the Tusk on a ram kills one; the stunned one falls back, the nearest covers it, the others strike together; a pack will not follow a fish 36 m from its home. Its colour is slow waves (no strobe), its tell a front over a third of a second. Teaching line and library reworded. `tools/squid2_checks.mjs` (in test_game), `mega_checks` and test_library updated; `tools/shot_squid2.mjs`, `tools/flash_count.py`; `mega_fn.mjs` routes `fight` and `flee`.
+
+## The dash's cymbal, measured (`node tools/dash_fn.mjs`; ten presses in two seconds, unevenly)
+| | grid | bpm | cymbals at once, at most | seconds of overlap | furthest after a point of the grid | longest wait |
+|---|---|---|---|---|---|---|
+| before (dials off) | | 143 | 2 | 0.85 | 128 ms (not on it) | 0 |
+| shipped, slow band | triplet eighths | 108 | 1 | 0 | 0 ms | 137 ms |
+| shipped | triplet eighths | 143 | 1 | 0 | 18 ms | 112 ms |
+| shipped, fast band | triplet eighths | 179 | 1 | 0 | 13 ms | 87 ms |
+| swung eighths | | 143 | 1 | 0 | 0 ms | 192 ms |
+| sixteenths | | 143 | 1 | 0 | 24 ms | 71 ms |
+Longest possible wait (one step less the 25 ms slack, shipped swing): swung eighths 333 / 179 ms at 108 / 189 bpm, triplet eighths 160 / 81, sixteenths 114 / 54. In the game a dash can only come every 0.55 s (0.28 or 0.14 with Coil shells), so ten presses in two seconds give four dashes there; the tool presses the band directly, the worst case.
+
+## How hard, measured (`node tools/mega_fn.mjs swims 40`; as the table of 28 Nov: a fish of 18 segments, two minutes, only Tail-biters' bites; segments lost, in the first minute in brackets; worlds of 40 where it died)
+| band | route | 950ef49 (before) | now |
+|---|---|---|---|
+| 4 | straight across | 4.25 (4.25), 0 | 4.25 (4.25), 0 |
+| 4 | looking about | 17.1 (14.9), 38 | 17.1 (14.8), 38 |
+| 4 | stopping 4 s at each place | 17.6 (15.6), 38 | 17.6 (15.9), 38 |
+| 4 | dashing on when threatened | 3.9 (3.6), 0 | 5.5 (5.2), 0 |
+| 4 | turning on the white one and dashing at it | 2.9 (2.6), 0 | 6.1 (5.2), 0 |
+| 4 | stands and fights (circles the pack's home, turning on the white one) | 0.35 (0.35), 0 | 16.6 (9.0), 31 |
+| 4 | sprints away when the pack closes | 0.85 (0.47), 0 | 1.5 (0.7), 0 (squid: 0) |
+| 5 | straight across | 1.3 (1.3), 0 | 1.05 (1.05), 0 |
+| 5 | looking about | 18 (13.7), 40 | 16.0 (7.8), 28 |
+| 5 | stopping | 18 (13.7), 40 | 17.7 (8.4), 38 |
+| 5 | dashing on | 4.0 (1.5), 0 | 1.95 (0.7), 0 |
+| 5 | turning on it | 3.15 (0.75), 0 | 4.6 (2.7), 0 |
+| 5 | stands and fights | 0.38 (0.3), 0 | 2.3 (1.4), 0 |
+| 5 | sprints away when the pack closes | 1.35 (0.38), 0 | 0.07 (0.07), 0 |
+The "before" column is 950ef49 measured now with the same scripted swims (`--ref 950ef49`); the table of 28 Nov was 708b114's and an older pack. In the 4th band the kitefin take part of each row (stands and fights: 11.9 by squid, 3.4 by kitefin; sprints away: 0 by squid, 1.5 by kitefin). Shaking a pack by sprinting away: before, 12 times in 40 worlds of each band, after a median 117 / 146 m of swimming (it dropped only at 26 m from the body); now 355 / 333 times, after a median 29 / 21 m (4 to 5 s), 90% within 46 / 35 m.
+
+## Flashing, measured (`node tools/shot_squid2.mjs out/squid2 flash`, `python3 tools/flash_count.py`; frames of the game as drawn, 640 by 400, 30 a second; counted per 4 by 4 block: changes of relative luminance of 0.1 or more, the darker under 0.8, and into or out of a saturated red; the worst one-second window)
+Share of the picture (and of its worst quarter) whose blocks changed six times or more (three flashes) in the same second; the most changes any one block made in a second; the same for saturated red. The general guidance allows no more than three flashes in a second over more than about a quarter of a 10-degree field (roughly 11% of a 1024 by 768 screen).
+
+| scene | 950ef49 (the strobe) | now (waves) | what the changes are (from the heat maps) |
+|---|---|---|---|
+| **stand**: the 5th band's two packs, six squid held in place 3 to 6 m from the camera, filling the picture, each going through a round (close, hold, tell, lunge, spent, close, 0.65 s apart), the lettering hidden: only colour counted | 7.4% (13.1%), most 10; red 5.2% (10.4%) | 0.48% (1.75%), most 11; red 0.02% (0.07%) | before: whole bodies strobing; now: only the edges of moving arms (saturated red covers at most 3.5% of the picture, the squid's own red glow) |
+| **packs**: the 5th band's two packs closing round the fish and striking it (one bite), the adventure camera behind it | 0.40% (0.9%); red 0.04% | 1.03% (2.4%); red 0% | mostly a key prompt ("shed your tail") sliding over the caption, and the fish's own body; the squid are small from here |
+| **squid only**: one pack through a round, the camera 4 m off it on the far side from the fish, the fish hidden | 5.5% (19.7%); red 0.06% | 16.2% (51.6%); red 0.06% | a squid lunging past the camera, pale, in both (motion: the same moment in both runs) |
+| **two only**: both packs, the same | 6.1% (18.7%); red 1.07% | 16.8% (37%); red 0.92% (3.7%) | the camera swinging round as the packs move (the whole background shifts), and bodies crossing it |
+| **near**: one pack, the camera 4 m off it, the fish shown | 20.8% (58%) | 24.9% (74%) | the oarfish's own crest sweeping past the camera (motion) |
+| **Spine's kill** from the adventure camera (one squid of a pack bites a fish wearing the Spine) | 0.64% (1.6%) | 2.2% (6.4%); red 0% | the dying squid's quills and convulsion and the burst, round the middle of the picture: under the area, more than three times a second there |
+| **Spine's kill** from 4 m | (not taken) | 16.6% (51%) | mostly the oarfish's body close to the camera and the quills sweeping across it |
+| the bloom's shoal held in its `alarm` pose (not changed) | | 0% | nothing: the shoal was out of the picture; the pose's pale-and-back is 2.9 changes a second at a point (worked out from squid.js) |
+
+What this says: held still so that only colour counts, the pack no longer flashes (0.48% of the picture, arm edges, against 7.4%, and 5.2% of saturated red, with the strobe); in the game as drawn the counter is ruled by motion (bodies and the fish passing close to the camera), in both versions alike, and none of what crosses the line is the squid's colour. The squid's own light follows its waves point by point (its glow was one colour for the whole body, which hid the waves in the deep bands' dark: found in the sheet, fixed, measured again). In Node, a point of a hunting squid's skin changes 1.7 times a second (`dart`) and once a second (`circle`), and the tell takes 0.30 s (`squid2_checks`). Not changed: the Spine's kill and the bite (the bite's own picture flash was in the packs scene and did not show as a flash).
+
+## Decisions (made without the owner, with the reason)
+- A coil holds a squid (stunned as long as the body stays round it, 1.4 s after), never takes or eats it: the brief's "while you deal with one squid (stun it, or coil around it)". The Angler's loop still kills it and gives 6 food: the brief applies the rule to it, but changing the Angler was not asked of this job; it is the one difference left between the two (flagged).
+- The Tusk kills a squid on a ram, as it kills an Angler: the builder brief's call, for the owner to overturn.
+- A stunned squid cannot be stunned again until it is back (as a stunned angler cannot be rammed); the dash goes through it.
+- The pack "presses harder" three ways: no waiting for all in place while one is out, 1.5 s between rounds instead of 8, and a volley (every other near one into its tell together) when one is stunned or its tell is broken off by the head, at most every 3 s. Without the volley, standing and fighting cost nothing (0.2 to 0.3 segments in two minutes in 10 worlds), so the pack was not the difficulty.
+- The leash (36 m from home) is what makes fleeing work: before, a sprint shook a pack only now and then (it holds 5.2 m/s, a sprint 6.4 for five seconds of stamina while hunted).
+- A stunned or retreating squid is dark and dull, not pale: pale is the tell, and nothing else should look like it.
+- The grid as shipped is triplet eighths: the band's ticks are triplet-based (its swung eighth is close to the third triplet), and the longest wait at the slowest tempo (160 ms) is half the swung eighth's (333 ms).
+
+## Open
+- Nobody has played or heard any of it.
+- The 4th band's stand-and-fight swim dies in 31 of 40 worlds, the 5th band's loses 2.3 segments: the volley may be too strong in the 4th band (the kitefin add to it, and the route circles among its stalls); not understood.
+- The volley often comes from behind the tail, out of the adventure camera's picture: the tell is the warning and may not be seen.
+- The Spine's kill is unchanged (see the flash table).
