@@ -19,11 +19,17 @@
 // that was lost, nothing slides after a bite: the dishes are the places on the body as it is now.
 //
 // WHERE (`layGarden`, pure, so a tool can count it in Node): after the world is built, from a run of numbers of its own (seed * 977 + OCTOGARDEN.seed),
-// reading only what the world hands out, and changing nothing in it: so the world's fingerprint is the same as before it, in every band. In the outer
-// ring of the band (outside the home water, where the swarms, hunters and hooks are), off the Keeper's ground, away from the rift, the nursery's way,
-// the start, the three quiet places and their ground, the bloom water, the swarms, the disc spots and the shells; on the clearest of the ground that
-// is free (the fewest scattered pieces under it). How many a band has is `OCTOGARDEN.per(difficulty)` (rarer the harder the band); only the first band is
-// built (`OCTOGARDEN.live`).
+// reading only what the world hands out, and changing nothing in it: so the world's fingerprint is the same as before it, in every band. One garden in
+// EVERY band, always (the owner, 29 Nov: 'it has to exist on every level'; this replaced the old rule, OCTOGARDEN.per / .live, rarer the harder the
+// band and built in the first band only). The surface and the hall of the Sum have none.
+//   the first band: exactly where it always was (`first`): in the outer ring (outside the home water, where the swarms, hunters and hooks are), off the
+//     Keeper's ground, away from the rift, the nursery's way, the start, the three quiet places and their ground, the bloom water, the swarms, the disc
+//     spots and the shells; on the clearest of the ground that is free (the fewest scattered pieces under it).
+//   bands 2 to 5 (`deep`): 144 m across and all home water, so a quiet corner by its own rule: clear of the rift, the keeper's ground (round the rift's
+//     middle, or the palace gate), every claimed site (ruins, puzzles, pens, the hall), what is solid, the cleaning station and the hunters' seats it
+//     keeps, the jars, swarms, disc spots and shells, and the way from the start to the rift; and of what is free, as far from the start as it can be.
+//     Where a world has no such spot it eases in steps (`deep.ease`; tools/garden3_fn.mjs counts how often). The hunters' homes then keep clear of it
+//     (foes.js, `OCTOGARDEN.keep`): it is safe ground, though a hunter already chasing the fish may follow it in.
 import * as THREE from 'three';
 import { rng, clamp, lerp, damp, glowTexture } from './geo.js';
 import { SHELLS } from './shells.js';
@@ -32,15 +38,24 @@ import { INTERACT, reachOf } from './interact.js';
 
 export const OCTOGARDEN = {
   seed: 81919, // the run of numbers the garden is laid from: seed * 977 + this. Nothing else draws from it
-  // ---- how many a band has: about one an area at difficulty 1, one every few areas at 5, barely any at 10 (George's rule). difficulty: each band's
-  // (1 to 10, bands count from 0). per(d): the chance an area of that difficulty has one. live: the bands that have one built now (only the first: the
-  // brief keeps octopuses in other bands for later)
-  difficulty: [1, 3, 5, 7, 9],
-  per: (d) => Math.exp(-(clamp(d, 1, 10) - 1) / 3.3),
-  live: [0],
-  // ---- where: rel, radians round from the way to the rift, in three sectors that leave out the way to the rift and the nursery's way (NURSE_TURN,
-  // 1.6, in world.js); dist, metres from the start; R, the ground it claims (radius); room: how far clear of everything else beyond R
+  // ---- one in every band (the owner, 29 Nov). It replaced `per` (exp(-(d - 1) / 3.3) by the band's difficulty, rarer the deeper) and `live` ([0]: only the
+  // first band built), the old rule, on the owner's word.
+  // ---- where, in the first band (as it always was): rel, radians round from the way to the rift, in three sectors that leave out the way to the rift
+  // and the nursery's way (NURSE_TURN, 1.6, in world.js); dist, metres from the start; R, the ground it claims (radius); room: how far clear of everything else beyond R
   rel: [[0.45, 1.1], [2.1, 3.14], [-3.14, -0.45]], dist: [72, 100], R: 5.4, room: 2,
+  // ---- where, in bands 2 to 5: spots tried on a grid `grid` m apart (jittered by the garden's own run); clear of the rift by `rift` past its ground, of
+  // the keeper's ground (the rift's middle, or the palace gate) by `keeper`, of the way from the start to the rift by `way` (metres either side of the
+  // line, past its ground), of the cleaning station by `station` (its hunters live 15 m out and roam: this is that and their keep-clear below), of the
+  // hunters' seats the world keeps (the shearing stalls, the lamp plinths, the hooks' floor) by `seats`, and of the start by `start`. Of the free ones, the
+  // `pick` farthest from the start, and of those the clearest. `ease`: what gives, a step at a time, where a world has nothing free
+  deep: { grid: 3, rift: 12, keeper: 34, way: 12, station: 56, seats: 30, start: 40, pick: 8,
+    ease: [{}, { station: 36, seats: 18 }, { station: 30, seats: 12, way: 7, keeper: 28 }, { station: 24, seats: 0, way: 4, keeper: 24, rift: 8, start: 30 }] },
+  // ---- the hunters' homes keep clear of his garden, past its ground, in every band (foes.js; the owner, 29 Nov: his garden is safe ground). By kind,
+  // metres: about how far each roams from its home and how near it starts a chase, so none comes by on its own; a hunter already chasing may follow
+  // the fish in. young: the first band's young Tail-biters (laid clear by layYoung, BITERS.young.lay.garden, since 28 Nov); grown: the kitefin (roams
+  // 14, senses 14); mega: a Humboldt pack's home (its members 3 m round it, roam 12, sense 16); leech and swallower (roam 12, sense 10); angler (it
+  // lurks at home and lunges a few metres); hook (it sways 1.4 m and takes only what touches it, so 6 m past the ground is 4 m clear of the hideout; and 6 keeps every first band as it was: of 400 tried, the nearest hook hangs 6.3 m past it, world 59 with the nursery); drifter (the spined drifter, which hunts nothing but costs a segment to brush)
+  keep: { young: 28, grown: 30, mega: 32, leech: 24, swallower: 24, angler: 14, hook: 6, drifter: 8 },
   // ---- what is in it. Everything is laid in the garden's own frame: `u` across (toward +u is the right of a fish arriving from the start), `v` toward
   // the start (the open side, where the fish comes in from), metres from its middle. Second pass (George, 28 Nov): the dishes in a line as the shells
   // lie on the body, with a wordless hint of the head end; and the den tucked into a hideout, walls at his back, the garden at his door.
@@ -74,6 +89,9 @@ export const OCTOGARDEN = {
   // seconds a walk to a dish is meant to take, at no less than `walk` and no more than `hurry` m/s; and a shell going further than `toss` m is thrown
   // (Octopus tetricus throws shells: Godfrey-Smith et al. 2022; octopus.js has the throw): `tossT` the throw, the shell's flight `fly0` + `flyM` a metre
   leg: 1.5, hurry: 2, toss: 2.4, tossT: 0.95, fly0: 0.35, flyM: 0.07,
+  // ---- the light on his column's break, by band (bands from 0): `glow` how much its stone gives off its own light, `halo` a soft light over it (opacity
+  // and size, m; drawn in the fog, so it is gone where the water is: found from about 20 m from the adventure camera in the dark bands, never a beacon)
+  lamp: { glow: [0.3, 0.35, 0.6, 0.8, 0.9], halo: [[0, 0], [0.12, 1.4], [0.3, 1.8], [0.38, 2], [0.42, 2.1]] },
   // ---- the coat of discs (discs.js STYLES), in the order he cycles through them; how long between two restyles
   coat: { styles: ['stripes', 'collar', 'sorted', 'rows', 'scattered'], every: 2.2 },
   // ---- the shells' size in the dishes and in his arms (as kit.mesh's scale)
@@ -85,33 +103,57 @@ const TAU = Math.PI * 2;
 // Where the band's garden is, or null. `w`: the band's world (createWorld). `shells`: [[x, z]] where the band's shells lie (shells.js shellSpots).
 // Returns { x, z, R, facing, dishes: [{ x, z, r, i }], head, hoard, den, ring: [{ x, z, kind, i }], discs: [{ x, z, yaw }], clutter }
 export function layGarden(w, seed, band, shells = []) {
-  if (!OCTOGARDEN.live.includes(band) || !w.rift || w.hall) return null;
+  if (!w || !w.spawn || !w.goal || (!w.rift && !w.hall)) return null; // (the surface has neither, and no garden)
   const G = OCTOGARDEN, r = rng(((seed | 0) * 977 + G.seed) >>> 0), rr = (a, b) => a + (b - a) * r(), wrap = w.wrap, s0 = w.spawn, size = w.size;
   const goalAngle = Math.atan2(w.goal.x - s0.x, w.goal.z - s0.z), R = G.R, need = R + G.room;
   const far = (x, z, cx, cz, d) => Math.hypot(wrap(x - cx), wrap(z - cz)) > d;
-  const home = (size >= 180 ? 144 : size) / 2; // the home water: a square round the start (world.js `home`)
-  const kg = w.keeperGround, bloom = w.bloom, quiet = w.quiet;
-  const free = (x, z) => x - need > 1 && z - need > 1 && x + need < size - 1 && z + need < size - 1
-    && Math.max(Math.abs(x - s0.x), Math.abs(z - s0.z)) > home + R // the outer ring
-    && w.rift.in(x, z) < -(need + 10) && (!kg || far(x, z, kg.x, kg.z, 13 + 6.6 + need + 6))
-    && (!bloom || far(x, z, bloom.x, bloom.z, bloom.R + need + 6))
-    && (w.sites || []).every((s) => far(x, z, s[0], s[1], s[2] + need))
+  const pieces = w.pieces ? w.pieces() : [];
+  const clutter = (x, z) => pieces.reduce((n, p) => n + (Math.hypot(wrap(p.x - x), wrap(p.z - z)) < R ? 1 : 0), 0);
+  const common = (x, z) => (w.sites || []).every((s) => far(x, z, s[0], s[1], s[2] + need))
     && (w.solids || []).every((c) => far(x, z, c.x, c.z, c.r + need))
-    && (!quiet || ((quiet.claimed || []).every(([cx, cz, cr]) => far(x, z, cx, cz, cr + need + 3)) && quiet.places.every((p) => far(x, z, p.x, p.z, p.R + need + 3))))
     && (w.schools || []).every((sc) => far(x, z, sc.hx, sc.hz, (sc.ball || 1) * 2.6 + 2 + need))
     && (w.discSpots || []).every((d) => far(x, z, d.x, d.z, (d.r || 1) + need))
     && shells.every(([sx, sz]) => far(x, z, sx, sz, need + 2));
-  const pieces = w.pieces ? w.pieces() : [];
-  const clutter = (x, z) => pieces.reduce((n, p) => n + (Math.hypot(wrap(p.x - x), wrap(p.z - z)) < R ? 1 : 0), 0);
-  // look over both sectors in a fixed order and then by chance; of the first `pick` spots that are free, the one with the least under it
-  const found = [];
-  for (let t = 0; t < 900 && found.length < 8; t++) {
-    const sec = G.rel[t % G.rel.length], rel = rr(sec[0], sec[1]), d = rr(G.dist[0], G.dist[1]), x = s0.x + Math.sin(goalAngle + rel) * d, z = s0.z + Math.cos(goalAngle + rel) * d;
-    if (free(x, z)) found.push({ x, z, c: clutter(x, z) });
+  let found = [], eased = 0;
+  if (band === 0 && w.rift) { // ---- the first band: as it always was, to the number
+    const home = (size >= 180 ? 144 : size) / 2; // the home water: a square round the start (world.js `home`)
+    const kg = w.keeperGround, bloom = w.bloom, quiet = w.quiet;
+    const free = (x, z) => x - need > 1 && z - need > 1 && x + need < size - 1 && z + need < size - 1
+      && Math.max(Math.abs(x - s0.x), Math.abs(z - s0.z)) > home + R // the outer ring
+      && w.rift.in(x, z) < -(need + 10) && (!kg || far(x, z, kg.x, kg.z, 13 + 6.6 + need + 6))
+      && (!bloom || far(x, z, bloom.x, bloom.z, bloom.R + need + 6))
+      && (w.sites || []).every((s) => far(x, z, s[0], s[1], s[2] + need))
+      && (w.solids || []).every((c) => far(x, z, c.x, c.z, c.r + need))
+      && (!quiet || ((quiet.claimed || []).every(([cx, cz, cr]) => far(x, z, cx, cz, cr + need + 3)) && quiet.places.every((p) => far(x, z, p.x, p.z, p.R + need + 3))))
+      && (w.schools || []).every((sc) => far(x, z, sc.hx, sc.hz, (sc.ball || 1) * 2.6 + 2 + need))
+      && (w.discSpots || []).every((d) => far(x, z, d.x, d.z, (d.r || 1) + need))
+      && shells.every(([sx, sz]) => far(x, z, sx, sz, need + 2));
+    // look over both sectors in a fixed order and then by chance; of the first `pick` spots that are free, the one with the least under it
+    for (let t = 0; t < 900 && found.length < 8; t++) {
+      const sec = G.rel[t % G.rel.length], rel = rr(sec[0], sec[1]), d = rr(G.dist[0], G.dist[1]), x = s0.x + Math.sin(goalAngle + rel) * d, z = s0.z + Math.cos(goalAngle + rel) * d;
+      if (free(x, z)) found.push({ x, z, c: clutter(x, z) });
+    }
+    if (!found.length) return null;
+    found.sort((a, b) => a.c - b.c);
+  } else { // ---- bands 2 to 5: a quiet corner, as far from the start as it can be
+    const D = G.deep, gx = w.goal.x, gz = w.goal.z, st = (w.react && w.react.stations) || [], sp = w.spots || {};
+    const seats = [...(sp.biters || []), ...(sp.anglers || []), ...(sp.hooks || [])];
+    const wayLen = Math.hypot(wrap(gx - s0.x), wrap(gz - s0.z)), wx = wrap(gx - s0.x) / wayLen, wz = wrap(gz - s0.z) / wayLen;
+    const toWay = (x, z) => { const dx = wrap(x - s0.x), dz = wrap(z - s0.z), t = clamp(dx * wx + dz * wz, 0, wayLen); return Math.hypot(dx - wx * t, dz - wz * t); };
+    const spots = []; // the grid, each spot jittered by the garden's own run (drawn whether or not it is used, so the run is the same for every rule)
+    for (let i = 0; i < size / D.grid; i++) for (let j = 0; j < size / D.grid; j++) { const x = (i + 0.5) * D.grid + rr(-1, 1), z = (j + 0.5) * D.grid + rr(-1, 1); spots.push({ x, z, d: Math.hypot(wrap(x - s0.x), wrap(z - s0.z)), ok: common(x, z) }); }
+    for (eased = 0; eased < D.ease.length && !found.length; eased++) {
+      const E = { ...D, ...D.ease[eased] };
+      const free = (x, z) => (!w.rift || w.rift.in(x, z) < -(need + E.rift)) && far(x, z, gx, gz, E.keeper + need) && far(x, z, s0.x, s0.z, E.start + need)
+        && toWay(x, z) > E.way + need && st.every((q) => far(x, z, q.x, q.z, E.station + need)) && (!E.seats || seats.every((q) => far(x, z, q[0], q[1], E.seats + need)))
+        && (w.urns || []).every((u) => far(x, z, u.x, u.z, need + 2));
+      found = spots.filter((q) => q.ok && free(q.x, q.z));
+    }
+    eased--;
+    if (!found.length) return null;
+    found.sort((a, b) => b.d - a.d); found = found.slice(0, D.pick).map((q) => ({ ...q, c: clutter(q.x, q.z) })).sort((a, b) => a.c - b.c || b.d - a.d);
   }
-  if (!found.length) return null;
-  found.sort((a, b) => a.c - b.c);
-  const { x, z, c } = found[0], facing = Math.atan2(s0.x - x, s0.z - z);
+  const { x, z, c } = found[0], facing = band === 0 ? Math.atan2(s0.x - x, s0.z - z) : Math.atan2(wrap(s0.x - x), wrap(s0.z - z)); // (the first band's as it always was)
   // (from here on the garden's own run is drawn from only for its look: where the garden stands is decided above)
   const fx = Math.sin(facing), fz = Math.cos(facing), ux = Math.cos(facing), uz = -Math.sin(facing);
   const at = (u, v) => ({ x: x + ux * u + fx * v, z: z + uz * u + fz * v }), local = (u, v) => ({ u, v, ...at(u, v) });
@@ -140,7 +182,7 @@ export function layGarden(w, seed, band, shells = []) {
   let open = Math.floor(r() * RG.n); if (ring[open].high) open = (open + 1) % RG.n; // the one place in the ring left open: he moves the others along it (never a standing stone)
   const D = G.discs, discs = []; for (let i = 0; i < D.n; i++) { const t = i * 2.39996, d = D.r[0] + (D.r[1] - D.r[0]) * Math.sqrt((i + 0.5) / D.n), u = G.hoard.u + Math.sin(t) * d, v = G.hoard.v + Math.cos(t) * d * 0.8;
     if (v > vOf(u) - 0.55 || Math.hypot(u - G.den.u, v - G.den.v) < G.den.size + 0.3 || Math.hypot(u - G.work.u, v - G.work.v) < 0.5 || wall.some((w) => { const q = at(u, v); return Math.hypot(q.x - w.x, q.z - w.z) < Math.max(w.w, w.d) * 0.5 + 0.2; })) { rr(0, 1); r(); continue; } discs.push({ ...at(u, v), yaw: rr(0, TAU), kind: r() }); }
-  return { x, z, R, facing, dishes, spine, head, tail, den, work, hoard, wall, column, stump, jar, ledge, midden, ring, open, discs, clutter: c, band, at, extent: Math.max(RG.a + 0.35, W.r + 0.8 - G.den.v) };
+  return { x, z, R, facing, eased, dishes, spine, head, tail, den, work, hoard, wall, column, stump, jar, ledge, midden, ring, open, discs, clutter: c, band, at, extent: Math.max(RG.a + 0.35, W.r + 0.8 - G.den.v) };
 }
 
 // ================================================================ the garden in the dive
@@ -181,6 +223,10 @@ export function createGarden(scene, world, plan, hooks) {
     const top = y + 0.25 + q.tall; solid(new THREE.DodecahedronGeometry(0.3, 0), ruin[1], q.x + 0.05, top, q.z, 0.4, 1.2, 0.5, 1).material = k === 0 ? lit : stoneMat; // the break
     solids.push([q.x, q.z, 0.45, q.tall + 0.3]); };
   shaftAt(P.column, 0); shaftAt(P.stump, 1);
+  // the light on the column's break, by band (`lamp`): so that in the dark bands he can be found from about 20 m, and no farther
+  { const b = clamp(P.band ?? 0, 0, 4), [op, size] = G.lamp.halo[b]; lit.emissiveIntensity = G.lamp.glow[b];
+    if (op > 0) { const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: glow, color: '#ffe9c0', transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, fog: true })));
+      halo.position.set(P.column.x + 0.05, bed(P.column.x, P.column.z) + 0.25 + P.column.tall + 0.15, P.column.z); halo.scale.setScalar(size); halo.name = 'column-light'; root.add(halo); } }
   // his den proper: a big jar on its side behind his spot, its mouth to him, its neck broken off; a flat stone over it on two rocks (not over him)
   { const J = P.jar, y = bed(J.x, J.z), prof = [[0.12, -0.5], [0.42, -0.42], [0.5, -0.15], [0.46, 0.2], [0.3, 0.42], [0.22, 0.5]].map(([r0, h]) => new THREE.Vector2(r0 * J.wide * 1.6, h * J.long));
     const m = solid(new THREE.LatheGeometry(prof, 10), '#c9946f', J.x, y + J.wide * 0.62, J.z, 0); m.rotation.set(Math.PI / 2, J.yaw, 0, 'YXZ'); m.material = own(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
@@ -477,7 +523,7 @@ export function createGarden(scene, world, plan, hooks) {
   }
   function dispose() { if (state.mode !== 'idle') { hooks.hide(new Set()); } board.dispose(); root.remove(a.object); a.dispose(); for (const o of owned) o.dispose?.(); scene.remove(root); }
   // for the checks, the pictures and the testing tools
-  const debug = { octo: O, rig: R, items, ring, dishes, board, slots, solids, get cur() { return state.cur; }, orderChanged, plan: P, ringOpen,
+  const debug = { root, octo: O, rig: R, items, ring, dishes, board, slots, solids, get cur() { return state.cur; }, orderChanged, plan: P, ringOpen,
     // the head put over one of his things, as the checks' fish would be (they move the fish there and let it go; this only says where)
     where: (kind, i = 0) => (kind === 'den' ? { x: DN.x, z: DN.z } : kind === 'hoard' ? { x: H.x, z: H.z } : { x: dishes[i].x, z: dishes[i].z }), off };
   // the hideout's walls, the column, the jar and its ledge stand solid (main.js asks, as it asks the keeper): a part of the body is pushed out, or lifted over

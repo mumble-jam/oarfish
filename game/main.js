@@ -378,7 +378,7 @@ export async function start(saved = {}) {
   const sandHooks = { rig, playing: () => run.state === 'play', shells: () => run.shells, pool: () => run.pool, say: (id, text) => say(id, text, 9), gulp: (i, n, v) => music.gulp(i, n, v), moment: (k, v) => moment(k, v),
     setDown(seg) { const i = run.shells.findIndex((s) => s.seg === seg); if (i < 0) return null; const [sh] = run.shells.splice(i, 1); shellsChanged(); buildFish(run.segs); return sh.type; },
     drop: (x, z, type) => field?.drop(x, z, type, 1.0), purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), price: (i) => DISCS.price[Math.min(i, DISCS.price.length - 1)], pay: (n, to) => discs.take(n, to), room: () => roomForShell(), discMat: discs.material, tell: (t, h, o) => tell(t, h, o), rest() { run.stamina = 1; run.winded = false; run.dashCool = 0; pulse('grow'); }, kept: () => nest.sandflat || null, keep(v) { nest.sandflat = v; store.set('oarfish.nest', nest); } };
-  // ---- the octopus's garden (garden.js): laid from the band's world without changing it, made the first time a frame finds the fish in a band
+  // ---- the octopus's garden (garden.js): one in every band (since 29 Nov), laid from the band's world without changing it, made the first time a frame finds the fish in a band
   // that has one, and thrown away with that world. He moves the shells on the body for OCTOGARDEN.fee discs, and restyles the coat for nothing
   let garden = null;
   const gardenHooks = { rig, playing: () => run.state === 'play', shells: () => run.shells, segs: () => run.segs, slotEvery: SLOT_EVERY, kit, make, discMat: discs.material,
@@ -1755,7 +1755,7 @@ export async function start(saved = {}) {
   { // ---- testing tools for the octopus's garden (garden.js): go there, and shells to have him move
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-garden';
     const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
-    mk('dev-octogarden', 'Go to the octopus’s garden', () => { if (run.floor !== 0) enterFloor(0, false); gardenStep(0); const g = garden; if (!g) return 'This band has no octopus garden.';
+    mk('dev-octogarden', 'Go to the octopus’s garden', () => { gardenStep(0); const g = garden; if (!g) return 'This band has no octopus garden.'; // (every band has one, since 29 Nov: this one's)
       const P = g.plan, fx = Math.sin(P.facing), fz = Math.cos(P.facing), x = P.x + fx * (P.R + 6), z = P.z + fz * (P.R + 6); // outside it, on the side toward the start, facing in
       rig.reset(new THREE.Vector3(x, world.height(x, z) + 3, z), P.facing + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.5; });
     // the hermit crabs' table (sandflat.js): the fish put down 6 m out from it toward the flat's middle, facing it, with discs for a few shells

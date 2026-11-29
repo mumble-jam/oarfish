@@ -6,7 +6,7 @@ import { rng, clamp, soup, M, glowTexture } from './geo.js';
 import { alive } from './kit.js';
 import { make, geometry } from './npc.js';
 import { layStone, stoneBefore } from './bribe.js';
-import { layGarden } from './garden.js';
+import { layGarden, OCTOGARDEN } from './garden.js';
 import { shellSpots } from './shells.js';
 
 // ---------------------------------------------------------------- the grades of tail-biter: every number of how each hunts, in one place
@@ -721,7 +721,37 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     for (const m of materials) m.dispose();
   }
 
+  // ------------------------------------------------------------ the octopus's garden is safe ground (the owner, 29 Nov): no hunter's HOME lies near it, in any band
+  // Every hunter is laid as it always was, with every number drawn where it always was (so nothing else in the band moves); then a home that lies within
+  // its kind's keep-clear (OCTOGARDEN.keep, past the garden's own ground) is moved, from a run of numbers of its own (seed * 977 + OCTOGARDEN.seed + 2 +
+  // band * 7919), to a spot in the home water clear of it, of the start (20 m), of what places claim and of the rift (world.openSpot's rule, without its
+  // run of chance). A hunter already chasing the fish may still follow it in: only where it lives is kept away. `moved` lists what moved, for the tools.
+  const garden = layGarden(world, seed, world.index, shellSpots(world, { seed, floor: world.index, count: world.hall ? 2 : 3 })), moved = [];
+  if (garden) {
+    const K = OCTOGARDEN.keep, grand = rng((((seed | 0) * 977) + OCTOGARDEN.seed + 2 + world.index * 7919) >>> 0), HW = Math.min(F.home || T, T), s0 = world.spawn;
+    const gap = (x, z) => Math.hypot(world.wrap(x - garden.x), world.wrap(z - garden.z)) - garden.R;
+    const away = (x, z, keep) => { for (let t = 0; t < 80; t++) { const nx = s0.x - HW / 2 + grand() * HW, nz = s0.z - HW / 2 + grand() * HW, far = (cx, cz, r) => Math.hypot(world.wrap(nx - cx), world.wrap(nz - cz)) > r;
+        if (gap(nx, nz) > keep + 1 && far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r]) => far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(nx, nz) < -3)) return [nx, nz]; }
+      const dx = world.wrap(x - garden.x), dz = world.wrap(z - garden.z), d = Math.hypot(dx, dz) || 1, to = garden.R + keep + 1; return [garden.x + (dx / d) * to, garden.z + (dz / d) * to]; }; // (never needed in the worlds tried)
+    const lift = (v, x, z) => { const up = v.y - world.height(v.x, v.z); v.set(x, world.height(x, z) + up, z); };
+    for (const b of biters) { if (b.pack || b.grade === BITERS.young) continue; const k = K.grown; if (gap(b.home.x, b.home.z) > k) continue; // (the young are laid clear by layYoung)
+      const [x, z] = away(b.home.x, b.home.z, k); moved.push({ kind: 'grown', from: [b.home.x, b.home.z], to: [x, z] }); lift(b.home, x, z); b.pos.copy(b.home); b.wander.copy(b.home); b.mesh.position.copy(b.pos); }
+    for (const pk of packs) { if (gap(pk.home.x, pk.home.z) > K.mega) continue; const [x, z] = away(pk.home.x, pk.home.z, K.mega); moved.push({ kind: 'mega', from: [pk.home.x, pk.home.z], to: [x, z] }); rehome(pk, x, z); }
+    for (const l of leeches) { const k = l.grade === LEECHES.swallower ? K.swallower : K.leech; if (gap(l.home.x, l.home.z) > k) continue;
+      const [x, z] = away(l.home.x, l.home.z, k); moved.push({ kind: l.grade === LEECHES.swallower ? 'swallower' : 'leech', from: [l.home.x, l.home.z], to: [x, z] }); lift(l.home, x, z); l.pos.copy(l.home); l.wander.copy(l.home); l.actor.object.position.copy(l.pos); }
+    for (const a of anglers) { if (gap(a.home.x, a.home.z) > K.angler) continue; const [x, z] = away(a.home.x, a.home.z, K.angler); moved.push({ kind: 'angler', from: [a.home.x, a.home.z], to: [x, z] });
+      a.home.set(x, world.height(x, z) + 2, z); a.pos.copy(a.home); a.group.position.copy(a.pos); } // (off its lamp plinth, if it had one: it lurks over the open bed)
+    for (const h of hooks) { if (gap(h.x, h.z) > K.hook) continue; const [x, z] = away(h.x, h.z, K.hook); moved.push({ kind: 'hook', from: [h.x, h.z], to: [x, z] }); h.y0 += world.height(x, z) - world.height(h.x, h.z); h.x = x; h.z = z; }
+    for (const m of mines) { if (gap(m.home.x, m.home.z) > K.drifter) continue; const [x, z] = away(m.home.x, m.home.z, K.drifter); moved.push({ kind: 'drifter', from: [m.home.x, m.home.z], to: [x, z] }); lift(m.home, x, z); m.pos.copy(m.home); m.mesh.position.copy(m.pos); }
+  }
+  // the hunters chasing the fish now within `r` of (x, z) (the octopus hides from them: garden.js). Chasing: a Tail-biter hunting, a pack closing or
+  // striking, a Leech darting or fastened on, a black swallower likewise, an angler winding up or lunging
+  function chasers(x, z, r) { const out = [], r2 = r * r, close = (p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r2;
+    for (const b of biters) if (b.alive && (b.state === 'hunt' || (b.pack && b.alive && (b.pack.phase === 'close' || b.pack.phase === 'strike') && b.state !== 'flee' && b.state !== 'stun' && b.state !== 'decoy' && b.state !== 'chew')) && close(b.pos)) out.push(b);
+    for (const l of leeches) if (l.alive && (l.state === 'dart' || l.state === 'on') && close(l.pos)) out.push(l);
+    for (const a of anglers) if (a.alive && (a.state === 'windup' || a.state === 'lunge') && close(a.pos)) out.push(a);
+    return out; }
   // something has made the tail-biters near `pos` start back: for `seconds` they make off from the head
   function startle(pos, radius, seconds) { let n = 0; for (const b of biters) if (b.alive && b.state !== 'stun' && b.state !== 'chew' && b.pos.distanceTo(pos) < radius) { b.state = 'flee'; b.t = seconds; n++; } return n; }
-  return { update, catchWith, ram, stun, startle, blast, kill, spawnPiece, dispose, state, biters, packs, anglers, hooks, pieces, mines, leeches, bring, bringPack, bringSwallower, sparks };
+  return { update, catchWith, ram, stun, startle, blast, kill, spawnPiece, dispose, state, biters, packs, anglers, hooks, pieces, mines, leeches, bring, bringPack, bringSwallower, sparks, chasers, garden, moved };
 }
