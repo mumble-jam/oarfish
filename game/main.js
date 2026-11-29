@@ -39,6 +39,7 @@ import { createCrater, CRATER } from './crater.js';
 import { createTrack, TRACK } from './lengthtrack.js';
 import { CURRENTS, currentsOn, layBand, moveHomes, carry } from './currents.js';
 import { createCurrentsFx, CURFX } from './currentsfx.js';
+import { waterLook } from './waterlooks.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
@@ -2017,6 +2018,8 @@ export async function start(saved = {}) {
     const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(b); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.appendChild(b); return b; };
     const label = () => `Currents on the 2nd band: ${curSwitch.on ? 'on' : 'off'}`;
     const sw = mk('dev-currents', label(), (b) => { curSwitch.on = !curSwitch.on; try { localStorage.setItem('oarfish.currents', curSwitch.on ? '1' : '0'); } catch {} b.textContent = label(); curStep(0); return `Currents ${curSwitch.on ? 'on' : 'off'}${run.floor === 1 ? '' : ' (they are on the 2nd band only)'}. A new dive lays the band ${curSwitch.on ? 'with' : 'without'} them; hunters moved for them stay moved in this one.`; });
+    mk('dev-water', `Water look: ${waterLook.name()}`, (b) => { waterLook.next(); b.textContent = `Water look: ${waterLook.name()}`; // (how the moving water is drawn: waterlooks.js; it changes at once, fading)
+      return { streaks: 'The water drawn as streaks, as before.', silk: 'The water drawn as silk threads of plankton bending with it.', bubbles: 'The water drawn as chains of bubbles riding it.', lines: 'The water drawn as an engraver’s flow lines, in the plate’s ink.' }[waterLook.look]; });
     const there = () => { if (!curSwitch.on) return 'The currents are switched off.'; if (run.floor !== 1) enterFloor(1, false); curStep(0); return cur ? null : 'This band has no currents.'; };
     const put = (x, z, yaw, up = 2.6) => { rig.reset(new THREE.Vector3(x, world.height(x, z) + up, z), yaw); focus.copy(rig.joints[0]); run.safe = 1.5; };
     // beside the middle of the trunk (or the longest weak current), 9 m off its bank, facing across it

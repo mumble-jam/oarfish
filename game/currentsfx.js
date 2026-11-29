@@ -1,6 +1,7 @@
 // What a current looks and sounds like, and what it does in the dive besides carrying the fish (main.js carries the fish: `curStep`).
 // The layout and the water are currents.js's; this draws them and makes them heard (the trial on the 2nd band: see currents.js).
 // Read without colour alone (the owner's test for the whole trial is whether a current, its way and its tier read from 20 to 30 m):
+//   the water's look: today's streaks, or silk threads, bubble chains or engraver's flow lines (waterlooks.js; the Workbench's "Water look")
 //   streaks: short pale streaks streaming along the flow, packed at the banks (the shear line), longer, faster and denser in strong water;
 //            one InstancedBufferGeometry, everything in its vertex shader (no work a frame but four uniforms)
 //   the bed:  ripples combed across the flow and scour lines along it, and a pale line at each bank (world.js's terrain shader, from FLOW)
@@ -12,6 +13,7 @@ import * as THREE from 'three';
 import { FLOW } from './kit.js';
 import { beamTexture, glowTexture } from './geo.js';
 import { CURRENTS } from './currents.js';
+import { WATERLOOK, waterLook, paletteFor, makeLook } from './waterlooks.js';
 
 export const CURFX = {
   streaks: { weak: 1.0, strong: 1.4, edge: 0.24, most: 9000 }, // streaks per square metre of the current's plan (weak, strong); the share laid at the banks; the most in all
@@ -68,7 +70,7 @@ void main() {
   float far = length(cameraPosition.xz - p), close = smoothstep(1.2, 4.5, length(cameraPosition - c)); // (thinned out right in front of the camera, where a streak would fill the view)
   vA = uOn * close * sin(3.14159 * s) * (1.0 - 0.85 * position.x) * mix(uAlpha.x, uAlpha.y, tier) * (1.0 + 0.45 * edge) * (1.0 - smoothstep(uFar - 8.0, uFar, far));
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
-  gl_Position = far > uFar || uOn < 0.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition;
+  gl_Position = far > uFar || uOn < 0.001 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mvPosition; // (uOn: 1 shown, fading between looks under it)
   #include <fog_vertex>
 }`,
     fragmentShader: `
@@ -81,7 +83,7 @@ void main() { gl_FragColor = vec4(uColor, vA);
   });
 }
 
-// hooks: { music (music.js), dropShell(x, z, type) | null, burst(x, y, z, n) | null, shellType() | null }
+// hooks: { music (music.js), dropShell(x, z, type) | null, burst(x, y, z, n) | null, shellType() | null, palette (waterlooks.js tones, to retune a band) | null }
 export function createCurrentsFx(scene, world, plan, hooks = {}) {
   const trash = [], keep = (o) => { trash.push(o); return o; }, group = new THREE.Group(); group.name = 'currents'; scene.add(group);
   const f = plan.field, size = world.size;
@@ -107,8 +109,14 @@ export function createCurrentsFx(scene, world, plan, hooks = {}) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
   geo.setAttribute('aA', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); geo.setAttribute('aB', new THREE.InstancedBufferAttribute(new Float32Array(B), 4)); geo.setAttribute('aC', new THREE.InstancedBufferAttribute(new Float32Array(Cc), 4));
   geo.instanceCount = A.length / 4;
-  const mat = keep(streakMaterial()); mat.uniforms.uSize.value = size;
+  const pal = paletteFor(plan.band ?? 1, hooks.palette);
+  const mat = keep(streakMaterial()); mat.uniforms.uSize.value = size; mat.uniforms.uColor.value.set(pal.streak); mat.uniforms.uAlpha.value.multiplyScalar(pal.a.streak);
   const streaks = new THREE.Mesh(geo, mat); streaks.frustumCulled = false; streaks.renderOrder = 3; group.add(streaks);
+  // ---- the other looks (waterlooks.js), each made the first time it is chosen; `on`: how far each is faded in (0..1)
+  const looks = { streaks: { mesh: streaks, mat, tris: geo.instanceCount * 2, per: 2, count: geo.instanceCount } }, fadeOf = { streaks: 0, silk: 0, bubbles: 0, lines: 0 };
+  const lookCtx = { legs, world, H, far: CURFX.far, size, tex, streaks: geo.instanceCount, palette: pal };
+  const lookOf = (name) => { if (!looks[name]) { const L = makeLook(name, lookCtx); trash.push(L); group.add(L.mesh); looks[name] = L; } return looks[name]; };
+  let shownLook = waterLook.look; fadeOf[shownLook] = 1; lookOf(shownLook); // (the first frame shows the chosen look at once: a band is not faded in)
   // ---- the cache in the bonus spring's eye: a ring of pale stones, a beam of warm light over it that is seen from afar, a soft glow
   const cache = plan.spring ? { x: plan.spring.x, z: plan.spring.z, opened: false } : null;
   if (cache) {
@@ -147,7 +155,10 @@ export function createCurrentsFx(scene, world, plan, hooks = {}) {
   const right = new THREE.Vector3();
   let time = 0, lastNear = { level: 0, tier: null, wx: 0, wz: 0 };
   function update(dt, { camera, head, on = true, muted = false }) {
-    time += dt; mat.uniforms.uTime.value = time; mat.uniforms.uCam.value.set(camera.position.x, camera.position.z); mat.uniforms.uOn.value = on ? 1 : 0;
+    time += dt; shownLook = waterLook.look; lookOf(shownLook);
+    for (let i = 0; i < WATERLOOK.looks.length; i++) { const name = WATERLOOK.looks[i]; // the chosen look fades in, the others out (nothing pops: "nothing flashes")
+      const L = looks[name]; if (!L) continue; fadeOf[name] = Math.max(0, Math.min(1, fadeOf[name] + (name === shownLook ? 1 : -1) * dt / WATERLOOK.fade));
+      const k = on ? fadeOf[name] : 0, U = L.mat.uniforms; U.uOn.value = k; U.uTime.value = time; U.uCam.value.set(camera.position.x, camera.position.z); L.mesh.visible = k > 0.001; }
     lastNear = near(head.x, head.z);
     const s = on && !muted ? sound() : snd;
     if (s) { const T = s.ctx.currentTime, strong = lastNear.tier === 'strong', P = strong ? CURFX.sound.strong : CURFX.sound.weak, v = on ? lastNear.level * P.gain : 0;
@@ -161,5 +172,5 @@ export function createCurrentsFx(scene, world, plan, hooks = {}) {
     if (snd) { try { snd.gain.gain.setTargetAtTime(0, snd.ctx.currentTime, 0.1); snd.src.stop(snd.ctx.currentTime + 0.5); } catch {} snd = null; }
     scene.remove(group); for (const t of trash) t.dispose?.();
   }
-  return { update, dispose, group, streaks, tex, cache, get near() { return lastNear; }, get sound() { return snd; }, count: geo.instanceCount, legs: legs.length };
+  return { update, dispose, group, streaks, tex, cache, looks, fade: fadeOf, get look() { return shownLook; }, get near() { return lastNear; }, get sound() { return snd; }, count: geo.instanceCount, legs: legs.length };
 }
