@@ -2,6 +2,7 @@
 //   node tools/shot_map.mjs <seed> <band> <out.jpg> [--ref <commit>] [--beside <commit>] [--nursery] [--scale <px per metre>]
 //   node tools/shot_map.mjs 4242 0 out/shots/map.jpg                         the first band as it is in this folder (bands count from 0, as in the code)
 //   node tools/shot_map.mjs 4242 0 map.jpg --beside main                     the same band as it was at a commit, beside it as it is now, at one scale
+//   --nocurrents: a band with currents (game/currents.js, the 2nd band) drawn without them; with them, their way and tier, the springs, and the zones they cut
 // What is on it: the edge of the square the band repeats in; the start and the nest; a ring for how far the player sees through the fog from the
 // start; the home water (where swarms and hunters live, when that is less than the band); the rift with its ledges and its drop; the keeper's
 // ground; the ground each place has claimed; all stonework and everything solid as its footprint; puzzles and their caches, fragments, shells,
@@ -12,7 +13,7 @@ import { chromium } from 'playwright';
 import { load } from './headless.mjs';
 
 const args = process.argv.slice(2), take = (flag, has = true) => { const i = args.indexOf(flag); if (i < 0) return null; return has ? args.splice(i, 2)[1] : (args.splice(i, 1), true); };
-const ref = take('--ref'), beside = take('--beside'), nursery = !!take('--nursery', false), scale = +(take('--scale') || 10) / 2; // the picture has two pixels to each point it is drawn on
+const ref = take('--ref'), beside = take('--beside'), nursery = !!take('--nursery', false), noCurrents = !!take('--nocurrents', false), scale = +(take('--scale') || 10) / 2; // the picture has two pixels to each point it is drawn on
 const [seed, band, file] = [+(args[0] ?? 4242), +(args[1] ?? 0), args[2] || 'out/shots/map.jpg'];
 
 const NATURAL = /^(rock|kelp|stag|finger|table|tuft|pebble|star|brittle|urchin|clam|brain|seaFan|sponge|anemone|lily|glass|worms|lantern|pen|giantKelp|coralHead|seaRod)$/;
@@ -55,6 +56,11 @@ async function survey(from) {
         reef: { ...P2(q.reef), R: q.reef.R, station: [q.reef.station.x, q.reef.station.z, q.reef.station.r], heads: q.reef.heads.map((h) => [h.x, h.z, h.r]), rods: q.reef.rods.map(P2), grow: q.reef.grow.map((o) => [o.x, o.z, o.order]), gate: g(q.reef) },
         kelp: { axis: q.kelpwood.axis, lanes: q.kelpwood.lanes.map((l) => l.points), clearing: [q.kelpwood.clearing.x, q.kelpwood.clearing.z, q.kelpwood.clearing.r], nook: [q.kelpwood.nook.x, q.kelpwood.nook.z, q.kelpwood.nook.r], gate: g(q.kelpwood), mid: P2(q.kelpwood), R: q.kelpwood.R },
         columns: q.colonnade.map((c) => [c.x, c.z, c.state, c.toward]) }; })(),
+    // the currents (currents.js), laid as the page lays them: with the garden, the shells and the hooks
+    currents: noCurrents ? null : await (async () => { let CU; try { CU = await game.mod('currents.js'); } catch { return null; } if (!CU.layBand || !CU.currentsOn(band) || !r) return null;
+      const GD = await game.mod('garden.js'), sh = Shells.shellSpots(w, { seed, floor: band, count: w.hall ? 2 : 3 }), plan = CU.layBand(w, seed, band, { garden: GD.layGarden(w, seed, band, sh), shells: sh, hooks: foes.hooks.map((h) => ({ x: h.x, z: h.z })) });
+      return { list: plan.list.map((c) => ({ kind: c.kind, tier: c.tier, half: c.half, pts: c.pts, x: c.x, z: c.z, r0: c.r0, r1: c.r1 })), wants: plan.wants, vents: plan.vents, cache: plan.cache, attempt: plan.attempt,
+        zones: { N: plan.zones.N, cell: plan.zones.cell, n: plan.zones.n, lab: Array.from(plan.zones.lab) } }; })(),
     count: { pieces: P.length, wild: wild.length, solid: solids.length, fish: w.schools.reduce((a, s) => a + s.n, 0), perKm2: Math.round(wild.length / ((size * size) / 1000)) } };
   w.dispose(); return out;
 }
@@ -96,7 +102,7 @@ function draw({ panels, scale }) {
   for (const p of panels) {
     const S = p.size, px = S * scale, oy = HEAD + (tall - px), X = (x) => ox + x * scale, Y = (z) => oy + (S - z) * scale; // z up the page, so the plan is as seen from above with x to the right
     text(p.title, ox, 22, { size: 15, weight: 600 });
-    text(`${S} m across · ${p.from}`, ox, 42, { size: 12, color: INK2 });
+    text(`${S} m across · ${p.from}${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.zones.n} zones, the strong water wants ${p.currents.wants} segments` : ''}`, ox, 42, { size: 12, color: INK2 });
     text(`${p.count.pieces.toLocaleString('en')} pieces · ${p.count.perKm2} of natural dressing to 1000 m² · ${p.swarms.length} swarms, ${p.count.fish} fish · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, 59, { size: 11.5, color: INK2 });
     g.save(); g.beginPath(); g.rect(ox, oy, px, px); g.clip(); g.fillStyle = SEA; g.fillRect(ox, oy, px, px);
     // everything is drawn on all nine copies of the square and cut to the one, so that what lies across the seam shows where it comes round
@@ -113,6 +119,18 @@ function draw({ panels, scale }) {
     tiles(() => { g.fillStyle = PAVED; for (const f of p.low) { outline(f); g.fill(); } });
     tiles(() => { g.fillStyle = STONE; g.strokeStyle = STONE; g.lineWidth = 0.7; for (const f of p.built) { g.beginPath(); for (let i = 0; i < f.length; i += 2) (i ? g.lineTo(X(f[i]), Y(f[i + 1])) : g.moveTo(X(f[i]), Y(f[i + 1]))); g.closePath(); g.fill(); g.stroke(); } }); // (the hairline keeps a kerb stone from vanishing between pixels)
     tiles(() => { for (const [x, z, rad] of p.solids) dot(X(x), Y(z), Math.max(1.2, rad * scale), null, 'rgba(11,11,11,0.55)', 0.7); });
+    if (p.currents) { const CU = p.currents, Z = CU.zones, hue = (k) => `hsla(${(k * 97 + 20) % 360}, 55%, 55%, 0.13)`; // the zones, tinted; the currents over them: weak pale blue, strong red-orange with a dark double bank; chevrons the way the water goes
+      tiles(() => { for (let c = 0; c < Z.N * Z.N; c++) { const k = Z.lab[c]; if (k < 0) continue; g.fillStyle = hue(k); const i = c % Z.N, j = (c - i) / Z.N; g.fillRect(X(i * Z.cell), Y((j + 1) * Z.cell), Z.cell * scale + 0.4, Z.cell * scale + 0.4); } });
+      const chev = (x, z, dx, dz, size, col) => { const nx = -dz, nz = dx; g.strokeStyle = col; g.lineWidth = 1.4; g.beginPath(); g.moveTo(X(x - dx * size + nx * size * 0.8), Y(z - dz * size + nz * size * 0.8)); g.lineTo(X(x), Y(z)); g.lineTo(X(x - dx * size - nx * size * 0.8), Y(z - dz * size - nz * size * 0.8)); g.stroke(); };
+      tiles(() => { for (const c of CU.list) { const strong = c.tier === 'strong', fill = strong ? 'rgba(226,85,58,0.55)' : 'rgba(110,190,232,0.55)';
+        if (c.kind === 'spring') { g.beginPath(); g.arc(X(c.x), Y(c.z), c.r1 * scale, 0, Math.PI * 2); g.arc(X(c.x), Y(c.z), c.r0 * scale, 0, Math.PI * 2, true); g.fillStyle = fill; g.fill('evenodd'); for (const rr of [c.r0, c.r1]) dot(X(c.x), Y(c.z), rr * scale, null, INK, 1.1);
+          for (let a = 0; a < 8; a++) { const t = (a / 8) * Math.PI * 2, dx = Math.sin(t), dz = Math.cos(t), m = (c.r0 + c.r1) / 2; chev(c.x + dx * m, c.z + dz * m, dx, dz, 1.4, INK); } continue; }
+        g.lineCap = 'butt'; g.beginPath(); c.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.strokeStyle = fill; g.lineWidth = c.half * 2 * scale; g.stroke();
+        if (strong) { g.strokeStyle = INK; g.lineWidth = c.half * 2 * scale + 2.4; g.globalCompositeOperation = 'destination-over'; g.stroke(); g.globalCompositeOperation = 'source-over'; }
+        g.lineCap = 'round'; let acc = 4; for (let i = 1; i < c.pts.length; i++) { const [ax, az] = c.pts[i - 1], [bx, bz] = c.pts[i], l = Math.hypot(bx - ax, bz - az); if (!l) continue; for (; acc < l; acc += 8) chev(ax + (bx - ax) * acc / l, az + (bz - az) * acc / l, (bx - ax) / l, (bz - az) / l, strong ? 1.5 : 1.1, strong ? INK : '#245d7a'); acc -= l; } }
+        for (const v of CU.vents) dot(X(v.x), Y(v.z), 3, '#245d7a', SURFACE, 1.2);
+        if (CU.cache) { const cx = X(CU.cache.x), cy = Y(CU.cache.z); g.fillStyle = '#f2b632'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); for (let k = 0; k < 10; k++) { const rr = k % 2 ? 2.6 : 6, t = (k / 10) * Math.PI * 2; g[k ? 'lineTo' : 'moveTo'](cx + Math.sin(t) * rr, cy - Math.cos(t) * rr); } g.closePath(); g.fill(); g.stroke(); } });
+    }
     // the way, the fog, the home water, the keeper
     g.strokeStyle = MUTED; g.lineWidth = 1; dashed([2, 5], () => { g.beginPath(); g.moveTo(X(sx), Y(sz)); g.lineTo(X(p.goal[0]), Y(p.goal[1])); g.stroke(); });
     if (p.home < S) { g.strokeStyle = FOOD; g.lineWidth = 1.2; dashed([1, 5], () => g.strokeRect(X(sx - p.home / 2), Y(sz + p.home / 2), p.home * scale, p.home * scale)); }
@@ -190,6 +208,13 @@ function draw({ panels, scale }) {
     if (any('lines')) item((cx, cy) => { g.fillStyle = '#cfd6d8'; g.fillRect(cx - 11, cy - 8, 22, 16); g.strokeStyle = INK2; g.lineWidth = 1; g.strokeRect(cx - 11, cy - 8, 22, 16); g.fillStyle = '#8b979b'; g.fillRect(cx - 11, cy - 5, 22, 10); g.fillStyle = '#16242b'; g.fillRect(cx - 11, cy - 2.5, 22, 5); }, 'Rift: its ledges, its wall, the deep');
     if (panels.some((q) => q.keeper && q.keeper.walks)) item((cx, cy) => dashed([4, 3], () => dot(cx, cy, 9, 'rgba(208,59,59,0.06)', HARM, 1.3)), 'Keeper’s ground', 'as far as it goes from the middle of it');
     item((cx, cy) => { g.fillStyle = 'rgba(82,81,78,0.42)'; for (const [dx, dy] of [[-8, -4], [-3, 3], [1, -5], [5, 1], [8, 5], [-6, 5], [3, -1]]) g.fillRect(cx + dx - 0.8, cy + dy - 0.8, 1.6, 1.6); }, 'Natural dressing, a dot a piece', 'rock, kelp, coral, grass, pebbles, bed life');
+    if (panels.some((q) => q.currents)) { head('CURRENTS (THE WATER RUNS TO THE RIFT)');
+      item((cx, cy) => { g.strokeStyle = 'rgba(110,190,232,0.55)'; g.lineWidth = 9; g.beginPath(); g.moveTo(cx - 11, cy); g.lineTo(cx + 11, cy); g.stroke(); g.strokeStyle = '#245d7a'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx - 2, cy - 3); g.lineTo(cx + 2, cy); g.lineTo(cx - 2, cy + 3); g.stroke(); }, 'Weak current, and its way', 'the oars beat it; with it the fish flies');
+      item((cx, cy) => { g.strokeStyle = INK; g.lineWidth = 11; g.beginPath(); g.moveTo(cx - 11, cy); g.lineTo(cx + 11, cy); g.stroke(); g.strokeStyle = 'rgba(226,85,58,0.9)'; g.lineWidth = 8.6; g.stroke(); g.strokeStyle = INK; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx - 2, cy - 3); g.lineTo(cx + 2, cy); g.lineTo(cx - 2, cy + 3); g.stroke(); }, 'Strong current (dark banks)', 'only the oars and a sprint, and a body long enough');
+      item((cx, cy) => { dot(cx, cy, 9, 'rgba(226,85,58,0.55)', INK, 1.1); dot(cx, cy, 3.5, SURFACE, INK, 1.1); }, 'The bonus spring, its calm eye', 'the cache is the star in it');
+      item((cx, cy) => dot(cx, cy, 3, '#245d7a', SURFACE, 1.2), 'Where water rises', 'a spring sending its arms down to the rift');
+      item((cx, cy) => { for (const [k, dx] of [[0, -6], [1, 0], [2, 6]]) { g.fillStyle = `hsla(${(k * 97 + 20) % 360}, 55%, 55%, 0.35)`; g.fillRect(cx + dx - 3, cy - 7, 6, 14); } }, 'Zones', 'water the currents (and the rift) cut apart');
+    }
     head('WHAT IS BUILT');
     item((cx, cy) => dot(cx, cy, 9, 'rgba(82,81,78,0.07)', AXIS, 0.8), 'Ground a place has claimed', 'nothing else is put there');
     item((cx, cy) => { g.fillStyle = PAVED; g.fillRect(cx - 4, cy - 4, 8, 8); g.fillStyle = STONE; for (let k = 0; k < 8; k++) g.fillRect(cx + Math.sin(k * 0.785) * 8 - 1.6, cy + Math.cos(k * 0.785) * 8 - 1.6, 3.2, 3.2); }, 'Stonework, at its true size', 'dark what stands; pale what lies (paving, rubble)');

@@ -68,11 +68,15 @@ export async function magnetChecks(ev, check) {
     const b = M.work(); out.labels = [b.textContent]; out.base = g.magnet; b.click(); out.labels.push(b.textContent); out.x3 = g.magnet; g.setPaused?.(false);
     const l = M.lay(6, R.range * 2.2, 0); g.sim(1.5, M.none()); out.wide = { taken: !D.debug.loose.includes(l), count: D.count };
     b.click(); out.labels.push(b.textContent); out.x6 = g.magnet; b.click(); out.labels.push(b.textContent); out.back = g.magnet; b.click(); g.setPaused?.(false);
-    out.kept = Object.keys(localStorage).filter((k) => /magnet/i.test(k) || /magnet/i.test(localStorage.getItem(k) || ''));
+    // (the Workbench remembers the ids of the buttons last pressed, `recent` in localStorage['oarfish.bench'] since 7acc86b: a button's id, not the
+    // magnet's strength; everything else in every key, that one's other fields included, must still say nothing of a magnet)
+    const without = (k) => { const v = localStorage.getItem(k) || ''; if (k !== 'oarfish.bench') return v; try { const o = JSON.parse(v); delete o.recent; return JSON.stringify(o); } catch { return v; } };
+    out.kept = Object.keys(localStorage).filter((k) => /magnet/i.test(k) || /magnet/i.test(without(k)));
+    out.recent = (() => { try { return JSON.parse(localStorage.getItem('oarfish.bench') || '{}').recent; } catch { return null; } })();
     g.startRun(4242); out.fresh = { magnet: g.magnet, label: b.textContent, try: g.magnetTry }; return out; });
   check('the magnet\'s strength is read through one hook ({ range, pull }); the Workbench\'s “Disc magnet” goes ×1, ×3, ×6 and round, a stronger one takes a disc from twice the plain range; nothing of it is saved and a new dive is back to ×1',
     JSON.stringify(s.labels) === JSON.stringify(['Disc magnet: ×1', 'Disc magnet: ×3', 'Disc magnet: ×6', 'Disc magnet: ×1']) && s.base.range === 1 && s.x3.range === 3 && s.x6.range === 6 && s.back.range === 1
-    && s.wide.taken && s.wide.count === 1 && s.kept.length === 0 && s.fresh.magnet.range === 1 && s.fresh.label === 'Disc magnet: ×1' && s.fresh.try === 0, JSON.stringify(s));
+    && s.wide.taken && s.wide.count === 1 && s.kept.length === 0 && (s.recent || []).every((k) => /^(#[\w-]+|band:\d+|bring:[\w-]+)$/.test(k)) && s.fresh.magnet.range === 1 && s.fresh.label === 'Disc magnet: ×1' && s.fresh.try === 0, JSON.stringify(s));
 
   // ---- the offering: the discs it pays are thrown up over the rift; a fish that sweeps through them takes them all, one that leaves takes none,
   // and those missed are seen to sink into the rift and are then gone

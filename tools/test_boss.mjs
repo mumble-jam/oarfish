@@ -23,6 +23,7 @@ const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${o
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 820 } })).newPage();
 page.on('pageerror', (e) => { failures++; console.log('[pageerror]', e.message); });
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(m.text())) console.log(`[${m.type()}]`, m.text().slice(0, 400)); });
+await page.addInitScript(() => { try { localStorage.setItem('oarfish.currents', '0'); } catch {} }); // the currents (the 2nd band's trial) off: this suite's older band-2 checks were written for a band without them; tools/currents_checks.mjs switches them on for its own
 await page.addInitScript(() => { window.__noNursery = true; });
 await page.addInitScript(() => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); if (!f.mode) f.mode = 'point'; if (!Number.isFinite(f.shed)) f.shed = 3; localStorage.setItem('oarfish.feel', JSON.stringify(f)); } catch {} }); // (and a shed of three, the Settings dial "Shed" at three: the checks here were written when every shed gave up three; shed_checks.mjs tries one and two) // made on the plate camera, the default when this was written: ask for it, unless a camera was chosen in this page
 await page.goto(url, { waitUntil: 'domcontentloaded' });

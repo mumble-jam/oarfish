@@ -1,3 +1,30 @@
+# Check of the queue of 29 Nov (branch `qa-batch1`, from squid-play at e8e2077; the last full check was 9e6bce4)
+
+The seven suites once each on e8e2077, failures sorted into the game's and the checks', then only the failed suite again.
+
+| suite | first run | after fixes |
+|---|---|---|
+| test_game | 253 pass, 1 fail, and cut off at the 1800 s limit (my Node measuring for B ran beside it); run again whole: 286 pass, 2 fail, inside the limit | 288 pass (1302 s) |
+| test_controls | 76 pass | |
+| test_leaf | 36 pass | |
+| test_library | 25 pass | |
+| test_boss | 42 pass | |
+| test_teach | 12 pass | |
+| test_title | 61 pass | |
+
+- [x] The 1800 s limit: the suite offers no way to split it (one page, one script). The first run passed the limit because I was running Node measurements beside it on the two CPUs; with mine stopped, both later runs finished whole (about 22 to 29 min, the other builder's jobs running). The limit was not raised.
+- [x] game "the magnet's strength … nothing of it is saved": **the check was out of date** (7acc86b, the Workbench regrouped). The Workbench now remembers the last buttons pressed (`recent` in `localStorage['oarfish.bench']`), so `#dev-magnet` is written there: a button's id, not the strength. The check leaves only that list out of what it searches, and now also holds that every entry of it is a plain key (`#id`, `band:n`, `bring:id`); the bench's other fields and every other key are searched as before.
+- [x] game "the layout against 708b114" (`mega_fn.mjs layout`): **out of date** (2230692, the octopus moved hunters' homes clear of his garden on bands 2 to 5, on purpose). Each move `foes.moved` lists is put back before comparing, and only after it is shown to be that move (it lay within its kind's keep-clear, `OCTOGARDEN.keep`, and now lies clear; the 1st band must move none); a home put back is compared to 1e-4 m; a moved angler's height is not compared (laid anew over the open bed, off its plinth). 227 moves put back in 40 worlds, nothing else differs.
+- [x] Chance, each passed on the identical re-run: game "Show the idle figures … no joint jumps" (a jump of 0.105, then 0.071; known), and game "a straight swim past a column at 1 m does not scrape a black swallower off" (one column 2.13 of 3 m against a limit of 2.1, then 1.56; the first run had 1.66). Not known before: the margin is thin and the number moves from run to run.
+- [x] `tools/test_quick.mjs`, one more check (16): the Workbench's ring switch goes as today, engraver, motes, as today (a frame drawn each, no page error) and one dash plays one cymbal voice (one hit, none merged, a voice made, its wait under 0.4 s). 36 s against 37 s for the old set in the same sitting.
+
+## Why standing to fight costs so much more in the 4th band (`mega_fn.mjs swims`, route `fight`, 20 to 40 worlds; experiments in a copy of the tool, not committed)
+- Reproduced: band 4 loses 16.6 (11.9 by squid, 3.4 by kitefin), 31 of 40 die; band 5 loses 2.3, none die.
+- The cause is the 4th band's kitefin, and mostly not their own bites: take them out and the 4th band's pack takes 3.0 (20 worlds), as in the 5th. Leave them in but make their bites cost nothing: still 12.5 by squid. Leave them in harmless and have the scripted fish ignore them: 3.0.
+- So it is the fish's answer to them. In every world the 4th band's first kitefin lives 9.6 m from the pack's home (the next seat of the same stalls), inside the water the fish circles; the scripted fish dashes away from any kitefin near its back (18 dashes in two minutes against 7 in the 5th). Those dashes spend the stamina and the dash's cooldown: of 229 tells, 86 came when the fish was too tired to dash at the white one (none of 307 in the 5th band), 75 on cooldown. With endless stamina the squid still take 9.3: the dashes away also throw the fish off its answer (every dash away is one it cannot use on the next tell, and carries it 1 s off its ring).
+- Ruled out: the pack's leash (no pack in either band gave up in the fight: the fish never leaves its home); one pack against two (the 5th band with its second pack taken out: 2.25, the same); the volley's cooldown (the same rounds, about 7, in both).
+- So a player who stands and fights a pack in the 4th band is fighting it in a kitefin's home water too. Nothing was rebalanced.
+
 # The rings round what can be looped, in three looks (branch rings, from squid-play at 950ef49): progress
 
 The owner, 29 Nov: 'i think they could be much more artistic things than just white/red stroke'; two looks to try, a switch in the Workbench, he picks after playing. A look job: no rule of play changed. Sheet: /home/claude/rings-sheet.jpg.
@@ -890,3 +917,40 @@ What this says: held still so that only colour counts, the pack no longer flashe
 - The 4th band's stand-and-fight swim dies in 31 of 40 worlds, the 5th band's loses 2.3 segments: the volley may be too strong in the 4th band (the kitefin add to it, and the route circles among its stalls); not understood.
 - The volley often comes from behind the tail, out of the adventure camera's picture: the tell is the warning and may not be seen.
 - The Spine's kill is unchanged (see the flash table).
+
+# Currents, a trial on the 2nd band (branch `currents`, from squid-play at 950ef49; brief /home/claude/brief/voice-brief-29nov.md BATCH 2 and the decisions at its end)
+
+## Done
+- [x] The water (`currents.js`): weak 5 m/s, strong 10 m/s; strong water beaten only by the oars with a sprint and a body at least `wants` long (a shorter body's upstream push counts 0.55); length touches nothing else. Carries the fish's head and every trail point (the body streams), hunters in weak water, a shed tail and loose discs (never within 2 m of the rift's edge; what lies on the bed stays).
+- [x] The layout: ridge springs (cuts from the rift round the band and back), end springs, the bonus spring (strong ring, calm eye with the cache, strong tail), the trunk, V springs, lone streams; all routed downhill to the rift through free water; `layBand` takes the first of 30 attempts with its spring and three zones.
+- [x] The solver `tools/currents_fn.mjs` (a) to (e); measurements.
+- [x] Drawing (streaks, the bed combed, plants bent), the rush, two teaching lines, the gauge's mark, the cache (stones, beam, a rare shell, 14 discs).
+- [x] Hunters held out of strong water at its edge and giving up a chase there (through a world handed to `createFoes` with its own `pushOut`; foes.js untouched).
+- [x] Workbench: the switch and three go-tos; `shot_map` draws currents and zones; `perf --nocurrents`; `digest --currents`.
+- [x] Checks: `tools/currents_checks.mjs` (8, all pass) and a 40-world proof, both in test_game; test_game, test_boss and test_controls run with the switch off (their older band-2 checks: the arrival, the marker on every band, the seal's looks, kitefin_checks, feel_checks' band-2 bite, magnet_checks' band change, interact_checks' other keepers, octo3's gardens on every band, test_controls' dive on every band, all of test_boss's Shearer fight).
+- [x] Merged squid-play (e8e2077): bench.js kept both rows; a Humboldt pack held at strong water breaks off as when shaken off its leash.
+
+## Numbers (tools/currents_fn.mjs 300 --measure 40)
+- 300 worlds: every rule (a) to (d) held in all 300; laid again in 248 (attempt taken: median 5, most 29); zones least / median / most 2 / 3 / 4; weak currents 3 / 8 / 12; strong 1 / 2 / 2 (spring, tail).
+- Hunters' homes moved in 295 of 300 worlds: drifters 712, leeches 377, kitefin 33 (anything within 7 m of a current).
+- Measured over 40 worlds (seconds, least / median / most; a point fish on the quickest way on a 1 m grid, not the rig): start to the rift at a plain swim 10.5 / 13.0 / 15.2 with currents, 11.6 / 13.7 / 15.5 still; the longest weak current (50 / 70 / 111 m) ridden with the water at a plain swim 6.1 / 8.3 / 13.3, back up beside it: oars five voices 8.3 / 12.0 / 14.5, oars with drive 6.7 / 9.7 / 11.7, sprint 7.5 / 10.8 / 13.0, plain swim (round) 15.3 / 22.0 / 26.2; the shortest fish with no stamina from the middle of every zone to the start's zone 1.5 / 3.0 / 9.8 s, none unreachable; into the bonus eye (long, oars and sprint) 2.8 / 4.7 / 6.9, out with the water 0.9 / 0.9 / 6.0.
+- In the page (world 4242): with a body long enough, oars and a sprint, into the eye; three short, a sprint alone or the oars alone, held in the ring. Against weak water (m/s carried downstream over 2 s from rest, + downstream): let be 5.6, plain swim 2.6, sprint -0.5, oars -1.1, oars and sprint -7.6.
+- Frame cost (`perf.mjs 1 --at`, world 4242, plate camera, the software renderer here, measured before the weak streaks were made denser: 2243 streaks then, 3694 now, two triangles each, one draw call): by a weak current 831,566 triangles / 424 calls / step 2.6 ms / frame 173.8 ms with them, 850,956 / 430 / 2.3 / 181.8 without; at the bonus spring 854,622 / 430 / 2.93 / 174.6 with, 853,000 / 415 / 2.27 / 191.3 without. The dive's own step is about 0.3 to 0.7 ms more (carrying the trail); the drawn frame and the triangle counts are within this machine's noise (what is in view also differs: hunters moved). Budget kept: at most 9000 streaks (18,000 triangles), one draw call, no work a frame on the processor for them. Not measured from the adventure camera (perf's --look came back on the plate camera) nor on a graphics card.
+- Layout time: 0.2 to 0.6 s a band in Node here (machine shared), about 2 s for a world that takes many attempts.
+
+## Decisions (made without George, with the reason)
+- The bonus area is a spring: strong water welling up out of the bed in a ring, its eye calm. Any other shape could be swum round; a ring cannot, and its eye is plainly seen across it.
+- Zones come from ridge springs (water rising on the watershed and running down both faces to the lip). Straight streams on a torus never close a zone.
+- A ruin's claimed ground counts to 0.55 of its radius (puzzles whole): with whole circles the middle of the band had no room for water at all.
+- Strong water needs a sprint as well as the oars (oars alone top out at 7.1 m/s against 10).
+- The game takes an attempt by a cheap rule (spring, zones); the Node tool proves (a) to (d) on that same attempt.
+
+## Open
+- Nobody has played it, heard the rush, or felt the oars against it. Readability was judged from stills only, and in them the STRONG water reads (dense long streaks, from 30 m, 15 m, inside, both cameras; the spring a starburst from the plate) but the WEAK current hardly does at 15 m, even after its streaks were made denser and brighter: the combed sand and the bank lines show inside it, the streaks are few. The next thing to tune.
+- The gauge's mark is drawn (the checks read it) but in the stills it is small and partly under the frame of the clip: not judged by eye.
+- The way to the rift is rarely on a current (the trunk is laid only where there is room): with currents the start-to-rift time barely changes (13.0 against 13.7 s).
+- Going back up a current is done beside it, not in it: the planner never needs the oars against the water; the currents act as fast roads down and as cuts (zones), not as walls along their length.
+- A body long enough to reach the eye can leave its tail out in the ring, where a hunter at the edge can still bite it (seen once in the chase check).
+- Swarms are only kept off by the layout; a bolting swarm is not stopped by a current.
+- Hunters' homes move in nearly every world (drifters most).
+- The layout costs up to about 2 s at the band's first frame in the worst worlds.

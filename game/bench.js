@@ -17,6 +17,7 @@ export const BENCH = {
       ['Go to a band', ['#dev-bands']],
       ['Places in the first band', ['dev-bloom', 'dev-sandflat', 'dev-reef', 'dev-kelpwood', 'dev-octogarden', 'dev-crabtable']],
       ['By the rift', ['dev-mural-go', 'dev-keeperstone']],
+      ['The 2nd band’s currents (a trial)', ['dev-cur-weak', 'dev-cur-strong', 'dev-cur-bonus', 'dev-currents']],
       ['Hunters', ['dev-youngbiter']],
       ['Swarms', ['dev-ringpair']]] },
     { id: 'bring', name: 'Bring a creature', subs: [

@@ -11,6 +11,7 @@ import { tradeChecks, gaugeChecks } from './interact_checks.mjs';
 import { garden2Checks } from './garden2_checks.mjs';
 import { octo3Checks } from './octo3_checks.mjs';
 import { batch2Checks } from './batch2_checks.mjs';
+import { currentsChecks } from './currents_checks.mjs';
 import { swallowerChecks } from './swallower_checks.mjs';
 import { ringsChecks } from './rings_checks.mjs';
 import { kitefinChecks, stoneLayoutCheck } from './kitefin_checks.mjs';
@@ -39,6 +40,7 @@ async function open(vp, touch = false) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { failures++; console.log('[pageerror]', e.message); });
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(m.text())) console.log(`[${m.type()}]`, m.text().slice(0, 300)); });
+  await page.addInitScript(() => { try { localStorage.setItem('oarfish.currents', '0'); } catch {} }); // the currents (the 2nd band's trial) off: this suite's older band-2 checks were written for a band without them; tools/currents_checks.mjs switches them on for its own
   await page.addInitScript(() => { window.__noNursery = true; });
   await page.addInitScript(() => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); if (!f.mode) f.mode = 'point'; if (!Number.isFinite(f.shed)) f.shed = 3; localStorage.setItem('oarfish.feel', JSON.stringify(f)); } catch {} }); // (and a shed of three, the Settings dial "Shed" at three: the checks here were written when every shed gave up three; shed_checks.mjs tries one and two) // made on the plate camera, the default when this was written: ask for it, unless a camera was chosen in this page
   await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -1538,6 +1540,11 @@ await octo3Checks(ev, check); // the octopus, phase 3: a garden on every band, i
 await batch2Checks(ev, check); // 29 Nov evening: the Keeper bribed; the garden's order kept on leaving; the shell's label; the eels without their wall; the puffer's favour (batch2)
 { const { garden3Audit } = await import('./garden3_fn.mjs'); const { out, fail } = await garden3Audit({ worlds: 60 });
   check('octo3 in 60 worlds a band (the first with and without the nursery): every band has its octopus\'s garden, and no hunter\'s home lies within its kind\'s keep-clear of it; none moved in the first band', !fail.length && out.every((r) => r.laid === r.worlds) && out[0].movedWorlds === 0, `${out.map((r) => `band ${r.band + 1}: eased ${r.eased.join('/')}, moved in ${r.movedWorlds}`).join('; ')} ${fail.slice(0, 6).join('; ')}`); }
+await currentsChecks(ev, check); // the currents on the 2nd band (a trial): laid, carrying, the strong water and the length it wants, the gauge's mark, a hunter giving up at its edge, discs, the switch, the lines
+{ const { load } = await import('./headless.mjs'), F = await import('./currents_fn.mjs'), g = await load(), mods = await Promise.all(['currents.js', 'garden.js', 'shells.js', 'foes.js'].map(g.mod)), bad = [], zones = [];
+  for (let seed = 1; seed <= 40; seed++) { const L = await F.layWorld(g, mods, seed, 1); zones.push(L.plan.zones.n); for (const f of L.res.fail) if (!f.startsWith('(e)')) bad.push(`world ${seed}: ${f}`); L.foes.dispose(); L.w.dispose(); }
+  check('currents in 40 worlds of the 2nd band (tools/currents_fn.mjs): the rift is reached from the start at a plain swim without strong water; from everywhere the shortest fish can get into it gets back to the start\'s zone at a plain swim; no strong water on those ways; the bonus spring\'s eye only for a body long enough, with the oars and a sprint, and left with the water; 90% of worlds cut into two zones or more',
+    !bad.length && zones.filter((n) => n >= 2).length >= 36, JSON.stringify({ bad: bad.slice(0, 5), zones })); }
 await swallowerChecks(ev, check); // the Leech's two grades: two plain Leeches on the 2nd band, the black swallower on the 4th and 5th (leech2)
 
 // the goby and the pistol shrimp: a fast approach sends both down for a while; a slow one near by brings the goby's flick; a fish holding still near by
