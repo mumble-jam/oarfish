@@ -11,6 +11,7 @@ import { tradeChecks, gaugeChecks } from './interact_checks.mjs';
 import { garden2Checks } from './garden2_checks.mjs';
 import { octo3Checks } from './octo3_checks.mjs';
 import { swallowerChecks } from './swallower_checks.mjs';
+import { ringsChecks } from './rings_checks.mjs';
 import { kitefinChecks, stoneLayoutCheck } from './kitefin_checks.mjs';
 import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -2123,6 +2124,7 @@ check('a dash head-first breaks a young Tail-biter, a loop closed round it takes
 await feelChecks(ev, check);
 await shedChecks(ev, check);
 await spineChecks(ev, check); // the Spine's kill (batch1) // the Settings dial "Shed": one, two and three segments (batch1; the page sheds three otherwise, as these checks were written for)
+await ringsChecks(ev, check); // the rings' three looks and the Workbench's switch (rings)
 
 // ---- the crater painted far off (game/crater.js): every band has it, the opening shrinks and dims band by band, it is fixed by compass
 // direction (a lap round the band and across its wrap changes nothing of it), "Lighter picture" draws it simpler, and the switch turns it off whole

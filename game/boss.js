@@ -82,6 +82,7 @@ export function createSum(scene, world, { seed = 1 } = {}, game) {
   const ringYes = lineOf('#f2faf7', 0.4), ringNo = lineOf('#ff7f96', 0.55), arcYes = lineOf('#ffffff', 0.95), arcNo = lineOf('#ff7f96', 0.9);
   const ringLine = new THREE.Line(ringGeo, ringYes), arcLine = new THREE.Line(arcGeo, arcYes);
   for (const o of [ringLine, arcLine]) { o.frustumCulled = false; o.visible = false; root.add(o); }
+  ringNo.userData.short = arcNo.userData.short = true; // (rings.js reads these lines to draw the ring in another look)
 
   // ------------------------------------------------------------ the path of the head, and the body laid along it
   const CAP = 512, tx = new Float32Array(CAP), ty = new Float32Array(CAP), tz = new Float32Array(CAP);
@@ -397,6 +398,7 @@ export function createSum(scene, world, { seed = 1 } = {}, game) {
   return {
     update, pushOut, ram, dispose, ringed, state: S, hall, FILLS,
     get ring() { return S.ring; },
+    lines: { ring: ringLine, arc: arcLine, target }, // (rings.js)
     // for the automated checks
     debug: { hp, home, segs, N, EXTRA, P, lines, get len() { return len; }, get yaw() { return yaw; }, addPiece, wake, set, local: (p) => ({ x: wrapD(p.x - hall.x), y: p.y, z: wrapD(p.z - hall.z) }) },
   };

@@ -26,6 +26,7 @@ import { createTail, TAIL } from './tail.js';
 import { FEEL } from './feel.js';
 import { createSpineKill } from './spinekill.js';
 import { createBench } from './bench.js';
+import { createRingLooks, RINGLOOK } from './rings.js';
 import { createShow } from './figures.js';
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
@@ -129,6 +130,7 @@ export async function start(saved = {}) {
   const canvas = renderer.domElement;
 
   const scene = new THREE.Scene();
+  const ringLooks = createRingLooks(THREE, scene, { calm, floor: () => run.floor }); // the rings' look (rings.js; drawn from ringsBefore)
   scene.background = new THREE.Color();
   scene.fog = new THREE.Fog(0x000000, 16, 74);
   const hemi = new THREE.HemisphereLight('#ffffff', '#ffffff', 2);
@@ -1726,6 +1728,24 @@ export async function start(saved = {}) {
   $('dev-figures').addEventListener('click', () => { adrift.tool(); setPaused(false); }); // the idle show at once, and each press the next act of FIG.tool.order (the hang first, then every dance and swim), begun at once and named as it begins; a key or a click gives the fish back
   $('dev-marker').addEventListener('click', () => { devSee.marker = !devSee.marker; $('dev-marker').setAttribute('aria-pressed', String(devSee.marker)); stir(); showDev(devSee.marker ? 'The old marker is back, for you only: it points to the rift (or to the nursery’s lesson) with how far it is.' : 'Marker off, as a player has it.'); });
   $('dev-seal').addEventListener('click', () => { devSee.seal = SEAL.looks[(SEAL.looks.indexOf(devSee.seal) + 1) % SEAL.looks.length]; $('dev-seal').textContent = `Closed rift: ${devSee.seal}`; guard?.reseal(devSee.seal); stir(); showDev(devSee.seal === 'glass' ? 'A closed rift is sealed by a sheet like a second surface.' : 'A closed rift is filled by a shoal of small silver fish.'); });
+  { // ---- the rings' look (rings.js): as today, the engraver's line, drifting motes; every ring at once, kept in the browser. And a place to see both states
+    const rb = document.createElement('button'); rb.type = 'button'; rb.id = 'dev-rings'; const rbText = () => `Rings: ${ringLooks.name()}`; rb.textContent = rbText(); $('dev-seal').after(rb);
+    rb.addEventListener('click', () => { ringLooks.next(); rb.textContent = rbText(); stir();
+      showDev({ today: 'Rings as today: a pale stroke when you are long enough, coral when not.', engraver: 'Rings drawn as an engraver’s line on the plate: whole and ticked when you are long enough, broken red dashes when not.', motes: 'Rings of drifting motes: an even band when you are long enough, ragged coral clumps drifting off when not.' }[ringLooks.look]); });
+    const pb = document.createElement('button'); pb.type = 'button'; pb.id = 'dev-ringpair'; pb.textContent = 'Go to a swarm too big for me and one I can loop'; rb.after(pb);
+    pb.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.');
+      const plain = (sc) => sc.left > 0 && !sc.bloom && !sc.of && !sc.split && sc.kind !== 'glow' && !sc.emptied && !(sc.young > 0) && sc.ring; // (a fry home shows no ring to a short fish: fry.js)
+      const near = (a, b) => Math.hypot(a.x - rig.snout.x, a.z - rig.snout.z) - Math.hypot(b.x - rig.snout.x, b.z - rig.snout.z);
+      const first = (list) => list.filter((sc) => !sc.kind)[0] || list[0]; // a swarm with no temper first (one that bolts or parts in two moves the picture)
+      const big = first(world.schools.filter((sc) => plain(sc) && !sc.can).sort(near)), small = first(world.schools.filter((sc) => plain(sc) && sc.can && sc !== big).sort(near));
+      if (!big) return showDev('No swarm here is too big for you: lose some length first (Hurt me), then try again.');
+      if (!small) return showDev('No swarm here is small enough for you to loop: grow first, or go to another band.');
+      const gap = big.ball + small.ball + 3.2;
+      small.hx = big.x + gap; small.hz = big.z; small.px = small.pz = 0; small.r = 0; small.sx = small.sz = 0; // (with no wander its middle is its home, brought to the copy of the band the fish is in)
+      const mx = big.x + gap / 2, mz = big.z, x = mx, z = mz - 4.5;
+      rig.reset(new THREE.Vector3(x, world.height(x, z) + 3, z), 0); focus.copy(rig.joints[0]); run.safe = 1.5;
+      setPaused(false); if (e.isTrusted) grab(true); stir(); });
+  }
   { // ---- testing tools for the tail (tail.js): every kind of loss and growth without a fight, and which way the tip goes
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-tail';
     const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
@@ -2211,6 +2231,10 @@ export async function start(saved = {}) {
   const RINGS = { fade: 0.6, halo: 0.55, every: 0.5 };
   const ringState = new Map(), ringNudge = { x: { value: new THREE.Vector2() }, y: { value: new THREE.Vector2() } }, ringHalo = new THREE.Group();
   let ringScan = 0;
+  // the rings round what can be looped, in the look chosen on the Workbench (rings.js; the owner, 29 Nov): `today` leaves every line as it was;
+  // another look draws them itself and keeps the owners' lines out of the picture by their layers (ringsBefore skips those)
+  const ringVisit = (fn) => { for (const sc of world?.schools || []) if (sc.ring) fn(sc.ring, sc.arc, sc); const L = sum?.lines; if (L) fn(L.ring, L.arc, L.target); };
+  let ringClock = 0;
   const ringLike = (o) => o.isLine && o.material && o.material.isLineBasicMaterial && !o.material.vertexColors && o.material.depthTest !== false;
   function ringsStep(dt) {
     if ((ringScan -= dt || 0) <= 0 || !dt) { ringScan = RINGS.every; const seen = new Set();
@@ -2226,7 +2250,8 @@ export async function start(saved = {}) {
     st.copies.set(base, c); return c; };
   const ringDrawn = [];
   function ringsBefore() { renderer.getDrawingBufferSize(seeSize); ringNudge.x.value.set(2 / seeSize.x, 0); ringNudge.y.value.set(0, 2 / seeSize.y);
-    for (const [o, st] of ringState) { if (!o.visible || !o.parent) continue; const base = o.material, c = ringCopy(st, base);
+    { const now = performance.now(), dt = ringClock ? Math.min(0.1, (now - ringClock) / 1000) : 0; ringClock = now; ringLooks.frame(dt, ringVisit, camera, renderer); }
+    for (const [o, st] of ringState) { if (!o.visible || !o.parent || !o.layers.test(camera.layers)) continue; const base = o.material, c = ringCopy(st, base);
       for (const m of [c.fade, c.x, c.y]) { m.color.copy(base.color); m.blending = base.blending; m.depthWrite = base.depthWrite; m.fog = base.fog; }
       c.fade.opacity = base.opacity * st.k; c.x.opacity = c.y.opacity = base.opacity * st.k * RINGS.halo;
       o.material = c.fade; ringDrawn.push([o, base]);
@@ -2561,6 +2586,7 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
+  window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks
   Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try
   Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep }, fryCrest: { value: fryCrest }, crest: { value: crest }, phraseStep: { value: () => phraseStep(run.debt) } }); // young fry and the debt (fry.js)
   return true;

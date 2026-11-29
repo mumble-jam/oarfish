@@ -1,3 +1,19 @@
+# The rings round what can be looped, in three looks (branch rings, from squid-play at 950ef49): progress
+
+The owner, 29 Nov: 'i think they could be much more artistic things than just white/red stroke'; two looks to try, a switch in the Workbench, he picks after playing. A look job: no rule of play changed. Sheet: /home/claude/rings-sheet.jpg.
+
+- [x] Found every ring of the family and its states (see CLAUDE.md, *The rings round what can be looped*): swarms (all tempers, twins' halves, the nursery's pens, the bloom's fry), the fry's homes (no ring for a fish shorter than `FRY.snap.below`), the Sum's head. States: long enough, too short, too short and tried (the swarm bursts, `sc.burst`), being closed (the arc, how far), closed (the owner hides it, the swarm taken), no longer needed (hidden: swarm emptied, not cornered, body hauling). Keepers, fragments and capstans are ringable but draw no ring.
+- [x] `game/rings.js`: the engraver's line and the drifting motes, every state, the band's tones, reduced motion; the owners untouched but for a `userData.short` mark on the coral materials (world.js, boss.js) and `sum.lines` (boss.js).
+- [x] The switch (`#dev-rings`) and `Go to a swarm too big for me and one I can loop` (`#dev-ringpair`); bench.js lists both.
+- [x] Checks: `tools/rings_check.mjs` (alone, under the lock: every state of both looks, the switch, the reload, reduced motion, the cost, the picture as today against 950ef49 pixel for pixel, pictures); `tools/rings_checks.mjs` in test_game (not run here: the full suites are run at the end of the queue).
+- [ ] The owner plays both and picks; then the other look and the switch can go.
+
+## Decisions (made without George, with the reason)
+- The owners keep every line and its state; the looks read them and hide them by layers. So no check that reads a ring's colour or `.visible` changed, and "as today" is the very same picture.
+- Dark ink in the two bright bands, pale ink (with a dark edge) in the three dark ones: a plate's black ink does not read on the 4th and 5th bands' water.
+- The engraver's closing flourish puts a small printed star where the loop began (the arc's start), not at the head: the head is where the fish is, and the star would sit under it.
+- A ring the owner hides without a catch fades over 0.3 s instead of vanishing (today's line vanishes at once).
+
 # The Tail-biters in three grades: the young one as a cookiecutter, the Humboldt squid in packs (branch biters3, from squid-play at 708b114): progress
 
 Brief: /home/claude/brief/enemy-grades.md, JOB T (George, 28 Nov). Sheet: /home/claude/biters3-sheet.jpg.
