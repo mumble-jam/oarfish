@@ -10,7 +10,7 @@
 //   head"), with "goes with a shed tail" where a shed of the size set now would take it. At the hermit crabs' stall: the price in discs instead.
 // Where: beside the chip, on the first side (right, left, above, below, then the corners of the picture) where it covers nothing it must not: the
 // chip, the dishes it is about, the fish's body (every joint, as big as the body is drawn), the gauge, the message card and the touch buttons, from
-// whichever camera. It keeps the side it had while that side stays clear (no jumping about). Shown with the chip, whatever the device (no hover:
+// whichever camera. It keeps the side of the chip it had while that side stays clear (no jumping about); from a corner it goes back beside the chip as soon as it can. Shown with the chip, whatever the device (no hover:
 // on a touch screen it comes with the chip and its button). Fades in over 0.18 s, at once under reduced motion. Ink #3b3026 on paper #f3eedb
 // (about 11 to 1), the quiet ink #665848 (about 5.8 to 1).
 // Its styles are its own (injected once, below), so the module is all of it: the page's stylesheet is not touched.
@@ -30,7 +30,7 @@ export const SPECIMEN = {
 const INK = '#3b3026', QUIET = '#665848', PAPER = '#f3eedb';
 const CSS = `
 #specimen { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; width: min(${SPECIMEN.w}px, 62vw); box-sizing: border-box; padding: 9px 12px 9px 11px;
-  color: ${INK}; background: ${PAPER} url(menu/paper.jpg) center / 420% auto; border-radius: 1px; opacity: 0; transition: opacity ${SPECIMEN.fade}ms ease-out;
+  color: ${INK}; background: ${PAPER} url(menu/paper.jpg) 18% 40% / 420% auto; /* (a patch of the left page: the leaf's fold is not on it) */ border-radius: 1px; opacity: 0; transition: opacity ${SPECIMEN.fade}ms ease-out;
   box-shadow: 0 0 0 1px rgba(59, 48, 38, 0.55), 0 0 0 3px ${PAPER}, 0 0 0 3.6px rgba(59, 48, 38, 0.35), 0 10px 26px rgba(2, 16, 24, 0.45), 0 2px 6px rgba(2, 16, 24, 0.35);
   font: 400 12.5px/1.34 "Old Standard TT", "Bodoni 72", Didot, "Times New Roman", serif; text-align: left; will-change: transform; }
 #specimen.on { opacity: 1; }
@@ -106,7 +106,7 @@ export function createSpecimen(stage) {
     const chip = { l: at.x - at.w / 2 - 4, t: at.y - at.h / 2 - 4, r: at.x + at.w / 2 + 4, b: at.y + at.h / 2 + 4 };
     const cost = (r) => overlap(r, chip) * 4 + avoid.reduce((a, c) => a + circ(r, c), 0) + boxes.reduce((a, b) => a + overlap(r, b), 0);
     let best = -1, bestC = Infinity;
-    if (state.side >= 0 && cost(cands[state.side]) === 0) best = state.side; // keep the side it had while it stays clear
+    if (state.side >= 0 && state.side < 4 && cost(cands[state.side]) === 0) best = state.side; // keep the side of the chip it had while that stays clear (a corner is only kept while no side of the chip is)
     else cands.forEach((r, i) => { const c = cost(r) + i * 0.01; if (c < bestC) { bestC = c; best = i; } });
     const r = cands[best]; state.side = best; state.rect = { ...r, cost: +cost(r).toFixed(1) };
     el.style.transform = `translate(${r.l.toFixed(1)}px, ${r.t.toFixed(1)}px)`;
