@@ -17,12 +17,12 @@ export const BENCH = {
       ['Go to a band', ['#dev-bands']],
       ['Places in the first band', ['dev-bloom', 'dev-sandflat', 'dev-reef', 'dev-kelpwood', 'dev-octogarden', 'dev-crabtable']],
       ['By the rift', ['dev-mural-go', 'dev-keeperstone']],
-      ['The Mason (not in the dive yet)', ['dev-mason-stone']],
+      ['The Mason', ['dev-mason-go', 'dev-mason-stone']],
       ['The 2nd band’s currents (a trial)', ['dev-cur-weak', 'dev-cur-strong', 'dev-cur-bonus', 'dev-currents']],
       ['Hunters', ['dev-youngbiter']],
       ['Swarms', ['dev-ringpair']]] },
     { id: 'bring', name: 'Bring a creature', subs: [
-      ['Keepers', ['dev-mason', 'dev-mason-half', 'dev-mason-naked', 'dev-mason-two']],
+      ['Keepers', ['dev-mason', 'dev-mason-half', 'dev-mason-naked', 'dev-mason-two', 'dev-lamplighter']],
       ['Hunters, awake', ['dev-grownbiter', 'dev-humboldt', 'dev-swallower-bring', 'dev-swallower-tail']],
       ['Bring one to look at (not in the dive yet)', ['#dev-bring']]] },
     { id: 'give', name: 'Give me things', subs: [

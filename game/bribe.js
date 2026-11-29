@@ -1,19 +1,20 @@
-// The Keeper's bribe (the owner's design, 28 Nov: the first band's Keeper stays a crazy-hard boss that a player normally pays, and can beat if tough).
-// On the rift's bank, to one side of the Keeper's ground (since 28 Nov: from its old place out toward the start what paying does, the seal opening, could
-// not be seen), stands his stone: a round stone table, its top dark slate with the price laid on it
-// as rings (createBoard, as the hermit crabs' table and the octopus's hoard show theirs), one ring a disc, each filled with a disc for each one the fish
-// carries; all filled, they breathe. It stands out of his reach (at least `BRIBE.out` from the middle of his ground: he takes up with a body only within
-// 18 m of him and within his leash and 7 m of the middle of his ground, so a fish can stop at it without the fight beginning, and one already fighting
-// him can swim out to it), and far enough from the rift's line that nothing laid on it can go in. A fish comes to it from inland, facing the rift.
-//   the head brought to it and the interact key pressed (interact.js; it was the market's stop, the body let be over it), carrying `price` discs: the discs fly off the body onto the stone (`discs.take`), the rift's seal opens as it does when he
-//   falls, and he comes over, takes them up into his mouth, walks off away from it and from the rift and settles there, tucked, for the rest of this dive (guards.js,
-//   `bribe`, the `paid` / `take` / `aside` / `settled` states). He fights no more, cannot be hurt, and nothing of the beaten Keeper's is given.
+// The Mason's bribe (the owner's design, 28 Nov, for the first band's keeper, and his decision of 29 Nov: since the swap the Mason keeps the first rift
+// and takes the bribe; the Keeper crab, now the 3rd band's, takes none). On the rift's bank, to one side of the band's keeper's ground (since 28 Nov:
+// from its old place out toward the start what paying does, the seal opening, could not be seen), stands his stone: a round stone table, its top dark
+// slate with the price laid on it as rings (createBoard, as the hermit crabs' table and the octopus's hoard show theirs), one ring a disc, each filled
+// with a disc for each one the fish carries; all filled, they breathe. It stands out of his reach (at least `BRIBE.out` from the middle of his ground:
+// he takes up with a body only within 15 m of him, MASON.near, and keeps within 11 m of that middle, MASON.leash, so a fish can stop at it without the
+// fight beginning, and one already fighting him can swim out to it), and far enough from the rift's line that nothing laid on it can go in. A fish
+// comes to it from inland, facing the rift.
+//   the head brought to it and the interact key pressed (interact.js), carrying `price` discs: the discs fly off the body onto the stone (`discs.take`),
+//   the rift's seal opens as it does when he falls, and he comes over, takes them up into his mouth, goes back into his den and settles there for the
+//   rest of this dive (mason.js, `bribe`, the `paid` / `take` / `aside` / `settled` states). He fights no more, and nothing of the beaten Mason's is given.
 //   with too few: nothing is taken, the empty rings blink (the crabs' and the octopus's refusal) and a line says the rings are discs still to find;
 //   the stone waits `refuse` seconds before it reads the fish again.
-// While a fish is near the stone and not fighting him, he comes to the edge of his ground on the stone's side and holds his great claw up and open
-// toward it (`KEEPER_FIGHT.bribe.beckon`). One line teaches it, said once, the first time the stone is seen (`words.seen`).
-// Only the Keeper takes a bribe now (`kinds`); the stone is laid from whatever keeper's ground it is given, so another keeper could take one later.
-// It is the dive's only (a new guard and a new stone are made with each band entered): a new dive's Keeper must be paid or beaten again.
+// One line teaches it, said once, the first time the stone is seen (`words.seen`).
+// Only the Mason takes a bribe (`kinds`); the stone is laid from whatever keeper's ground it is given (the band's, world.keeperGround; or the Workbench's
+// spare Mason's own, `opts.plan`), so another keeper could take one later.
+// It is the dive's only (a new keeper and a new stone are made with each band entered): a new dive's Mason must be paid or beaten again.
 // Nothing in the world is moved by it: it reads where things stand and lays its own stone in a group of its own.
 import * as THREE from 'three';
 import { clamp, glowTexture } from './geo.js';
@@ -21,13 +22,13 @@ import { createBoard, discMesh, paint, dirty, DISCS } from './discs.js';
 import { INTERACT, reachOf } from './interact.js';
 
 export const BRIBE = {
-  price: 40, // THE price, in discs (the hermit crabs' dearest shell is 40; a beaten Keeper pays out 24)
-  kinds: ['keeper', 'mason'], // which keepers take one (guards.js KINDS, and the Mason, mason.js: built beside the Keeper, his stone laid with him by the Workbench). The other three are as they were
+  price: 40, // THE price, in discs (the hermit crabs' dearest shell is 40; a beaten keeper pays out 24)
+  kinds: ['mason'], // which keepers take one: the Mason (mason.js), the first band's keeper since the swap of 29 Nov (and the Workbench's spare, his stone laid with him). The crab, now the 3rd band's, takes none (the owner, 29 Nov); the other keepers are as they were
   // where the stone stands (the owner, 28 Nov: from the old place, 24.5 m out toward the start, what paying does could not be seen): on the rift's
   // bank, to one side of his ground, so that the seal over the rift opens beside the fish that pays. `along`: metres along the rift from its
   // middle, tried in turn, the side away from the mural first; `bank`: metres from the rift's line to the stone's rim (on level bank, never on the
   // lip, so nothing laid on it can roll in); `out`: the least it may stand from the middle of his ground (nothing of it nearer than out less its
-  // radius: he takes up only with a body within his leash and 7 m of that middle, 20 m); `wide`: the least half-width of the rift beside it, so
+  // radius; laid for the crab, who took up with a body within his leash and 7 m of that middle, 20 m: the Mason's ground, 12.5 m, is well inside it); `wide`: the least half-width of the rift beside it, so
   // there is a seal to see; `ends`: metres it keeps back from the rift's ends. If no place on either bank is clear (none in 200 worlds tried), it
   // stands where it stood before (stoneBefore: `before` metres toward the start, turned by the first of `turns` that is clear, and further out by
   // `more` if none is), and the plan says `inland`.
@@ -39,11 +40,10 @@ export const BRIBE = {
   refuse: 2.5,
   seen: 18, // metres from the stone at which the head first sees it (the teaching line)
   words: {
-    seen: 'The Keeper’s stone. Each ring on it is a disc of his bribe. Bring a disc for every ring, press the key that shows over it, and he lets you by.',
+    seen: 'The Mason’s stone. Each ring on it is a disc of his bribe. Bring a disc for every ring, press the key that shows over it, and he lets you by.',
     poor: 'Each empty ring on his stone is a disc you do not have yet. Find more in the ruins, or fight him.',
-    paid: 'He takes the bribe and steps aside. The rift is open.',
-    // the Mason's (mason.js): the same stone, the same price, his own name
-    mason: { seen: 'The Mason’s stone. Each ring on it is a disc of his bribe. Bring a disc for every ring, press the key that shows over it, and he lets you by.', poor: 'Each empty ring on his stone is a disc you do not have yet. Find more in the ruins, or fight him.', paid: 'He takes the bribe and goes back into his den. The way is open.' },
+    paid: 'He takes the bribe and goes back into his den. The rift is open.',
+    bench: 'He takes the bribe and goes back into his den.', // the Workbench's spare Mason, who keeps no rift
   },
 };
 
@@ -85,9 +85,9 @@ export function stoneBefore(world) {
 }
 
 // The stone in the dive. hooks, from main.js: rig; playing(); purse(); kinds(); pay(n, to(i)); discMat; say(id, text); tell(text, secs, o); moment(kind)
-// opts.plan: where the stone stands ({ x, z, yaw }), for a keeper whose ground is not the band's keeper's (the Mason on the Workbench); left out, layStone's
+// opts.plan: where the stone stands ({ x, z, yaw }), for a keeper whose ground is not the band's keeper's (the Workbench's spare Mason); left out, layStone's
 export function createBribe(scene, world, guard, hooks, opts = {}) {
-  const B = BRIBE, T = world.size, rig = hooks.rig, who = guard?.kind === 'mason' ? 'Mason' : 'Keeper', W = guard?.kind === 'mason' ? B.words.mason : B.words, id = guard?.kind || 'keeper';
+  const B = BRIBE, T = world.size, rig = hooks.rig, who = 'Mason', W = B.words, id = guard?.kind || 'mason', paidWords = guard?.seal ? W.paid : W.bench;
   const plan = opts.plan || layStone(world); if (!plan || !guard || !B.kinds.includes(guard.kind)) return null;
   const root = new THREE.Group(); root.name = `${id}stone`; scene.add(root);
   const owned = [], own = (o) => { owned.push(o); return o; };
@@ -109,7 +109,7 @@ export function createBribe(scene, world, guard, hooks, opts = {}) {
   // the discs taken up: from the stone to his mouth, one after another, while he takes them (his `take`)
   const flyers = discMesh(B.price, hooks.discMat); flyers.frustumCulled = false; scene.add(flyers); own({ dispose: () => { scene.remove(flyers); flyers.geometry.dispose(); } });
   const glowMap = own(glowTexture()), holdGlow = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: glowMap, color: '#f3c24c', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }))); holdGlow.scale.setScalar(1.4); scene.add(holdGlow); own({ dispose: () => scene.remove(holdGlow) });
-  guard.offer?.({ x: plan.x, z: plan.z }); // he knows where his stone is (guards.js: he comes to the edge of his ground toward it while a fish is by it)
+  guard.offer?.({ x: plan.x, z: plan.z }); // he knows where his stone is (mason.js: he walks to it when paid)
   const state = { t: 0, seen: false, offer: null, wait: 0, refused: 0, paid: 0, at: -1, kinds: [], taken: false, log: [] };
   const note = (kind, v = {}) => { state.log.push({ kind, t: +state.t.toFixed(2), ...v }); if (state.log.length > 40) state.log.shift(); };
   const off = { x: 0, z: 0 }, M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S3 = new THREE.Vector3(), MOUTH = new THREE.Vector3();
@@ -148,7 +148,7 @@ export function createBribe(scene, world, guard, hooks, opts = {}) {
     if (purse < price) { state.wait = B.refuse; state.refused++; board.refuse(); hooks.moment('burst'); hooks.say(`${id}-poor`, W.poor); note('refused', { price, purse }); return true; }
     const kinds = hooks.kinds(); state.kinds = kinds.slice(kinds.length - price).reverse(); // (the coat pays its last discs first: `take`)
     const ok = hooks.pay(price, (i) => slot(i)); // the discs fly off the body onto the stone
-    if (ok && guard.bribe({ x: plan.x, z: plan.z })) { state.paid += price; state.at = state.t; board.set(price, 0, state.kinds); hooks.moment('shed'); hooks.say(`${id}-paid`, W.paid); note('paid', { price, purse }); }
+    if (ok && guard.bribe({ x: plan.x, z: plan.z })) { state.paid += price; state.at = state.t; board.set(price, 0, state.kinds); hooks.moment('shed'); hooks.say(`${id}-paid`, paidWords); note('paid', { price, purse }); }
     else note('failed', { price, purse });
     return true;
   }

@@ -480,8 +480,8 @@ export async function start(saved = {}) {
     for (const l of discs.debug.loose) if (l.mode === 'fly' || l.mode === 'drift') drift(l, l.y); // loose discs too, never over the rift's edge; what lies on the bed stays
   }
   Object.defineProperty(window, '__currents', { value: { get cur() { return cur; }, switch: curSwitch, CURRENTS, CURFX, step: curStep }, configurable: true }); // for the checks
-  // ---- the Keeper's stone (bribe.js): his price, BRIBE.price discs, laid on it as rings; paid, he steps aside and the rift opens with no fight. Made with
-  // the band's keeper (only those in BRIBE.kinds take one), thrown away with it: so a new dive's Keeper must be paid or beaten again
+  // ---- the Mason's stone (bribe.js): his price, BRIBE.price discs, laid on it as rings; paid, he goes back into his den and the rift opens with no fight.
+  // Made with the band's keeper (only those in BRIBE.kinds take one: the Mason, the first band's), thrown away with it: so a new dive's Mason must be paid or beaten again
   let bribe = null;
   const bribeHooks = { rig, playing: () => run.state === 'play', purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), pay: (n, to) => discs.take(n, to), discMat: discs.material,
     say: (id, text) => say(id, text, 9), tell: (t, h, o) => tell(t, h, o), moment: (k, v) => moment(k, v) };
@@ -489,34 +489,45 @@ export async function start(saved = {}) {
     if (!bribe && guard && world && !guard.bribeTried) { guard.bribeTried = true; bribe = createBribe(scene, world, guard, bribeHooks); if (bribe) bribe.guard = guard; }
     bribe?.update(dt); }
   Object.defineProperty(window, '__bribe', { get: () => bribe, configurable: true }); // for the checks: window.__bribe
-  // ---- the Mason (mason.js; the owner's brief of 29 Nov, batch 3 item 1): the keeper the first band will have, built beside the Keeper crab, who keeps
-  // the rift for now. Only the Workbench brings him (Fight the Mason): his den and ground on clear seabed near the fish, away from the band's keeper, its
-  // rift and its seal; with his stone (bribe.js) at the edge of his ground. Taken away on a second press, when the band changes, or when the dive ends.
+  // ---- the Mason (mason.js; the owner's brief of 29 Nov, batch 3): the first band's keeper of the rift since the swap (enterFloor makes him where the
+  // band's guard is made: `guard` is then he, his den laid on the band's keeper's ground). The Workbench can still build a spare one anywhere (Fight
+  // the Mason): `mason` below, his den and ground on clear seabed near the fish, away from the band's keeper, its rift and its seal, with a stone of his
+  // own (bribe.js) at the edge of his ground; taken away on a second press, when the band changes, or when the dive ends. Both are heard and told alike.
   let mason = null, masonStone = null, masonDaze = 0;
-  const masonWords = (S) => () => !!mason && !mason.done && !!S(mason.state);
-  const masonGame = {
+  const masonWords = (who, S) => () => { const m = who(); return !!m && !m.done && !!S(m.state); };
+  const masonGameOf = (who) => ({ // who: the Mason these hooks belong to (the band's own, or the Workbench's spare)
     bite: (n, joint, from) => game.bite(n, joint, from, 'guard'),
     daze(t, dir, push) { masonDaze = t; rig.dashT = 0; rig.yaw = Math.atan2(dir.x, dir.z); rig.speed = push; rig.yawRate = 0; cam.shake = Math.max(cam.shake, 0.35); }, // bounced off his jar: turned away, pushed off, nothing asked of it is done for a moment
     event(kind, pos) {
       if (kind === 'clang') { moment('clang'); say('mason-bounce', MASON.words.bounce, 8, 'teach'); }
       else if (kind === 'clunk') moment('ram');
-      else if (kind === 'squeeze') say('mason-coil', MASON.words.coil, 9, 'teach', { while: masonWords((S) => S.armour === 'jar') });
-      else if (kind === 'crack') { moment('crack', mason ? mason.state.stage / 3 : 1); cam.shake = Math.max(cam.shake, 0.2); }
+      else if (kind === 'squeeze') say('mason-coil', MASON.words.coil, 9, 'teach', { while: masonWords(who, (S) => S.armour === 'jar') });
+      else if (kind === 'crack') { moment('crack', who() ? who().state.stage / 3 : 1); cam.shake = Math.max(cam.shake, 0.2); }
       else if (kind === 'break') { moment('shatter'); run.freeze = Math.max(run.freeze, 0.08); cam.shake = Math.max(cam.shake, 0.5); }
-      else if (kind === 'bare') say('mason-naked', MASON.words.naked, 6, 'teach', { while: masonWords((S) => S.armour === 'none') });
+      else if (kind === 'bare') say('mason-naked', MASON.words.naked, 6, 'teach', { while: masonWords(who, (S) => S.armour === 'none') });
       else if (kind === 'hurt') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.1); cam.shake = Math.max(cam.shake, 0.45); }
       else if (kind === 'shieldoff' || kind === 'knocked') { moment('burst'); cam.shake = Math.max(cam.shake, 0.3); }
-      else if (kind === 'shields') { music.flourish('mason', 'solo'); say('mason-shields', MASON.words.shields, 9, 'warn', { while: masonWords((S) => S.armour === 'shields') }); }
+      else if (kind === 'shields') { music.flourish('mason', 'solo'); say('mason-shields', MASON.words.shields, 9, 'warn', { while: masonWords(who, (S) => S.armour === 'shields') }); }
       else if (kind === 'windup') music.flourish('mason', 'fill');
       else if (kind === 'shardhit') moment('burst');
-      else if (kind === 'down') { // what a first-band keeper gives (guardGame's 'down'): its discs and a shell the fish is not wearing; the way down is the band's keeper's while the Keeper keeps the rift
+      else if (kind === 'down') { // what a keeper gives (as guardGame's 'down'): its discs and a shell the fish is not wearing; with the band's rift his (`seal`), the way down
         moment('kill'); pulse('grow'); run.kick = 1; feat('guard');
         if (pos) discs.burst(pos.x, (pos.y ?? world.height(pos.x, pos.z)) + 1.2, pos.z, DISCS.pay.keeper);
         const spare = run.pool.filter((t) => !run.shells.some((x) => x.type === t));
         if (field && spare.length && pos) field.drop(pos.x, pos.z, spare[(run.seed + run.floor * 7 + 3) % spare.length], 1.1);
-        say('mason-down', mason && mason.seal ? 'The Mason is beaten. The rift is open.' : 'The Mason is beaten. (On the Workbench the rift is still the Keeper’s.)', 7); }
+        say('mason-down', who()?.seal ? 'The Mason is beaten. The rift is open.' : 'The Mason is beaten. (This one was the Workbench’s: the rift is still the band’s own keeper’s.)', 7); }
     },
-  };
+  });
+  const masonGame = masonGameOf(() => mason), bandMasonGame = masonGameOf(() => (guard?.kind === 'mason' ? guard : null));
+  // the first band's keeper: his den on the band's keeper's ground (world.keeperGround), opening toward the start; he keeps the rift's seal
+  function bandMason(index) {
+    const kg = world.keeperGround, sp = world.spawn; if (!kg || !world.rift) return null;
+    const plan = layMasonGround(world, { x: kg.x, z: kg.z, face: Math.atan2(wrapD(sp.x - kg.x), wrapD(sp.z - kg.z)) });
+    const m = createMason(scene, world, { plan, seal: { floor: index, look: devSee.seal } }, bandMasonGame); m.world = world; return m;
+  }
+  // a body too short to coil round his jar, by him: the bait is the way in (said once, by either Mason)
+  function masonShort(m) { const g = m.ring, S = m.state;
+    if (g && !g.can && S.armour === 'jar' && run.state === 'play' && Math.hypot(wrapD(m.worldPos.x - rig.pos.x), wrapD(m.worldPos.z - rig.pos.z)) < 10 && (S.bounces > 0 || run.time - (S.metAt ??= run.time) > 6)) say('mason-short', MASON.words.short, 10, 'teach'); }
   function masonClear() { masonStone?.dispose(); masonStone = null; mason?.dispose(); mason = null; masonDaze = 0; }
   // build him on clear seabed near the fish; the fish put 14 m out on his den's open side, facing him. Returns what to say, or null
   function masonBuild() {
@@ -531,12 +542,12 @@ export async function start(saved = {}) {
   }
   function masonPut(far = 14) { const P = mason.plan, x = P.x + Math.sin(P.face) * far, z = P.z + Math.cos(P.face) * far; rig.reset(new THREE.Vector3(x, world.height(x, z) + 1.6, z), P.face + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.2; }
   function masonStep(dt) {
+    if (guard?.kind === 'mason') masonShort(guard); // (the band's own: it is stepped with the band's guard)
     if (mason && (mason.world !== world || run.state === 'dead' || run.state === 'won')) masonClear();
     if (!mason) return;
     Object.assign(sctx, { rig, pos: rig.pos, joints: rig.joints, pieces: foes.pieces, total: bodyMetres() - 0.05, focus, time: world.time.value, playing: run.state === 'play' });
     mason.update(dt, sctx); masonStone?.update(dt);
-    const g = mason.ring, S = mason.state; // a body too short to coil round his jar, by him: the bait is the way in
-    if (g && !g.can && S.armour === 'jar' && run.state === 'play' && Math.hypot(wrapD(mason.worldPos.x - rig.pos.x), wrapD(mason.worldPos.z - rig.pos.z)) < 10 && (S.bounces > 0 || run.time - (S.metAt ??= run.time) > 6)) say('mason-short', MASON.words.short, 10, 'teach');
+    masonShort(mason);
   }
   Object.defineProperty(window, '__mason', { get: () => ({ mason, stone: masonStone, MASON, build: masonBuild, clear: masonClear, put: masonPut, said: (id) => said.has(id) || !!teach.learned[`say:${id}`], /* (said in this dive, or learned before: each line is said once) */ get daze() { return masonDaze; } }), configurable: true }); // for the checks
   function sandStep(dt) { if (sand && sand.world !== world) { sand.dispose(); sand = null; }
@@ -622,7 +633,8 @@ export async function start(saved = {}) {
     $('btn-skip').hidden = !tut.on;
     guard?.dispose(); guard = null;
     if (world.hall) sum = createSum(scene, world, { seed: run.seed }, sumGame); // the palace: its wall is the Sum
-    else guard = createGuard(scene, world, { seed: run.seed, floor: index, seal: devSee.seal }, guardGame); // every rift has its keeper
+    else if (index === 0) guard = bandMason(index); // every rift has its keeper: the first band's is the Mason (mason.js), on the band's keeper's ground
+    else guard = createGuard(scene, world, { seed: run.seed, floor: index, seal: devSee.seal }, guardGame); // the others' are guards.js's: the Shearer, the Keeper (the 3rd band), the Warden
     arena = { height: world.height, ceiling: world.ceiling, pushOut(p, r) { world.pushOut(p, r); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); mason?.pushOut(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { guard?.bend?.(items, r); } }; // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
     Object.assign(end, { kind: null, swap: 0, quake: 0, vista: 0, burst: -9 }); cam.shake = 0;
     goalEl.style.display = ''; fade(false);
@@ -1138,7 +1150,7 @@ export async function start(saved = {}) {
   // the key for the thing in front of you, hung over the thing itself: keys to show, a word, and where
   // (the pen offers the wrap keys beside the left mouse button: on a trackpad a click with two fingers down is the right button, which dashes)
   // the interact button (interact.js): what can be traded or paid for in reach of the head now, the nearest of the hermit crabs' table, the octopus's
-  // den, hoard and dishes, and the Keeper's stone. One press, one action; a press with nothing in reach does nothing
+  // den, hoard and dishes, and the Mason's stone. One press, one action; a press with nothing in reach does nothing
   function interactOffer() { if (run.state !== 'play' || paused) return null; return pickOffer(sand?.state.market.offer, garden?.state.offer, bribe?.state.offer, masonStone?.state.offer); }
   function interact() { const o = interactOffer(); if (!o) return false; o.act(); return true; }
   const promptEl = $('prompt'), actBtn = $('btn-act'); let promptKey = '';
@@ -1959,21 +1971,26 @@ export async function start(saved = {}) {
     // (put down 6 m out from the rift's near edge, 10 m along from its middle: clear of the two pillars that mark the middle)
     mk('dev-mural-haul', 'A fragment, by the rift', () => { const F = world.react?.fragments?.find((f) => !f.gone && !f.held), r = world.rift; if (!F || !r) return 'No fragment left here, or no rift.'; if (run.haul) letGo('end');
       const u = 10, x = r.x + r.tx * u + r.nx * (r.mid(u) - r.w(u) - 6), z = r.z + r.tz * u + r.nz * (r.mid(u) - r.w(u) - 6); rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), Math.atan2(r.nx, r.nz)); focus.copy(rig.joints[0]); takeUp(F); run.safe = 3; });
-    // the Keeper's stone (bribe.js): the fish put down 9 m outside it, on the side away from his ground, facing it, with at least his price in discs
-    mk('dev-keeperstone', `Go to the Keeper’s stone, with ${BRIBE.price} discs`, () => { if (run.floor !== 0) enterFloor(0, false); bribeStep(0); const b = bribe; if (!b) return 'This band’s keeper takes no bribe.'; if (guard?.done) return guard.bribed ? 'He has taken his bribe already: the rift is open.' : 'He is beaten already: the rift is open.';
+    // the Mason's stone on the first band's rift (bribe.js): the fish put down 9 m outside it, on the side away from his ground, facing it, with at least his price in discs
+    // (the id is the band's keeper's stone's, as it was when the crab kept the first rift)
+    mk('dev-keeperstone', `Go to the Mason’s stone, with ${BRIBE.price} discs`, () => { if (run.floor !== 0) enterFloor(0, false); bribeStep(0); const b = bribe; if (!b) return 'This band’s keeper takes no bribe.'; if (guard?.done) return guard.bribed ? 'He has taken his bribe already: the rift is open.' : 'He is beaten already: the rift is open.';
       if (discs.count < BRIBE.price) discs.give(BRIBE.price - discs.count); const P = b.plan, a = P.yaw + Math.PI, R = b.debug.R + 9, x = P.x + Math.sin(a) * R, z = P.z + Math.cos(a) * R;
       rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.6, z), P.yaw); focus.copy(rig.joints[0]); run.safe = 1.5; });
     $('dev-msg').before(row);
   }
-  { // ---- testing tools for the Mason (mason.js): fight him, try each beat of his fight, his stone. He is built beside the band's own keeper, never instead of it
+  { // ---- testing tools for the Mason (mason.js). `Go to the Mason`: the first band's own, on his ground by the rift. The rest build a spare one anywhere
+    // (fight him, try each beat of his fight, his stone): beside the band's own keeper, never instead of it
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-mason-row';
     const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(b); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.appendChild(b); return b; };
     const fresh = () => { masonClear(); const no = masonBuild(); if (no) return no; masonPut(); return null; };
+    mk('dev-mason-go', 'Go to the Mason', () => { if (run.floor !== 0) enterFloor(0, false); const m = guard?.kind === 'mason' ? guard : null; if (!m) return 'The first band has no Mason here.';
+      const P = m.plan, x = P.x + Math.sin(P.face) * 16, z = P.z + Math.cos(P.face) * 16; rig.reset(new THREE.Vector3(x, world.height(x, z) + 1.6, z), P.face + Math.PI); focus.copy(rig.joints[0]); run.safe = 1.2;
+      return m.done ? (m.bribed ? 'He has taken his bribe: the rift is open.' : 'He is beaten: the rift is open.') : null; }); // 16 m out on his den's open side, facing him: outside his `near` (15)
     mk('dev-mason', 'Fight the Mason', () => { if (mason) { masonClear(); return 'The Mason and his ground are gone.'; } return fresh(); });
     mk('dev-mason-half', 'The Mason, jar half broken', () => fresh() || (mason.debug.squeezeTo(0.5), null));
     mk('dev-mason-naked', 'The Mason, naked', () => { const no = fresh(); if (no) return no; masonPut(7); mason.debug.naked(); return null; });
     mk('dev-mason-two', 'The Mason, phase two', () => fresh() || (mason.debug.phase2(), null));
-    mk('dev-mason-stone', `Go to the Mason with ${BRIBE.price} discs`, () => { const no = mason ? null : masonBuild(); if (no) return no; if (mason.done) return mason.bribed ? 'He has taken his bribe already.' : 'He is beaten already.';
+    mk('dev-mason-stone', `Go to a spare Mason’s stone, with ${BRIBE.price} discs`, () => { const no = mason ? null : masonBuild(); if (no) return no; if (mason.done) return mason.bribed ? 'He has taken his bribe already.' : 'He is beaten already.';
       if (discs.count < BRIBE.price) discs.give(BRIBE.price - discs.count); const P = masonStone.plan, a = P.yaw + Math.PI, R = masonStone.debug.R + 9, x = P.x + Math.sin(a) * R, z = P.z + Math.cos(a) * R;
       rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.6, z), P.yaw); focus.copy(rig.joints[0]); run.safe = 1.5; return null; });
     $('dev-msg').before(row);
@@ -2637,7 +2654,7 @@ export async function start(saved = {}) {
         if (g.can) wrapBest = Math.max(wrapBest, g.progress);
         if (w.angle >= rule.sweep && w.minD >= g.fit * 0.88 && g.can) mason.wrapped();
       }
-      if (guard && !guard.done && (Math.hypot(wrapD(world.goal.x - rig.pos.x), wrapD(world.goal.z - rig.pos.z)) < 20 || Math.hypot(wrapD(guard.pos.x - rig.pos.x), wrapD(guard.pos.z - rig.pos.z)) < 30)) say('guard', 'Something keeps this rift. Deal with it and the way down opens.', 7, 'teach', { first: true }); // (review polish) said as its ground is first met, before it takes up
+      if (guard && !guard.done && (Math.hypot(wrapD(world.goal.x - rig.pos.x), wrapD(world.goal.z - rig.pos.z)) < 20 || Math.hypot(wrapD(guard.pos.x - rig.pos.x), wrapD(guard.pos.z - rig.pos.z)) < 30)) say('guard', guard.kind === 'mason' ? 'The Mason keeps this rift, in his jar. Beat him, or pay him at his stone, and the way down opens.' : 'Something keeps this rift. Deal with it and the way down opens.', 7, 'teach', { first: true }); // (review polish) said as its ground is first met, before it takes up
       if (overRift()) { const owed = tollOf(run.segs), full = riftToll(run.segs); // the mural's carvings have made it lighter: said once, the first time it shows (with the toll's own line, if that has not been said)
         if (owed && owed < full) { const first = !said.has('toll') && !teach.learned['say:toll'];
           say('lighter', `${first ? 'A rift takes part of your tail as you go down it. ' : ''}What you did in this band is carved on its mural, and each carving lightens the toll: this rift takes ${owed} where it would take ${full}. The dark end of your scale is what it will take.`, 10);
@@ -2804,7 +2821,7 @@ export async function start(saved = {}) {
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read
   };
-  // what a dive makes for itself the first time it is stepped (the sand flat's creatures, the octopus's garden, the Keeper's stone, the fry's homes), made
+  // what a dive makes for itself the first time it is stepped (the sand flat's creatures, the octopus's garden, the Mason's stone, the fry's homes), made
   // now and not then, with nothing advanced: the front page asks for it while it holds the dive, so the release frame does not build them (title.js warmDive)
   Object.defineProperties(window.__game, { prepare: { value: () => { if (!world) return; fryStep(0); sandStep(0); gardenStep(0); bribeStep(0); } } });
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } }); // the Spine's kill (spinekill.js)

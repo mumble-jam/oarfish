@@ -37,7 +37,7 @@ export const TAIL = {
   safe: { pale: 0.3, sheen: 0.55, wound: 0.7, fade: 0.35 }, // the sign that it cannot be hurt: how much paler, how bright the sheen and the wound; it fades out over the last `fade` seconds
   tones: { wound: '#ea7f91', pale: '#f5ece4', sheen: '#fff1e6' },
   // the kinds of hit the game tells apart (the fourth word of `game.bite`, and for a keeper which keeper it is) and the mark each leaves
-  marks: { biter: 'torn', angler: 'torn', leech: 'torn', hook: 'torn', sum: 'torn', lamplighter: 'torn', mine: 'sting', sting: 'sting', shearer: 'clean', keeper: 'crush', warden: 'crush', shed: 'clean', toll: 'clean', bite: 'torn', cut: 'clean', crush: 'crush' },
+  marks: { biter: 'torn', angler: 'torn', leech: 'torn', hook: 'torn', sum: 'torn', lamplighter: 'torn', mine: 'sting', sting: 'sting', shearer: 'clean', keeper: 'crush', mason: 'torn', warden: 'crush', shed: 'clean', toll: 'clean', bite: 'torn', cut: 'clean', crush: 'crush' },
 };
 const SEGM = 0.78 * 0.4; // one segment, in metres (oarfish.js: SEG at scale 0.4)
 const BUDS = 8, FRESH = 8, BANDS = 4;

@@ -348,7 +348,11 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
     jar: () => { jarAxis(); return { a: JA.clone().add(off), b: JB.clone().add(off) }; }, head: () => headOut().clone().add(off), crown: () => crown().clone().add(off),
     get bait() { return bait; }, target,
   };
-  return { update, ram, wrapped, pushOut, bribe, offer, dispose, mouth, state: S, kind: 'mason', pos, rig, root, plan, world, debug,
+  // reseal: the Workbench's 'Closed rift: glass / shoal' (as guards.js); a rift already open stays open. bend: the rest of the body is never turned
+  // aside by him (only the head, pushOut), so that a coil can lie close round the jar: there is nothing to do, and it is here for the band's keeper's surface
+  const reseal = (to) => { if (!seal) return; seal.dispose(); seal = createSeal(root, world, { floor: sealOpts.floor || 0, look: to || SEAL.looks[0] }); if (S.done || S.bribed) seal.gone(); };
+  const bend = () => {};
+  return { update, ram, wrapped, pushOut, bribe, offer, dispose, mouth, reseal, bend, state: S, kind: 'mason', pos, rig, root, plan, world, debug,
     get worldPos() { return pos.clone().add(off); }, get yaw() { return yaw; }, get ring() { return S.wrap; }, get done() { return S.done || S.bribed; }, get beaten() { return S.done; }, get bribed() { return S.bribed; },
     get seal() { return seal; }, get view() { return S.near ? M.view : 0; }, shapes: () => [] };
 }
