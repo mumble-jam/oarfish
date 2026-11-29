@@ -94,6 +94,19 @@ if (parts.includes('benchdump')) {
   if (shots) { const name = process.argv.find((a) => a.startsWith('--name='))?.slice(7) || 'bench-before';
     for (let k = 0; k < 4; k++) { const more = await ev((k) => { const ch = document.querySelector('#pause .ch[data-ch="work"]'); let el = ch; while (el && el.scrollHeight <= el.clientHeight + 2) el = el.parentElement; if (!el) return false; el.scrollTop = k * el.clientHeight * 0.9; return el.scrollTop + el.clientHeight < el.scrollHeight - 2 || k === 0; }, k); await shotAs(`${name}-${k}`); if (!more) break; } }
 }
+if (shots && parts.includes('shedshots')) {
+  for (const n of [1, 2, 3]) {
+    await ev((n) => { const g = window.__game, T = window.T; window.__hold = false; g.setMode('point'); const dial = document.getElementById('f-shed'); dial.value = n; dial.dispatchEvent(new Event('input'));
+      g.startRun(4242); g.run.hush = 0; for (const h of g.foes.hooks) h.y0 += 500; for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
+      g.run.segs = 12; g.buildFish(12); T.from(0, -22, 2.2, 0.3); T.idle(0.5); g.run.safe = 0; g.shed(); g.run.safe = 1e9; g.sim(0.15, { ...T.none(), dir: { x: Math.sin(0.3), y: 0, z: Math.cos(0.3) } }); window.__hold = true; }, n);
+    await shotAs(`shed${n}-gauge`);
+    await ev(() => { const g = window.__game, T = window.T; window.__hold = false; g.sim(1.4, { ...T.none(), dir: { x: Math.sin(0.3), y: 0, z: Math.cos(0.3) } }); window.__hold = true; const p = g.foes.pieces.find((q) => q.kind === 'decoy'), c = g.camera; c.fov = 40; c.updateProjectionMatrix(); c.position.set(p.pos.x + 1.4, p.pos.y + 2.6, p.pos.z + 2.2); c.lookAt(p.pos); });
+    await shotAs(`shed${n}-bait`);
+  }
+  await ev(() => { const g = window.__game, T = window.T; window.__hold = false; g.startRun(4242); T.from(0, -22, 3, 0.3); T.idle(0.2); g.run.safe = 1e9; const b = g.foes.bring(g.rig.pos.x + 3, g.rig.pos.z + 3, g.BITERS.young); g.sim(0.4, T.none()); b.state = 'roam'; window.__hold = true;
+    const c = g.camera; c.fov = 30; c.updateProjectionMatrix(); c.position.set(b.pos.x + 0.9, b.pos.y + 0.35, b.pos.z + 0.2); c.lookAt(b.pos); });
+  await shotAs('collar');
+}
 if (shots && parts.includes('benchshots')) {
   const pose = (fn, arg) => ev(fn, arg).then(() => frame(page)).then(() => frame(page));
   const scroller = () => ev(() => { const ch = document.querySelector('#pause .ch[data-ch="work"]'); let el = ch; while (el && el.scrollHeight <= el.clientHeight + 2) el = el.parentElement; if (el) el.scrollTop = 0; });
