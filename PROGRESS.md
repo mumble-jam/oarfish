@@ -890,3 +890,38 @@ What this says: held still so that only colour counts, the pack no longer flashe
 - The 4th band's stand-and-fight swim dies in 31 of 40 worlds, the 5th band's loses 2.3 segments: the volley may be too strong in the 4th band (the kitefin add to it, and the route circles among its stalls); not understood.
 - The volley often comes from behind the tail, out of the adventure camera's picture: the tell is the warning and may not be seen.
 - The Spine's kill is unchanged (see the flash table).
+
+# Currents, a trial on the 2nd band (branch `currents`, from squid-play at 950ef49; brief /home/claude/brief/voice-brief-29nov.md BATCH 2 and the decisions at its end)
+
+## Done
+- [x] The water (`currents.js`): weak 5 m/s, strong 10 m/s; strong water beaten only by the oars with a sprint and a body at least `wants` long (a shorter body's upstream push counts 0.55); length touches nothing else. Carries the fish's head and every trail point (the body streams), hunters in weak water, a shed tail and loose discs (never within 2 m of the rift's edge; what lies on the bed stays).
+- [x] The layout: ridge springs (cuts from the rift round the band and back), end springs, the bonus spring (strong ring, calm eye with the cache, strong tail), the trunk, V springs, lone streams; all routed downhill to the rift through free water; `layBand` takes the first of 30 attempts with its spring and three zones.
+- [x] The solver `tools/currents_fn.mjs` (a) to (e); measurements.
+- [x] Drawing (streaks, the bed combed, plants bent), the rush, two teaching lines, the gauge's mark, the cache (stones, beam, a rare shell, 14 discs).
+- [x] Hunters held out of strong water at its edge and giving up a chase there (through a world handed to `createFoes` with its own `pushOut`; foes.js untouched).
+- [x] Workbench: the switch and three go-tos; `shot_map` draws currents and zones; `perf --nocurrents`; `digest --currents`.
+- [x] Checks: `tools/currents_checks.mjs` (8, all pass) and a 40-world proof, both in test_game; test_game, test_boss and test_controls run with the switch off (their older band-2 checks: the arrival, the marker on every band, the seal's looks, kitefin_checks, feel_checks' band-2 bite, magnet_checks' band change, interact_checks' other keepers, octo3's gardens on every band, test_controls' dive on every band, all of test_boss's Shearer fight).
+- [x] Merged squid-play (e8e2077): bench.js kept both rows; a Humboldt pack held at strong water breaks off as when shaken off its leash.
+
+## Numbers (tools/currents_fn.mjs 300 --measure 40)
+- 300 worlds: every rule (a) to (d) held in all 300; laid again in 248 (attempt taken: median 5, most 29); zones least / median / most 2 / 3 / 4; weak currents 3 / 8 / 12; strong 1 / 2 / 2 (spring, tail).
+- Hunters' homes moved in 295 of 300 worlds: drifters 712, leeches 377, kitefin 33 (anything within 7 m of a current).
+- Measured over 40 worlds (seconds, least / median / most; a point fish on the quickest way on a 1 m grid, not the rig): start to the rift at a plain swim 10.5 / 13.0 / 15.2 with currents, 11.6 / 13.7 / 15.5 still; the longest weak current (50 / 70 / 111 m) ridden with the water at a plain swim 6.1 / 8.3 / 13.3, back up beside it: oars five voices 8.3 / 12.0 / 14.5, oars with drive 6.7 / 9.7 / 11.7, sprint 7.5 / 10.8 / 13.0, plain swim (round) 15.3 / 22.0 / 26.2; the shortest fish with no stamina from the middle of every zone to the start's zone 1.5 / 3.0 / 9.8 s, none unreachable; into the bonus eye (long, oars and sprint) 2.8 / 4.7 / 6.9, out with the water 0.9 / 0.9 / 6.0.
+- In the page (world 4242): with a body long enough, oars and a sprint, into the eye; three short, a sprint alone or the oars alone, held in the ring. Against weak water (m/s carried downstream over 2 s from rest, + downstream): let be 5.6, plain swim 2.6, sprint -0.5, oars -1.1, oars and sprint -7.6.
+- Layout time: 0.2 to 0.6 s a band in Node here (machine shared), about 2 s for a world that takes many attempts.
+
+## Decisions (made without George, with the reason)
+- The bonus area is a spring: strong water welling up out of the bed in a ring, its eye calm. Any other shape could be swum round; a ring cannot, and its eye is plainly seen across it.
+- Zones come from ridge springs (water rising on the watershed and running down both faces to the lip). Straight streams on a torus never close a zone.
+- A ruin's claimed ground counts to 0.55 of its radius (puzzles whole): with whole circles the middle of the band had no room for water at all.
+- Strong water needs a sprint as well as the oars (oars alone top out at 7.1 m/s against 10).
+- The game takes an attempt by a cheap rule (spring, zones); the Node tool proves (a) to (d) on that same attempt.
+
+## Open
+- Nobody has played it, heard the rush, or felt the oars against it. Readability was judged from stills only.
+- The way to the rift is rarely on a current (the trunk is laid only where there is room): with currents the start-to-rift time barely changes (13.0 against 13.7 s).
+- Going back up a current is done beside it, not in it: the planner never needs the oars against the water; the currents act as fast roads down and as cuts (zones), not as walls along their length.
+- A body long enough to reach the eye can leave its tail out in the ring, where a hunter at the edge can still bite it (seen once in the chase check).
+- Swarms are only kept off by the layout; a bolting swarm is not stopped by a current.
+- Hunters' homes move in nearly every world (drifters most).
+- The layout costs up to about 2 s at the band's first frame in the worst worlds.
