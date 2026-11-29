@@ -54,12 +54,25 @@ export const CLEAN = { reach: 3.5, grow: 0.3, from: 3.55, still: 0.9, time: 7, u
 // body (`from` metres) and `grow` metres wider for every metre of body past that, a third of what the body grows, so a long body has to curl up tight to fit; it
 // has to hold the curl and the creep too, since a resting fish never quite stops (rig.js idles at 0.22 m/s). Measured with a scripted fish that coils once round
 // the middle and lets go: the farthest any part of it got from the middle in the 7.5 s after it was still was 3.3 m at the starting length, 4.6 m at the longest.
-// (review polish) The Keeper's ground in the first band, as far as it can reach: anywhere its body may stand (within `leash` of the middle of its
-// ground and `edge` back from the rift: `leash` and `edge` in KEEPER_FIGHT, guards.js, which a check holds equal) and `reach` round that (its feet
-// stand ten to eleven metres apart and its great claw reaches 5.5 m). No standing column is built there: its pieces are made and dropped, so every
-// number is drawn as before and nothing else in the band moves (what it would have stopped stops nothing; its solid is taken out only once the
-// whole band is built). Its tall sea grass is kept to `grass` metres. Puzzles, fragments and the like that stand there are left as they are.
-export const KEEPER_GROUND = { leash: 13, edge: 5, reach: 6.6, grass: 1.1 };
+// (review polish) The band's keeper's ground in the first band, as far as it can reach: laid for the Keeper crab, who kept the first rift until the
+// swap of 29 Nov; the Mason keeps it now, and his whole ground (mason.js: within 12.5 m of the middle, `edge` 6 back from the rift) lies inside it, so
+// nothing in the first band was moved for him. Anywhere the crab's body could stand (within `leash` of the middle of its ground, `back` metres from
+// the rift, and `edge` back from the rift's line) and `reach` round that (its feet stood ten to eleven metres apart and its great claw reached 5.5 m).
+// No standing column is built there: its pieces are made and dropped, so every number is drawn as before and nothing else in the band moves (what it
+// would have stopped stops nothing; its solid is taken out only once the whole band is built). Its tall sea grass is kept to `grass` metres. Puzzles,
+// fragments and the like that stand there are left as they are.
+export const KEEPER_GROUND = { leash: 13, edge: 5, reach: 6.6, grass: 1.1, back: 24 };
+// The Keeper's basin on the 3rd band (the swap of 29 Nov; the owner's brief, batch 3 items 2 and 3): the crab come down to the twilight zone as a giant,
+// `scale` times the first band's (guards.js scales his fight by it), in an open, wide basin near the rift. Its middle is the first of these that is
+// clearest of what the band always lays there (the start, the avenue of lamp plinths, the temple, the glowing rows, the broken ring: their places are
+// fixed by the band's way, so nothing is drawn to choose it): `back` metres back from the rift's middle and `along` it to one side or the other. His body
+// stands within `leash` of the middle and `edge` back from the rift's line (KEEPER_FIGHT scaled: a check holds them equal), and his great claw reaches
+// `reach` round that. As on the first band no standing column of the band's own is built in that reach (made and dropped); the basin claims its ground
+// (`sites`, radius `claim`) once the band's ruins are built, so that puzzles, fragments, the cleaning station, the mural, the hunters' homes, the hooks,
+// the Leeches and the octopus's garden, laid after, keep off it as they keep off the rift's middle. The basin's own columns and ruin fragments, which
+// his claw breaks, are basin.js's.
+export const KEEPER_BASIN = { band: 2, scale: 1.4, leash: 17, edge: 7, reach: 9.3, grass: 0.9, claim: 24, back: [22, 26, 18], along: [30, 34, 26, 38], start: 14 };
+export const groundOf = (floor) => (floor === 0 ? KEEPER_GROUND : floor === KEEPER_BASIN.band ? KEEPER_BASIN : null);
 // The sand flat's market tables that nobody keeps (QUIET.sandflat.tables.roles; the crabs' stall is whole). fallen: the top slid `slide` of its
 // radius off the leg, tilted `tilt` and sunk `sink` m at its middle, the leg broken to `stump` of its height and leaning `lean`; buried: how deep the
 // coins of the others are sunk at their feet
@@ -819,8 +832,18 @@ float seaLight(vec2 p, float t) {
     sites.push([hall.x, hall.z, (hall.R + 4) / 0.75]); // nothing grows or stands in the hall, or against its wall
     for (let i = 0; i < 4; i++) { const a = hall.phi + 1.1 + i * 1.3; spots.biters.push([hall.x + Math.sin(a) * (hall.R - 2.6), hall.z + Math.cos(a) * (hall.R - 2.6)]); } // biters live on the Sum as cleaner fish do on a whale
   }
-  // (review polish) the Keeper's ground, as KEEPER_GROUND above: the points its body may stand on, a metre apart, and whether (x, z) is in reach of one
-  const keeperW = floor === 0 && rift ? { x: rift.x - rift.nx * 24, z: rift.z - rift.nz * 24 } : null, KG = KEEPER_GROUND;
+  // (review polish) the band's keeper's ground, as KEEPER_GROUND (the first band) and KEEPER_BASIN (the 3rd) above: the points its body may stand on,
+  // a metre apart, and whether (x, z) is in reach of one
+  const KG = groundOf(floor), keeperW = KG && rift ? (floor === 0 ? { x: rift.x - rift.nx * KG.back, z: rift.z - rift.nz * KG.back } : basinAt()) : null;
+  function basinAt() { // the 3rd band's: the candidate clearest of what the band lays at fixed places (see KEEPER_BASIN), no number drawn
+    const B = KEEPER_BASIN, R = B.leash + B.reach, keep = [[SPAWN.x, SPAWN.z, B.start], [...polar(goalAngle + 1.25, 30), 12], [...polar(goalAngle - 1.0, 20), 9], [...polar(goalAngle + 2.7, 34), 14]];
+    const wayLen = Math.hypot(wrapD(goal.x - SPAWN.x), wrapD(goal.z - SPAWN.z)), wx = wrapD(goal.x - SPAWN.x) / wayLen, wz = wrapD(goal.z - SPAWN.z) / wayLen;
+    const toWay = (x, z) => { const dx = wrapD(x - SPAWN.x), dz = wrapD(z - SPAWN.z), t = clamp(dx * wx + dz * wz, 0, wayLen); return Math.hypot(dx - wx * t, dz - wz * t); }; // the avenue of plinths, 4.2 m each side of the way
+    let best = null;
+    for (const back of B.back) for (const al of B.along) for (const sg of [1, -1]) { const x = rift.x - rift.nx * back + rift.tx * al * sg, z = rift.z - rift.nz * back + rift.tz * al * sg;
+      const room = Math.min(toWay(x, z) - 6.7, ...keep.map(([kx, kz, kr]) => Math.hypot(wrapD(x - kx), wrapD(z - kz)) - kr)) - R;
+      if (!best || room > best.room + 1e-6) best = { x: ((x % T) + T) % T, z: ((z % T) + T) % T, room, back, along: al * sg }; }
+    return best; }
   const keeperSpots = [];
   if (keeperW) for (let i = -KG.leash; i <= KG.leash; i++) for (let j = -KG.leash; j <= KG.leash; j++) if (i * i + j * j <= KG.leash * KG.leash && riftIn(keeperW.x + i, keeperW.z + j) + KG.edge <= 0) keeperSpots.push([keeperW.x + i, keeperW.z + j]);
   const keeperReach = (x, z, pad = 0) => keeperSpots.length > 0 && !farFrom(x, z, keeperW.x, keeperW.z, KG.leash + KG.reach + pad) && keeperSpots.some(([a, b]) => !farFrom(x, z, a, b, KG.reach + pad));
@@ -1163,6 +1186,8 @@ float seaLight(vec2 p, float t) {
     goal.y += 4.6;
   }
 
+  // The 3rd band's basin claims its ground now that the band's ruins are built (KEEPER_BASIN): what is laid from here on keeps off it
+  if (keeperW && floor === KEEPER_BASIN.band) sites.push([keeperW.x, keeperW.z, KEEPER_BASIN.claim, 'keeper']);
   // ------------------------------------------------------------ body puzzles: three kinds, each one something only a long body can do,
   // each opening a cache. Nobody has to. Nothing is written by them: what must be done is shown by what moves when the fish begins to
   // do it. They are made of pieces the ruins already had, and placed from the third run of numbers, last of all, so that the rest of
@@ -1237,7 +1262,7 @@ float seaLight(vec2 p, float t) {
     const bare = (x, z) => riftClear(x, z, 3.6) && colliders.every((c) => farFrom(x, z, c.x, c.z, c.r + 2.6));
     find: for (const [net, ok] of [[MURAL, free], [MURAL.wide, free], [MURAL.wide, bare], [MURAL.wide, (x, z) => riftClear(x, z, 3.6)]]) for (const back of net.back) for (const side of net.side) for (const sgn of [turn, -turn]) {
       const x = rift.x - rift.nx * back + rift.tx * side * sgn, z = rift.z - rift.nz * back + rift.tz * side * sgn;
-      if (floor === 0 && !farFrom(x, z, rift.x - rift.nx * 24, rift.z - rift.nz * 24, 14)) continue; // the Keeper walks the shelf at the near edge (guards.js): not on its ground
+      if (keeperW && !farFrom(x, z, keeperW.x, keeperW.z, floor === 0 ? 14 : KEEPER_BASIN.claim)) continue; // not on the band's keeper's ground (the first band's: the shelf at the near edge, where the crab walked and the Mason's den is; the 3rd's: the basin)
       if (!ok(x, z)) continue;
       const yaw = Math.atan2(rift.x - rift.nx * (back + 11) - x, rift.z - rift.nz * (back + 11) - z), y = drawnY(x, z) - 0.12;
       for (const k of [-1.3, 0, 1.3]) colliders.push({ x: x + Math.cos(yaw) * k, z: z - Math.sin(yaw) * k, r: 0.5, top: y + 3.2 });
@@ -2327,6 +2352,6 @@ float seaLight(vec2 p, float t) {
   // size, spawn, wrap: how far across this world is, its start, and the shortest way round it. solids and sites are for the tools that map and audit: what stands in the way, and the ground that places have claimed
   // the octopus's garden grows the band's own plants round him (garden.js): it asks for a plant's model, and for a material that sways and answers the fish as the band's own do
   const grow = (o) => growing(o, time, wake), plantGeo = (name) => G[name];
-  return { grow, plantGeo, discSpots, keeperGround: keeperW && { ...keeperW, reach: keeperReach }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, nibble, revive, snap, leave,
+  return { grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

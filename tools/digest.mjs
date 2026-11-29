@@ -28,6 +28,7 @@ const seeds = (args[0] || '4242').split(',').map(Number), bands = (args[1] || '0
 const game = await load({ ref }), { THREE } = game;
 let GDmod = null; if (withCurrents) { CUmod = await game.mod('currents.js'); GDmod = await game.mod('garden.js'); } // (the page lays them with the hunters it has: no second set is made, so the run of chance is where it would be)
 const [Foes, Shells, Guards, Boss] = await Promise.all(['foes.js', 'shells.js', 'guards.js', 'boss.js'].map(game.mod));
+const Mason = await game.mod('mason.js').catch(() => null); // (the first band's keeper since the swap of 29 Nov: his ground's plan, as main.js lays it)
 
 const sha = (feed) => { const h = crypto.createHash('sha256'); feed(h); return h.digest('hex').slice(0, 16); };
 const text = (v) => sha((h) => h.update(JSON.stringify(v, (k, x) => (typeof x === 'number' && !Number.isFinite(x) ? String(x) : x))));
@@ -68,7 +69,9 @@ for (const seed of seeds) for (const band of bands) {
   out.hunters = tried(() => { const f = Foes.createFoes(scene, w, { seed }, {}); if (withCurrents && CUmod.currentsOn(band) && w.rift) { const sh = Shells.shellSpots(w, { seed, floor: band, count: w.hall ? 2 : 3 });
       w.__curPlan = CUmod.layBand(w, seed, band, { garden: GDmod.layGarden(w, seed, band, sh), shells: sh, hooks: f.hooks.map((h) => ({ x: h.x, z: h.z })) }); moveFor(w, f, seed);
       out.currents = text(w.__curPlan.list.map((c) => [c.id, c.tier, c.half, c.pts || [c.x, c.z, c.r0, c.r1]])); } return text({ biters: f.biters.map((b) => [v3(b.pos), v3(b.home), b.wig]), hooks: f.hooks.map((h) => [h.x, h.z, h.y0, h.ph]), anglers: f.anglers.map((a) => [v3(a.pos), v3(a.home), a.yaw, a.ph]), mines: f.mines.map((m) => [v3(m.pos), m.ph]), leeches: f.leeches.map((l) => [v3(l.pos)]) }); });
-  out.keeper = tried(() => (w.hall ? (() => { const s = Boss.createSum(scene, w, { seed }, {}); return text({ hp: v3(s.debug.hp), home: s.debug.home, n: s.debug.N }); })() : (() => { const g = Guards.createGuard(scene, w, { seed, floor: band }, {}); return text({ kind: g.kind, pos: v3(g.pos), yaw: g.yaw }); })()));
+  out.keeper = tried(() => (w.hall ? (() => { const s = Boss.createSum(scene, w, { seed }, {}); return text({ hp: v3(s.debug.hp), home: s.debug.home, n: s.debug.N }); })()
+    : band === 0 && Mason?.layMasonGround && w.keeperGround ? (() => { const kg = w.keeperGround, sp = w.spawn, P = Mason.layMasonGround(w, { x: kg.x, z: kg.z, face: Math.atan2(wrapD(sp.x - kg.x), wrapD(sp.z - kg.z)) }); return text({ kind: 'mason', x: P.x, z: P.z, face: P.face, den: P.den, refuges: P.refuges }); })() // the Mason's ground (main.js bandMason)
+    : (() => { const g = Guards.createGuard(scene, w, { seed, floor: band }, {}); return text({ kind: g.kind, pos: v3(g.pos), yaw: g.yaw }); })()));
   out.chance = text([w.rand(), w.rand(), w.rand(), w.openSpot(), w.openSpot(10)]);
   for (const k of without) delete out[k];
   const failed = Object.entries(out).filter(([, v]) => v.startsWith('could not')).map(([k, v]) => `${k} ${v}`);
