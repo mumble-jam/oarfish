@@ -818,17 +818,23 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   const kg0 = world.keeperGround;
   if (kg0?.basin && kg0.ground) {
     const KR = kg0.ground.leash + kg0.ground.reach + BASIN_KEEP, brand = rng((((seed | 0) * 977) + 61331 + world.index * 7919) >>> 0), HW = Math.min(F.home || T, T), s0 = world.spawn;
-    const gapB = (x, z) => Math.hypot(world.wrap(x - kg0.x), world.wrap(z - kg0.z)) - KR, gapG = (x, z) => (garden ? Math.hypot(world.wrap(x - garden.x), world.wrap(z - garden.z)) - garden.R - 8 : 1);
-    const away = (x, z) => { for (let t = 0; t < 120; t++) { const nx = s0.x - HW / 2 + brand() * HW, nz = s0.z - HW / 2 + brand() * HW, far = (cx, cz, r) => Math.hypot(world.wrap(nx - cx), world.wrap(nz - cz)) > r;
-        if (gapB(nx, nz) > 1 && gapG(nx, nz) > 0 && far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r]) => far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(nx, nz) < -3)) return [nx, nz]; }
+    // (gapG: clear of the octopus's garden by the kind's own keep-clear, OCTOGARDEN.keep, as the garden's moves above; it was a flat 8 m, which put a home
+    // moved off the basin inside the garden's keep-clear in 6 of 60 worlds, qa-swap. A home by the cleaning station, one of its two seats, is moved round the
+    // station, no number drawn, so the station keeps its two hunters, as the promise has it: moved anywhere, 9 of 49 worlds' stations were left with one.)
+    const KG = OCTOGARDEN.keep, gapB = (x, z) => Math.hypot(world.wrap(x - kg0.x), world.wrap(z - kg0.z)) - KR, gapG = (x, z, kind) => (garden ? Math.hypot(world.wrap(x - garden.x), world.wrap(z - garden.z)) - garden.R - (KG[kind] ?? 8) - 1 : 1);
+    const st0 = world.react?.stations?.[0], seat = (x, z) => st0 && Math.hypot(world.wrap(x - st0.x), world.wrap(z - st0.z)) < 15.5;
+    const free = (nx, nz, kind) => { const far = (cx, cz, r) => Math.hypot(world.wrap(nx - cx), world.wrap(nz - cz)) > r;
+      return gapB(nx, nz) > 1 && gapG(nx, nz, kind) > 0 && far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r]) => far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(nx, nz) < -3); };
+    const away = (x, z, kind) => { if (seat(x, z)) for (const r of [15, 18, 22, 26]) for (let k = 0; k < 24; k++) { const a = Math.atan2(world.wrap(x - st0.x), world.wrap(z - st0.z)) + Math.ceil(k / 2) * 0.2618 * (k % 2 ? 1 : -1), nx = st0.x + Math.sin(a) * r, nz = st0.z + Math.cos(a) * r; if (free(nx, nz, kind)) return [nx, nz]; }
+      for (let t = 0; t < 120; t++) { const nx = s0.x - HW / 2 + brand() * HW, nz = s0.z - HW / 2 + brand() * HW; if (free(nx, nz, kind)) return [nx, nz]; }
       const dx = world.wrap(x - kg0.x), dz = world.wrap(z - kg0.z), d = Math.hypot(dx, dz) || 1; return [kg0.x + (dx / d) * (KR + 1), kg0.z + (dz / d) * (KR + 1)]; };
     const lift = (v, x, z) => { const up = v.y - world.height(v.x, v.z); v.set(x, world.height(x, z) + up, z); };
-    for (const b of biters) { if (b.pack || gapB(b.home.x, b.home.z) > 0) continue; const [x, z] = away(b.home.x, b.home.z); moved.push({ kind: 'basin:biter', from: [b.home.x, b.home.z], to: [x, z] }); lift(b.home, x, z); b.pos.copy(b.home); b.wander.copy(b.home); b.mesh.position.copy(b.pos); }
-    for (const pk of packs) { if (gapB(pk.home.x, pk.home.z) > 0) continue; const [x, z] = away(pk.home.x, pk.home.z); moved.push({ kind: 'basin:mega', from: [pk.home.x, pk.home.z], to: [x, z] }); rehome(pk, x, z); }
-    for (const l of leeches) { if (gapB(l.home.x, l.home.z) > 0) continue; const [x, z] = away(l.home.x, l.home.z); moved.push({ kind: 'basin:leech', from: [l.home.x, l.home.z], to: [x, z] }); lift(l.home, x, z); l.pos.copy(l.home); l.wander.copy(l.home); l.actor.object.position.copy(l.pos); }
-    for (const a of anglers) { if (gapB(a.home.x, a.home.z) > 0) continue; const [x, z] = away(a.home.x, a.home.z); moved.push({ kind: 'basin:angler', from: [a.home.x, a.home.z], to: [x, z] }); a.home.set(x, world.height(x, z) + 2, z); a.pos.copy(a.home); a.group.position.copy(a.pos); }
-    for (const h of hooks) { if (gapB(h.x, h.z) > 0) continue; const [x, z] = away(h.x, h.z); moved.push({ kind: 'basin:hook', from: [h.x, h.z], to: [x, z] }); h.y0 += world.height(x, z) - world.height(h.x, h.z); h.x = x; h.z = z; }
-    for (const m of mines) { if (gapB(m.home.x, m.home.z) > 0) continue; const [x, z] = away(m.home.x, m.home.z); moved.push({ kind: 'basin:drifter', from: [m.home.x, m.home.z], to: [x, z] }); lift(m.home, x, z); m.pos.copy(m.home); m.mesh.position.copy(m.pos); }
+    for (const b of biters) { if (b.pack || gapB(b.home.x, b.home.z) > 0) continue; const [x, z] = away(b.home.x, b.home.z, b.grade === BITERS.young ? 'young' : 'grown'); moved.push({ kind: 'basin:biter', from: [b.home.x, b.home.z], to: [x, z] }); lift(b.home, x, z); b.pos.copy(b.home); b.wander.copy(b.home); b.mesh.position.copy(b.pos); }
+    for (const pk of packs) { if (gapB(pk.home.x, pk.home.z) > 0) continue; const [x, z] = away(pk.home.x, pk.home.z, 'mega'); moved.push({ kind: 'basin:mega', from: [pk.home.x, pk.home.z], to: [x, z] }); rehome(pk, x, z); }
+    for (const l of leeches) { if (gapB(l.home.x, l.home.z) > 0) continue; const [x, z] = away(l.home.x, l.home.z, l.grade === LEECHES.swallower ? 'swallower' : 'leech'); moved.push({ kind: 'basin:leech', from: [l.home.x, l.home.z], to: [x, z] }); lift(l.home, x, z); l.pos.copy(l.home); l.wander.copy(l.home); l.actor.object.position.copy(l.pos); }
+    for (const a of anglers) { if (gapB(a.home.x, a.home.z) > 0) continue; const [x, z] = away(a.home.x, a.home.z, 'angler'); moved.push({ kind: 'basin:angler', from: [a.home.x, a.home.z], to: [x, z] }); a.home.set(x, world.height(x, z) + 2, z); a.pos.copy(a.home); a.group.position.copy(a.pos); }
+    for (const h of hooks) { if (gapB(h.x, h.z) > 0) continue; const [x, z] = away(h.x, h.z, 'hook'); moved.push({ kind: 'basin:hook', from: [h.x, h.z], to: [x, z] }); h.y0 += world.height(x, z) - world.height(h.x, h.z); h.x = x; h.z = z; }
+    for (const m of mines) { if (gapB(m.home.x, m.home.z) > 0) continue; const [x, z] = away(m.home.x, m.home.z, 'drifter'); moved.push({ kind: 'basin:drifter', from: [m.home.x, m.home.z], to: [x, z] }); lift(m.home, x, z); m.pos.copy(m.home); m.mesh.position.copy(m.pos); }
   }
   // the hunters chasing the fish now within `r` of (x, z) (the octopus hides from them: garden.js). Chasing: a Tail-biter hunting, a pack closing or
   // striking, a Leech darting or fastened on, a black swallower likewise, an angler winding up or lunging
