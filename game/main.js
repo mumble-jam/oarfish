@@ -1258,11 +1258,15 @@ export async function start(saved = {}) {
     return clamp(a, 0, 1);
   }
   // Who is close enough to sit in with the band (music.js, CAST): each kind of hunter by its nearest, this band's keeper, the Sum
+  // (castAt: where the nearest of each is, for those placed to their side: castPlaces, below)
+  let castAt = {};
   function castNear() {
-    const c = {}, most = (id, v) => { if (v > (c[id] || 0)) c[id] = v; };
-    for (const b of foes.biters) if (b.alive) most('biter', nearBy(b.pos, 22) * (b.state === 'hunt' || (b.pack && b.pack.phase !== 'roam') ? 1 : 0.75)); // a Humboldt squid is a Tail-biter too: the muted trumpet, at its loudest while its pack hunts
+    const c = {}, most = (id, v, p) => { if (v > (c[id] || 0)) { c[id] = v; if (p) castAt[id] = p; } }; castAt = {};
+    for (const b of foes.biters) if (b.alive) most(b.grade.look, nearBy(b.pos, 22) * (b.state === 'hunt' || (b.pack && b.pack.phase !== 'roam') ? 1 : 0.75), b.pos); // each grade by the component it wears: the kitefin's muted trumpet ('biter'), the young cookiecutter's cornet, the Humboldt pack's trombones, at its loudest while its pack hunts
     for (const f of foes.anglers) if (f.alive) most('angler', nearBy(f.pos, 22));
-    for (const l of foes.leeches) if (l.alive !== false) most('leech', nearBy(l.pos, 18));
+    for (const l of foes.leeches) if (l.alive !== false) most(l.grade.look, nearBy(l.pos, 18), l.pos); // the Leech's bass clarinet, the black swallower's bassoon
+    if (garden && !garden.state.hide.on) { const O = garden.debug.octo, near = nearBy(O, 20), busy = !!(O.job || O.tidy) || garden.state.mode !== 'idle'; if (near > 0) most('octopus', busy ? 0.65 + 0.35 * near : 0.6 * near, O); } // the octopus's marimba: busier at work, silent while he hides
+    if (sand) { const P = sand.debug.circle.object.position; most('puffer', nearBy(P, 14), P); } // the puffer's squeezebox, only near the circle he ploughs
     for (const m of foes.mines) if (m.alive) most('drifter', nearBy(m.pos, 14));
     for (const h of foes.hooks) most('hook', nearBy(h, 14));
     if (guard && !guard.done) most(guard.kind, nearBy(guard.pos, 30));
@@ -1276,14 +1280,20 @@ export async function start(saved = {}) {
   // Where this band's keeper is, for the band to carry it from afar and place it left or right (FAR in music.js): its nearest copy across
   // the band's repeating edge, from the fish, against the way the camera looks on the level (the fish's heading if it looks straight down).
   const earDir = new THREE.Vector3();
+  // where a point is from the fish, against the way the camera looks on the level: { d, side, ahead }, as keeperAt says it
+  function earOf(pos) {
+    const dx = wrapD(pos.x - rig.pos.x), dz = wrapD(pos.z - rig.pos.z);
+    camera.getWorldDirection(earDir); let fx = earDir.x, fz = earDir.z; const l = Math.hypot(fx, fz);
+    if (l < 0.05) { fx = Math.sin(rig.yaw); fz = Math.cos(rig.yaw); } else { fx /= l; fz /= l; }
+    return { d: Math.hypot(dx, dz), side: -dx * fz + dz * fx, ahead: dx * fx + dz * fz };
+  }
+  // for the band: where each creature that is heard from its side is (music.js PLACE), from what castNear found
+  function castPlaces() { const o = {}; for (const [id, p] of Object.entries(castAt)) o[id] = earOf(p); return o; }
   function keeperAt() {
     let who = guard && !guard.done ? { kind: guard.kind, pos: guard.pos } : null; // the band's keeper, or the Workbench's Mason if he is nearer
     if (mason && !mason.done) { const mp = mason.worldPos; if (!who || Math.hypot(wrapD(mp.x - rig.pos.x), wrapD(mp.z - rig.pos.z)) < Math.hypot(wrapD(who.pos.x - rig.pos.x), wrapD(who.pos.z - rig.pos.z))) who = { kind: 'mason', pos: mp }; }
     if (!who) return null;
-    const dx = wrapD(who.pos.x - rig.pos.x), dz = wrapD(who.pos.z - rig.pos.z);
-    camera.getWorldDirection(earDir); let fx = earDir.x, fz = earDir.z; const l = Math.hypot(fx, fz);
-    if (l < 0.05) { fx = Math.sin(rig.yaw); fz = Math.cos(rig.yaw); } else { fx /= l; fz /= l; }
-    return { id: who.kind, d: Math.hypot(dx, dz), side: -dx * fz + dz * fx, ahead: dx * fx + dz * fz };
+    return { id: who.kind, ...earOf(who.pos) };
   }
   function nowPlaying(dt) { // what the band is playing, for whoever is tuning it
     nowT -= dt;
@@ -2778,7 +2788,7 @@ export async function start(saved = {}) {
     hud(dt);
     music.update(dt, {
       speed: clamp(rig.speed / SPEED.sprint, 0, 1), coil: Math.max((hap.wrap = wrapBest, rig.coiling * 0.5), wrapBest), danger: Math.max(foes.state.danger, sum ? sum.state.danger : 0, guard ? guard.state.danger : 0), // the roll tightens as the wrap closes
-      low: run.segs <= MIN_SEGS + 2, alive: run.state !== 'dead', length: run.segs / MAX_SEGS, activity: activity(), cast: castNear(), far: keeperAt(), chain: run.state === 'play' ? run.chain : 0, harmony: run.state === 'play' ? run.harmony : 0,
+      low: run.segs <= MIN_SEGS + 2, alive: run.state !== 'dead', length: run.segs / MAX_SEGS, activity: activity(), cast: castNear(), places: castPlaces(), far: keeperAt(), chain: run.state === 'play' ? run.chain : 0, harmony: run.state === 'play' ? run.harmony : 0,
     });
   }
 
@@ -2843,7 +2853,7 @@ export async function start(saved = {}) {
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
-    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
+    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, castPlaces, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
     crater, CRATER, interact, interactOffer, INTERACT, track, TRACK, setDev, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get basin() { return basin; }, BASIN, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
