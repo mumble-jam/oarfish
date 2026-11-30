@@ -1,3 +1,48 @@
+# No freeze on the way down: the 2nd band's choice made in the 1st (branch `ridefast`, from squid-play at 513af8d)
+
+The coiled ancestor's place (ride.js, 513af8d) is now worked out while the fish is still in the 1st band, 3 ms a frame, and entering the 2nd band only builds it once with his spot and hands its first frame the plan. Same spot and same plan as before in every world measured. No sheet.
+
+## Done
+- [x] `game/steps.js` (new): `drain` (run a generator through at once) and `slices` (run it a few ms at a time).
+- [x] The builders as generators that `yield` between small pieces: world.js `buildBandSteps` (and `piecesSteps`), landmarks.js `layLandmarkSteps`, `buildLandmarkSteps`, garden.js `layGardenSteps`, currents.js `layBandSteps`, `layCurrentsSteps`, `proveSteps` and what they call; the old names answer at once as before.
+- [x] `game/ride.js`: `chooseSteps` (the same choice in throwaway worlds), `settleAhead` (the job, one at a time), `settleAncestor` uses it (ready: build with his spot and hand the plan over; under way: the rest at once, `late`; none: at once in place as before, `settleNow`); `judgeSteps`; `RIDE.ahead` (`after` 6 s, `slice` 3 ms), `RIDE.warm` (models made with the 1st band).
+- [x] `game/foes.js`: `createFoes(…, { seed, garden })` takes a garden plan already laid (the judging laid it twice).
+- [x] `game/main.js`: `rideAhead()` and one call in the animation loop (not in the dive's first 6 s, nor while a keeper is fought, the title card shows or the idle show runs; nor under `window.__hold`).
+- [x] `tools/ride_ahead.mjs` (agreement and entry times, Node), `tools/ride_ahead_check.mjs` (the page: checks, cost, old commits), `tools/digest.mjs --ahead`.
+
+## Measured
+Entering the 2nd band (the band built, its hunters, and with the currents on the first frame's laying as curBuild does it), ms, before the ancestor could move (4e5a757) / at 513af8d / now:
+
+| | currents on | currents off |
+|---|---|---|
+| Node, 60 worlds, median | 707 / 763 / 133 | 145 / 664 / 87 |
+| Node, 60 worlds, worst | 1540 / 6818 / 179 | 189 / 6273 / 153 |
+| world 11 (Node) | 1262 / 6818 / 111 | 71 / 6273 / 76 |
+| world 61 | 834 / 3322 / 142 | 172 / 3460 / 110 |
+| world 88 | 1045 / 1926 / 140 | 194 / 1727 / 129 |
+| world 141 | 1137 / 2659 / 151 | 155 / 2899 / 127 |
+| world 11, the page (software renderer) | 1709 / 8320 / 203 | 258 / 8432 / 285 |
+
+- The off figures include laying the hunters, so they are higher than the ~60 ms quoted before for the band alone.
+- Other worlds in the page, now, on: 61 161 ms, 88 204, 2 218, 4242 206 (off: 2 143). The first frame is handed the plan; nothing is laid on entering.
+- The work ahead (Node, the sum of the slices): median 647 ms, most 7334 (world 11); 61: 3345, 88: 1882, 141: 2829. At 3 ms a frame and 60 frames a second that is about 3.6 s of the 1st band (median) and 41 s (world 11), after its first 6 s. In the page here (about 6 frames a second) world 2 was ready about 57 s in; world 11 needs several minutes at that rate.
+- How often the fallback can happen in a normal dive: the 1st band is left only past the Mason (beaten or bribed) at a rift 100 m out, which takes minutes; the choice needs about 4 to 10 s of play in an ordinary world and about 45 s in world 11 on a 60 Hz machine (twice that at 30). So only the Workbench's jump, a page reopened in the 2nd band, or a world-11-like world on a slow machine with a very quick Mason reaches the band first; then it costs what 513af8d cost (`late`).
+- The slices' time per frame in the 1st band (the page, 60 s each, currents on; frames themselves about 167 ms here): world 11 median 2.9 ms, 99th percentile 7.4, most 12.4, 21 of 246 frames over 4 ms; 61: 2.9 / 8.6 / 9.9, 10 of 254; 88: 2.9 / 6.8 / 7.6, 19 of 237; 2: 2.9 / 6.7 / 9.8, 22 of 254; 4242: 2.9 / 7.2 / 8.6, 14 of 220. Currents off, 11: 2.9 / 9.9 / 15.2; 2: 2.9 / 7.1 / 8.1. In Node over 200 worlds: 52089 slices, median 2.98, p99 7.7, p99.9 24.6, 4.5% over 4 ms, the longest 58.8 ms. The long ones are not long work: pieces of 0.1 ms in Node read 5 to 10 ms in the page (its main thread waiting on two busy CPUs), and V8's full garbage collections of 20 to 30 ms were traced in Node. ABOUT 4 MS IS KEPT IN THE MEDIAN, NOT IN EVERY FRAME.
+- Made once a page with the 1st band (the dive-start freeze, behind the front page when it shows): the ancestor's model and four hunters' models, about 67 ms in Node.
+
+## Agreement and fingerprints
+- `node tools/ride_ahead.mjs 200 --prove`: the choice made at once, ahead in 3 ms slices, and late (25 slices, then the band entered): the same to the letter in 200 of 200 worlds both ways (his spot; every current's points, the spring, zones, rides, crossings; the garden, shells and hooks judged with). Moved: 11 (spot 5), 61 (3), 88 (2), 141 (2), as at 513af8d.
+- `digest.mjs` against `--ref 513af8d`, 2nd band, worlds 1 to 100: the same to the letter with and without `--currents`, and with `--ahead` (the band as the page builds it once the choice was made ahead) with and without `--currents`; bands 1, 3, 4, 5 of worlds 1, 7, 11, 4242 the same.
+
+## Checks
+- `ride_ahead_check.mjs checks` (new, 10 pass): currents on, world 2: ready in the 1st band, Node's spot, settled ahead, the plan handed over; not ready (world 11 entered at once after one slice): the rest on the way down, the same spot (7.4 s); currents off, world 3: the same, and entering lays nothing (the plan left unused).
+- `currents_check` 12 pass, `monuments_check` 7 pass, `ride_fn.mjs 200 --prove` (a ride in 200, moved 4, every rule on 1 m), `landmarks_fn.mjs 60` (all hold), `test_quick` (below).
+
+## Open
+- Frames over 4 ms (above); not measured on a machine with a graphics card, where the page's own work is not competing with a software renderer.
+- `createFoes` (to learn where the hooks hang) is one unsliced piece, about 5 ms in Node.
+- No Web Worker: workers do not get the page's import map; not tried in the preview sandbox or on GitHub Pages.
+
 # The coiled ancestor never costs the 2nd band its ride (branch `ancestor-ride`, from squid-play at 4e5a757)
 
 The owner's call on the open point of the monuments' check: move him. Sheet: /home/claude/ride-sheet.jpg (world 11's 2nd band before and after, with currents, the ride in green; a still of him at his new place).

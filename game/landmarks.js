@@ -28,6 +28,7 @@ import { mesher, dim } from './kit.js';
 import { register } from './npc.js';
 import { colossusGeometry, COLOSSUS } from './colossus.js';
 import { spiralPlan, spiralColonnade, domedTemple, templeShaft, SPIRAL, TEMPLE, monumentColumn } from './monuments.js';
+import { drain } from './steps.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -96,7 +97,9 @@ export function model(kind) {
 // pick (0 unless asked): which of the clear spots to take, in ranked order: 0 the one the rule takes, 1 the next by the same score (and so on), each
 // at least `spread` metres from every spot ranked before it. Asked only on the 2nd band, where the coiled ancestor must not cost the currents their ride
 // (ride.js); past the last spot it answers { none: true, spots }.
-export function layLandmark(ctx) {
+export function layLandmark(ctx) { return drain(layLandmarkSteps(ctx)); }
+// (the same, in slices: ride.js settles the 2nd band ahead with it; steps.js)
+export function* layLandmarkSteps(ctx) {
   const kind = LANDMARKS.of[ctx.floor]; if (!kind || !ctx.riftIn) return null;
   const L = LANDMARKS, M = model(kind), T = ctx.T, wrap = ctx.wrap, S = ctx.spawn, g = ctx.goal, cell = L.cell, N = Math.round(T / cell);
   const d2 = (x, z, a, b) => Math.hypot(wrap(x - a), wrap(z - b));
@@ -105,9 +108,9 @@ export function layLandmark(ctx) {
   const nd = ctx.nurse ? [Math.sin(ctx.nurse.dir), Math.cos(ctx.nurse.dir)] : null;
   const toNurse = (x, z) => { const dx = wrap(x - S.x), dz = wrap(z - S.z), t = clamp(dx * nd[0] + dz * nd[1], 0, ctx.nurse.len); return Math.hypot(dx - nd[0] * t, dz - nd[1] * t); };
   const sites = ctx.sites.slice(1 + (ctx.nurseSites || 0)).filter((s) => s[3] !== 'landmark'); // (the first is the start's own; the nursery's way is kept by its own line, so that a dive with the nursery has the landmark where one without has it)
-  const field = (E) => {
+  const field = function* (E) {
     const F = new Float32Array(N * N), K = E;
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) { for (let j = 0; j < N; j++) { if ((j & 7) === 0) yield;
       const x = (i + 0.5) * cell, z = (j + 0.5) * cell;
       let s = Math.min(d2(x, z, S.x, S.z) - K.start, toWay(x, z) - K.way, -ctx.riftIn(x, z) - K.rift);
       if (ctx.keeper) s = Math.min(s, d2(x, z, ctx.keeper.x, ctx.keeper.z) - ctx.keeper.keep);
@@ -120,7 +123,7 @@ export function layLandmark(ctx) {
       if (nd) s = Math.min(s, toNurse(x, z) - K.nurse);
       if (ctx.floor === 0) s = Math.min(s, gardenFree(x, z), Math.max(Math.abs(wrap(x - S.x)), Math.abs(wrap(z - S.z))) - K.home); // clear of anywhere the octopus's garden may stand (its first-band rule is fixed: garden.js), and out in the outer ring, past the home water (so that it stands where it stands whether or not the dive opens in the nursery, which lays the home water's ruins otherwise)
       F[i * N + j] = s;
-    }
+    } }
     return F;
   };
   const at = (F, x, z) => { const i = ((Math.floor(x / cell) % N) + N) % N, j = ((Math.floor(z / cell) % N) + N) % N; return F[i * N + j] - cell * 0.71; }; // (less the most a point can lie from its cell's middle)
@@ -151,9 +154,9 @@ export function layLandmark(ctx) {
     void yaw; return { lo, hi }; };
   let pickd = null, spots = null; const pick = ctx.pick || 0;
   for (let step = 0; step < L.ease.length && !pickd; step++) {
-    const own = LANDMARKS[kind], E = { ...keep, ...(own.start ? { start: own.start } : {}), ...(own.swarm ? { swarm: own.swarm } : {}), ...L.ease[step] }, F = field(E);
+    const own = LANDMARKS[kind], E = { ...keep, ...(own.start ? { start: own.start } : {}), ...(own.swarm ? { swarm: own.swarm } : {}), ...L.ease[step] }, F = yield* field(E);
     let best = null, most = null; const rank = pick > 0 ? [] : null; // (rank: every clear spot, for a later pick: see `pick` above)
-    for (let cx = L.grid / 2; cx < T; cx += L.grid) for (let cz = L.grid / 2; cz < T; cz += L.grid) {
+    for (let cx = L.grid / 2; cx < T; cx += L.grid) { yield; for (let cz = L.grid / 2; cz < T; cz += L.grid) {
       if (LANDMARKS[kind].behind && wrap(cx - S.x) * wx + wrap(cz - S.z) * wz > 0) continue;
       if (at(F, cx, cz) < 0) continue; // (the middle itself is never clear of what it must be: skip it before turning)
       const yaw = yawAt(cx, cz); let slack = Infinity;
@@ -166,7 +169,7 @@ export function layLandmark(ctx) {
       const score = (LANDMARKS[kind].far ? -1 : 1) * d2(cx, cz, S.x, S.z) + L.slope * (hi - lo);
       if (!best || score < best.score - 1e-9) best = { x: cx, z: cz, yaw, slack, score, lo, hi };
       rank?.push({ x: cx, z: cz, yaw, slack, score, lo, hi });
-    }
+    } }
     if (best && pick > 0) { // the spots in ranked order: the one the rule takes first, then the others by the same score, each kept only `spread` metres from every spot before it (a spot 3 m along is the same place)
       const sep = LANDMARKS[kind].spread || L.grid, kept = [best];
       for (const c of rank.sort((a, b) => a.score - b.score)) if (kept.every((o) => d2(o.x, o.z, c.x, c.z) >= sep)) kept.push(c);
@@ -184,7 +187,8 @@ export function layLandmark(ctx) {
 
 // ---------------------------------------------------------------- what it is made of, in the band: instanced pieces, solids, shapes, its places
 // at: layLandmark's; tones: the band's stone (npc.js stoneOf); drawnY: the bed as drawn
-export function buildLandmark(at, { tones, drawnY, shafts = 0 }) {
+export function buildLandmark(at, o) { return drain(buildLandmarkSteps(at, o)); }
+export function* buildLandmarkSteps(at, { tones, drawnY, shafts = 0 }) {
   const kind = at.kind, M = model(kind), K = LANDMARKS[kind].K, cy = Math.cos(at.yaw), sy = Math.sin(at.yaw);
   const W = (x, z) => [at.x + x * cy + z * sy, at.z - x * sy + z * cy]; // its frame to the band's
   const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), at.yaw);
@@ -192,10 +196,10 @@ export function buildLandmark(at, { tones, drawnY, shafts = 0 }) {
   const pieces = [], solids = [], shapes = [], owned = [];
   const one = (geo, name) => { geo.userData.piece = name; owned.push(geo); pieces.push({ geo, name, items: [{ x: at.x, y: at.y, z: at.z, q: qYaw, s: new THREE.Vector3(1, 1, 1), color: tone(0) }] }); };
   // what lies on the bed outside the plinth or podium follows the bed as it is drawn (each corner by the bed under it)
-  const conform = (geo, from, under = 4) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (Math.hypot(x, z) < from || y > under) continue; const [wx, wz] = W(x, z); p.setY(i, y + drawnY(wx, wz) - at.y); } p.needsUpdate = true; geo.computeBoundingSphere(); return geo; };
+  const conform = function* (geo, from, under = 4) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { if ((i & 1023) === 1023) yield; const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (Math.hypot(x, z) < from || y > under) continue; const [wx, wz] = W(x, z); p.setY(i, y + drawnY(wx, wz) - at.y); } p.needsUpdate = true; geo.computeBoundingSphere(); return geo; };
   const info = { kind, x: at.x, y: at.y, z: at.z, yaw: at.yaw, ground: at.ground };
   if (kind === 'ancestor') {
-    one(conform(M.geo.clone(), K.plinth[0].r + 0.15), 'coiledancestor');
+    one(yield* conform(M.geo.clone(), K.plinth[0].r + 0.15), 'coiledancestor');
     solids.push({ x: at.x, z: at.z, r: K.plinth[0].r, top: at.y + K.plinth.reduce((s, p) => s + p.h, 0) }); // the plinth
     solids.push({ x: at.x, z: at.z, r: K.tower.foot * 0.95, top: at.y + K.tower.height - K.tower.ruin * 0.5 }); // the tower (fluted: its flutes' hollows are 0.93 of its face)
     // the coil: a ball every 0.9 m or so along it, two where it stands taller than it is thick, up to where no fish can swim (world.ceiling)
@@ -234,7 +238,7 @@ export function buildLandmark(at, { tones, drawnY, shafts = 0 }) {
     info.mid = (u) => { const m = P.mid(u), [x, z] = W(m.x, m.z); return { x, z, half: m.half }; };
     info.heart = heartOf(at);
   } else {
-    const geo = conform(M.geo.clone(), K.podium[0][0] + 0.1, 6); one(geo, 'domedtemple');
+    const geo = yield* conform(M.geo.clone(), K.podium[0][0] + 0.1, 6); one(geo, 'domedtemple');
     let top = at.y; K.podium.forEach(([r, h]) => { top += h; solids.push({ x: at.x, z: at.z, r, top }); }); // the three steps
     const floorY = at.y + M.floorY;
     for (let i = 0; i < K.columns; i++) { const a = (i / K.columns) * TAU, [x, z] = W(Math.sin(a) * K.ring, Math.cos(a) * K.ring); solids.push({ x, z, r: K.colR * 1.1, top: K.missing.includes(i) ? floorY + K.colH * 0.18 + 0.2 : floorY + K.colH + 0.2 }); }

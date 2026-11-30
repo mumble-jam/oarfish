@@ -188,7 +188,7 @@ function geometries() {
 }
 
 // game: { safe(): bool, bite(segments, joint, from, kind): bool }
-export function createFoes(scene, world, { seed = 1 } = {}, game) {
+export function createFoes(scene, world, { seed = 1, garden: laid0 } = {}, game) { // (garden: the band's garden plan, when the caller has laid it already: ride.js; the same plan as is laid below)
   const G = geometries(), F = world.floor, T = world.size; // how far across the world is, is the world's to say
   const rand = rng(seed * 31 + world.index * 1013 + 5);
   const rr = (a, b) => a + (b - a) * rand();
@@ -793,7 +793,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   // its kind's keep-clear (OCTOGARDEN.keep, past the garden's own ground) is moved, from a run of numbers of its own (seed * 977 + OCTOGARDEN.seed + 2 +
   // band * 7919), to a spot in the home water clear of it, of the start (20 m), of what places claim and of the rift (world.openSpot's rule, without its
   // run of chance). A hunter already chasing the fish may still follow it in: only where it lives is kept away. `moved` lists what moved, for the tools.
-  const garden = layGarden(world, seed, world.index, shellSpots(world, { seed, floor: world.index, count: world.hall ? 2 : 3 })), moved = [];
+  const garden = laid0 !== undefined ? laid0 : layGarden(world, seed, world.index, shellSpots(world, { seed, floor: world.index, count: world.hall ? 2 : 3 })), moved = [];
   if (garden) {
     const K = OCTOGARDEN.keep, grand = rng((((seed | 0) * 977) + OCTOGARDEN.seed + 2 + world.index * 7919) >>> 0), HW = Math.min(F.home || T, T), s0 = world.spawn;
     const gap = (x, z) => Math.hypot(world.wrap(x - garden.x), world.wrap(z - garden.z)) - garden.R;

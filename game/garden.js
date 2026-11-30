@@ -36,6 +36,7 @@ import { SHELLS } from './shells.js';
 import { createBoard, discMesh, paint, dirty } from './discs.js';
 import { INTERACT, reachOf } from './interact.js';
 import { tonesOf } from './npc.js';
+import { drain } from './steps.js';
 
 export const OCTOGARDEN = {
   seed: 81919, // the run of numbers the garden is laid from: seed * 977 + this. Nothing else draws from it
@@ -150,12 +151,14 @@ export const PLANTS = {
 
 // Where the band's garden is, or null. `w`: the band's world (createWorld). `shells`: [[x, z]] where the band's shells lie (shells.js shellSpots).
 // Returns { x, z, R, facing, dishes: [{ x, z, r, i }], head, hoard, den, ring: [{ x, z, kind, i }], discs: [{ x, z, yaw }], clutter }
-export function layGarden(w, seed, band, shells = []) {
+export function layGarden(w, seed, band, shells = []) { return drain(layGardenSteps(w, seed, band, shells)); }
+// (the same, in slices: ride.js judges the 2nd band ahead with it; steps.js)
+export function* layGardenSteps(w, seed, band, shells = []) {
   if (!w || !w.spawn || !w.goal || (!w.rift && !w.hall)) return null; // (the surface has neither, and no garden)
   const G = OCTOGARDEN, r = rng(((seed | 0) * 977 + G.seed) >>> 0), rr = (a, b) => a + (b - a) * r(), wrap = w.wrap, s0 = w.spawn, size = w.size;
   const goalAngle = Math.atan2(w.goal.x - s0.x, w.goal.z - s0.z), R = G.R, need = R + G.room;
   const far = (x, z, cx, cz, d) => Math.hypot(wrap(x - cx), wrap(z - cz)) > d;
-  const pieces = w.pieces ? w.pieces() : [];
+  const pieces = w.piecesSteps ? yield* w.piecesSteps() : w.pieces ? w.pieces() : []; // (the same list either way)
   const clutter = (x, z) => pieces.reduce((n, p) => n + (Math.hypot(wrap(p.x - x), wrap(p.z - z)) < R ? 1 : 0), 0);
   const common = (x, z) => (w.sites || []).every((s) => far(x, z, s[0], s[1], s[2] + need))
     && (w.solids || []).every((c) => far(x, z, c.x, c.z, c.r + need))
@@ -178,6 +181,7 @@ export function layGarden(w, seed, band, shells = []) {
       && shells.every(([sx, sz]) => far(x, z, sx, sz, need + 2));
     // look over both sectors in a fixed order and then by chance; of the first `pick` spots that are free, the one with the least under it
     for (let t = 0; t < 900 && found.length < 8; t++) {
+      if (t % 40 === 0) yield;
       const sec = G.rel[t % G.rel.length], rel = rr(sec[0], sec[1]), d = rr(G.dist[0], G.dist[1]), x = s0.x + Math.sin(goalAngle + rel) * d, z = s0.z + Math.cos(goalAngle + rel) * d;
       if (free(x, z)) found.push({ x, z, c: clutter(x, z) });
     }
@@ -189,17 +193,17 @@ export function layGarden(w, seed, band, shells = []) {
     const wayLen = Math.hypot(wrap(gx - s0.x), wrap(gz - s0.z)), wx = wrap(gx - s0.x) / wayLen, wz = wrap(gz - s0.z) / wayLen;
     const toWay = (x, z) => { const dx = wrap(x - s0.x), dz = wrap(z - s0.z), t = clamp(dx * wx + dz * wz, 0, wayLen); return Math.hypot(dx - wx * t, dz - wz * t); };
     const spots = []; // the grid, each spot jittered by the garden's own run (drawn whether or not it is used, so the run is the same for every rule)
-    for (let i = 0; i < size / D.grid; i++) for (let j = 0; j < size / D.grid; j++) { const x = (i + 0.5) * D.grid + rr(-1, 1), z = (j + 0.5) * D.grid + rr(-1, 1); spots.push({ x, z, d: Math.hypot(wrap(x - s0.x), wrap(z - s0.z)), ok: common(x, z) }); }
+    for (let i = 0; i < size / D.grid; i++) { yield; for (let j = 0; j < size / D.grid; j++) { const x = (i + 0.5) * D.grid + rr(-1, 1), z = (j + 0.5) * D.grid + rr(-1, 1); spots.push({ x, z, d: Math.hypot(wrap(x - s0.x), wrap(z - s0.z)), ok: common(x, z) }); } }
     for (eased = 0; eased < D.ease.length && !found.length; eased++) {
       const E = { ...D, ...D.ease[eased] };
       const free = (x, z) => (!w.rift || w.rift.in(x, z) < -(need + E.rift)) && far(x, z, gx, gz, E.keeper + need) && far(x, z, s0.x, s0.z, E.start + need)
         && toWay(x, z) > E.way + need && st.every((q) => far(x, z, q.x, q.z, E.station + need)) && (!E.seats || seats.every((q) => far(x, z, q[0], q[1], E.seats + need)))
         && (w.urns || []).every((u) => far(x, z, u.x, u.z, need + 2));
-      found = spots.filter((q) => q.ok && free(q.x, q.z));
+      found = []; for (let k = 0; k < spots.length; k++) { if ((k & 127) === 127) yield; const q = spots[k]; if (q.ok && free(q.x, q.z)) found.push(q); } // (spots.filter, in slices)
     }
     eased--;
     if (!found.length) return null;
-    found.sort((a, b) => b.d - a.d); found = found.slice(0, D.pick).map((q) => ({ ...q, c: clutter(q.x, q.z) })).sort((a, b) => a.c - b.c || b.d - a.d);
+    found.sort((a, b) => b.d - a.d); { const top = []; for (const q of found.slice(0, D.pick)) { top.push({ ...q, c: clutter(q.x, q.z) }); yield; } found = top.sort((a, b) => a.c - b.c || b.d - a.d); }
   }
   const { x, z, c } = found[0], facing = band === 0 ? Math.atan2(s0.x - x, s0.z - z) : Math.atan2(wrap(s0.x - x), wrap(s0.z - z)); // (the first band's as it always was)
   // (from here on the garden's own run is drawn from only for its look: where the garden stands is decided above)
@@ -234,7 +238,7 @@ export function layGarden(w, seed, band, shells = []) {
   plan.hard = [...wall.map((q) => [q.x, q.z, Math.max(q.w, q.d) * 0.55]), [column.x, column.z, 0.6], [stump.x, stump.z, 0.6], [cave.x, cave.z, Math.max(cave.wide, cave.deep) * 0.62], [cave.sherd.x, cave.sherd.z, 0.35],
     ...ring.map((q) => [q.x, q.z, q.size + 0.2]), ...midden.map((q) => [q.x, q.z, 0.2]), ...spine.map((q) => [q.x, q.z, 0.25]), [head.x, head.z, 0.9], [tail.x, tail.z, 0.7], ...discs.map((q) => [q.x, q.z, 0.12])];
   plan.things = [...dishes.map((d) => [d.x, d.z, d.r]), [den.x, den.z, den.r], [hoard.x, hoard.z, hoard.r], [work.x, work.z, 0.5]];
-  plan.plants = layPlants(plan, w, seed, plan.hard, plan.things);
+  yield; plan.plants = yield* layPlantsSteps(plan, w, seed, plan.hard, plan.things);
   return plan;
 }
 
@@ -242,7 +246,8 @@ export function layGarden(w, seed, band, shells = []) {
 // from a run of its own, so it changes nothing else of the garden. `hard`: what of the garden a plant may not stand on ([x, z, r]); `things`: what he
 // uses ([x, z, r]: his dishes, den, hoard, where he works), kept clear of every plant and of anything but a low one near by (`clear`), so no plant
 // hides the chip's thing or the light over it, and none stands in the way of a dish
-export function layPlants(P, w, seed, hard, things) {
+export function layPlants(P, w, seed, hard, things) { return drain(layPlantsSteps(P, w, seed, hard, things)); }
+function* layPlantsSteps(P, w, seed, hard, things) {
   const G = OCTOGARDEN, PL = G.plants, B = PL.bands[clamp(P.band ?? 0, 0, PL.bands.length - 1)], r = rng(((seed | 0) * 977 + G.seed + 1) >>> 0), rr = (a, b) => a + (b - a) * r(), C = PL.clear;
   const ux = Math.cos(P.facing), uz = -Math.sin(P.facing), fx = Math.sin(P.facing), fz = Math.cos(P.facing), wrap = w.wrap || ((d) => d);
   const local = (x, z) => ({ u: (x - P.x) * ux + (z - P.z) * uz, v: (x - P.x) * fx + (z - P.z) * fz });
@@ -263,6 +268,7 @@ export function layPlants(P, w, seed, hard, things) {
   // ---- the band's own, round him: thick at his wall, thinning outward over `reach` metres past it; out of his tidy ground; low in front of the line
   const wild = B.wild, sum = wild.reduce((a, [, wt]) => a + wt, 0), choose = () => { let q = r() * sum; for (const [k, wt] of wild) { q -= wt; if (q <= 0) return k; } return wild[0][0]; };
   for (let t = 0; t < PL.n; t++) {
+    if (t % 24 === 0) yield;
     const a = rr(0, TAU), d = W.r + 0.3 + PL.reach * Math.pow(r(), 1.6), u = den.u + Math.sin(a) * d, v = den.v - Math.cos(a) * d, kind0 = choose(), sz = r(), yaw = rr(0, TAU), pick = r(), keep = r(); // (every try draws the same numbers)
     const past = d - W.r - 0.3, back = v < den.v + 0.5, k = back ? Math.exp(-past / 2.6) : 0.55 * Math.exp(-past / 2.2);
     if (keep > k + 0.08 || inRing(u, v)) continue;

@@ -1,6 +1,7 @@
 // A fingerprint of everything a band is built of, to prove that a change has moved nothing in it: run it before and after, and the lines
 // that must not change must come out the same to the letter.
 //   node tools/digest.mjs [--ref <commit>] [--parts] [seeds] [bands]
+//   node tools/digest.mjs --ahead 1,2,3 1                          the 2nd band built as the page builds it once ride.js has settled its ancestor ahead (ride.js)
 //   node tools/digest.mjs --ref main 1,2,3,777,4242 1,2,3,4        the game as it was at a commit (bands count from 0, as in the code)
 //   node tools/digest.mjs --without hunters 4242 0                   leaves those parts out of the line (the first band's young Tail-biters, since
 //                                                                     58001aa, are in `hunters`; everything else in it must still be the same)
@@ -26,6 +27,7 @@ import crypto from 'node:crypto';
 import { load } from './headless.mjs';
 
 const args = process.argv.slice(2), take = (flag) => { const i = args.indexOf(flag); return i < 0 ? null : args.splice(i, 2)[1]; };
+const ahead = args.includes('--ahead'); if (ahead) args.splice(args.indexOf('--ahead'), 1); // (the 2nd band as the page builds it when ride.js settled its ancestor ahead, in slices: game/ride.js settleAhead)
 const withCurrents = args.includes('--currents'); if (withCurrents) args.splice(args.indexOf('--currents'), 1); // the band as the page lays it with its currents on (currents.js): their plan, and the hunters' homes they move
 const BASIN_AT = new Map(); // (--leave basin with --ref: where this copy lays the basin, seed by seed, so the old copy leaves out the same ground)
 if (args.includes('--leave') && /basin/.test(args[args.indexOf('--leave') + 1] || '') && args.includes('--ref')) { const here = await load(); const ss = (args.filter((a) => /^\d+(,\d+)*$/.test(a))[0] || '4242').split(',').map(Number); for (const sd of ss) { const b = here.build(sd, 2); if (b.world.keeperGround?.basin) BASIN_AT.set(sd, { x: b.world.keeperGround.x, z: b.world.keeperGround.z }); b.world.dispose(); } }
@@ -53,6 +55,7 @@ const plain = (o, skip = []) => Object.fromEntries(Object.entries(o).filter(([k,
 const tried = (fn) => { try { return fn(); } catch (e) { return `could not be made here: ${e.message}`; } };
 
 for (const seed of seeds) for (const band of bands) {
+  if (ahead) { const R = await game.mod('ride.js'); R.forget?.(); const job = game.W.aheadOf?.({ seed, floor: band, nest: null }); if (job) while (!job.step(3)); }
   const { scene, world: w, size, spawn, solids, sites } = game.build(seed, band), r = w.rift, out = {};
   const wrapD = (d) => d - size * Math.round(d / size), skipAt = leave.includes('tables') ? (w.quiet?.sandflat?.tables || []).map((t) => [t.x, t.z]) : [];
   const basin = leave.includes('basin') && band === 2 && w.rift ? (w.keeperGround?.basin ? w.keeperGround : null) : null; // (--leave basin: the Keeper's basin on the 3rd band, the swap of 29 Nov: every piece and instance within 28 m of its middle, his leash and reach and a metre; in the old copy, where there is no basin, the same circle, found with this copy's world)

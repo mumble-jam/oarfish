@@ -6,7 +6,8 @@ import { buildOarfish, PALETTE, stature } from './oarfish.js';
 import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder } from './npc.js';
-import { createWorld, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap } from './world.js';
+import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap } from './world.js';
+import { RIDE } from './ride.js';
 import { LANDMARKS } from './landmarks.js';
 import { createFoes, gradeOf, BITERS } from './foes.js';
 import { createMusic } from './music.js';
@@ -2848,13 +2849,19 @@ export async function start(saved = {}) {
       if (!F.holds || lib.isOpen) return fn(now);
       const dt = Math.min((now - last) / 1000, 0.05); last = now;
       if (F.menus && paused) tick(dt); })); }
+  // the 2nd band's ancestor settled ahead (ride.js settleAhead): a few milliseconds of this frame while the fish is in the 1st band, past the dive's
+  // first seconds, and not while a keeper is fought, the band's title card shows or the idle show runs; entering the band then builds it once
+  function rideAhead() {
+    if (run.floor !== 0 || run.state !== 'play' || run.time < RIDE.ahead.after || titleAside || cardT > 0 || adrift.on) return;
+    aheadOf({ seed: run.seed, floor: 1, calm, nest: null })?.step(RIDE.ahead.slice);
+  }
   renderer.setAnimationLoop((now) => {
     if (light.on && now - last < light.gap) return; // a lighter picture: on a fast screen, every other frame
     const dt = Math.min((now - last) / 1000, 0.05);
     if (!paused && !lib.isOpen && run.state === 'play' && !window.__hold) { session.played += dt; session.frames++; session.clock += Math.min((now - last) / 1000, 0.5); }
     last = now;
     if (lib.isOpen) { if (!window.__hold) lib.frame(dt); return renderer.render(lib.scene, lib.camera); }
-    if (!window.__hold) tick(dt);
+    if (!window.__hold) { tick(dt); rideAhead(); }
     if (still() && owed <= 0 && now > drawUntil && now - drewAt < QUIET.beat * 1000) return; // nothing has moved: what is on the screen stays there
     owed--; drewAt = now; ringsBefore(); renderer.render(scene, camera); ringsAfter(); // (review polish: rings fade in and read two pixels wide)
   });

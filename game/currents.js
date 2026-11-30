@@ -29,6 +29,7 @@
 //   the attempt taken again on 1 m and measures it.
 import * as THREE from 'three';
 import { rng, clamp, lerp } from './geo.js';
+import { drain } from './steps.js';
 
 export const CURRENTS = {
   bands: [1], // which bands have currents (the trial: the 2nd band only, index 1)
@@ -135,7 +136,8 @@ export function makeField(list, size) {
 
 // ------------------------------------------------------------------ laying them out
 // inputs: the world, and what is laid on it outside world.js: { garden (layGarden's plan), shells ([x, z] spots), hooks ([{ x, z }]) }
-export function layCurrents(world, seed, band, { garden = null, shells = [], hooks = [] } = {}, attempt = 0, form = 'simple') {
+export function layCurrents(world, seed, band, extras = {}, attempt = 0, form = 'simple') { return drain(layCurrentsSteps(world, seed, band, extras, attempt, form)); }
+export function* layCurrentsSteps(world, seed, band, { garden = null, shells = [], hooks = [] } = {}, attempt = 0, form = 'simple') {
   const C = CURRENTS, K = C.keep, size = world.size, wrap = world.wrap, rift = world.rift, goal = world.goal, S0 = world.spawn, F = C.form[form];
   const rand = rng(seed * 977 + 70001 + band * 7919 + attempt * 104729 + (form === 'full' ? 5003 : 0)), rr = (a, b) => a + (b - a) * rand(); // (the full form: a run of its own)
   const closed = (t) => t.end === 'lip' || t.end === 'join';
@@ -151,6 +153,7 @@ export function layCurrents(world, seed, band, { garden = null, shells = [], hoo
   for (const u of world.urns || []) keep.push([u.x, u.z, (u.col?.r || 1) + K.urn]);
   for (const sc of world.schools || []) if (sc.hx !== undefined) keep.push([sc.hx, sc.hz, (sc.r || 4) + (sc.ball || 1) + K.swarm]);
   for (const h of hooks) keep.push([h.x, h.z, K.hook]);
+  yield;
   const blocked = (x, z, r, lip = false) => { for (const [kx, kz, kr] of keep) { const dx = wrap(x - kx), dz = wrap(z - kz); if (dx * dx + dz * dz < (kr + r) * (kr + r)) return true; }
     return !lip && rift.in(x, z) > -(r + K.rift); }; // (lip: a stream's own line may run on to the rift's edge, and pours over it)
   // what has been laid, and a grid (2 m) of how far each cell is from the nearest of it, past its bank (springs: past its ring), to 18 m out:
@@ -188,7 +191,7 @@ export function layCurrents(world, seed, band, { garden = null, shells = [], hoo
   }
   const thin = (pts) => pts.filter((p, i) => i % 3 === 0 || i === pts.length - 1); // a point every 4.5 m is line enough
   const phi = (x, z) => down(x, z).d;
-  const spot = (lo, hi, r, n = 400) => { for (let i = 0; i < n; i++) { const x = rr(0, size), z = rr(0, size), f = phi(x, z);
+  const spot = function* (lo, hi, r, n = 400) { for (let i = 0; i < n; i++) { if ((i & 63) === 63) yield; const x = rr(0, size), z = rr(0, size), f = phi(x, z);
     if (f < lo || f > hi || blocked(x, z, r) || clearOf(x, z, r) < C.gap) continue; return [x, z]; } return null; };
 
   // A stream is routed from its head to the rift's lip through the free water on a 2 m grid: every step goes DOWN toward the rift (its distance
@@ -198,22 +201,23 @@ export function layCurrents(world, seed, band, { garden = null, shells = [], hoo
   // the band's own grids, the same for every attempt at it (kept on the world): the distance down to the rift, how far along it, how far in it, room from what is kept clear
   const G0 = (world.__currentGrids ??= new Map()), gk = `${band}|${keep.length}`;
   if (!G0.has(gk)) { const PHI = new Float32Array(GN * GN), UU = new Float32Array(GN * GN), IN = new Float32Array(GN * GN), KEPT = new Float32Array(GN * GN).fill(Infinity);
-    for (let c = 0; c < GN * GN; c++) { const [x, z] = cellXZ(c); PHI[c] = down(x, z).d; UU[c] = wrap(x - rift.x) * rift.tx + wrap(z - rift.z) * rift.tz; IN[c] = rift.in(x, z);
+    for (let c = 0; c < GN * GN; c++) { if ((c & 31) === 0) yield; const [x, z] = cellXZ(c); PHI[c] = down(x, z).d; UU[c] = wrap(x - rift.x) * rift.tx + wrap(z - rift.z) * rift.tz; IN[c] = rift.in(x, z);
       for (const [kx, kz, kr] of keep) KEPT[c] = Math.min(KEPT[c], Math.hypot(wrap(x - kx), wrap(z - kz)) - kr); }
     G0.set(gk, { PHI, UU, IN, KEPT }); }
-  const { PHI, UU, IN, KEPT } = G0.get(gk);
+  const { PHI, UU, IN, KEPT } = G0.get(gk); yield;
   // a heap of cells by time, in typed arrays (a route is searched many times an attempt)
-  const HV = new Float64Array(GN * GN * 8), HC = new Int32Array(GN * GN * 8); let HN = 0;
+  const HV = new Float64Array(GN * GN * 8), HC = new Int32Array(GN * GN * 8); let HN = 0; yield;
   const hpush = (c, v) => { let i = HN++; HV[i] = v; HC[i] = c; while (i > 0) { const p = (i - 1) >> 1; if (HV[p] <= HV[i]) break; const tv = HV[p], tc = HC[p]; HV[p] = HV[i]; HC[p] = HC[i]; HV[i] = tv; HC[i] = tc; i = p; } };
   const hpop = () => { const c = HC[0], v = HV[0]; HN--; if (HN > 0) { HV[0] = HV[HN]; HC[0] = HC[HN]; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < HN && HV[l] < HV[m]) m = l; if (r < HN && HV[r] < HV[m]) m = r; if (m === i) break; const tv = HV[m], tc = HC[m]; HV[m] = HV[i]; HC[m] = HC[i]; HV[i] = tv; HC[i] = tc; i = m; } } hpop.v = v; return c; };
   const sideOf = (x, z) => { const dx = wrap(x - rift.x), dz = wrap(z - rift.z), u = clamp(dx * rift.tx + dz * rift.tz, -rift.half, rift.half); return Math.sign(dx * rift.nx + dz * rift.nz - rift.mid(u)) || 1; }; // (the rift wanders: its middle line is mid(u) off its frame)
-  function route(x, z, half, u0, u1, from = null, toSide = null, sib = null) { // sib: an arm of the same spring, which this one may not join (it would close no ground)
-    let DJ = DIST; if (sib || (F.closed && laid.some((c) => c.kind === 'spring'))) { DJ = new Float32Array(GN * GN).fill(99); for (const c of laid) if (c !== sib && c.kind !== 'spring' && c.stamp) for (let k = 0; k < DJ.length; k++) if (c.stamp[k] < DJ[k]) DJ[k] = c.stamp[k]; } // (full: nothing joins the bonus spring's ring: it would run weak water in across it)
-    const side = toSide ?? sideOf(x, z), t = new Float64Array(GN * GN).fill(Infinity), prev = new Int32Array(GN * GN).fill(-1); HN = 0;
+  function* route(x, z, half, u0, u1, from = null, toSide = null, sib = null) { // sib: an arm of the same spring, which this one may not join (it would close no ground)
+    yield; let DJ = DIST; if (sib || (F.closed && laid.some((c) => c.kind === 'spring'))) { DJ = new Float32Array(GN * GN).fill(99); for (const c of laid) { yield; if (c !== sib && c.kind !== 'spring' && c.stamp) for (let k = 0; k < DJ.length; k++) if (c.stamp[k] < DJ[k]) DJ[k] = c.stamp[k]; } } // (full: nothing joins the bonus spring's ring: it would run weak water in across it)
+    yield; const side = toSide ?? sideOf(x, z), t = new Float64Array(GN * GN).fill(Infinity), prev = new Int32Array(GN * GN).fill(-1); HN = 0;
     const push = hpush;
     const ix = ((Math.floor(x / 2) % GN) + GN) % GN, iz = ((Math.floor(z / 2) % GN) + GN) % GN, c0 = iz * GN + ix;
-    t[c0] = 0; push(c0, 0); let goal = -1, bestC = c0, joined = false;
+    t[c0] = 0; push(c0, 0); let goal = -1, bestC = c0, joined = false, tick = 0;
     while (HN > 0) {
+      if (++tick === 150) { tick = 0; yield; }
       const c = hpop(), v = hpop.v; if (v > t[c]) continue;
       if (IN[c] > -C.lip - 1.5 && IN[c] <= -C.lip + 0.5 && UU[c] >= u0 && UU[c] <= u1 && Math.abs(UU[c]) <= rift.half - C.tip && sideOf(...cellXZ(c)) === side) { goal = c; break; }
       if (v > 16 && DJ[c] < half + F.joinAt && PHI[c] < PHI[c0] - 12) { goal = c; joined = true; break; } // it runs into another current, and joins it (a confluence: it closes the ground between)
@@ -252,14 +256,14 @@ export function layCurrents(world, seed, band, { garden = null, shells = [], hoo
   // (2) the bonus spring: strong, its ring of water welling up out of the bed, a strong tail from it toward the rift (the full form lays it first:
   // it wants the most room, and with five ridge springs down first there was often none left for it)
   const SP = C.spring; let wants = 0;
-  function laySpring() { wants = C.strong.wants[0] + Math.floor(rand() * (C.strong.wants[1] - C.strong.wants[0] + 1));
-  { const at = spot(30, 76, SP.r1 + SP.clear, 1500);
+  function* laySpring() { wants = C.strong.wants[0] + Math.floor(rand() * (C.strong.wants[1] - C.strong.wants[0] + 1));
+  { const at = yield* spot(30, 76, SP.r1 + SP.clear, 1500);
     if (at) {
       const s = { id: 'spring', kind: 'spring', tier: 'strong', U: C.strong.U, x: at[0], z: at[1], r0: SP.r0, r1: SP.r1, wants, bonus: true };
       laid.push(s);
       const g = down(s.x, s.z), H = C.strong.half, x0 = s.x + g.ux * (SP.r1 - 2), z0 = s.z + g.uz * (SP.r1 - 2);
       if (F.tailTo) { // (full) routed on down to the rift's lip, or into another current: spring and tail are one strong wall from the spring to the rift
-        const t = route(x0, z0, H, -(rift.half + 1), rift.half + 1, s);
+        const t = yield* route(x0, z0, H, -(rift.half + 1), rift.half + 1, s);
         if (closed(t) && t.L >= C.tail[0]) laid.push({ id: 'tail', kind: 'stream', tier: 'strong', U: C.strong.U, half: H, wants, pts: thin(t.pts), from: s, end: t.end });
       } else {
         const t = trace(x0, z0, g.ux, g.uz, H, { most: rr(...C.tail), from: s });
@@ -273,12 +277,13 @@ export function layCurrents(world, seed, band, { garden = null, shells = [], hoo
   // short way, and it wants the oars, a sprint and the length the bonus spring wants; a shorter fish is swept down it; round its head is the long,
   // safe way (the proof holds that a way round is there). It also holds hunters out at its edge, as all strong water does: an escape from a pack.
   // Laid straight after the bonus spring, before the ridge springs take the room.
-  function layReach() {
+  function* layReach() {
     if (!F.reach || !wants) return;
     const goals = [...(world.schools || []).filter((sc) => sc.hx !== undefined && !sc.bloom).map((sc) => [sc.hx, sc.hz]), ...(garden ? [[garden.x, garden.z]] : []), ...(world.react?.stations || []).map((st) => [st.x, st.z])];
     for (let a = 0; a < 40 && goals.length; a++) {
-      const half = C.strong.half, at = spot(34, 74, half + 1, 60); if (!at) continue; // a head anywhere on the upper slopes; then which way from the start it crosses
-      const t = route(at[0], at[1], half, -(rift.half + 1), rift.half + 1); if (!closed(t) || t.L < 30) continue;
+      yield;
+      const half = C.strong.half, at = yield* spot(34, 74, half + 1, 60); if (!at) continue; // a head anywhere on the upper slopes; then which way from the start it crosses
+      const t = yield* route(at[0], at[1], half, -(rift.half + 1), rift.half + 1); if (!closed(t) || t.L < 30) continue;
       let pick = null;
       for (const [px, pz] of goals) { const dx = wrap(px - S0.x), dz = wrap(pz - S0.z), L = Math.hypot(dx, dz); if (L < F.reach[0] || L > F.reach[1]) continue;
         let near = Infinity, along = 0, run = 0; for (let i = 0; i < t.pts.length; i++) { const [qx, qz] = t.pts[i]; if (i) run += Math.hypot(qx - t.pts[i - 1][0], qz - t.pts[i - 1][1]);
@@ -289,16 +294,17 @@ export function layCurrents(world, seed, band, { garden = null, shells = [], hoo
       laid.push({ id: 'reach', kind: 'stream', tier: 'strong', U: C.strong.U, half, wants, pts: thin(t.pts), end: t.end, across: [px, pz] }); break;
     }
   }
-  if (F.springFirst) { laySpring(); layReach(); }
+  if (F.springFirst) { yield* laySpring(); yield* layReach(); }
   // (1) ridge springs: water rising on the watershed, the line farthest from the rift, one arm running down each face of it to the lip. Each
   // is a cut from the rift round the band and back to the rift: with two or three of them the band falls into zones that are left only by
   // crossing a current (with the water, so drifted toward the rift) or over the rift itself.
   const top = Math.max(...PHI), ridges = F.ridges[0] + Math.floor(rand() * (F.ridges[1] - F.ridges[0] + 1)), tops = [];
   for (let a = 0; a < 60 && tops.length < ridges; a++) {
-    const at = spot(top - F.top, top + 1, 2, 300); if (!at) break;
+    yield;
+    const at = yield* spot(top - F.top, top + 1, 2, 300); if (!at) break;
     if (tops.some((q) => Math.hypot(wrap(q[0] - at[0]), wrap(q[1] - at[1])) < F.apart)) continue;
     const uv = uOf(at[0], at[1]), lo = uv < 0, src = { id: `ridge${tops.length}`, kind: 'vent', x: at[0], z: at[1] }, got = [];
-    for (const sd of [1, -1]) { if (F.closed && sd < 0 && !got.length) break; const half = rr(...C.weak.half), t = route(at[0], at[1], half, lo ? -H : -H, lo ? H : H, src, sd, F.closed ? got[0] || null : null);
+    for (const sd of [1, -1]) { if (F.closed && sd < 0 && !got.length) break; const half = rr(...C.weak.half), t = yield* route(at[0], at[1], half, lo ? -H : -H, lo ? H : H, src, sd, F.closed ? got[0] || null : null);
       if (t.L >= C.least && (t.end === 'lip' || (F.closed && t.end === 'join'))) { const a = { id: `${src.id}${sd > 0 ? 'a' : 'b'}`, kind: 'stream', tier: 'weak', U: C.weak.U, half, pts: thin(t.pts), from: src, end: t.end }; got.push(a); laid.push(a); } } // (full: an arm may close on another current, as a V spring's do)
     if (got.length === 2) tops.push(at); else for (const a of got) laid.splice(laid.indexOf(a), 1); // (each arm is laid as it is routed, so the next keeps off it)
   }
@@ -307,33 +313,36 @@ export function layCurrents(world, seed, band, { garden = null, shells = [], hoo
   for (const e of [-1, 1]) {
     if (rand() > C.ends) continue;
     for (let a = 0; a < 14; a++) {
+      yield;
       const d = rift.half + rr(12, 24), j = rr(-8, 8), x = rift.x + rift.tx * d * e + rift.nx * j, z = rift.z + rift.tz * d * e + rift.nz * j;
       if (blocked(x, z, 2) || clearOf(x, z, 2) < C.gap) continue;
       const src = { id: `end${e > 0 ? 'R' : 'L'}`, kind: 'vent', x, z }, got = [], lo = Math.max(U0, rift.half - 18), hi = rift.half - C.tip;
-      for (const sd of [1, -1]) { const half = rr(...C.weak.half), t = route(x, z, half, e > 0 ? lo : -hi, e > 0 ? hi : -lo, src, sd);
+      for (const sd of [1, -1]) { const half = rr(...C.weak.half), t = yield* route(x, z, half, e > 0 ? lo : -hi, e > 0 ? hi : -lo, src, sd);
         if (t.L >= 14 && t.end === 'lip') { const a = { id: `${src.id}${sd > 0 ? 'a' : 'b'}`, kind: 'stream', tier: 'weak', U: C.weak.U, half, pts: thin(t.pts), from: src, end: t.end }; got.push(a); laid.push(a); } }
       if (got.length === 2) break; for (const a of got) laid.splice(laid.indexOf(a), 1);
     }
   }
-  if (!F.springFirst) laySpring();
+  if (!F.springFirst) yield* laySpring();
   // (2b) the trunk: a weak stream rising beside the start, running toward the rift
   { const g = down(S0.x, S0.z), side = rand() < 0.5 ? -1 : 1;
     for (let i = 0; i < 30; i++) {
+      yield;
       const off = rr(19, 25), back = rr(-8, 6), x = S0.x - g.uz * side * off + g.ux * back, z = S0.z + g.ux * side * off + g.uz * back, half = rr(...C.weak.half);
       if (blocked(x, z, half) || clearOf(x, z, half) < C.gap) continue;
-      const t = route(x, z, half, -H, H); if (t.L < 30 || (F.trunkClosed && !closed(t))) continue; // (full: it must reach the lip or another current: it is the ride)
+      const t = yield* route(x, z, half, -H, H); if (t.L < 30 || (F.trunkClosed && !closed(t))) continue; // (full: it must reach the lip or another current: it is the ride)
       laid.push({ id: 'trunk', kind: 'stream', tier: 'weak', U: C.weak.U, half, pts: thin(t.pts), end: t.end }); break;
     }
   }
   // (3) springs with two weak arms each, one to each side of where it rises
   const arms = F.arms[0] + Math.floor(rand() * (F.arms[1] - F.arms[0] + 1));
   for (let a = 0, made = 0; a < (F.closed ? 120 : 60) && made < arms; a++) {
-    const at = F.closed ? spot(28, 76, 5) : spot(40, 72, 5); if (!at) break;
+    yield;
+    const at = F.closed ? yield* spot(28, 76, 5) : yield* spot(40, 72, 5); if (!at) break;
     const uv = clamp(uOf(at[0], at[1]), -H, H), uc = clamp(uv, -H + 12, H - 12), src = { id: `vent${made}`, kind: 'vent', x: at[0], z: at[1] }, got = [];
     let ua = uc - rr(16, 34), ub = uc + rr(16, 34); if (ua > -U0 && ua < U0) ua = -rr(U0, H); if (ub > -U0 && ub < U0) ub = rr(U0, H); ua = clamp(ua, -H, H); ub = clamp(ub, -H, H);
     if (Math.abs(ua - ub) < 14) continue;
     for (const [u, sd] of [[ua, 'a'], [ub, 'b']]) { if (F.closed && sd === 'b' && !got.length) break; // (full: the first arm did not close: the spring is given up)
-      const half = rr(...C.weak.half), sib = F.closed ? got[0] || null : null, t = sd === 'a' ? route(at[0], at[1], half, -H, uc - 8, src, null, sib) : route(at[0], at[1], half, uc + 8, H, src, null, sib);
+      const half = rr(...C.weak.half), sib = F.closed ? got[0] || null : null, t = sd === 'a' ? yield* route(at[0], at[1], half, -H, uc - 8, src, null, sib) : yield* route(at[0], at[1], half, uc + 8, H, src, null, sib);
       if (t.L >= F.least && (!F.closed || closed(t))) { const a = { id: `arm${made}${sd}`, kind: 'stream', tier: 'weak', U: C.weak.U, half, pts: thin(t.pts), from: src, end: t.end }; got.push(a); laid.push(a); } }
     if (got.length === 2) made++; else for (const a of got) laid.splice(laid.indexOf(a), 1);
   }
@@ -341,19 +350,21 @@ export function layCurrents(world, seed, band, { garden = null, shells = [], hoo
   // over the lip. Parent, branch and what it joins close the ground between them: each fork cuts a zone in two (the arms of a V close only a wedge)
   const forks = F.forks ? F.forks[0] + Math.floor(rand() * (F.forks[1] - F.forks[0] + 1)) : 0;
   for (let a = 0, made = 0; a < 40 && made < forks; a++) {
+    yield;
     const ps = laid.filter((c) => c.kind === 'stream' && c.tier === 'weak' && c.pts.length > 4); if (!ps.length) break;
     const par = ps[Math.floor(rand() * ps.length)], L = par.pts.length, i = Math.max(1, Math.min(L - 3, Math.floor(rr(0.2, 0.65) * L))), [ax, az] = par.pts[i], [bx, bz] = par.pts[i + 1], l = Math.hypot(bx - ax, bz - az) || 1;
     const sd = rand() < 0.5 ? -1 : 1, half = rr(...C.weak.half), off = par.half + half * 0.5, x = ax + ((bz - az) / l) * sd * off, z = az - ((bx - ax) / l) * sd * off;
     if (blocked(x, z, half, true) || rift.in(x, z) > -(half + 6)) continue;
-    const t = route(x, z, half, -H, H, par, null, par);
+    const t = yield* route(x, z, half, -H, H, par, null, par);
     if (t.L < F.least || !closed(t)) continue;
     laid.push({ id: `fork${made}`, kind: 'stream', tier: 'weak', U: C.weak.U, half, pts: thin([[ax, az], ...t.pts]), from: par, end: t.end }); made++;
   }
   // (4) lone weak streams
   const lone = F.lone[0] + Math.floor(rand() * (F.lone[1] - F.lone[0] + 1));
   for (let a = 0, made = 0; a < 40 && made < lone; a++) {
-    const at = spot(32, 72, 5); if (!at) break;
-    const half = rr(...C.weak.half), t = route(at[0], at[1], half, -H, H); if (t.L < C.least) continue;
+    yield;
+    const at = yield* spot(32, 72, 5); if (!at) break;
+    const half = rr(...C.weak.half), t = yield* route(at[0], at[1], half, -H, H); if (t.L < C.least) continue;
     laid.push({ id: `lone${made}`, kind: 'stream', tier: 'weak', U: C.weak.U, half, pts: thin(t.pts), end: t.end }); made++;
   }
   const list = laid.filter((c) => c.kind === 'stream' || c.kind === 'spring');
@@ -424,18 +435,19 @@ export function zonesOf(plan, world, { cell = 2, least = 150 } = {}) {
 // steering against the drift across it. Length does not enter (f): without strong water, length changes nothing.
 export const SPEED = { plain: 3.3, sprint: 6.4, oars: 3.3 * 2.15, oarsSprint: 6.4 * 2.15, oarsFive: 3.3 * 1.75 }; // rig.js SPEED, main.js OARS: five voices and eight drive
 export const MIN_SEGS = 4;
-export function flowGrid(plan, world, cell = 1) {
+export function flowGrid(plan, world, cell = 1) { return drain(flowGridSteps(plan, world, cell)); }
+function* flowGridSteps(plan, world, cell = 1) {
   const N = Math.round(world.size / cell), f = plan.field, U = new Float32Array(N * N * 2), K = new Float32Array(N * N), T = new Uint8Array(N * N), wall = new Uint8Array(N * N), rift = new Uint8Array(N * N), o = {};
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  for (let j = 0; j < N; j++) { for (let i = 0; i < N; i++) { if ((i & 15) === 0) yield;
     const x = (i + 0.5) * cell, z = (j + 0.5) * cell, w = f.at(x, z, o), c = j * N + i;
     U[c * 2] = w.x; U[c * 2 + 1] = w.z; K[c] = w.k; T[c] = w.tier === 'strong' ? 2 : w.tier ? 1 : 0;
     const R = world.rift.in(x, z) > -4 || Math.hypot(world.wrap(x - world.goal.x), world.wrap(z - world.goal.z)) < 20; rift[c] = R ? 1 : 0;
     wall[c] = (w.inside || w.k > 0.08 ? 1 : 0) | (R ? 2 : 0);
-  }
+  } }
   const NB = [[1, 0], [1, 1], [2, 1], ...(cell <= 1 ? [[3, 1], [3, 2]] : [])].flatMap(([a, b]) => { const q = []; for (const [p, r] of [[a, b], [b, a]]) for (const sx of [1, -1]) for (const sz of [1, -1]) q.push([p * sx, r * sz]); return q; })
     .filter((v, i, A) => A.findIndex((w) => w[0] === v[0] && w[1] === v[1]) === i).map(([a, b]) => { const l = Math.hypot(a, b); return [a, b, a / l, b / l, l]; });
   const NK = NB.length, NX = new Int32Array(N * N * NK), MX = new Int32Array(N * N * NK), BX = new Int32Array(N * N * NK), BM = new Int32Array(N * N * NK); // each cell's neighbours, and the cell halfway, forward and back
-  for (let c = 0; c < N * N; c++) { const i = c % N, j = (c - i) / N; for (let k = 0; k < NK; k++) { const [a, b] = NB[k], at = (p, q) => (((j + q) % N + N) % N) * N + (((i + p) % N + N) % N);
+  for (let c = 0; c < N * N; c++) { if ((c & 15) === 0) yield; const i = c % N, j = (c - i) / N; for (let k = 0; k < NK; k++) { const [a, b] = NB[k], at = (p, q) => (((j + q) % N + N) % N) * N + (((i + p) % N + N) % N);
     NX[c * NK + k] = at(a, b); MX[c * NK + k] = at(Math.trunc(a / 2), Math.trunc(b / 2)); BX[c * NK + k] = at(-a, -b); BM[c * NK + k] = at(-Math.trunc(a / 2), -Math.trunc(b / 2)); } }
   return { N, cell, U, K, T, wall, rift, NB, NK, NX, MX, BX, BM, idx: (x, z) => { const i = ((Math.floor(x / cell) % N) + N) % N, j = ((Math.floor(z / cell) % N) + N) % N; return j * N + i; }, at: (c) => [((c % N) + 0.5) * cell, (Math.floor(c / N) + 0.5) * cell] };
 }
@@ -451,10 +463,13 @@ function heap() { let V = new Float64Array(1024), C = new Int32Array(1024), n = 
     pop() { const c = C[0], v = V[0]; n--; if (n > 0) { V[0] = V[n]; C[0] = C[n]; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < n && V[l] < V[m]) m = l; if (r < n && V[r] < V[m]) m = r; if (m === i) break; const tv = V[m], tc = C[m]; V[m] = V[i]; C[m] = C[i]; V[i] = tv; C[i] = tc; i = m; } } this.v = v; return c; } }; }
 // quickest times from a set of cells (Dijkstra, forward) or, with back, to a set of cells from every cell (the moves run backwards).
 // o: { s (own speed), grip, noStrong (never into strong water; back: nor out of it), flow (false: still water), block (cells not to be entered) }
-export function reach(G, from, o, back = false) {
+export function reach(G, from, o, back = false) { return drain(reachSteps(G, from, o, back)); }
+export function* reachSteps(G, from, o, back = false) {
   const { N, U, T, NB, NK } = G, t = new Float64Array(N * N).fill(Infinity), H = heap(), still = o.flow === false, bl = o.block, TO = back ? G.BX : G.NX, MID = back ? G.BM : G.MX, grip = o.grip ?? 1, s = o.s;
   for (const c of from) { t[c] = 0; H.push(c, 0); }
+  let tick = 0;
   while (H.n) {
+    if (++tick === 100) { tick = 0; yield; }
     const c0 = H.pop(), v = H.v; if (v > t[c0]) continue;
     for (let k = 0; k < NK; k++) {
       const nb = NB[k], dx = nb[2], dz = nb[3], l = nb[4], o2 = TO[c0 * NK + k], m = MID[c0 * NK + k];
@@ -472,12 +487,15 @@ export function reach(G, from, o, back = false) {
   return t;
 }
 export const backTimes = (G, to, o) => reach(G, to, o, true);
-export function zonesG(G, least = 150) {
+const backSteps = (G, to, o) => reachSteps(G, to, o, true);
+export function zonesG(G, least = 150) { return drain(zonesGSteps(G, least)); }
+function* zonesGSteps(G, least = 150) {
   const { N, wall } = G, lab = new Int32Array(N * N).fill(-1), list = [];
   for (let c0 = 0; c0 < N * N; c0++) {
+    if ((c0 & 4095) === 0) yield;
     if (wall[c0] || lab[c0] >= 0) continue;
     const q = [c0], cells = []; lab[c0] = list.length;
-    while (q.length) { const c = q.pop(); cells.push(c); const i = c % N, j = (c - i) / N;
+    while (q.length) { if ((cells.length & 511) === 511) yield; const c = q.pop(); cells.push(c); const i = c % N, j = (c - i) / N;
       for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = (((j + b) % N + N) % N) * N + (((i + a) % N + N) % N); if (!wall[n] && lab[n] < 0) { lab[n] = list.length; q.push(n); } } }
     list.push(cells);
   }
@@ -494,20 +512,21 @@ export function needs(world, { garden = null } = {}) {
 const cellsNear = (G, world, x, z, r) => { const out = [], R = Math.ceil(r / G.cell) + 1, ci = Math.floor(x / G.cell), cj = Math.floor(z / G.cell);
   for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) { const c = G.idx((ci + di + 0.5) * G.cell, (cj + dj + 0.5) * G.cell), [cx, cz] = G.at(c); if (Math.hypot(world.wrap(cx - x), world.wrap(cz - z)) <= r) out.push(c); }
   if (!out.length) out.push(G.idx(x, z)); return out; };
-export function prove(plan, world, { cell = 1, extras = {}, G = null, spring = cell <= 1 } = {}) { // spring: prove (d) (on a 2 m grid the ring's 7 m of strong water is
+export function prove(plan, world, opts = {}) { return drain(proveSteps(plan, world, opts)); }
+export function* proveSteps(plan, world, { cell = 1, extras = {}, G = null, spring = cell <= 1 } = {}) { // spring: prove (d) (on a 2 m grid the ring's 7 m of strong water is
   // too few cells to hold a fish out, so the page leaves the bonus spring's ring and eye to the 1 m proof, which holds them in every world: they are
   // one shape, the same in every world; the page proves everything outside the ring)
-  G ??= flowGrid(plan, world, cell); const S0 = world.spawn, start = [G.idx(S0.x, S0.z)], fail = [], NN = G.N * G.N;
+  G ??= yield* flowGridSteps(plan, world, cell); const S0 = world.spawn, start = [G.idx(S0.x, S0.z)], fail = [], NN = G.N * G.N;
   const riftCells = []; for (let c = 0; c < NN; c++) if (G.rift[c]) riftCells.push(c);
-  const Z = zonesG(G), startZone = Z.lab[start[0]], home = []; for (let c = 0; c < NN; c++) if (Z.lab[c] === startZone) home.push(c);
+  const Z = yield* zonesGSteps(G), startZone = Z.lab[start[0]], home = []; for (let c = 0; c < NN; c++) if (Z.lab[c] === startZone) home.push(c);
   if (startZone < 0) fail.push('the start lies in a current');
   const best = (t, cs) => { let m = Infinity; for (const c of cs) if (t[c] < m) m = t[c]; return m; };
   // (a) the rift at a plain swim, no strong water
-  const a = reach(G, start, { s: SPEED.plain, noStrong: true }), ta = best(a, riftCells);
+  const a = yield* reachSteps(G, start, { s: SPEED.plain, noStrong: true }), ta = best(a, riftCells);
   if (!isFinite(ta)) fail.push('(a) the rift cannot be reached at a plain swim without strong water');
   // (b)+(c): everything the shortest fish can get into, at its best; then back to the start's zone at a plain swim (searched backwards from home)
-  const into = reach(G, start, { s: SPEED.oarsSprint, grip: CURRENTS.strong.short });
-  const back = backTimes(G, home, { s: SPEED.plain, noStrong: true }), backAny = backTimes(G, home, { s: SPEED.plain });
+  const into = yield* reachSteps(G, start, { s: SPEED.oarsSprint, grip: CURRENTS.strong.short });
+  const back = yield* backSteps(G, home, { s: SPEED.plain, noStrong: true }), backAny = yield* backSteps(G, home, { s: SPEED.plain });
   let trapped = 0, needStrong = 0, firstTrap = null;
   const sp0 = plan.spring, inRing = (c) => { if (spring || !sp0) return false; const [x, z] = G.at(c); return Math.hypot(world.wrap(x - sp0.x), world.wrap(z - sp0.z)) < sp0.r1 + 1; };
   for (let c = 0; c < NN; c++) { if (!isFinite(into[c]) || inRing(c)) continue;
@@ -520,7 +539,7 @@ export function prove(plan, world, { cell = 1, extras = {}, G = null, spring = c
   if (!plan.spring) fail.push('(d) no bonus spring was laid');
   else if (spring) {
     const sp = plan.spring, eye = cellsNear(G, world, sp.x, sp.z, sp.r0 - 1.2);
-    const long = best(reach(G, start, { s: SPEED.oarsSprint, grip: 1 }), eye), short = best(into, eye), sprint = best(reach(G, start, { s: SPEED.sprint, grip: 1 }), eye), oars = best(reach(G, start, { s: SPEED.oars, grip: 1 }), eye);
+    const long = best(yield* reachSteps(G, start, { s: SPEED.oarsSprint, grip: 1 }), eye), short = best(into, eye), sprint = best(yield* reachSteps(G, start, { s: SPEED.sprint, grip: 1 }), eye), oars = best(yield* reachSteps(G, start, { s: SPEED.oars, grip: 1 }), eye);
     const out = best(backAny, eye); // (out of the eye is through the ring: with the water)
     d = { long, short, sprint, oars, out };
     if (!isFinite(long)) fail.push('(d) the eye cannot be reached even by a long fish with the oars and a sprint');
@@ -543,10 +562,11 @@ export function prove(plan, world, { cell = 1, extras = {}, G = null, spring = c
 //     carries a fish from there to the rift in `ride.gain` of the time a plain swim in still water takes (swim to its head, then go with the water);
 //   a crossing: from the start to each place the dive goes to (those above, the bonus spring, the band's keeper), the straight way (currents
 //     crossed) against the way round (no current entered: over the rift is allowed); `save` metres, Infinity where no way round exists.
-export function routes(plan, world, G, extras = {}) {
+export function routes(plan, world, G, extras = {}) { return drain(routesSteps(plan, world, G, extras)); }
+function* routesSteps(plan, world, G, extras = {}) {
   const S0 = world.spawn, places = [{ name: 'the start', kind: 'start', x: S0.x, z: S0.z }, ...needs(world, extras).filter((p) => p.kind !== 'keeper')], R = CURRENTS.ride;
   const riftCells = []; for (let c = 0; c < G.N * G.N; c++) if (G.rift[c]) riftCells.push(c);
-  const tf = backTimes(G, riftCells, { s: SPEED.plain }), ts = backTimes(G, riftCells, { s: SPEED.plain, flow: false }), rides = [];
+  const tf = yield* backSteps(G, riftCells, { s: SPEED.plain }), ts = yield* backSteps(G, riftCells, { s: SPEED.plain, flow: false }), rides = [];
   for (const c of plan.list) {
     if (c.kind !== 'stream' || !(c.end === 'lip' || c.end === 'join' || c.id === 'tail')) continue;
     const [hx, hz] = c.pts[Math.min(1, c.pts.length - 1)];
@@ -557,9 +577,9 @@ export function routes(plan, world, G, extras = {}) {
   }
   const start = [G.idx(S0.x, S0.z)], cur = new Uint8Array(G.N * G.N), strong = new Uint8Array(G.N * G.N);
   for (let c = 0; c < cur.length; c++) { cur[c] = G.wall[c] & 1; strong[c] = G.T[c] === 2 && G.K[c] > 0.08 ? 1 : 0; }
-  const free = reach(G, start, { s: 1, flow: false }), round = reach(G, start, { s: 1, flow: false, block: cur }), roundS = reach(G, start, { s: 1, flow: false, block: strong });
+  const free = yield* reachSteps(G, start, { s: 1, flow: false }), round = yield* reachSteps(G, start, { s: 1, flow: false, block: cur }), roundS = yield* reachSteps(G, start, { s: 1, flow: false, block: strong });
   const to = [...places.filter((p) => p.kind !== 'start'), ...(plan.spring ? [{ name: 'the bonus spring', kind: 'bonus', x: plan.spring.x, z: plan.spring.z }] : []), { name: 'the band’s keeper', kind: 'keeper', x: world.goal.x, z: world.goal.z }];
-  const crossings = to.map((p) => { const c = G.idx(p.x, p.z), cross = free[c], r = round[c], rs = roundS[c];
+  yield; const crossings = to.map((p) => { const c = G.idx(p.x, p.z), cross = free[c], r = round[c], rs = roundS[c];
     // where the straight way meets moving water: walked from the start in half-metre steps
     const dx = world.wrap(p.x - S0.x), dz = world.wrap(p.z - S0.z), L = Math.hypot(dx, dz) || 1; let at = null, tier = null, id = null;
     for (let s = 0; s < L; s += 0.5) { const x = S0.x + (dx / L) * s, z = S0.z + (dz / L) * s, w = plan.field.at(x, z); if (w.inside || w.k > 0.08) { if (!at) { at = [x, z]; tier = w.tier; id = w.c?.id ?? w.inside?.id; } if (w.tier === 'strong') { tier = 'strong'; id = w.c?.id; } } }
@@ -570,16 +590,17 @@ export function routes(plan, world, G, extras = {}) {
 // has a ride and cuts the band into `zones` zones (the bonus spring's eye is one of them, as it was in the trial's count); else the proved attempt
 // of the full form nearest that; else the trial's form ('simple'), proved the same way; else the trial's first attempt (tools/currents_fn.mjs
 // would name such a world: none in the worlds measured). tools/currents_fn.mjs proves the choice again on a 1 m grid, world by world.
-export function layBand(world, seed, band, extras = {}) {
+export function layBand(world, seed, band, extras = {}) { return drain(layBandSteps(world, seed, band, extras)); }
+export function* layBandSteps(world, seed, band, extras = {}) {
   { const R = world.ride; if (R?.plan && R.band === band && R.seed === seed && sameExtras(R.extras, extras)) { const plan = R.plan; R.plan = null; return plan; } } // (the 2nd band's laying, made once already when the band was built to judge where the coiled ancestor stands: ride.js; handed over once)
   for (const form of ['full', 'simple']) {
     const F = CURRENTS.form[form]; let best = null;
     for (let attempt = 0; attempt < F.tries; attempt++) {
-      const plan = layCurrents(world, seed, band, extras, attempt, form); if (!plan.spring) continue;
-      const G = flowGrid(plan, world, 2), z = zonesFrom(G, plan); plan.zones = z; // (the page's grid gives the zones too: the same cut as zonesOf)
+      const plan = yield* layCurrentsSteps(world, seed, band, extras, attempt, form); if (!plan.spring) continue;
+      const G = yield* flowGridSteps(plan, world, 2), z = yield* zonesFromSteps(G, plan); plan.zones = z; // (the page's grid gives the zones too: the same cut as zonesOf)
       const inZ = z.real >= F.zones[0] && z.real <= F.zones[1]; if (!inZ && best?.inZ) continue;
-      const proof = prove(plan, world, { cell: 2, extras, G }); if (!proof.ok) continue;
-      const r = routes(plan, world, G, extras); plan.rides = r.rides; plan.crossings = r.crossings; plan.proved = { cell: 2, form };
+      const proof = yield* proveSteps(plan, world, { cell: 2, extras, G }); if (!proof.ok) continue;
+      const r = yield* routesSteps(plan, world, G, extras); plan.rides = r.rides; plan.crossings = r.crossings; plan.proved = { cell: 2, form };
       const across = r.crossings.some((c) => c.tier === 'strong' && c.kind !== 'bonus' && c.strongSave >= 20);
       const score = (inZ ? 100 : 0) + (r.rides.length ? 50 : 0) + (across ? 20 : 0) - Math.abs(z.real - F.zones[0]);
       if (inZ && (form === 'simple' || (r.rides.length && (across || attempt >= F.picky)))) return plan; // (the first `picky` attempts also want a crossing of strong water that saves 20 m)
@@ -587,13 +608,13 @@ export function layBand(world, seed, band, extras = {}) {
     }
     if (best) return best.plan;
   }
-  const plan = layCurrents(world, seed, band, extras, 0, 'simple'); plan.zones = zonesOf(plan, world); plan.proved = null; plan.rides = []; plan.crossings = []; return plan;
+  const plan = yield* layCurrentsSteps(world, seed, band, extras, 0, 'simple'); yield; plan.zones = zonesOf(plan, world); plan.proved = null; plan.rides = []; plan.crossings = []; return plan;
 }
 const sameExtras = (a, b) => { const g = (x) => x ? [x.x, x.z, x.R] : null, h = (l) => (l || []).map((p) => [p.x, p.z]);
   return JSON.stringify([g(a.garden), a.shells || [], h(a.hooks)]) === JSON.stringify([g(b.garden), b.shells || [], h(b.hooks)]); };
 // zonesOf's answer from a grid the page has made already (cell 2)
-function zonesFrom(G, plan) {
-  const Z = zonesG(G), lab = new Int32Array(G.N * G.N).fill(-1), map = new Map(Z.big.map((z, k) => [z.id, k]));
+function* zonesFromSteps(G, plan) {
+  const Z = yield* zonesGSteps(G), lab = new Int32Array(G.N * G.N).fill(-1), map = new Map(Z.big.map((z, k) => [z.id, k]));
   for (let c = 0; c < lab.length; c++) { const k = map.get(Z.lab[c]); if (k !== undefined) lab[c] = k; }
   const sp = plan.spring, eye = sp ? lab[G.idx(sp.x, sp.z)] >= 0 : false;
   return { n: Z.big.length, real: Z.big.length - (eye ? 1 : 0), eye, lab, N: G.N, cell: G.cell, areas: Z.big.map((z) => z.area) };
