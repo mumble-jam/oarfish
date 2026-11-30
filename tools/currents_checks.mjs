@@ -4,6 +4,13 @@
 //   currentsChecks(ev, check, only)   ev runs a function in the page; check(name, ok, detail) reports one; only: a list of parts, or null for all
 export async function currentsChecks(ev, check, only = null) {
   const want = (k) => !only || only.includes(k);
+  // the switch as found, put back at the end: test_game opens with the currents off for its older band-2 checks, and these left them on for every
+  // check after them (30 Nov, qa-monuments: with the 2nd band's currents laid round the coiled ancestor, a weak one ran through the spot of feel_checks'
+  // "a chasing biter peels off", which was written for still water)
+  const found = await ev(() => ({ saved: localStorage.getItem('oarfish.currents'), on: window.__currents ? window.__currents.switch.on : null }));
+  try { await body(); } finally {
+    await ev((f) => { if (f.saved === null) localStorage.removeItem('oarfish.currents'); else localStorage.setItem('oarfish.currents', f.saved); if (window.__currents && f.on !== null) window.__currents.switch.on = f.on; }, found); }
+  async function body() {
   // every part starts the same: world 4242, the 2nd band, nothing hunting unless asked, the switch on
   const setup = `(() => { const g = window.__game, C = window.__currents; localStorage.setItem('oarfish.currents', '1'); C.switch.on = true; g.startRun(4242); g.run.hush = 0; g.enterFloor(1, false); g.run.safe = 0;
     for (const list of [g.foes.biters, g.foes.anglers || [], g.foes.leeches || [], g.foes.mines || []]) for (const b of list) { b.alive = false; (b.mesh || b.group).visible = false; }
@@ -57,8 +64,10 @@ export async function currentsChecks(ev, check, only = null) {
     s = await ev((setup) => { const g = window.__game, C = window.__currents, T = window.T; eval(setup); const cur = C.cur, sp = cur.plan.spring, sc = document.getElementById('scale'), out = {};
       const f = cur.plan.field, side = (() => { let best = 0, far = -1; for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, px = sp.x + Math.sin(a) * (sp.r1 + 6), pz = sp.z + Math.cos(a) * (sp.r1 + 6); let m = 99; // (the side of the spring with no weak current near: since the landmarks of 30 Nov the 2nd band's currents are laid round the coiled ancestor, and in world 4242 a weak one ran by the spot east of the spring that this used, louder there than the strong ring)
         for (let r = 0; r <= 10; r += 1) for (let q = 0; q < 12; q++) { const w = f.at(px + Math.sin(q / 12 * 6.283) * r, pz + Math.cos(q / 12 * 6.283) * r); if (w.tier === 'weak' && w.k > 0.02) m = Math.min(m, r); } if (m > far) { far = m; best = a; } } return best; })();
-      const at = (segs, d) => { g.run.segs = segs; g.run.debt.whole = segs; g.buildFish(segs); const x = sp.x + Math.sin(side) * d, z = sp.z + Math.cos(side) * d; T.put(x, g.world.height(x, z) + 3, z, 0); g.sim(0.3, T.none()); return sc.dataset.want || null; };
-      out.far = at(10, 60); out.short = at(cur.plan.wants - 2, sp.r1 + 6); out.long = at(cur.plan.wants + 1, sp.r1 + 6); out.wants = cur.plan.wants; return out; }, setup);
+      const farSide = (() => { for (let k = 0; k < 16; k++) { const a = side + (k / 16) * Math.PI * 2, px = sp.x + Math.sin(a) * 60, pz = sp.z + Math.cos(a) * 60; let clear = true; // (far: 60 m from the spring and with no strong water within 24 m, more than the 18 m the gauge listens to: since the landmarks the 'reach' of world 4242 ran 5 m from the point 60 m out on the side chosen above, 30 Nov, qa-monuments)
+          for (let r = 0; r <= 24 && clear; r += 1) for (let q = 0; q < 24; q++) { const w = f.at(px + Math.sin(q / 24 * 6.283) * r, pz + Math.cos(q / 24 * 6.283) * r); if (w.tier === 'strong' && w.k > 0.02) { clear = false; break; } } if (clear) return a; } return null; })();
+      const at = (segs, d, a = side) => { g.run.segs = segs; g.run.debt.whole = segs; g.buildFish(segs); const x = sp.x + Math.sin(a) * d, z = sp.z + Math.cos(a) * d; T.put(x, g.world.height(x, z) + 3, z, 0); g.sim(0.3, T.none()); return sc.dataset.want || null; };
+      out.farSide = farSide === null ? null : +farSide.toFixed(2); out.far = farSide === null ? 'no far spot' : at(10, 60, farSide); out.short = at(cur.plan.wants - 2, sp.r1 + 6); out.long = at(cur.plan.wants + 1, sp.r1 + 6); out.wants = cur.plan.wants; return out; }, setup);
     check('the gauge shows the length a strong current wants only near one, as a small mark under the scale: hollow (short) for a body too short, filled for one long enough; nothing far from it',
       s.far === null && s.short === `${s.wants} short` && s.long === `${s.wants}`, JSON.stringify(s));
   }
@@ -165,5 +174,6 @@ export async function currentsChecks(ev, check, only = null) {
       out.said = ['current', 'strongwater'].map((k) => g.teach?.learned?.[`say:${k}`] || false); g.setPaused(false); return out; }, setup);
     check('the Workbench\'s "Go to a weak current" puts the fish 9 m off a weak one (still water there), "Go to a strong current" outside the bonus spring\'s ring, "Go to the bonus area" in its calm eye; the two teaching lines are said the first time',
       s['dev-cur-weak'][1] < 0.05 && s['dev-cur-strong'][2] > 13 && s['dev-cur-bonus'][2] < 4 && s.said.every(Boolean), JSON.stringify(s));
+  }
   }
 }
