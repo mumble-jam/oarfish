@@ -16,26 +16,44 @@
 //              direction looked in. The fog's distances are not touched (so how far is seen is the same), and the colour comes back to the
 //              band's own fog colour as the fog closes: a thing wholly in the fog is exactly the colour it is today, the colour of the water
 //              behind it, so nothing hidden today shows, and the bed's far edge still melts into the water as before.
+//   SKY AND BED LIGHT  (the second batch) light from above, blue-ish, the band's water toward its sky, on what faces up, and a soft warm bounce
+//              from the bed (its sand) onto what faces down: undersides, bellies, the ceiling of an overhang. A hemisphere by the surface's own
+//              (flat-shaded) normal, nothing on what faces sideways: so the facets keep their steps (each facet takes its own share by how far it
+//              faces up or down, and the vertex colours' baked shading is multiplied, not replaced). Strongest where the band has light (1 and 2),
+//              fading with the bands. Lit materials only.
+//   RIM LIGHT  (the second batch) a thin lit edge on creatures only (the oarfish, every hunter, the keepers, the company): a Fresnel-like term by
+//              the angle the surface is seen at, only on the facets seen almost edge on, tinted by the band's light, warmer on the fish. It is
+//              there so a body stands out against dark water; it is light (the surface's own colour in it, under the fog like everything else),
+//              not an outline. A material takes it by `userData.waterLightRim` (npc.js make() marks what every creature is built of; main.js
+//              the fish's own, with `waterLightWarm`); stone, plants and the bed never have it.
 // Off (as shipped for the trial), no material is touched: every shader is the one three.js makes today, byte for byte. On, a material gets the
 // patch the first time it is drawn in the dive's scene (Material.onBeforeRender, below), and switching recompiles what is drawn (once).
-// Every number per band is in WLIGHT.bands; the three Workbench dials scale the three effects (0 to 1.5, 1 as tuned).
-// Kept in localStorage['oarfish.wlight']: { on, caus, loss, fog }.
+// Every number per band is in WLIGHT.bands; the five Workbench dials scale the five effects (0 to 1.5, 1 as tuned).
+// Kept in localStorage['oarfish.wlight']: { on, caus, loss, fog, sky, rim }.
 import * as THREE from 'three';
 
 export const WLIGHT = {
   key: 'oarfish.wlight',
-  shipped: { on: false, caus: 1, loss: 1, fog: 1 },
+  shipped: { on: false, caus: 1, loss: 1, fog: 1, sky: 1, rim: 1 },
   dial: { min: 0, max: 1.5, step: 0.05 },
   // by band (FLOORS order). caus: how much of the sun's light the net gathers into its lines (times `gain`); loss: per metre, how fast red, green and blue go;
   // base: metres of water counted on top of the distance, for the band's depth (past `clear`); up: how far the fog goes toward the band's sky colour looking up;
-  // down: how much darker it is looking down; rift: how much darker it is over the rift
+  // down: how much darker it is looking down; rift: how much darker it is over the rift;
+  // sky: the light from above on what faces straight up (times the surface's colour); bed: the bounce from the bed on what faces straight down;
+  // rim: how bright the creatures' lit edge is (times the band's light colour, `rimLight`)
   bands: [
-    { caus: 0.55, loss: [0.020, 0.0060, 0.0020], base: 0, up: 0.40, down: 0.40, rift: 0.50 },
-    { caus: 0.28, loss: [0.024, 0.0075, 0.0025], base: 2, up: 0.36, down: 0.30, rift: 0.55 },
-    { caus: 0.08, loss: [0.022, 0.0075, 0.0025], base: 4, up: 0.32, down: 0.24, rift: 0.60 },
-    { caus: 0, loss: [0.016, 0.0060, 0.0020], base: 5, up: 0.28, down: 0.12, rift: 0.60 },
-    { caus: 0, loss: [0.016, 0.0060, 0.0020], base: 6, up: 0.24, down: 0.12, rift: 0.60 },
+    { caus: 0.55, loss: [0.020, 0.0060, 0.0020], base: 0, up: 0.40, down: 0.40, rift: 0.50, sky: 0.16, bed: 0.20, rim: 0.55 },
+    { caus: 0.28, loss: [0.024, 0.0075, 0.0025], base: 2, up: 0.36, down: 0.30, rift: 0.55, sky: 0.12, bed: 0.14, rim: 0.50 },
+    { caus: 0.08, loss: [0.022, 0.0075, 0.0025], base: 4, up: 0.32, down: 0.24, rift: 0.60, sky: 0.06, bed: 0.06, rim: 0.50 },
+    { caus: 0, loss: [0.016, 0.0060, 0.0020], base: 5, up: 0.28, down: 0.12, rift: 0.60, sky: 0.03, bed: 0.025, rim: 0.55 },
+    { caus: 0, loss: [0.016, 0.0060, 0.0020], base: 6, up: 0.24, down: 0.12, rift: 0.60, sky: 0.02, bed: 0.015, rim: 0.60 },
   ],
+  // the sky and bed light's two tones: from above, the band's water taken `toward` its sky colour; from below, the bed's sand (world.js `sandA`), warmed
+  sky: { toward: 0.55 },
+  bed: { colour: '#d6c49a' },
+  // the rim: lit only on facets seen within `edge` of edge on (1 - cos of the angle to the eye, from `edge` to 1), squared; its colour the band's sky
+  // colour taken `white` toward white; the surface's own colour carries `albedo` of it (light on a surface, not paint over it); the fish's is `warm`
+  rim: { edge: 0.5, white: 0.35, albedo: 0.6, warm: '#ffdcae', skip: ['hook', 'sandcircle'], bodyNot: ['burrow'] },
   caustics: {
     scale: 1.5, // the net's ridges per metre (1.5: a cell about two metres across)
     speed: 0.25, // how fast the warp drifts (radians a second)
@@ -54,6 +72,7 @@ export const WLIGHT = {
 };
 
 const lin = (hex) => new THREE.Color(hex); // (THREE.Color takes a hex in sRGB and keeps it linear, as the fog's colour is kept)
+const BED = lin(WLIGHT.bed.colour);
 
 // the uniforms every patched material shares (one set: the values are the band's, set each frame)
 const U = {
@@ -66,6 +85,8 @@ const U = {
   uWlUp: { value: new THREE.Color() }, // the colour toward the surface
   uWlRiftA: { value: new THREE.Vector4() }, // the rift's middle (the copy nearest the camera) x, z; across it nx, nz
   uWlRiftB: { value: new THREE.Vector4() }, // half its length, half its width, the shelf's height, 1 if there is a rift
+  uWlSky: { value: new THREE.Color() }, // the light from above (its tone times the band's strength and the dial)
+  uWlBed: { value: new THREE.Color() }, // the bounce from the bed
 };
 
 const VERT_PARS = 'varying vec3 vWlPos;\n';
@@ -79,9 +100,11 @@ uniform vec4 uWlLoss;
 uniform vec3 uWlDeep;
 uniform vec4 uWlFog;
 uniform vec3 uWlUp;
+uniform vec3 uWlSky;
+uniform vec3 uWlBed;
 uniform vec4 uWlRiftA;
 uniform vec4 uWlRiftB;
-uniform vec2 uWlOwn;
+uniform vec4 uWlOwn;
 varying vec3 vWlPos;
 float wlRidge( vec2 p, float t, float a, float s ) { // a warped grid of ridges: 1 on its lines, falling off between them
   vec2 q = mat2( cos( a ), sin( a ), -sin( a ), cos( a ) ) * p;
@@ -103,6 +126,13 @@ const CAUS = `
       float wlDepth = exp( - max( uWlCaus.y - vWlPos.y, 0.0 ) * uWlCaus.z );
       outgoingLight *= 1.0 + uWlCausCol * ( ( wlC - ${WLIGHT.caustics.mean.toFixed(3)} ) * ${WLIGHT.caustics.gain.toFixed(2)} * uWlCaus.x * uWlOwn.y * wlUpF * wlDepth * wlShade );
     }
+  }
+`;
+const SKYBED = `
+  { // water light: the sky and the bed, by the facet's own normal: what faces up takes the sky, what faces down the bed's bounce, what faces
+    // sideways nothing (so each facet takes its own share and the steps between them stay; times the surface's colour, so its baked shading stays)
+    float wlNy = inverseTransformDirection( normal, viewMatrix ).y;
+    outgoingLight += diffuseColor.rgb * ( uWlSky * max( wlNy, 0.0 ) + uWlBed * max( - wlNy, 0.0 ) );
   }
 `;
 const FOG = `
@@ -159,7 +189,7 @@ function patch(sh, m, own) {
   v = VERT_PARS + v.replace('#include <fog_vertex>', `#include <fog_vertex>${VERT}`);
   f = FRAG_PARS + f.replace('#include <fog_fragment>', FOG);
   if (lit(m) && f.includes('#include <lights_fragment_begin>') && f.includes('#include <opaque_fragment>')) {
-    f = f.replace('#include <lights_fragment_begin>', `float wlShade = 1.0;\n${lightsWithShade()}`).replace('#include <opaque_fragment>', `${CAUS}#include <opaque_fragment>`);
+    f = f.replace('#include <lights_fragment_begin>', `float wlShade = 1.0;\n${lightsWithShade()}`).replace('#include <opaque_fragment>', `${CAUS}${SKYBED}#include <opaque_fragment>`);
   }
   sh.vertexShader = v; sh.fragmentShader = f;
 }
@@ -169,7 +199,7 @@ const BASE_KEY = THREE.Material.prototype.customProgramCacheKey;
 function wrap(m) {
   const before = m.onBeforeCompile, ownKey = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey') ? m.customProgramCacheKey : null;
   const baseKey = ownKey ? () => ownKey.call(m) : (() => { const s = before.toString(); return () => s; })();
-  const own = { value: new THREE.Vector2(m.userData?.waterLightNear ?? 1, 1) };
+  const own = { value: new THREE.Vector4(m.userData?.waterLightNear ?? 1, 1, m.userData?.waterLightRim ?? 0, m.userData?.waterLightWarm ?? 0) }; // its own share: colour loss, caustics, rim, warmth
   const obc = function (sh, r) { before.call(this, sh, r); patch(sh, m, own); };
   m.__wlSaved = { before, ownKey, obc, own };
   m.onBeforeCompile = obc; m.customProgramCacheKey = () => `${baseKey()}|waterlight1${lit(m) ? 'L' : 'B'}`;
@@ -184,9 +214,9 @@ function unwrap(m) {
 // game: { renderer (its compile is looked through), world(), time(), hunters() }
 export function createWaterLight(scene, store, game = {}) {
   const saved = Object.assign({}, WLIGHT.shipped, store?.get(WLIGHT.key, {}) || {});
-  const state = { on: !!saved.on, caus: num(saved.caus), loss: num(saved.loss), fog: num(saved.fog), gen: 1, patched: 0, compiled: 0 };
+  const state = { on: !!saved.on, caus: num(saved.caus), loss: num(saved.loss), fog: num(saved.fog), sky: num(saved.sky), rim: num(saved.rim), gen: 1, patched: 0, compiled: 0 };
   function num(x) { const v = +x; return Number.isFinite(v) ? Math.min(WLIGHT.dial.max, Math.max(WLIGHT.dial.min, v)) : 1; }
-  const keep = () => store?.set(WLIGHT.key, { on: state.on, caus: state.caus, loss: state.loss, fog: state.fog });
+  const keep = () => store?.set(WLIGHT.key, { on: state.on, caus: state.caus, loss: state.loss, fog: state.fog, sky: state.sky, rim: state.rim });
   // every material drawn in the dive's scene is looked at once a switch: patched (on) or given back (off). Off and never on, nothing is done to it
   const proto = THREE.Material.prototype, was = proto.onBeforeRender;
   function look(m) {
@@ -228,6 +258,8 @@ export function createWaterLight(scene, store, game = {}) {
     U.uWlCaus.value.set(B.caus * state.caus, shelf + C.above, C.fall, C.scale);
     U.uWlLoss.value.set(B.loss[0] * state.loss, B.loss[1] * state.loss, B.loss[2] * state.loss, B.base - WLIGHT.clear);
     const fc = scene.fog?.color; if (fc) { U.uWlDeep.value.copy(fc); U.uWlUp.value.copy(fc).lerp(sky.set(F.sky || '#ffffff'), 0.5); }
+    U.uWlSky.value.set(F.water || '#2b93a3').lerp(sky.set(F.sky || '#ffffff'), WLIGHT.sky.toward).multiplyScalar(B.sky * state.sky); // from above: the band's water toward its sky
+    U.uWlBed.value.copy(BED).multiplyScalar(B.bed * state.sky); // from below: the sand's warm bounce
     U.uWlFog.value.set(B.up * state.fog, B.down * state.fog, B.rift * state.fog, WLIGHT.fog.from);
     const R = world.rift, T = world.size || 0;
     if (R && camera) { const wrapTo = (a, c) => (T ? a + Math.round((c - a) / T) * T : a);
@@ -242,16 +274,16 @@ export function createWaterLight(scene, store, game = {}) {
   return { state, set, frame, near, uniforms: U, get on() { return state.on; }, dispose() { proto.onBeforeRender = was; if (compileWas) RP.compile = compileWas; scene.onBeforeRender = sceneWas; } };
 }
 
-// The Workbench: "Water light: off / on" and three dials under it (Caustics, Colour loss, Fog gradient). main.js makes the button with the
+// The Workbench: "Water light: off / on" and five dials under it (Caustics, Colour loss, Fog gradient, Sky and bed light, Rim light). main.js makes the button with the
 // other switches; `dials` puts the dials right after it, wherever bench.js has put it. onChange: main.js's stir() (a paused dive redrawn)
 export function waterLightButton(doc, wl, onChange, say) {
   const b = doc.createElement('button'); b.type = 'button'; b.id = 'dev-wlight';
   const text = () => { b.textContent = `Water light: ${wl.on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(wl.on)); };
   text();
   b.addEventListener('click', () => { wl.set('on', !wl.on); text(); onChange?.(); drawDials();
-    say?.(wl.on ? 'Water light on: light from the waves on what faces up, colour lost with distance (red first), the fog lighter up and darker down.' : 'Water light off: the light as it was.'); });
+    say?.(wl.on ? 'Water light on: light from the waves on what faces up, colour lost with distance (red first), the fog lighter up and darker down, light from above and the bed’s bounce from below.' : 'Water light off: the light as it was.'); });
   let box = null;
-  const DIALS = [['caus', 'Caustics'], ['loss', 'Colour loss'], ['fog', 'Fog gradient']];
+  const DIALS = [['caus', 'Caustics'], ['loss', 'Colour loss'], ['fog', 'Fog gradient'], ['sky', 'Sky and bed light']];
   function drawDials() { if (box) box.hidden = !wl.on; }
   function dials() {
     if (box) { b.after(box); return box; }
