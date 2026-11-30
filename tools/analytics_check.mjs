@@ -4,10 +4,13 @@
 // with every call refused, nothing throws, nothing is written and the game's own state (handed in frozen) is untouched; a 40-minute dive stays
 // under the cap, and a dive stuffed far past anything real is cut to fit; writes to one document are never closer than ANALYTICS.every
 // except at a dive's end and on page hide; the Workbench flag; the three example queries of ANALYTICS.md on the fake store. It measures what
-// a frame costs (frame() and water() each frame, the quarter-second look) and a typical 15-minute dive's document in bytes.
+// a frame costs (frame() and water() each frame, the quarter-second look) and a typical 15-minute dive's document in bytes. And the frame time
+// (ft(), water light's trial): kept per band and per set of look switches in a fixed histogram, read back as median, 95th percentile, worst and the
+// share over 25 ms; the canvas, the pixel ratio and the graphics card; nothing allocated per frame; the query "frame time by band, water light on
+// against off" of ANALYTICS.md on the fake store.
 import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 const ROOT = path.resolve(import.meta.dirname, '..');
-const { createAnalytics, ANALYTICS: A, PLACES, LINES } = await import(pathToFileURL(path.join(ROOT, 'game/analytics.js')).href);
+const { createAnalytics, ANALYTICS: A, PLACES, LINES, FT_EDGES, ftAt } = await import(pathToFileURL(path.join(ROOT, 'game/analytics.js')).href);
 const args = process.argv.slice(2), exampleOut = args.includes('--example') ? args[args.indexOf('--example') + 1] : null, quiet = args.includes('--quiet');
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`); };
@@ -230,6 +233,45 @@ for (const [name, use] of [['null', () => Promise.resolve(null)], ['undefined (n
   await scriptedDive(ana, G, clock, { minutes: 2 });
   const S = F.docs.get('meta/seen');
   check('meta/seen kept: an older first sighting is not overwritten', S.line.loop[1] === 'old' && S.place.bloom[1] === 'old' && S.line.grow?.[0] === 'before' && S.place.nest && S.all, JSON.stringify({ loop: S.line.loop, bloom: S.place.bloom, grow: S.line.grow }));
+}
+// ======================================================================== 7. frame time: per band, per set of look switches, in a fixed histogram
+{
+  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame(); const look = { wl: 0, wlc: 1, wll: 1, wlf: 1, water: 'streaks', rings: 'today', seal: 'shoal', light: 0 };
+  Object.assign(G.ctx, { looks: () => ({ ...look }), screen: () => ({ w: 2880, h: 1640, dpr: 2, pr: 2 }), gpu: () => 'ANGLE (Apple, Apple M2, OpenGL 4.1)' });
+  const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(G.ctx); await flush(10);
+  ana.dive(77); ana.band(0);
+  const feed = (ms, n) => { for (let i = 0; i < n; i++) { ana.frame(ms / 1000, true, false); ana.ft(ms); clock.advance(ms); } };
+  // band 1, water light off: 900 frames at 16.7 ms, 80 at 30 ms, 20 at 60, one hitch of 180 ms, and a hidden tab's 9 s gap (not a frame)
+  feed(16.7, 900); feed(30, 80); feed(60, 20); feed(180, 1); ana.ft(9000);
+  // the switch turned on: from the next quarter-second look the frames are kept apart
+  look.wl = 1; feed(16.7, 15); const before = ana.debug.dive.bands[0].ft; feed(20, 600); feed(33.3, 100);
+  ana.band(1); feed(16.7, 300); look.wl = 0; feed(16.7, 15); feed(16.7, 300);
+  ana.died(); await flush(20);
+  const d = [...F.docs.values()].find((x) => x.seed === 77), b0 = d?.bands[0].ft || [], b1 = d?.bands[1].ft || [];
+  const off0 = b0.find((f) => f.looks.wl === 0), on0 = b0.find((f) => f.looks.wl === 1);
+  // exact numbers for the off run, by sorting the very frames fed (as ftAt reads a bin: spread evenly inside it)
+  check('frame time per band and per set of switches: band 1 has an off run and an on run, band 2 an on and an off; each with the canvas, pixel ratio and the looks', b0.length === 2 && b1.length === 2 && off0 && on0 && off0.px?.[0] === 2880 && off0.dpr === 2 && on0.looks.water === 'streaks' && on0.looks.wlc === 1, JSON.stringify(b0.map((f) => [f.looks.wl, f.n])) + ' ' + JSON.stringify(b1.map((f) => [f.looks.wl, f.n])));
+  check('read back right: off median 16.7 ms (its bin 16 to 17), 95th 30 to 31 ms, worst 180, over 25 ms 101 of ~1001 frames; the 9 s gap is not a frame', off0 && Math.abs(off0.med - 16.5) < 0.6 && off0.p95 >= 30 && off0.p95 <= 31 && off0.max === 180 && Math.abs(off0.over - 101 / off0.n) < 0.002 && off0.n >= 1000 && off0.n <= 1016, JSON.stringify(off0));
+  check('the on run: median 20 ms, 95th 33 to 34, worst 33.3', on0 && Math.abs(on0.med - 20.5) < 0.6 && on0.p95 >= 33 && on0.p95 <= 34 && on0.max === 33.3, JSON.stringify(on0));
+  check('the graphics card as the browser names it, once on the dive', d?.gpu === 'ANGLE (Apple, Apple M2, OpenGL 4.1)', String(d?.gpu));
+  // no ctx.looks / screen / gpu (an older game): frames still counted, in one run with no looks; no card
+  { const c2 = fakeClock(), F2 = fakeDb(c2), G2 = fakeGame(); const a2 = createAnalytics({ use: () => Promise.resolve(F2.db), now: c2.now, store: memStore(), timers: c2.timers_ }); a2.attach(G2.ctx); await flush(10);
+    a2.dive(78); a2.band(0); for (let i = 0; i < 600; i++) { a2.frame(1 / 60, true, false); a2.ft(16.7); c2.advance(16.7); } a2.died(); await flush(20);
+    const e = [...F2.docs.values()].find((x) => x.seed === 78);
+    check('a game that hands in no switches, canvas or card: frame time still kept (one run, looks null, gpu null)', e && e.bands[0].ft.length === 1 && e.bands[0].ft[0].looks === null && e.bands[0].ft[0].n === 600 && e.gpu === null, JSON.stringify(e?.bands[0].ft)); }
+  // nothing allocated per frame, and the cost: a million frames
+  { const c3 = fakeClock(), a3 = createAnalytics({ use: () => new Promise(() => {}), now: c3.now, store: memStore(), timers: c3.timers_ }); a3.attach(fakeGame().ctx); a3.dive(1); a3.band(0); a3.ft(16);
+    const h0 = process.memoryUsage().heapUsed, t0 = performance.now(); for (let i = 0; i < 1e6; i++) a3.ft(10 + (i % 50)); const t = performance.now() - t0, grew = process.memoryUsage().heapUsed - h0;
+    check('nothing made per frame: a million frames grow the heap by under 256 KB; each under 0.1 us on average', grew < 262144 && t / 1e6 < 0.1e-3 * 1000, `heap +${(grew / 1024).toFixed(0)} KB, ${(t / 1e6 * 1000).toFixed(3)} us a frame`); }
+  // the query of ANALYTICS.md: frame time by band, water light on against off
+  { const db = F.db;
+    const dives = (await db.collection('dives').where('wb', '==', 0).orderBy('ms0', 'desc').limit(50).get()).docs.map((x) => x.data());
+    const by = {}; // band -> on/off -> { frames, med (frame-weighted), p95 (worst of the runs' 95th), over (frame-weighted) }
+    for (const dv of dives) for (const b of dv.bands) for (const f of b.ft || []) { if (!f.looks) continue; const k = `${b.b + 1}:${f.looks.wl ? 'on' : 'off'}`, r = (by[k] ||= { frames: 0, med: 0, p95: 0, over: 0 });
+      r.frames += f.n; r.med += f.med * f.n; r.over += f.over * f.n; r.p95 = Math.max(r.p95, f.p95); }
+    for (const r of Object.values(by)) { r.med = +(r.med / r.frames).toFixed(1); r.over = +(r.over / r.frames).toFixed(3); }
+    check('the query "frame time by band, water light on against off" answers', by['1:off'] && by['1:on'] && by['2:on'] && by['2:off'] && by['1:on'].med > by['1:off'].med, JSON.stringify(by)); }
+  check('the histogram\'s bins are fixed and few', FT_EDGES.length === 65 && FT_EDGES[40] === 40 && FT_EDGES[52] === 100 && FT_EDGES[58] === 250 && FT_EDGES.at(-1) === 1000 && ftAt(new Uint32Array(65), 0, 0.5, 0) === null, `${FT_EDGES.length} edges`);
 }
 console.log(failures ? `${failures} FAILED` : 'all pass');
 process.exit(failures ? 1 : 0);

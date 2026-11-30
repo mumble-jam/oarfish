@@ -25,7 +25,21 @@ export const ANALYTICS = {
   water: { moving: 0.3, ride: 12 }, // moving water: the current's strength at the head over `moving`; a stretch in it is a ride when it carried the head `ride` metres or more along its way, else a crossing
   creature: 0.3, // how near a creature is (castNear's 0 to 1) for it to count as met
   key: 'oarfish.record',
+  // frame time (ms from one drawn frame of play to the next), per band, in a fixed histogram (`FT_EDGES`): nothing kept per frame
+  ft: { over: 25, segs: 6, skip: 2000 }, // over: the share of frames longer than this is kept; segs: a band's frame time is kept apart for at most this many
+  // different sets of look switches (a new set begins when one is changed); skip: a gap longer than this is not a frame (a hidden tab, a held page)
 };
+
+// the histogram's bins (ms): 1 ms to 40, 5 ms to 100, 25 ms to 250, 125 ms to 1000, and one more for anything longer
+export const FT_EDGES = (() => { const e = [0]; while (e.at(-1) < 40) e.push(e.at(-1) + 1); while (e.at(-1) < 100) e.push(e.at(-1) + 5); while (e.at(-1) < 250) e.push(e.at(-1) + 25); while (e.at(-1) < 1000) e.push(e.at(-1) + 125); return e; })();
+const FT_BINS = FT_EDGES.length; // (the last bin: 1000 ms and over)
+const ftBin = (ms) => ms < 40 ? Math.floor(ms) : ms < 100 ? 40 + Math.floor((ms - 40) / 5) : ms < 250 ? 52 + Math.floor((ms - 100) / 25) : ms < 1000 ? 58 + Math.floor((ms - 250) / 125) : FT_BINS - 1;
+// the frame time at a share q of the frames (0.5 the median), read from the histogram: inside a bin, as if its frames were spread evenly
+export function ftAt(h, n, q, max) {
+  if (!n) return null; const want = q * n; let acc = 0;
+  for (let i = 0; i < h.length; i++) { const c = h[i]; if (!c) continue; if (acc + c >= want) { if (i === h.length - 1) return max; const lo = FT_EDGES[i], hi = FT_EDGES[i + 1]; return Math.min(max, lo + (hi - lo) * (want - acc) / c); } acc += c; }
+  return max;
+}
 
 // every place the plans name, in the order a reader would list them
 export const PLACES = ['nest', 'nursery', 'bloom', 'sandflat', 'meadow', 'market', 'burrows', 'puffer', 'reef', 'reefstation', 'kelpwood', 'clearing', 'nook', 'temple', 'ancestor', 'colonnade', 'garden', 'mural', 'stone', 'keeper', 'spring', 'station', 'rift', 'palace'];
@@ -65,6 +79,7 @@ export function createAnalytics(o = {}) {
   let db = null, dead = false, phase = 'waiting', on = readOn(), ctx = null, failed = 0, refused = 0, timer = null;
   // ---- the dive in hand
   const bribed = new WeakSet(); let paidSince = 0;
+  let gpuName; // the graphics card's name as the browser gives it (WEBGL_debug_renderer_info), null if it does not
   let dive = null, band = null, acc = 0, places = null, placesWas = [], placesWorld = null, placesAge = 0, lastDiscs = null, fight = null, water = null, closed = false;
   const writers = { dive: writer(), seen: writer(), totals: writer() };
   // ---- seen and totals: loaded once from the store when it answers, then kept here
@@ -170,21 +185,33 @@ export function createAnalytics(o = {}) {
   }
 
   // ---- the dive document
-  function newBand(i) { return { b: i, t: 0, at: dive ? round(dive.play) : 0, n: 0, places: {}, swarms: {}, fish: 0, shells: [], discs: { got: 0, paid: 0, lost: 0 }, lost: {}, cur: { rides: 0, cross: 0, strong: 0, water: 0, ids: [] }, out: null }; }
+  function newBand(i) { return { fts: [], ftCur: null, b: i, t: 0, at: dive ? round(dive.play) : 0, n: 0, places: {}, swarms: {}, fish: 0, shells: [], discs: { got: 0, paid: 0, lost: 0 }, lost: {}, cur: { rides: 0, cross: 0, strong: 0, water: 0, ids: [] }, out: null }; }
   function diveDoc() {
-    const D = dive, bands = Object.values(D.bands).sort((a, b) => a.b - b.b).map((b) => ({ b: b.b, t: round(b.t), at: b.at, n: b.n, out: b.out, places: b.places, swarms: b.swarms, fish: b.fish, shells: b.shells, discs: b.discs, lost: b.lost, cur: { ...b.cur, strong: round(b.cur.strong), water: round(b.cur.water) } }));
+    const D = dive, bands = Object.values(D.bands).sort((a, b) => a.b - b.b).map((b) => ({ ft: b.fts.filter((f) => f.n > 0).map(ftDoc), b: b.b, t: round(b.t), at: b.at, n: b.n, out: b.out, places: b.places, swarms: b.swarms, fish: b.fish, shells: b.shells, discs: b.discs, lost: b.lost, cur: { ...b.cur, strong: round(b.cur.strong), water: round(b.cur.water) } }));
     return { v: A.v, id: D.id, build: D.build, seed: D.seed, ms0: D.ms0, t0: iso(D.ms0), t1: iso(D.ms1 || now()), how: D.how || 'open', by: D.by || null, band: D.deep, play: round(D.play), idle: round(D.idle),
       len: D.len, longest: D.longest, discs: D.discs, wb: D.wb ? 1 : 0, bench: D.bench, set: setDoc(D.set), bands, fights: D.fights.map(fightDoc),
-      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, trunc: 0 };
+      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, gpu: D.gpu ?? null, trunc: 0 };
   }
   function setDoc(S) { return { input: roundAll(S.input), cam: roundAll(S.cam), water: S.water, rings: S.rings, shed: S.shed, sound: S.sound }; }
   const roundAll = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, round(v)]));
+  function ftDoc(f) { return { looks: f.looks, n: f.n, med: round(ftAt(f.h, f.n, 0.5, f.max)), p95: round(ftAt(f.h, f.n, 0.95, f.max)), max: round(f.max), over: round(f.over / f.n, 3), px: f.px, dpr: f.dpr, pr: f.pr }; }
+  function gpuOf() { if (gpuName !== undefined) return gpuName; if (!ctx?.gpu) return undefined; try { const g = ctx.gpu(); gpuName = g ? String(g).slice(0, 120) : null; } catch { gpuName = null; } return gpuName; } // (asked once a page)
+  // the look switches and the canvas, read at the quarter-second look (never a frame): a different set of switches starts a new run of frame times
+  function ftLooks() {
+    if (!band) return; let L = null, S = null; try { L = ctx?.looks?.() || null; S = ctx?.screen?.() || null; } catch { failed++; }
+    const key = L ? JSON.stringify(L) : '';
+    if (band.ftCur && band.ftCur.key === key) { if (S) { band.ftCur.px = [S.w | 0, S.h | 0]; band.ftCur.dpr = S.dpr; band.ftCur.pr = S.pr; } return; }
+    const was = band.fts.find((f) => f.key === key);
+    if (was) { band.ftCur = was; return; }
+    if (band.fts.length >= A.ft.segs) { band.ftCur = band.fts.at(-1); band.ftCur.mixed = 1; return; } // (past the cap the last run takes them all)
+    band.ftCur = { key, looks: L, h: new Uint32Array(FT_BINS), n: 0, max: 0, over: 0, px: S ? [S.w | 0, S.h | 0] : null, dpr: S?.dpr ?? null, pr: S?.pr ?? null }; band.fts.push(band.ftCur);
+  }
   function fightDoc(f) { return { k: f.k, b: f.b, t: round(f.t), dur: round(f.dur), out: f.out, lost: f.lost, bait: f.bait, cols: f.cols, hits: f.hits }; }
   // the hard cap: lists cut back (fights, shells, Workbench ids, places) until it fits; marked `trunc`
   function capped(doc) {
     let s = JSON.stringify(doc); if (s.length <= A.cap) return { body: doc, bytes: s.length };
     doc.trunc = 1; doc.bench = {}; doc.shells.got = doc.shells.got.slice(-10); doc.shells.gone = doc.shells.gone.slice(-10); doc.fights = doc.fights.slice(-4);
-    for (const b of doc.bands) { b.shells = b.shells.slice(-6); b.cur.ids = []; }
+    for (const b of doc.bands) { b.shells = b.shells.slice(-6); b.cur.ids = []; b.ft = b.ft.slice(-2); }
     s = JSON.stringify(doc); if (s.length <= A.cap) return { body: doc, bytes: s.length };
     for (const b of doc.bands) { b.places = {}; b.lost = {}; } doc.fights = []; s = JSON.stringify(doc);
     return s.length <= A.cap ? { body: doc, bytes: s.length } : null; // (never: what is left is a few dozen numbers)
@@ -201,7 +228,7 @@ export function createAnalytics(o = {}) {
       if (dive) end('quit', null);
       const t = now(); closed = false;
       dive = { id: diveId(t), ms0: t, ms1: 0, seed: seed | 0, build: build(), play: 0, idle: 0, how: null, by: null, deep: 0, len: 0, longest: 0, discs: 0, wb: false, bench: {}, bands: {}, fights: [], shells: [], gone: [], worn: [], firsts: 0, written: false, folded: null,
-        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [] } };
+        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [] }, gpu: gpuOf() };
       band = null; fight = null; water = null; lastDiscs = null; paidSince = 0; acc = 0; places = null;
       known();
     }),
@@ -219,6 +246,9 @@ export function createAnalytics(o = {}) {
       if (fight) fight.dur += dt;
       if ((acc += dt) >= A.tick) { const k = acc; acc = 0; look(k); }
     }),
+    // a drawn frame of play: ms since the one before (main.js's animation loop). A bin counted, the worst kept: nothing made
+    ft: (ms) => { if (dead || !band || !(ms > 0) || ms > A.ft.skip) return; let f = band.ftCur; if (!f) { try { ftLooks(); } catch { failed++; } f = band.ftCur; if (!f) return; }
+      f.h[ftBin(ms)]++; f.n++; if (ms > f.max) f.max = ms; if (ms > A.ft.over) f.over++; },
     // the water at the head this frame (curStep): k its strength, tier 'weak' | 'strong', c the current it is (its id), x, z the head, fx, fz the way the water goes
     water: guard((dt, k, tier, c, x, z, fx, fz) => {
       if (!dive || !band || !(dt > 0)) return;
@@ -284,6 +314,7 @@ export function createAnalytics(o = {}) {
   // every `tick` seconds of play: where the fish is against the band's places, which creatures are near, the discs, the keeper's fight, the settings
   function look(k) {
     const c = ctx; if (!c) return;
+    if (dive.gpu === undefined) dive.gpu = gpuOf();
     const s = c.state?.(); if (!s) return;
     if (s.segs !== dive.len) changed(); dive.len = s.segs; dive.longest = Math.max(dive.longest, s.longest || 0);
     // discs: what came on the coat, and what went off it other than paid
@@ -292,6 +323,7 @@ export function createAnalytics(o = {}) {
     if (s.discs !== lastDiscs) changed();
     lastDiscs = s.discs; dive.discs = s.discs;
     // settings in use, by time
+    ftLooks();
     const S = dive.set; S.input[s.input] = (S.input[s.input] || 0) + k; S.cam[s.cam] = (S.cam[s.cam] || 0) + k;
     for (const [key, v] of [['water', s.water], ['rings', s.rings], ['shed', s.shed], ['sound', s.sound]]) if (v !== undefined && v !== null && !S[key].includes(v) && S[key].length < 6) S[key].push(v);
     // places

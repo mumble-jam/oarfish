@@ -45,6 +45,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `shells.gone` | every shell lost off the body: `[kind, why, band]`, why = what took the segment it rode on (`biter`, `sting`, …) or `cap` (the Cap broke taking a bite) | list, at most 40 |
 | `shells.worn` | the shells on the body at the end (or now), head to tail | list of kinds |
 | `firsts` | how many things were met for the first time ever in this dive (see `meta/seen`) | count |
+| `gpu` | the graphics card as the browser names it (`WEBGL_debug_renderer_info`'s renderer string, asked once a page); `null` where the browser does not give it | string or null |
 | `trunc` | 1 if the document had to be cut to fit the cap | 0 / 1 |
 
 ### `bands[]`: one entry a band entered
@@ -69,6 +70,23 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `cur.strong` | time in strong water | s |
 | `cur.water` | time in moving water of any kind | s |
 | `cur.ids` | the currents ridden, by the layout's id (`trunk`, …) | list, at most 12 |
+| `ft` | frame time in this band: one entry for each set of look switches it was played with (below) | list, at most 6 |
+
+### `bands[].ft[]`: frame time, one entry a set of look switches
+
+So that what a look costs can be judged on the player's own machine. A frame is the time from one drawn frame of play to the next (the animation loop's own clock: so it includes the graphics card's time, and cannot be quicker than the screen's refresh; with Lighter picture on a fast screen, every other frame). Only frames of play count: not paused, not the library, not the end card. A gap longer than 2 s is not a frame (a hidden tab) and is left out. Kept in a fixed histogram (65 bins: 1 ms to 40 ms, 5 ms to 100, 25 ms to 250, 125 ms to 1000, one over), never a list of frames; the numbers below are read from it (inside a bin as if its frames were spread evenly, so to about half a bin). The switches are read every quarter second of play: a set not seen before in this band starts a new entry (a set seen before goes back to its own), so frames with the water light on and off are kept apart; up to 6 sets a band, past that the last entry takes them all.
+
+| field | meaning | unit / values |
+|---|---|---|
+| `looks` | the switches: `wl` the Workbench's Water light (1 on, 0 off), `wlc`, `wll`, `wlf` its three dials (Caustics, Colour loss, Fog gradient: 0 to 1.5), `water` the water look, `rings` the rings' look, `seal` the closed rift's look (shoal, glass), `light` Lighter picture (1 on) | object; `null` if the game handed in none |
+| `n` | frames counted | count |
+| `med` | the median frame time | ms |
+| `p95` | the 95th percentile: one frame in twenty is slower than this | ms |
+| `max` | the worst frame | ms (exact) |
+| `over` | the share of frames longer than 25 ms (under 40 a second) | 0 to 1 |
+| `px` | the canvas, in device pixels (what is drawn), when the entry was last read | `[w, h]` |
+| `dpr` | the screen's `devicePixelRatio` | number |
+| `pr` | the pixel ratio the game draws at (`renderer.getPixelRatio()`: at most 2, 1 with Lighter picture) | number |
 
 ### `fights[]`: one entry a keeper's fight
 
@@ -110,7 +128,7 @@ A fight begins at the first event of a keeper's fight (a wind-up, a ram that cla
 - A dive is folded in at its end and at page hide, as the difference from what it added last time, so a dive written as closed and then played on is counted once.
 - **Approximate**: read once when the store answers, then rewritten whole. Two tabs playing at once can overwrite each other's counts, and a dive that ended before the store answered (in the first seconds of a visit) is not in them. `dives/` is the truth; the totals are a shortcut.
 
-## Three example queries (the db API)
+## Example queries (the db API)
 
 ```js
 const db = await window.claude.use('db');      // (from the orchestrator: db_query / db_get with the artifact's slug)
@@ -125,10 +143,20 @@ const totals = (await db.doc('meta/totals').get()).data();   // { dives, play, d
 // 3. what has never been seen: the catalogue less what is in it
 const seen = (await db.doc('meta/seen').get()).data();
 const never = Object.fromEntries(['line', 'place', 'creature', 'feature'].map((k) => [k, seen.all[k].filter((id) => !seen[k][id])]));
+
+// 4. frame time by band, water light on against off (real dives; medians weighted by frames, the 95th the worst of the entries'; read the
+//    `px` and `gpu` too: a different screen or machine is a different comparison)
+const recent = (await db.collection('dives').where('wb', '==', 0).orderBy('ms0', 'desc').limit(50).get()).docs.map((d) => d.data());
+const by = {};   // '1:on' -> { frames, med, p95, over }
+for (const dv of recent) for (const b of dv.bands) for (const f of b.ft || []) { if (!f.looks) continue;
+  const r = (by[`${b.b + 1}:${f.looks.wl ? 'on' : 'off'}`] ||= { frames: 0, med: 0, p95: 0, over: 0 });
+  r.frames += f.n; r.med += f.med * f.n; r.over += f.over * f.n; r.p95 = Math.max(r.p95, f.p95); }
+for (const r of Object.values(by)) { r.med /= r.frames; r.over /= r.frames; }   // e.g. { '1:off': { frames: 9000, med: 16.7, p95: 22, over: 0.01 }, '1:on': {...} }
 ```
+The dive in which the switch (or a dial) is pressed is a Workbench dive (`wb` 1); the switch is remembered, so the dives after it are real dives with it on (or off). To compare within the dive it was switched in, drop the `wb` filter.
 Other filters on top-level fields work the same way: `.where('how', '==', 'died')`, `.where('band', '>=', 2)`, `.where('build', '==', '<commit>')`, `.where('ms0', '>=', Date.parse('2026-12-01'))`.
 
 ## Checks
-- `node tools/analytics_check.mjs [--example out.json]` (Node, a fake store; no browser).
+- `node tools/analytics_check.mjs [--example out.json]` (Node, a fake store; no browser). It also holds the frame time: kept per band and per set of switches, read back right from the histogram, a hidden tab's gap left out, a game handing in nothing still counted, nothing made per frame (a million frames, the heap), and query 4.
 - `node tools/analytics_page.mjs` (one page, under the lock: the switch, the game's hooks into the document, no store).
 - `node tools/analytics_catalogue.mjs [--write]` (the teaching lines' catalogue, and the creature list against `npc.js`).

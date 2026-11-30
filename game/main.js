@@ -2871,7 +2871,7 @@ export async function start(saved = {}) {
   renderer.setAnimationLoop((now) => {
     if (light.on && now - last < light.gap) return; // a lighter picture: on a fast screen, every other frame
     const dt = Math.min((now - last) / 1000, 0.05);
-    if (!paused && !lib.isOpen && run.state === 'play' && !window.__hold) { session.played += dt; session.frames++; session.clock += Math.min((now - last) / 1000, 0.5); }
+    if (!paused && !lib.isOpen && run.state === 'play' && !window.__hold) { session.played += dt; session.frames++; session.clock += Math.min((now - last) / 1000, 0.5); ana.ft(now - last); } // (analytics: the frame time, into its band's histogram)
     last = now;
     if (lib.isOpen) { if (!window.__hold) lib.frame(dt); return renderer.render(lib.scene, lib.camera); }
     if (!window.__hold) { tick(dt); rideAhead(); }
@@ -2893,6 +2893,10 @@ export async function start(saved = {}) {
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type) }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
+      // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
+      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, water: waterLook.name(), rings: ringLooks.name(), seal: devSee.seal, light: light.on ? 1 : 0 }),
+      screen: () => ({ w: canvas.width, h: canvas.height, dpr: window.devicePixelRatio || 1, pr: renderer.getPixelRatio() }),
+      gpu: () => { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null; },
       places: () => anaPlaces(),
       keeper: (k) => { const g = guard?.kind === k ? guard : k === 'mason' && mason ? mason : null, p = posOf(g); return g && { beaten: !!g.beaten, bribed: !!g.bribed, d: p ? Math.hypot(wrapD(p.x - rig.pos.x), wrapD(p.z - rig.pos.z)) : 0 }; },
       bandKeeper: () => guard && { ref: guard, kind: guard.kind, bribed: !!guard.bribed },
