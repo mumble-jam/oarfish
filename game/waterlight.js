@@ -180,7 +180,8 @@ function unwrap(m) {
   m.__wlSaved = null;
 }
 
-// The switch and the per-band uniforms. scene: the dive's scene (only what is drawn there takes the patch); store: { get, set } as main.js's
+// The switch and the per-band uniforms. scene: the dive's scene (only what is drawn there takes the patch); store: { get, set } as main.js's;
+// game: { renderer (its compile is looked through), world(), time(), hunters() }
 export function createWaterLight(scene, store, game = {}) {
   const saved = Object.assign({}, WLIGHT.shipped, store?.get(WLIGHT.key, {}) || {});
   const state = { on: !!saved.on, caus: num(saved.caus), loss: num(saved.loss), fog: num(saved.fog), gen: 1, patched: 0, compiled: 0 };
@@ -188,13 +189,23 @@ export function createWaterLight(scene, store, game = {}) {
   const keep = () => store?.set(WLIGHT.key, { on: state.on, caus: state.caus, loss: state.loss, fog: state.fog });
   // every material drawn in the dive's scene is looked at once a switch: patched (on) or given back (off). Off and never on, nothing is done to it
   const proto = THREE.Material.prototype, was = proto.onBeforeRender;
-  proto.onBeforeRender = function (renderer, sc) {
-    if (this.__wlGen === state.gen || sc !== scene) return;
-    this.__wlGen = state.gen;
-    const want = state.on && takes(this), has = !!this.__wlSaved;
+  function look(m) {
+    if (m.__wlGen === state.gen) return;
+    m.__wlGen = state.gen;
+    const want = state.on && takes(m), has = !!m.__wlSaved;
     if (want === has) return;
-    if (want) { wrap(this); state.patched++; } else unwrap(this);
-    this.dispose(); // (its program is let go: this draw builds it again, with or without the patch and with its uniforms; nothing else of it is touched, and nothing listens for it)
+    if (want) { wrap(m); state.patched++; } else unwrap(m);
+    m.dispose(); // (its program is let go: this draw builds it again, with or without the patch and with its uniforms; nothing else of it is touched, and nothing listens for it)
+  }
+  proto.onBeforeRender = function (renderer, sc) { if (sc === scene) look(this); };
+  // renderer.compile / compileAsync (the front page compiles the dive behind it, title.js `warmDive`) never calls onBeforeRender: the same look first,
+  // so what it builds in the background is what the draw uses (without it, with the switch on, every program it built was thrown away and built
+  // again at the warm draw, in one long task). Off and never on, this only marks materials, as the hook does
+  // (three.js makes `compile` on each renderer, not on its prototype, so it is the dive's own renderer, game.renderer, that is wrapped)
+  const RP = game.renderer, compileWas = RP?.compile;
+  if (compileWas) RP.compile = function (sc, camera, target) {
+    if (sc === scene) { try { sc.traverseVisible((o) => { const ms = o.material; if (ms) for (const m of Array.isArray(ms) ? ms : [ms]) look(m); }); } catch { /* the draw looks as before */ } }
+    return compileWas.call(this, sc, camera, target);
   };
   const sceneWas = scene.onBeforeRender;
   scene.onBeforeRender = function (renderer, sc, camera, target) { sceneWas.call(this, renderer, sc, camera, target); try { frame(camera); } catch { /* never in the way of a frame */ } };
@@ -228,7 +239,7 @@ export function createWaterLight(scene, store, game = {}) {
     else if (k in state) state[k] = num(v);
     keep();
   }
-  return { state, set, frame, near, uniforms: U, get on() { return state.on; }, dispose() { proto.onBeforeRender = was; scene.onBeforeRender = sceneWas; } };
+  return { state, set, frame, near, uniforms: U, get on() { return state.on; }, dispose() { proto.onBeforeRender = was; if (compileWas) RP.compile = compileWas; scene.onBeforeRender = sceneWas; } };
 }
 
 // The Workbench: "Water light: off / on" and three dials under it (Caustics, Colour loss, Fog gradient). main.js makes the button with the
