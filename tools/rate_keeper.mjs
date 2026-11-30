@@ -1,5 +1,7 @@
 // How hard the Keeper's fight is, as numbers (since the swap of 29 Nov he keeps the 3rd band, a giant: --band 2; the old copy's 1st band with OARFISH_SRC and --band 0): for each blow, how often it lands on a scripted fish that dashes off at a random moment of the wind-up (a fifth of the time it does not move), and how many segments it takes; and how often a dash aimed at a leg while it is open lands. Sixty tries a blow, the same random numbers each run, so a before and an after can be compared (OARFISH_SRC, as in shot_bosses.mjs). About five minutes.
-//   node tools/rate_keeper.mjs [--band 2] [--fights] [--seeds 31,4242,7] [--secs 150] [--only reader|rammer|short] [--noblows] [--blows charge,dig] [--tell 1.2: the run's tell, seconds, set in the page]
+//   node tools/rate_keeper.mjs [--band 2] [--fights] [--seeds 31,4242,7] [--secs 150] [--only reader|rammer|short] [--segs n: the rammer's and reader's length, 16 if not given] [--noblows] [--blows charge,dig] [--tell 1.2: the run's tell, seconds, set in the page]
+//     [--open f: every opening (a ram window: slam.stuck, sweep/jab/charge/dig.rest, stomp.stuck, belly.down, leg.stagger/torn/wrapped/stumble, haul.down, bait.feed) set to f times
+//      KEEPER_FIGHT's, in the page, for a measure only; the giant ships √1.4 = 1.183 (guards.js TIMES); qa-swap]
 // --fights adds whole fights by scripted fish (each a try per seed, up to --secs): `reader` keeps out of his reach, swims clear of every blow that is
 // wound up, and rams the nearest leg while he is open; `rammer` only rams the nearest leg, never dodging; `short` is the reader at 10 segments.
 // (The blows' trials stand the fish as far off as before times his scale, so a giant is tried from where his blows reach.)
@@ -21,7 +23,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME || un
 const out = (n) => path.resolve(import.meta.dirname, `../out/shots/${n}.png`);
 fs.mkdirSync(path.resolve(import.meta.dirname, '../out/shots'), { recursive: true });
 const shots = process.argv.includes('--shots'), argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
-const TELL = opt('--tell', ''), ONLY = opt('--only', ''), WHICH = opt('--blows', '').split(',').filter(Boolean), BAND = +opt('--band', 2), FIGHTS = argv.includes('--fights'), SEEDS = opt('--seeds', '31,4242,7'), SECS = +opt('--secs', 150), BLOWS = !argv.includes('--noblows');
+const OPENF = opt('--open', ''), SEGS = +opt('--segs', 16), TELL = opt('--tell', ''), ONLY = opt('--only', ''), WHICH = opt('--blows', '').split(',').filter(Boolean), BAND = +opt('--band', 2), FIGHTS = argv.includes('--fights'), SEEDS = opt('--seeds', '31,4242,7'), SECS = +opt('--secs', 150), BLOWS = !argv.includes('--noblows');
 let failures = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`); };
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 820 } })).newPage();
@@ -34,7 +36,8 @@ await page.waitForFunction('window.__ready === true', null, { timeout: 90000 });
 const body = String.raw`
 const g = window.__game; const BAND = __BAND__; const clean = () => { for (const list of [g.foes.biters, g.foes.anglers || [], g.foes.leeches || []]) for (const b of list) { b.alive = false; (b.mesh || b.group) && ((b.mesh || b.group).visible = false); } for (const h of g.foes.hooks) { h.pos.y += 500; h.y0 = (h.y0 || 0) + 500; } for (const m of g.foes.mines || []) { m.alive = false; m.mesh.visible = false; } };
 g.startRun(31); if (BAND) g.enterFloor(BAND, false); clean();
-let G = g.guard, S = G.state; if (__TELL__) G.fight.charge.tell = __TELL__; const F = G.fight || g.KEEPER_FIGHT, K = G.scale || 1, none = { dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
+let G = g.guard, S = G.state; if (__TELL__) G.fight.charge.tell = __TELL__; const OPEN = { slam: ['stuck'], sweep: ['rest'], jab: ['rest'], charge: ['rest'], dig: ['rest'], stomp: ['stuck'], belly: ['down'], leg: ['stagger', 'torn', 'wrapped', 'stumble'], haul: ['down'], bait: ['feed'] };
+const openUp = () => { if (!__OPENF__ || !G.fight) return; for (const [k, keys] of Object.entries(OPEN)) for (const q of keys) G.fight[k][q] = g.KEEPER_FIGHT[k][q] * __OPENF__; }; openUp(); const F = G.fight || g.KEEPER_FIGHT, K = G.scale || 1, none = { dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
 let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const r = g.world.rift, W = G.home ? { x: G.home.x, z: G.home.z } : { x: r.x - r.nx * 24, z: r.z - r.nz * 24 };
 const out = { band: BAND + 1, scale: K, reach: F.slam.reach, leash: F.leash, columns: g.basin ? g.basin.columns.length : 0 };
@@ -66,8 +69,8 @@ if (__BLOWS__ && !__WHICH__.length) { let n = 0, landed = 0; for (let i = 0; i <
   out.ram = { n, landed: +(landed / n).toFixed(2) }; }
 // whole fights by scripted fish (see the header)
 if (__FIGHTS__) { out.fights = [];
-  for (const sd of __SEEDS__) for (const [script, segs0] of [['reader', 16], ['rammer', 16], ['short', 10]].filter(([sc]) => !__ONLY__ || __ONLY__ === sc)) {
-    g.startRun(sd); if (BAND) g.enterFloor(BAND, false); clean(); G = g.guard; S = G.state; g.run.hush = 0; g.run.favour = false; g.run.segs = segs0; g.run.debt.whole = segs0; g.run.longest = segs0; g.buildFish(segs0); g.dropShells(); g.run.safe = 0;
+  for (const sd of __SEEDS__) for (const [script, segs0] of [['reader', __SEGS__], ['rammer', __SEGS__], ['short', 10]].filter(([sc]) => !__ONLY__ || __ONLY__ === sc)) {
+    g.startRun(sd); if (BAND) g.enterFloor(BAND, false); clean(); G = g.guard; S = G.state; openUp(); g.run.hush = 0; g.run.favour = false; g.run.segs = segs0; g.run.debt.whole = segs0; g.run.longest = segs0; g.buildFish(segs0); g.dropShells(); g.run.safe = 0;
     const R = g.rig, bed = (x, z) => g.world.height(x, z), wr = (d) => d - g.world.size * Math.round(d / g.world.size);
     { const a = Math.atan2(wr(g.world.spawn.x - W.x), wr(g.world.spawn.z - W.z)), d = F.near + 6, x = W.x + Math.sin(a) * d, z = W.z + Math.cos(a) * d; R.reset(R.pos.clone().set(x, bed(x, z) + 1.8, z), a + Math.PI); }
     let t = 0, lost0 = segs0, dashes = 0, legHits = 0, h0 = S.hits; const dt = 1 / 30, LEGS = 8;
@@ -84,7 +87,7 @@ if (__FIGHTS__) { out.fights = [];
   } }
 return out;
 `;
-const res = await page.evaluate(`(async () => { ${body.replaceAll('__BAND__', String(BAND)).replaceAll('__FIGHTS__', String(FIGHTS)).replaceAll('__SEEDS__', `[${SEEDS}]`).replaceAll('__SECS__', String(SECS)).replaceAll('__BLOWS__', String(BLOWS)).replaceAll('__ONLY__', JSON.stringify(ONLY)).replaceAll('__WHICH__', JSON.stringify(WHICH)).replaceAll('__TELL__', TELL || '0')} })()`);
+const res = await page.evaluate(`(async () => { ${body.replaceAll('__BAND__', String(BAND)).replaceAll('__FIGHTS__', String(FIGHTS)).replaceAll('__SEEDS__', `[${SEEDS}]`).replaceAll('__SECS__', String(SECS)).replaceAll('__BLOWS__', String(BLOWS)).replaceAll('__ONLY__', JSON.stringify(ONLY)).replaceAll('__WHICH__', JSON.stringify(WHICH)).replaceAll('__TELL__', TELL || '0').replaceAll('__OPENF__', OPENF || '0').replaceAll('__SEGS__', String(SEGS))} })()`);
 const { fights, ...rest } = res; console.log(JSON.stringify(rest));
 if (fights) { console.log('| fish | segments | won | time (s) | segments lost | legs off | dashes | columns broken |'); console.log('|---|---|---|---|---|---|---|---|');
   for (const sc of ['reader', 'rammer', 'short']) { const f = fights.filter((x) => x.script === sc); if (!f.length) continue; console.log(`| ${sc} | ${f[0].segs0} | ${f.filter((x) => x.won).length} of ${f.length}${f.some((x) => x.dead) ? ` (dead in ${f.filter((x) => x.dead).length})` : ''} | ${f.map((x) => x.time).join(', ')} | ${f.map((x) => x.lost).join(', ')} | ${f.map((x) => x.legs).join(', ')} | ${f.map((x) => x.dashes).join(', ')} | ${f.map((x) => x.broke).join(', ')} |`); } }
