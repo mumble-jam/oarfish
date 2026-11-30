@@ -43,7 +43,7 @@ const INTO = V(HERMIT.inward).normalize(), MOUTH = V(HERMIT.mouth), LEAN = new T
 // a: the creature as npc.js makes it (a.body is the shield). shellOf(kind): the geometry of one of the game's shells. Returns the rig; a.object becomes the animal.
 export function hermitRig(a, pal, { shellOf = null } = {}) {
   const group = new THREE.Group(), crab = new THREE.Group(), mat = a.body.material; group.add(crab); crab.add(a.body); group.name = 'hermit';
-  const shellMat = alive(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, emissive: '#ffffff', emissiveIntensity: 0.16 }), { glow: 0.9 }); a.owned.push(shellMat);
+  const shellMat = alive(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, emissive: '#ffffff', emissiveIntensity: 0.16 }), { glow: 0.9 }); a.owned.push(shellMat); shellMat.userData.waterLightRim = 0; // (water light: the shell is a thing it wears: no rim)
   const piece = (geo, parent = crab) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; parent.add(m); return m; };
   const count = (g) => g.attributes.position.count / 3;
   const leg = hermitLeg(pal); a.owned.push(leg.upper, leg.lower);

@@ -142,7 +142,7 @@ export function octopusRig(a, pal, kind = 'neighbour') {
   a.owned.pop(); a.owned.push(eyeGeo); // (one geometry for both eyes)
   const siphon = piece(octoSiphon(pal), group); siphon.position.set(...OCTO.siphon.at); const siphonAim = new THREE.Vector3(...OCTO.siphon.look).normalize();
   // what it handles: in the parent's space, not the body's, so that it lies where it is left
-  const propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }); a.owned.push(propMat);
+  const propMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }); a.owned.push(propMat); propMat.userData.waterLightRim = 0; // (water light: his stones and shells are things, not him: no rim)
   const things = { stone: new THREE.Mesh(octoThing(pal, 'stone'), propMat), shell: new THREE.Mesh(octoThing(pal, 'shell'), propMat) }, den = new THREE.Mesh(octoDen(pal), propMat);
   for (const o of [things.stone, things.shell, den]) { o.castShadow = true; o.visible = false; wrap.add(o); a.owned.push(o.geometry); }
   const thing = { kind: 'stone', state: 'none', pos: new THREE.Vector3(), vel: new THREE.Vector3(), spin: 0, by: null };

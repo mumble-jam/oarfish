@@ -42,18 +42,22 @@ export const WLIGHT = {
   // sky: the light from above on what faces straight up (times the surface's colour); bed: the bounce from the bed on what faces straight down;
   // rim: how bright the creatures' lit edge is (times the band's light colour, `rimLight`)
   bands: [
-    { caus: 0.55, loss: [0.020, 0.0060, 0.0020], base: 0, up: 0.40, down: 0.40, rift: 0.50, sky: 0.16, bed: 0.20, rim: 0.55 },
-    { caus: 0.28, loss: [0.024, 0.0075, 0.0025], base: 2, up: 0.36, down: 0.30, rift: 0.55, sky: 0.12, bed: 0.14, rim: 0.50 },
-    { caus: 0.08, loss: [0.022, 0.0075, 0.0025], base: 4, up: 0.32, down: 0.24, rift: 0.60, sky: 0.06, bed: 0.06, rim: 0.50 },
-    { caus: 0, loss: [0.016, 0.0060, 0.0020], base: 5, up: 0.28, down: 0.12, rift: 0.60, sky: 0.03, bed: 0.025, rim: 0.55 },
-    { caus: 0, loss: [0.016, 0.0060, 0.0020], base: 6, up: 0.24, down: 0.12, rift: 0.60, sky: 0.02, bed: 0.015, rim: 0.60 },
+    { caus: 0.55, loss: [0.020, 0.0060, 0.0020], base: 0, up: 0.40, down: 0.40, rift: 0.50, sky: 0.16, bed: 0.20, rim: 1.0 },
+    { caus: 0.28, loss: [0.024, 0.0075, 0.0025], base: 2, up: 0.36, down: 0.30, rift: 0.55, sky: 0.12, bed: 0.14, rim: 1.0 },
+    { caus: 0.08, loss: [0.022, 0.0075, 0.0025], base: 4, up: 0.32, down: 0.24, rift: 0.60, sky: 0.06, bed: 0.06, rim: 1.1 },
+    { caus: 0, loss: [0.016, 0.0060, 0.0020], base: 5, up: 0.28, down: 0.12, rift: 0.60, sky: 0.03, bed: 0.025, rim: 1.2 },
+    { caus: 0, loss: [0.016, 0.0060, 0.0020], base: 6, up: 0.24, down: 0.12, rift: 0.60, sky: 0.02, bed: 0.015, rim: 1.3 },
   ],
   // the sky and bed light's two tones: from above, the band's water taken `toward` its sky colour; from below, the bed's sand (world.js `sandA`), warmed
   sky: { toward: 0.55 },
   bed: { colour: '#d6c49a' },
   // the rim: lit only on facets seen within `edge` of edge on (1 - cos of the angle to the eye, from `edge` to 1), squared; its colour the band's sky
-  // colour taken `white` toward white; the surface's own colour carries `albedo` of it (light on a surface, not paint over it); the fish's is `warm`
-  rim: { edge: 0.5, white: 0.35, albedo: 0.6, warm: '#ffdcae', skip: ['hook', 'sandcircle'], bodyNot: ['burrow'] },
+  // colour taken `white` toward white; times the surface's own colour by `albedo` (1: wholly, light on a surface and not paint over it: a red pack stays
+  // red, where a pale rim greyed it and read worse); `hold`: the share of it added after the fog, thinning more slowly in it (gone where the fog is whole,
+  // so nothing hidden today shows); the fish's is `warm`; fish, hunters: their materials' own share of it (set with `near`, every half second)
+  // groups: the library's groups (npc.js) whose components are creatures and take it; skip: components of those groups that are not a creature (the
+  // fisherman's hook, the puffer's sand circle); bodyNot: components whose body is the bed (the burrow's sand: its goby and shrimp take it)
+  rim: { edge: 0.4, white: 0.35, albedo: 1, hold: 1, fish: 0.5, hunters: 2, warm: '#ffdcae', groups: ['The oarfish', 'Company', 'Rivals', 'Hunters', 'Keepers of the rifts', 'The Sum', 'Not yet in the dive'], skip: ['hook', 'sandcircle'], bodyNot: ['burrow'] },
   caustics: {
     scale: 1.5, // the net's ridges per metre (1.5: a cell about two metres across)
     speed: 0.25, // how fast the warp drifts (radians a second)
@@ -87,6 +91,9 @@ const U = {
   uWlRiftB: { value: new THREE.Vector4() }, // half its length, half its width, the shelf's height, 1 if there is a rift
   uWlSky: { value: new THREE.Color() }, // the light from above (its tone times the band's strength and the dial)
   uWlBed: { value: new THREE.Color() }, // the bounce from the bed
+  uWlRim: { value: new THREE.Color() }, // the creatures' rim: its colour times the band's strength and the dial
+  uWlRimWarm: { value: lin(WLIGHT.rim.warm) }, // what the fish's rim is multiplied by (warmer)
+  uWlRimK: { value: new THREE.Vector3() }, // where the rim starts (rim.edge), how much of the surface's own colour is in it (rim.albedo), how much of it holds through the fog (rim.hold)
 };
 
 const VERT_PARS = 'varying vec3 vWlPos;\n';
@@ -102,6 +109,10 @@ uniform vec4 uWlFog;
 uniform vec3 uWlUp;
 uniform vec3 uWlSky;
 uniform vec3 uWlBed;
+uniform vec3 uWlRim;
+uniform vec3 uWlRimWarm;
+uniform vec3 uWlRimK;
+vec3 wlRimL = vec3( 0.0 ); // (the part of the rim that holds through the fog: added after it)
 uniform vec4 uWlRiftA;
 uniform vec4 uWlRiftB;
 uniform vec4 uWlOwn;
@@ -135,6 +146,14 @@ const SKYBED = `
     outgoingLight += diffuseColor.rgb * ( uWlSky * max( wlNy, 0.0 ) + uWlBed * max( - wlNy, 0.0 ) );
   }
 `;
+const RIM = `
+  if ( uWlOwn.z > 0.0 ) { // water light: the rim, on creatures only (their materials' own share), on the facets seen almost edge on
+    float wlE = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
+    float wlF = smoothstep( uWlRimK.x, 1.0, wlE ); wlF *= wlF;
+    vec3 wlRl = uWlRim * mix( vec3( 1.0 ), uWlRimWarm, uWlOwn.w ) * ( uWlOwn.z * wlF ) * mix( vec3( 1.0 ), diffuseColor.rgb, uWlRimK.y );
+    outgoingLight += wlRl * ( 1.0 - uWlRimK.z ); wlRimL = wlRl * uWlRimK.z;
+  }
+`;
 const FOG = `
   { // water light: colour lost with distance (red first), then the fog, lighter up, darker down and over the rift
     vec3 wlRay = vWlPos - cameraPosition;
@@ -157,6 +176,7 @@ const FOG = `
     wlFc *= 1.0 - wlOver * uWlFog.z;
     wlFc = mix( wlFc, fogColor, smoothstep( uWlFog.w, 1.0, fogFactor ) ); // wholly in the fog: exactly the band's fog colour, as today
     gl_FragColor.rgb = mix( gl_FragColor.rgb, wlFc, fogFactor );
+    gl_FragColor.rgb += wlRimL * ( 1.0 - smoothstep( 0.2, 1.0, fogFactor ) ); // the rim's held part: thins more slowly in the fog, and is gone wholly in it
 #endif
   }
 `;
@@ -169,6 +189,15 @@ function lightsWithShade() {
   const end = src.indexOf('\n', at);
   litChunk = src.slice(0, end) + '\n\t\twlShade = min( wlShade, dot( directLight.color, vec3( 1.0 ) ) / max( dot( directionalLight.color, vec3( 1.0 ) ), 1e-5 ) );' + src.slice(end);
   return litChunk;
+}
+
+// mark what a creature is built of as taking the rim (npc.js make(): the component's own materials and every material under its object; `not`: one
+// to leave out, the burrow's sand). Only userData: off, nothing is touched
+export function rimOn(id, group, a, body) {
+  const R = WLIGHT.rim; if (!R.groups.includes(group) || R.skip.includes(id)) return;
+  const not = R.bodyNot.includes(id) ? body : null, mark = (m) => { if (m?.isMaterial && m !== not && m.userData.waterLightRim === undefined) m.userData.waterLightRim = 1; }; // (a rig's prop, marked 0, stays without)
+  for (const m of a.owned || []) mark(m);
+  a.object?.traverse?.((o) => { const ms = o.material; if (ms) for (const m of Array.isArray(ms) ? ms : [ms]) mark(m); });
 }
 
 const lit = (m) => m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial;
@@ -189,7 +218,7 @@ function patch(sh, m, own) {
   v = VERT_PARS + v.replace('#include <fog_vertex>', `#include <fog_vertex>${VERT}`);
   f = FRAG_PARS + f.replace('#include <fog_fragment>', FOG);
   if (lit(m) && f.includes('#include <lights_fragment_begin>') && f.includes('#include <opaque_fragment>')) {
-    f = f.replace('#include <lights_fragment_begin>', `float wlShade = 1.0;\n${lightsWithShade()}`).replace('#include <opaque_fragment>', `${CAUS}${SKYBED}#include <opaque_fragment>`);
+    f = f.replace('#include <lights_fragment_begin>', `float wlShade = 1.0;\n${lightsWithShade()}`).replace('#include <opaque_fragment>', `${CAUS}${SKYBED}${RIM}#include <opaque_fragment>`);
   }
   sh.vertexShader = v; sh.fragmentShader = f;
 }
@@ -243,14 +272,17 @@ export function createWaterLight(scene, store, game = {}) {
 
   const sky = new THREE.Color();
   // before every drawing of the dive's scene (scene.onBeforeRender): the band's numbers, the dive's own clock (so a paused dive's light stands still)
-  let markIn = 0;
+  let markIn = 0, markedWorld = null;
   function markHunters() { // the hunters' materials (the band's Tail-biters, Anglers, Leeches, packs and brought ones too), every half second or so
     const lists = game.hunters?.(); if (!lists) return;
-    for (const list of lists) for (const h of list || []) { const o = h.mesh || h.group || h.actor?.object; o?.traverse?.((x) => { const ms = x.material; if (!ms) return; for (const m of Array.isArray(ms) ? ms : [ms]) if (m.userData.waterLightNear !== WLIGHT.near.hunters) near([m], WLIGHT.near.hunters); }); }
+    for (const list of lists) for (const h of list || []) { const o = h.mesh || h.group || h.actor?.object; o?.traverse?.((x) => { const ms = x.material; if (!ms) return; for (const m of Array.isArray(ms) ? ms : [ms]) { if (m.userData.waterLightNear !== WLIGHT.near.hunters) near([m], WLIGHT.near.hunters); if (m.userData.waterLightRim) share(m, WLIGHT.rim.hunters); } }); }
+    for (const m of game.fish?.() || []) if (m.userData.waterLightRim) share(m, WLIGHT.rim.fish);
   }
+  const share = (m, k) => { m.userData.waterLightRim = k; if (m.__wlSaved) m.__wlSaved.own.value.z = k; }; // (a rim share: the fish's and the hunters')
   function frame(camera) {
     const world = game.world?.();
     if (!state.on || !world) return;
+    if (world !== markedWorld) { markedWorld = world; markIn = 0; } // (a new band: its hunters marked on its first frame, not up to half a second later)
     if (--markIn <= 0) { markIn = 30; try { markHunters(); } catch { /* never in the way of a frame */ } }
     U.uWlTime.value = (game.time?.() || 0) % 3600;
     const i = Math.min(WLIGHT.bands.length - 1, world.index ?? 0), B = WLIGHT.bands[i], C = WLIGHT.caustics, F = world.floor || {};
@@ -260,6 +292,8 @@ export function createWaterLight(scene, store, game = {}) {
     const fc = scene.fog?.color; if (fc) { U.uWlDeep.value.copy(fc); U.uWlUp.value.copy(fc).lerp(sky.set(F.sky || '#ffffff'), 0.5); }
     U.uWlSky.value.set(F.water || '#2b93a3').lerp(sky.set(F.sky || '#ffffff'), WLIGHT.sky.toward).multiplyScalar(B.sky * state.sky); // from above: the band's water toward its sky
     U.uWlBed.value.copy(BED).multiplyScalar(B.bed * state.sky); // from below: the sand's warm bounce
+    U.uWlRim.value.set(F.sky || '#ffffff').lerp(sky.set('#ffffff'), WLIGHT.rim.white).multiplyScalar(B.rim * state.rim); // the rim: the band's light
+    U.uWlRimK.value.set(WLIGHT.rim.edge, WLIGHT.rim.albedo, WLIGHT.rim.hold); U.uWlRimWarm.value.set(WLIGHT.rim.warm);
     U.uWlFog.value.set(B.up * state.fog, B.down * state.fog, B.rift * state.fog, WLIGHT.fog.from);
     const R = world.rift, T = world.size || 0;
     if (R && camera) { const wrapTo = (a, c) => (T ? a + Math.round((c - a) / T) * T : a);
@@ -271,7 +305,7 @@ export function createWaterLight(scene, store, game = {}) {
     else if (k in state) state[k] = num(v);
     keep();
   }
-  return { state, set, frame, near, uniforms: U, get on() { return state.on; }, dispose() { proto.onBeforeRender = was; if (compileWas) RP.compile = compileWas; scene.onBeforeRender = sceneWas; } };
+  return { state, set, frame, near, mark: () => markHunters(), uniforms: U, get on() { return state.on; }, dispose() { proto.onBeforeRender = was; if (compileWas) RP.compile = compileWas; scene.onBeforeRender = sceneWas; } };
 }
 
 // The Workbench: "Water light: off / on" and five dials under it (Caustics, Colour loss, Fog gradient, Sky and bed light, Rim light). main.js makes the button with the
@@ -281,9 +315,9 @@ export function waterLightButton(doc, wl, onChange, say) {
   const text = () => { b.textContent = `Water light: ${wl.on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(wl.on)); };
   text();
   b.addEventListener('click', () => { wl.set('on', !wl.on); text(); onChange?.(); drawDials();
-    say?.(wl.on ? 'Water light on: light from the waves on what faces up, colour lost with distance (red first), the fog lighter up and darker down, light from above and the bed’s bounce from below.' : 'Water light off: the light as it was.'); });
+    say?.(wl.on ? 'Water light on: light from the waves on what faces up, colour lost with distance (red first), the fog lighter up and darker down, light from above and the bed’s bounce from below, a thin lit edge on creatures.' : 'Water light off: the light as it was.'); });
   let box = null;
-  const DIALS = [['caus', 'Caustics'], ['loss', 'Colour loss'], ['fog', 'Fog gradient'], ['sky', 'Sky and bed light']];
+  const DIALS = [['caus', 'Caustics'], ['loss', 'Colour loss'], ['fog', 'Fog gradient'], ['sky', 'Sky and bed light'], ['rim', 'Rim light']];
   function drawDials() { if (box) box.hidden = !wl.on; }
   function dials() {
     if (box) { b.after(box); return box; }

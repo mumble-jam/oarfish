@@ -236,7 +236,7 @@ for (const [name, use] of [['null', () => Promise.resolve(null)], ['undefined (n
 }
 // ======================================================================== 7. frame time: per band, per set of look switches, in a fixed histogram
 {
-  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame(); const look = { wl: 0, wlc: 1, wll: 1, wlf: 1, water: 'streaks', rings: 'today', seal: 'shoal', light: 0 };
+  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame(); const look = { wl: 0, wlc: 1, wll: 1, wlf: 1, wls: 1, wlr: 1, water: 'streaks', rings: 'today', seal: 'shoal', light: 0 };
   Object.assign(G.ctx, { looks: () => ({ ...look }), screen: () => ({ w: 2880, h: 1640, dpr: 2, pr: 2 }), gpu: () => 'ANGLE (Apple, Apple M2, OpenGL 4.1)' });
   const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(G.ctx); await flush(10);
   ana.dive(77); ana.band(0);
@@ -253,6 +253,10 @@ for (const [name, use] of [['null', () => Promise.resolve(null)], ['undefined (n
   check('frame time per band and per set of switches: band 1 has an off run and an on run, band 2 an on and an off; each with the canvas, pixel ratio and the looks', b0.length === 2 && b1.length === 2 && off0 && on0 && off0.px?.[0] === 2880 && off0.dpr === 2 && on0.looks.water === 'streaks' && on0.looks.wlc === 1, JSON.stringify(b0.map((f) => [f.looks.wl, f.n])) + ' ' + JSON.stringify(b1.map((f) => [f.looks.wl, f.n])));
   check('read back right: off median 16.7 ms (its bin 16 to 17), 95th 30 to 31 ms, worst 180, over 25 ms 101 of ~1001 frames; the 9 s gap is not a frame', off0 && Math.abs(off0.med - 16.5) < 0.6 && off0.p95 >= 30 && off0.p95 <= 31 && off0.max === 180 && Math.abs(off0.over - 101 / off0.n) < 0.002 && off0.n >= 1000 && off0.n <= 1016, JSON.stringify(off0));
   check('the on run: median 20 ms, 95th 33 to 34, worst 33.3', on0 && Math.abs(on0.med - 20.5) < 0.6 && on0.p95 >= 33 && on0.p95 <= 34 && on0.max === 33.3, JSON.stringify(on0));
+  // the water light's two dials of the second batch (Sky and bed light `wls`, Rim light `wlr`) are in the switch list: a dial moved starts a run of its own
+  ana.dive(78); ana.band(0); look.wl = 1; feed(16.7, 120); look.wlr = 0.5; feed(16.7, 15); feed(16.7, 120); look.wls = 0; feed(16.7, 15); feed(16.7, 120); ana.died(); await flush(20);
+  const d78 = [...F.docs.values()].find((x) => x.seed === 78), r78 = d78?.bands[0].ft || [];
+  check('the switch list has the water light\'s Sky and bed light (wls) and Rim light (wlr) dials: each moved starts a run of its own, kept with its value', r78.length === 3 && r78[0].looks.wlr === 1 && r78[0].looks.wls === 1 && r78[1].looks.wlr === 0.5 && r78[1].looks.wls === 1 && r78[2].looks.wls === 0, JSON.stringify(r78.map((f) => [f.looks.wls, f.looks.wlr, f.n])));
   check('the graphics card as the browser names it, once on the dive', d?.gpu === 'ANGLE (Apple, Apple M2, OpenGL 4.1)', String(d?.gpu));
   // no ctx.looks / screen / gpu (an older game): frames still counted, in one run with no looks; no card
   { const c2 = fakeClock(), F2 = fakeDb(c2), G2 = fakeGame(); const a2 = createAnalytics({ use: () => Promise.resolve(F2.db), now: c2.now, store: memStore(), timers: c2.timers_ }); a2.attach(G2.ctx); await flush(10);

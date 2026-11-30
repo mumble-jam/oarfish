@@ -44,7 +44,7 @@ export function createSum(scene, world, { seed = 1 } = {}, game) {
   }
   // a tall six-sided slab, pointed above and below like a ribbon fish in section, with a low ridge along the back
   const segGeo = geometry('sum'), flank = keep(NPC.sum.flank()); // the length of body and what it is made of are its component's
-  const body = new THREE.InstancedMesh(segGeo, flank, TOTAL);
+  const body = new THREE.InstancedMesh(segGeo, flank, TOTAL); body.name = 'sum';
   body.frustumCulled = false;
   { const c = new THREE.Color(); segs.forEach((s, i) => body.setColorAt(i, c.set(s.colour))); }
   root.add(body);
@@ -54,7 +54,7 @@ export function createSum(scene, world, { seed = 1 } = {}, game) {
   const BONE = 0.312 * (1.25 / 0.4);
   const model = buildOarfish({ seed: 11, scale: 1.25, bones: 4, merge: true, clip: false });
   model.mesh.frustumCulled = false;
-  for (const m of [].concat(model.mesh.material)) { m.emissive.copy(m.color); m.emissiveIntensity = /Fin|Eye/.test(m.name) ? 0.55 : 0.1; trash.push(m); }
+  for (const m of [].concat(model.mesh.material)) { m.userData.waterLightRim = 1; m.emissive.copy(m.color); m.emissiveIntensity = /Fin|Eye/.test(m.name) ? 0.55 : 0.1; trash.push(m); }
   trash.push(model.mesh.geometry, { dispose: () => model.skeleton.dispose() });
   root.add(model.group);
   const spine = model.skeleton.bones.filter((b) => /^spine_/.test(b.name));

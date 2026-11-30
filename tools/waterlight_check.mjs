@@ -6,6 +6,12 @@
 //        then per band off and on stills (the off ones after it has been on), draw calls; on the 1st band each effect alone, the caustics from
 //        above, the fish close up; readability (the fish, a grown Tail-biter, the rift, at 15 and 25 m, off and on); 90 frames of the caustics
 //        alone moving (for tools/flash_count.py); the switch and a dial live, kept; the library and the front page with it on: no shader error.
+//        Second batch (sky and bed light, rim light): readability is taken three ways, off / on with the rim at 0 ('norim') / on as tuned ('on');
+//        each band's wide view on with the Sky and bed light dial at 0 and at 1 ('skybed'); which materials carry the rim ('rimset': every creature's,
+//        no stone, plant or bed); close-ups of the fish, a Tail-biter, the Humboldt pack and the Keeper crab with the rim at 0, 1 and 1.5 and the
+//        temple without its shaft ('close'); the two new dials live and kept.
+//        WL_PARTS=read,skybed,... runs only those parts of `full` (entry bands read skybed rimset close flash live library front);
+//        WL_TUNE='{"rim":[..5 bands],"sky":[..],"bed":[..]}' sets WLIGHT.bands' numbers in the page first (for tuning; nothing is kept).
 // Writes PNGs and <mode>.json under --out; `python3 tools/waterlight_read.py <out>` compares and measures.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -27,6 +33,8 @@ await new Promise((r) => server.listen(0, r));
 const url = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PARTS = process.env.WL_PARTS ? process.env.WL_PARTS.split(',') : null, part = (k) => !PARTS || PARTS.includes(k);
+const TUNE = process.env.WL_TUNE ? JSON.parse(process.env.WL_TUNE) : null;
 const errors = []; const result = { mode: MODE, root: ROOT, bands: [], errors };
 let failures = 0; const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`); (result.checks ||= []).push({ name, ok, detail }); };
 const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
@@ -34,7 +42,7 @@ async function open(on, query = '') {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { errors.push(`[pageerror] ${e.message}`); console.log('[pageerror]', e.message); });
   page.on('console', (m) => { const t = m.text(); if ((m.type() === 'error' || /Shader Error|WebGLProgram/.test(t)) && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(t)) { errors.push(`[${m.type()}] ${t.slice(0, 400)}`); console.log('[console]', t.slice(0, 400)); } });
-  await page.addInitScript(([on]) => { window.__noNursery = true; try { localStorage.setItem('oarfish.feel', JSON.stringify({ mode: 'look' })); localStorage.setItem('oarfish.wlight', JSON.stringify({ on, caus: 1, loss: 1, fog: 1 })); } catch {} }, [on]);
+  await page.addInitScript(([on]) => { window.__noNursery = true; try { localStorage.setItem('oarfish.feel', JSON.stringify({ mode: 'look' })); localStorage.setItem('oarfish.wlight', JSON.stringify({ on, caus: 1, loss: 1, fog: 1, sky: 1, rim: 1 })); } catch {} }, [on]);
   await page.goto(url + query, { waitUntil: 'domcontentloaded' });
   return page;
 }
@@ -62,23 +70,29 @@ await ev(() => { window.__hold = true; const g = window.__game, fishOf = () => w
     fish: fishOf,
   };
 });
+// a tuning: { rim: [5 bands], sky: [...], bed: [...], edge, albedo, white, warm } into WLIGHT (bands' lists by band; the rest into WLIGHT.rim)
+const tune = (T) => ev((T) => { const W = window.__game.WLIGHT, B = W.bands; for (const [k, v] of Object.entries(T)) { if (Array.isArray(v)) v.forEach((x, i) => { if (B[i] && x !== null) B[i][k] = x; }); else W.rim[k] = v; } window.__game.wlight.mark?.(); }, T);
+if (TUNE) await tune(TUNE);
+// WL_VARIANTS='[{"name":"a","tune":{...}}, …]': readability is taken once more for each, as the state `v-<name>` (on, rim 1), the tuning put back after
+const VARIANTS = process.env.WL_VARIANTS ? JSON.parse(process.env.WL_VARIANTS) : [];
+const base = await ev(() => JSON.parse(JSON.stringify({ bands: window.__game.WLIGHT.bands, rim: window.__game.WLIGHT.rim })));
 const save = async (name, data) => { const b64 = data.replace(/^data:image\/png;base64,/, ''); fs.writeFileSync(path.join(OUT, MODE, `${name}.png`), Buffer.from(b64, 'base64')); };
 const VIEWS = { wide: [18, 0.5], far: [12, 0.1] };
 
 // ---- band starts: the first frame's time and programs built (bands 2 to 5, then the 1st again)
 await ev(() => { const g = window.__game; g.startRun(4242); window.W.calm(); window.W.idle(0.5); window.W.render(); });
 result.entry = [];
-for (const b of [1, 2, 3, 4, 0]) {
+if (MODE !== 'full' || part('entry')) for (const b of [1, 2, 3, 4, 0]) {
   const e = await ev((b) => { const g = window.__game; g.enterFloor(b, false); window.W.calm(); g.sim(0.3, window.W.none()); g.snap(); return window.W.firstFrame(); }, b);
   result.entry.push({ band: b + 1, ...e }); console.log('entry', b + 1, JSON.stringify(e));
 }
-if (MODE === 'full') result.programsOn = await ev(() => window.W.programs());
+if (MODE === 'full') { if (part('entry')) result.programsOn = await ev(() => window.W.programs()); }
 else result.programsOff = await ev(() => window.W.programs());
 if (MODE !== 'full') check('switch off: no program three.js built carries the patch (the shaders are today\'s)', MODE === 'base' || result.programsOff.patched === 0, JSON.stringify({ n: result.programsOff.n, patched: result.programsOff.patched }));
 
 // ---- per band, the same two views: off (and in full, on, the off ones taken after it had been on)
 const setWl = (on, dials) => ev(([on, dials]) => { const w = window.__game.wlight; if (!w) return false; if (dials) for (const [k, v] of Object.entries(dials)) w.set(k, v); w.set('on', on); window.W.render(); window.W.render(); return w.on; }, [on, dials]);
-for (let b = 0; b < 5; b++) {
+for (let b = 0; b < 5 && (MODE !== 'full' || part('bands')); b++) {
   await ev((b) => { const g = window.__game; g.startRun(4242); window.W.calm(); if (b) g.enterFloor(b, false); window.W.calm(); g.sim(0.6, window.W.none()); g.run.time = 12.5; }, b);
   const row = { band: b + 1 };
   for (const [v, [D, p]] of Object.entries(VIEWS)) {
@@ -103,23 +117,27 @@ if (MODE === 'off') check('draw calls the same with the switch on as off, every 
 if (MODE === 'full') {
   // ---- readability: the fish, a grown Tail-biter and the rift, 15 and 25 m from the camera, off and on (pairs with and without the thing; the rift by points)
   result.read = [];
-  for (let b = 0; b < 5; b++) {
+  const STATES = { off: [false], norim: [true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 0 }], on: [true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1 }] }; // off; on with the rim at 0; on as tuned
+  for (let b = 0; b < 5 && part('read'); b++) {
     await ev((b) => { const g = window.__game; g.startRun(4242); window.W.calm(); if (b) g.enterFloor(b, false); window.W.calm(); g.sim(0.6, window.W.none()); g.run.time = 12.5; }, b);
-    for (const D of [15, 25]) for (const on of [false, true]) {
-      await setWl(on);
+    for (const D of [15, 25]) for (const st of [...Object.keys(STATES), ...VARIANTS.map((v) => `v-${v.name}`)]) {
+      const on = st, V = VARIANTS.find((v) => `v-${v.name}` === st);
+      if (V) { await tune({ ...Object.fromEntries(Object.keys(base.bands[0]).filter((k) => typeof base.bands[0][k] === 'number').map((k) => [k, base.bands.map((x) => x[k])])), edge: base.rim.edge, albedo: base.rim.albedo, hold: base.rim.hold ?? 0, fish: base.rim.fish ?? 1, hunters: base.rim.hunters ?? 1, white: base.rim.white, warm: base.rim.warm, ...V.tune }); await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1 }); }
+      else { await tune({ ...Object.fromEntries(['rim', 'sky', 'bed'].map((k) => [k, base.bands.map((x) => x[k])])), edge: base.rim.edge, albedo: base.rim.albedo, hold: base.rim.hold ?? 0, fish: base.rim.fish ?? 1, hunters: base.rim.hunters ?? 1, white: base.rim.white, warm: base.rim.warm }); await setWl(...STATES[st]); }
       // the fish: the camera D m from the head, at the adventure camera's tilt
       const dist = await ev((D) => window.W.view(D, 0.34), D);
-      await save(`read-b${b + 1}-fish-${D}-${on ? 'on' : 'off'}-a`, await ev(() => window.W.shot()));
-      await save(`read-b${b + 1}-fish-${D}-${on ? 'on' : 'off'}-b`, await ev(() => { const f = window.W.fish().group, was = f.visible; f.visible = false; const s = window.W.shot(); f.visible = was; return s; }));
+      await save(`read-b${b + 1}-fish-${D}-${on}-a`, await ev(() => window.W.shot()));
+      await save(`read-b${b + 1}-fish-${D}-${on}-b`, await ev(() => { const f = window.W.fish().group, was = f.visible; f.visible = false; const s = window.W.shot(); f.visible = was; return s; }));
       // a grown Tail-biter where the head is, the fish hidden
       const hb = await ev(() => { const g = window.__game, B = g.foes.biters.find((x) => (x.look || x.grade) !== 'young' && x.mesh) || g.foes.biters.find((x) => x.mesh); if (!B) return null;
         const f = window.W.fish().group; f.visible = false; const h = g.rig.joints[0]; B.mesh.visible = true; B.mesh.position.set(h.x, h.y, h.z); B.mesh.updateMatrixWorld(true);
         const a = window.W.shot(); B.mesh.visible = false; const c = window.W.shot(); f.visible = true; return { a, c, grade: B.look || B.grade || '' }; });
-      if (hb) { await save(`read-b${b + 1}-biter-${D}-${on ? 'on' : 'off'}-a`, hb.a); await save(`read-b${b + 1}-biter-${D}-${on ? 'on' : 'off'}-b`, hb.c); }
+      if (hb) { await save(`read-b${b + 1}-biter-${D}-${on}-a`, hb.a); await save(`read-b${b + 1}-biter-${D}-${on}-b`, hb.c); }
       result.read.push({ band: b + 1, D, on, dist, biter: hb ? hb.grade : null });
     }
     // the rift: the fish put on the start's side, the camera behind it, the rift's middle D m off; points in it and on the shelf beside it, projected
     for (const D of [15, 25]) for (const on of [false, true]) {
+      if (!part('rift')) break;
       await setWl(on);
       const pts = await ev((D) => { const g = window.__game, R = g.world.rift; if (!R) return null; const back = 7, x = R.x - R.nx * (D - back), z = R.z - R.nz * (D - back);
         g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 1.8, z), Math.atan2(R.nx, R.nz)); g.sim(0.8, window.W.none()); g.cam.yaw = Math.atan2(-R.nx, -R.nz); window.W.view(back, 0.3, Math.atan2(-R.nx, -R.nz));
@@ -134,7 +152,75 @@ if (MODE === 'full') {
     }
   }
 
+  // ---- second batch: the Sky and bed light dial at 0 and 1, each band's wide view (and the fish close up on the 1st band), the rest as tuned
+  if (part('skybed')) for (let b = 0; b < 5; b++) {
+    await ev((b) => { const g = window.__game; g.startRun(4242); window.W.calm(); if (b) g.enterFloor(b, false); window.W.calm(); g.sim(0.6, window.W.none()); g.run.time = 12.5; }, b);
+    for (const [v, D, p] of [['wide', 18, 0.5], ...(b === 0 ? [['fish', 4.5, 0.3], ['under', 6, -0.35]] : [])]) {
+      await ev(([D, p]) => window.W.view(D, p), [D, p]);
+      await setWl(false); await save(`skybed-b${b + 1}-${v}-off`, await ev(() => window.W.shot()));
+      for (const k of [0, 1]) { await setWl(true, { caus: 1, loss: 1, fog: 1, sky: k, rim: 1 }); await save(`skybed-b${b + 1}-${v}-sky${k}`, await ev(() => window.W.shot())); }
+    }
+  }
+  // ---- which materials carry the rim: every lit material of the fish, the band's hunters and its keeper does; none of the world's own (terrain, stone,
+  // plants: the world's instanced pieces) does, but the garden eels'. Each band, with the switch on
+  if (part('rimset')) {
+    await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1 });
+    const rs = [];
+    for (let b = 0; b < 5; b++) {
+      rs.push(await ev((b) => { const g = window.__game, T = g.THREE, takes = (m) => (m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial) && m.fog && !m.wireframe && m.blending === T.NormalBlending && m.depthFunc !== T.GreaterDepth && m.userData?.waterLight !== false;
+        g.startRun(4242); if (b) g.enterFloor(b, false); g.sim(0.4, window.W.none()); window.W.render();
+        const out = { band: b + 1, roots: {}, worldMarked: [], creaturesNot: [] }, seen = new Set();
+        const tally = (name, o) => { if (!o) return; const r = (out.roots[name] ||= [0, 0]); o.traverse((x) => { const ms = x.material; if (!ms || !x.isMesh) return; for (const m of Array.isArray(ms) ? ms : [ms]) { if (!takes(m) || m.userData.waterLightRim === 0) continue; /* (0: a thing it carries, marked so: the Mason's jar, a hermit's shell, the octopus's stones) */ seen.add(x); r[1]++; if (m.userData.waterLightRim) r[0]++; else out.creaturesNot.push(`${name}:${x.name || x.geometry?.userData?.piece || x.type}`); } }); };
+        tally('fish', window.__sight.fish().group);
+        for (const [k, list] of Object.entries({ biters: g.foes.biters, anglers: g.foes.anglers, leeches: g.foes.leeches, drifters: g.foes.mines })) for (const h of list || []) tally(k, h.mesh || h.group || h.actor?.object);
+        tally(`keeper:${g.guard?.kind}`, g.guard?.mesh || (g.guard?.kind === 'mason' ? g.guard.root?.children[0] : null)); // (the Mason: his actor is the first thing in his root; the rest are his drums and jars)
+        let sumBody = null; g.scene.traverse((x) => { if (x.name === 'sum') sumBody = x; }); tally('sum', sumBody);
+        // everything else drawn: which of it is marked (must be creatures only: the company, the bloom's, the reef's, the garden's)
+        out.others = []; const chain = (x) => { const n = []; for (let o = x; o && o !== g.scene && n.length < 4; o = o.parent) n.push(o.name || o.geometry?.userData?.piece || o.type); return n.join('<'); };
+        g.scene.traverse((x) => { if (!x.isMesh || seen.has(x)) return; const ms = Array.isArray(x.material) ? x.material : [x.material]; if (!ms.some((m) => m?.userData?.waterLightRim)) return;
+          const tag = `${chain(x)}#${ms[0].color?.getHexString?.()}/${x.geometry?.attributes?.position?.count}`; if (x.isInstancedMesh) out.worldMarked.push(tag); else out.others.push(tag); });
+        out.others = [...new Set(out.others)].slice(0, 40);
+        out.creaturesNot = out.creaturesNot.slice(0, 12); return out; }, b));
+      console.log('rimset', JSON.stringify(rs[b]));
+    }
+    result.rimset = rs;
+    const all = rs.every((r) => Object.values(r.roots).every(([a, n]) => a === n) && r.roots.fish?.[1] > 0);
+    check('the rim is on every lit material of the fish, the band\'s hunters (Tail-biters, Anglers, Leeches, drifters) and its keeper (the Mason, the Shearer, the Keeper crab, the Warden, the Sum), every band (a thing a creature carries, marked 0, aside); on none of the world\'s instanced pieces or the bed (but the garden eels and the Sum, creatures)',
+      all && rs.every((r) => r.worldMarked.every((n) => /^sum|eel/i.test(n))), JSON.stringify(rs.map((r) => ({ b: r.band, roots: r.roots, not: r.creaturesNot, instanced: r.worldMarked }))));
+  }
+  // ---- close-ups for the sheet: the fish, a Tail-biter, the Humboldt pack and the Keeper crab with the rim at 0, 1 and 1.5; the temple without its shaft
+  if (part('close')) {
+    const subj = [['fish', 0], ['biter', 2], ['humboldt', 3], ['crab', 2]];
+    for (const [who, b] of subj) {
+      const ok = await ev(([who, b]) => { const g = window.__game, f = window.W.fish().group; g.startRun(4242); window.W.calm(); if (b) g.enterFloor(b, false); window.W.calm(); g.sim(0.6, window.W.none()); g.run.time = 12.5;
+        if (who === 'fish') { window.W.view(4.5, 0.3); return true; }
+        const h = g.rig.joints[0];
+        if (who === 'biter' || who === 'humboldt') { const L = g.foes.biters.filter((x) => x.mesh && (who === 'humboldt' ? (x.look || x.grade) === 'humboldt' : (x.look || x.grade) !== 'young' && (x.look || x.grade) !== 'humboldt'));
+          if (!L.length) return false; const n = who === 'humboldt' ? Math.min(4, L.length) : 1;
+          L.slice(0, n).forEach((B, i) => { B.mesh.visible = true; B.mesh.position.set(h.x + (i % 2 ? 1.6 : -1.2) * Math.min(i, 1), h.y + (i - 1.5) * 0.5 * (n > 1), h.z + i * 1.4 - 1.5 * (n > 1)); B.mesh.updateMatrixWorld(true); });
+          f.visible = false; window.W.view(who === 'humboldt' ? 9 : 6, 0.3); return L.slice(0, n).map((B) => B.look || B.grade); }
+        if (who === 'crab') { const G = g.guard; if (!G?.mesh) return false; const c = G.mesh.getWorldPosition(new g.THREE.Vector3()), a = 0.9, ux = Math.sin(a), uz = Math.cos(a);
+          g.rig.reset(new g.THREE.Vector3(c.x + ux * 9, g.world.height(c.x + ux * 9, c.z + uz * 9) + 3, c.z + uz * 9), Math.atan2(-ux, -uz)); g.sim(0.3, window.W.none()); g.cam.yaw = Math.atan2(ux, uz); f.visible = false; window.W.view(9, 0.3, Math.atan2(ux, uz)); return G.kind; }
+        return false; }, [who, b]);
+      console.log('close', who, JSON.stringify(ok));
+      for (const k of [0, 1, 1.5]) { await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: k }); await ev(() => { window.W.render(); }); await save(`close-${who}-rim${k}`, await ev(() => window.W.shot())); }
+      await setWl(false); await save(`close-${who}-off`, await ev(() => window.W.shot()));
+      await ev(() => { window.W.fish().group.visible = true; });
+    }
+    // the temple, its shaft switched off: outside the break and inside it, light off (as shipped) and on
+    const tp = await ev(() => { const g = window.__game; g.startRun(4242); window.W.calm(); g.sim(0.4, window.W.none()); const L = g.world.landmark; if (!L?.breach) return null; const b = L.breach; return { x: L.x, z: L.z, nx: b.nx, nz: b.nz, y: Math.min(b.y + 1.5, g.world.ceiling - 2.2), floorY: L.floorY, shaft: !!L.shaft }; });
+    console.log('temple', JSON.stringify(tp));
+    if (tp) for (const [v, r, y, D, p] of [['outside', 24, tp.y, 14, 0.15], ['inside', 3, tp.floorY + 4.5, 7, -0.05]]) {
+      await ev(([tp, v, r, y, D, p]) => { const g = window.__game, x = tp.x + tp.nx * r, z = tp.z + tp.nz * r, head = v === 'outside' ? Math.atan2(-tp.nx, -tp.nz) : Math.atan2(tp.nx, tp.nz);
+        g.rig.reset(new g.THREE.Vector3(x, y, z), head); g.sim(0.3, window.W.none()); g.cam.yaw = head + Math.PI; window.W.view(D, p, head + Math.PI); }, [tp, v, r, y, D, p]);
+      await setWl(false); await save(`temple-${v}-off`, await ev(() => window.W.shot())); await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1 }); await save(`temple-${v}-on`, await ev(() => window.W.shot()));
+    }
+    result.temple = tp;
+  }
+
   // ---- the caustics moving alone: the 1st band from above, 90 frames at 30 a second of the dive's clock, nothing else stepped
+  if (part('flash')) {
+  await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1 });
   await ev(() => { const g = window.__game; g.startRun(4242); window.W.calm(); g.sim(0.6, window.W.none()); g.run.time = 12.5; });
   await setWl(true); await ev(() => window.W.view(11, 1.25));
   fs.mkdirSync(path.join(OUT, 'flash'), { recursive: true });
@@ -142,8 +228,11 @@ if (MODE === 'full') {
   // the same view at the 1st band's close-up wide view
   await ev(() => window.W.view(9, 0.5)); fs.mkdirSync(path.join(OUT, 'flash2'), { recursive: true });
   for (let i = 0; i < 90; i++) { const d = await ev((i) => { window.__game.run.time = 12.5 + i / 30; return window.W.shot(); }, i); fs.writeFileSync(path.join(OUT, 'flash2', `f${String(i).padStart(3, '0')}.png`), Buffer.from(d.split(',')[1], 'base64')); }
+  }
 
   // ---- the switch and a dial, live through the Workbench button and the range input, and kept
+  if (part('live')) {
+  await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1 });
   const live = await ev(() => { const g = window.__game, b = document.getElementById('dev-wlight'), dial = document.getElementById('dev-wlight-caus');
     const px = () => { window.W.render(); const gl = g.renderer.getContext(), a = new Uint8Array(4 * 64); gl.readPixels(400, 200, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, a); return Array.from(a); };
     const a = { text: b?.textContent, on: g.wlight.on, px: px() }; b.click(); const c = { text: b.textContent, on: g.wlight.on, px: px(), kept: localStorage.getItem('oarfish.wlight'), dialsHidden: document.getElementById('dev-wlight-dials')?.hidden };
@@ -156,12 +245,23 @@ if (MODE === 'full') {
   check('the Workbench switch changes live, no reload: "Water light: on" → "off" changes the picture and the state, and is kept', live.a.on && live.a.text === 'Water light: on' && !live.c.on && live.c.text === 'Water light: off' && diff && JSON.parse(live.c.kept).on === false && live.c.dialsHidden === true, JSON.stringify({ a: live.a.text, c: live.c.text, diff, kept: live.c.kept }));
   check('switched on again; the Caustics dial set to 0.5 takes at once and is kept; the dials sit right after the switch, under "Measure and show"', live.d.on && live.d.dialsHidden === false && live.e.caus === 0.5 && JSON.parse(live.e.kept).caus === 0.5 && live.dialsAfter === 'dev-wlight' && live.home === 'show', JSON.stringify({ e: live.e, home: live.home, after: live.dialsAfter, labels: live.labels }));
   result.live = { labels: live.labels, home: live.home };
+  // the two new dials: Sky and bed light, Rim light; each takes at once (its uniform, the picture where a creature is) and is kept
+  const live2 = await ev(() => { const g = window.__game, U = g.wlight.uniforms, out = {};
+    for (const [k, u] of [['sky', 'uWlSky'], ['rim', 'uWlRim']]) { const dial = document.getElementById(`dev-wlight-${k}`); if (!dial) { out[k] = null; continue; }
+      window.W.render(); const before = U[u].value.r; dial.value = '0.5'; dial.dispatchEvent(new Event('input', { bubbles: true })); window.W.render(); const half = U[u].value.r;
+      out[k] = { label: dial.parentElement.querySelector('label')?.textContent, min: dial.min, max: dial.max, state: g.wlight.state[k], kept: JSON.parse(localStorage.getItem('oarfish.wlight'))[k], before: +before.toFixed(4), half: +half.toFixed(4) };
+      dial.value = '1'; dial.dispatchEvent(new Event('input', { bubbles: true })); window.W.render(); }
+    return out; });
+  check('the two new dials sit under the others, "Sky and bed light" and "Rim light", 0 to 1.5, each takes at once (0.5: its light halved) and is kept',
+    JSON.stringify(live.labels) === JSON.stringify(['Caustics', 'Colour loss', 'Fog gradient', 'Sky and bed light', 'Rim light']) && ['sky', 'rim'].every((k) => live2[k] && live2[k].min === '0' && live2[k].max === '1.5' && live2[k].state === 0.5 && live2[k].kept === 0.5 && live2[k].before > 0 && Math.abs(live2[k].half - live2[k].before / 2) < 1e-3),
+    JSON.stringify({ labels: live.labels, live2 }));
+  }
 
   // ---- the library, with it on: no shader error
-  await ev(() => window.__game.openLibrary('keeper')); await sleep(4000); await ev(() => window.__game.lib.close()); await sleep(500);
+  if (part('library')) await ev(() => window.__game.openLibrary('keeper')); if (part('library')) { await sleep(4000); await ev(() => window.__game.lib.close()); await sleep(500); }
 }
 await page.close();
-if (MODE === 'full') { // ---- the front page, with it on: wakes, dives, no shader error
+if (MODE === 'full' && part('front')) { // ---- the front page, with it on: wakes, dives, no shader error
   const p2 = await open(true, '?title=1');
   await p2.waitForFunction('window.__front?.ready === true', null, { timeout: 180000 }); await p2.waitForFunction('window.__ready === true', null, { timeout: 240000 }); await sleep(1500);
   await p2.keyboard.press('KeyQ'); await sleep(1200); await p2.keyboard.press('Enter'); await p2.waitForFunction('window.__front.state === "gone"', null, { timeout: 20000 }).catch(() => {}); await sleep(2500);

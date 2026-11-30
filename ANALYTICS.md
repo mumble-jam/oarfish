@@ -78,7 +78,7 @@ So that what a look costs can be judged on the player's own machine. A frame is 
 
 | field | meaning | unit / values |
 |---|---|---|
-| `looks` | the switches: `wl` the Workbench's Water light (1 on, 0 off), `wlc`, `wll`, `wlf` its three dials (Caustics, Colour loss, Fog gradient: 0 to 1.5), `water` the water look, `rings` the rings' look, `rift` the Workbench's Rift look (glow, darkness), `seal` the closed rift's look (shoal, glass), `light` Lighter picture (1 on) | object; `null` if the game handed in none |
+| `looks` | the switches: `wl` the Workbench's Water light (1 on, 0 off), `wlc`, `wll`, `wlf`, `wls`, `wlr` its five dials (Caustics, Colour loss, Fog gradient, Sky and bed light, Rim light: 0 to 1.5; `wls` and `wlr` since 1 Dec, absent before), `water` the water look, `rings` the rings' look, `rift` the Workbench's Rift look (glow, darkness), `seal` the closed rift's look (shoal, glass), `light` Lighter picture (1 on) | object; `null` if the game handed in none |
 | `n` | frames counted | count |
 | `med` | the median frame time | ms |
 | `p95` | the 95th percentile: one frame in twenty is slower than this | ms |

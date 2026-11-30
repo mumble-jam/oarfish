@@ -6,6 +6,7 @@
 // A palette can also be changed from the library without touching this file: those changes are kept in the browser
 // and laid over the defaults below, in the library and in the game alike, until they are reset or written in here.
 
+import { rimOn } from './waterlight.js';
 import * as THREE from 'three';
 import { alive } from './kit.js';
 import { glowTexture, lerp } from './geo.js';
@@ -200,7 +201,7 @@ export const NPCS = [
     about: 'One length of it: a paid tail, pinched and dark where it was joined to the next, still carrying its piece of the dorsal fin. Each takes the colour of the district it was paid in.',
     palette: { own: '#e3c28a' }, build: () => model.sumSegment(), swim: null, beat: [0, 0], run: true,
     // the material its lengths share: each glows a little in its own colour
-    flank() { const m = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.86, metalness: 0, flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.16 });
+    flank() { const m = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.86, metalness: 0, flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.16 }); m.userData.waterLightRim = 1; // (water light: the Sum's body takes the rim)
       m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\n  totalEmissiveRadiance *= vColor.rgb;\n#endif'); }; return m; },
     states: [{ id: 'wall', name: 'As the wall', speed: 0 }] },
 ];
@@ -373,6 +374,7 @@ export function make(id, { preview = null } = {}) {
     dispose() { for (const o of a.owned) o.dispose(); if (own) body.geometry.dispose(); } };
   spec.assemble?.(a, look.palette);
   a.object.scale.multiplyScalar(look.scale);
+  rimOn(id, spec.group, a, material); // (water light's rim: a creature's materials are marked; stone, plants and the bed never are)
   return a;
 }
 // A swarm's fish are drawn all at once, so a swarm component hands over the pieces instead: the model, a material (glow:

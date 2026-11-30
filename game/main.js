@@ -164,7 +164,7 @@ export async function start(saved = {}) {
   // (a fish owed length is never full grown, so the two never show at once). steps: 0 to FRY.phrase.notes; flash: seconds left of the flash
   const fryCrest = { steps: 0, flash: 0, gold: new THREE.Color('#ffd27a'), pink: new THREE.Color(FRY.phrase.glow), owner: 'charge' };
   const hitView = createShapeView(scene); // the testing tool 'Show hit shapes' (shapes.js)
-  const wlight = createWaterLight(scene, store, { renderer, world: () => world, time: () => run.time, hunters: () => foes && [foes.biters, foes.anglers, foes.leeches] }); // water light, a trial (waterlight.js; the Workbench's "Water light" switch and dials): off, nothing is touched
+  const wlight = createWaterLight(scene, store, { renderer, world: () => world, time: () => run.time, hunters: () => foes && [foes.biters, foes.anglers, foes.leeches], fish: () => Object.values(fishMats) }); // water light, a trial (waterlight.js; the Workbench's "Water light" switch and dials): off, nothing is touched
   const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js; the shoal since George chose it over the glass, 27 Nov)
   scene.add(hemi, sun, sun.target, lamp);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.3, 260);
@@ -177,6 +177,7 @@ export async function start(saved = {}) {
     fishMats[name] = new THREE.MeshStandardMaterial({ color, roughness: 0.92, metalness: 0, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     fishMats[name].name = name;
     fishMats[name].userData.waterLightNear = WLIGHT_FISH; // (water light: the fish keeps most of its pink)
+    fishMats[name].userData.waterLightRim = WLIGHT.rim.fish; fishMats[name].userData.waterLightWarm = 1; // (water light: the rim, a little warmer on the fish)
     fishMats[name].onBeforeCompile = (sh) => { // a swell of light that runs from the head to the tail when the fish grows
       sh.uniforms.uPulse = fishPulse;
       sh.vertexShader = `uniform vec3 uPulse;\nvarying float vPulse;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPulse = uPulse.y * exp(-pow((-position.z / uPulse.z - uPulse.x) / 0.085, 2.0));\n  transformed.xy *= 1.0 + 0.22 * vPulse;')}`;
@@ -2899,7 +2900,7 @@ export async function start(saved = {}) {
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type) }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
-      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0 }),
+      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0 }),
       screen: () => ({ w: canvas.width, h: canvas.height, dpr: window.devicePixelRatio || 1, pr: renderer.getPixelRatio() }),
       gpu: () => { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null; },
       places: () => anaPlaces(),

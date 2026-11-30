@@ -5,6 +5,9 @@
 # 2. On changes the picture: per band, the share of pixels that moved by 2 levels or more, and the mean change.
 # 3. Readability, off against on: the fish and a grown Tail-biter (each still taken with and without it: |dL*| where it is, mean over the pixels
 #    it changes by 2 L* or more) and the rift (mean L* of 5 by 5 patches in the rift's cloud against the shelf beside it: |dL*|), at 15 and 25 m.
+#    Second batch: the fish and the Tail-biter three ways, off / on with the rim at 0 (norim) / on as tuned (on).
+# 5. Sky and bed light: does it flatten the facets? Each band's wide view (and the fish close up and from under, band 1) on with the dial at 0 and 1:
+#    the steps in L* between neighbouring pixels (the facets' edges: steps of 1.5 L* or more), their mean and how many, and the spread of L*.
 # 4. The caustics moving: tools/flash_count.py on the 90 frames, and the largest frame-to-frame change of a 4 by 4 block's relative luminance.
 import sys, os, json, subprocess
 import numpy as np
@@ -63,11 +66,34 @@ def rift(b, Dm, on):
             i, s = pat(r['rift']['inside']), pat(r['rift']['shelf'])
             if i and s: mi, ms = np.mean(i, axis=0), np.mean(s, axis=0); return float(np.sqrt(((mi - ms) ** 2).sum())), float(abs(mi[0] - ms[0]))
     return None
-print('| band | thing | at | dE off | dE on | change | dL* off | dL* on |')
+print('| band | thing | at | dE off | dE on, no rim | change | dE on, rim | change |')
 print('|---|---|---|---|---|---|---|---|')
 worse = []
 for b in range(1, 6):
-    for what in ('fish', 'biter', 'rift'):
+    for what in ('fish', 'biter'):
+        for Dm in (15, 25):
+            o, r0, r1 = thing(b, what, Dm, 'off'), thing(b, what, Dm, 'norim'), thing(b, what, Dm, 'on')
+            if not o or not r1: continue
+            c0 = (r0[0] - o[0]) / o[0] * 100 if r0 and o[0] else None; c1 = (r1[0] - o[0]) / o[0] * 100 if o[0] else 0
+            rows.append({'band': b, 'thing': what, 'at': Dm, 'off': round(o[0], 2), 'norim': round(r0[0], 2) if r0 else None, 'on': round(r1[0], 2), 'changeNoRim': round(c0) if c0 is not None else None, 'change': round(c1, 1), 'Loff': round(o[1], 1), 'Lon': round(r1[1], 1)})
+            if c1 < -3: worse.append(rows[-1])
+            print(f'| {b} | {what} | {Dm} m | {o[0]:.1f} | {r0[0] if r0 else float("nan"):.1f} | {c0 if c0 is not None else float("nan"):+.0f}% | {r1[0]:.1f} | {c1:+.1f}% |')
+print('  with the rim, harder to see than off by more than 3%:', json.dumps(worse) if worse else 'none')
+import glob, re
+vs = sorted({re.match(r'.*-(v-[^-]+)-a\.png$', x).group(1) for x in glob.glob(os.path.join(D, 'full', 'read-b*-v-*-a.png'))})
+for v in vs:
+    cells = []; worst = 0
+    for b in range(1, 6):
+        for what in ('fish', 'biter'):
+            for Dm in (15, 25):
+                o, n = thing(b, what, Dm, 'off'), thing(b, what, Dm, v)
+                if not o or not n: continue
+                c = (n[0] - o[0]) / o[0] * 100; worst = min(worst, c); cells.append(f'{b}{what[0]}{Dm}:{c:+.1f}')
+    print(f'  variant {v}: worst {worst:+.1f}%  ' + ' '.join(cells))
+    out.setdefault('variants', {})[v] = {'worst': round(worst, 1), 'cells': cells}
+print('\n  the rift (its cloud against the shelf beside it), off against on')
+for b in range(1, 6):
+    for what in ('rift',):
         for Dm in (15, 25):
             if what == 'rift':
                 o, n = rift(b, Dm, False), rift(b, Dm, True)
@@ -79,10 +105,20 @@ for b in range(1, 6):
                 ov, nv, ol, nl = o[0], n[0], o[1], n[1]
             ch = (nv - ov) / ov * 100 if ov else 0
             rows.append({'band': b, 'thing': what, 'at': Dm, 'off': round(ov, 2), 'on': round(nv, 2), 'change': round(ch), 'Loff': round(ol, 1), 'Lon': round(nl, 1)})
-            if ch < -10: worse.append(rows[-1])
-            print(f'| {b} | {what} | {Dm} m | {ov:.1f} | {nv:.1f} | {ch:+.0f}% | {ol:.1f} | {nl:.1f} |')
+            print(f'  | {b} | {what} | {Dm} m | {ov:.1f} | {nv:.1f} | {ch:+.0f}% |')
 out['read'] = rows; out['worse'] = worse
-print('  harder to see by more than a tenth:', json.dumps(worse) if worse else 'none')
+print('\n## 5. Sky and bed light and the facets (L* steps between neighbouring pixels of 1.5 or more: mean step, how many per 1000 px; spread of L*)')
+out['facets'] = {}
+for b in range(1, 6):
+    for v in ('wide', 'fish', 'under'):
+        q = lambda k: os.path.join(D, 'full', f'skybed-b{b}-{v}-{k}.png')
+        if not os.path.exists(q('sky1')): continue
+        r = {}
+        for k in ('off', 'sky0', 'sky1'):
+            L = Lstar(img(q(k))); st = np.concatenate([np.abs(np.diff(L, axis=0)).ravel(), np.abs(np.diff(L, axis=1)).ravel()]); e = st[st >= 1.5]
+            r[k] = [round(float(e.mean()), 2), round(float(len(e) / st.size * 1000), 1), round(float(L.std()), 2), round(float(L.mean()), 2)]
+        out['facets'][f'{b}{v}'] = r
+        print(f'  band {b} {v}: mean step off {r["off"][0]}, on sky 0 {r["sky0"][0]}, sky 1 {r["sky1"][0]} ({(r["sky1"][0] / r["sky0"][0] - 1) * 100:+.1f}%); steps per 1000 px {r["sky0"][1]} -> {r["sky1"][1]}; L* spread {r["sky0"][2]} -> {r["sky1"][2]}, mean L* {r["sky0"][3]} -> {r["sky1"][3]}')
 print('\n## 4. The caustics moving (90 frames, 30 a second, nothing else moving)')
 out['flash'] = {}
 for f in ('flash', 'flash2'):
