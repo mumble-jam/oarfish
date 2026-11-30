@@ -1,0 +1,316 @@
+// Play analytics: the owner's own play on the private preview, counted and kept in the artifact's store (brief /home/claude/brief/analytics.md;
+// the schema, every field and its unit, is in ANALYTICS.md). Nothing personal, no free text: counters, short lists and ids.
+//
+// Where it goes: `await window.claude?.use?.("db")` gives the store or null (GitHub Pages, the checks, a view not granted, or after 10 s). It
+// resolves later, never in the script's first run, so the game starts and runs exactly as it would without this file. With null, everything
+// here stops for good (`dead`): no more counting, nothing kept, nothing written. While it has not answered, the dive is counted in memory only.
+// The rules: no await anywhere the frame calls (`frame` adds a number and returns; every 0.25 s of play it reads a few positions); writes are
+// batched (at most one a document every `every` seconds, and at a dive's end and on page hide); every call is wrapped and every failure swallowed;
+// a hard cap on a document's size (`cap`); and an off switch (the Workbench: "Record my play", kept in localStorage 'oarfish.record').
+//
+// Documents: `dives/<id>` (one a dive; the id sorts by time), `meta/seen` (the first time each line, place, creature and feature was met, with a
+// catalogue of all of them under `all`), `meta/totals` (running totals, so a reader need not scan every dive).
+
+export const ANALYTICS = {
+  v: 1, // the schema's version, written on every document
+  every: 25, // seconds: the least time between two writes of one document, but for a dive's end and the page being hidden
+  poll: 5, // seconds: how often the writer looks whether something is owed (a timer, outside the frame)
+  tick: 0.25, // seconds of play between two looks at where the fish is (places, creatures, discs, a keeper's fight)
+  minPlay: 5, // seconds of play before a dive is written at all (a dive made ready behind the front page and never swum is not a dive)
+  cap: 60000, // bytes: a dive document is never written larger (the store's own limit is 256 KiB)
+  fights: 12, // the most fights kept in one dive
+  shells: 40, // the most shells kept in one dive's list
+  bench: 60, // the most different Workbench buttons kept in one dive
+  fight: { far: 45, quiet: 25 }, // a fight is left when the fish is `far` metres from the keeper and nothing of the fight has happened for `quiet` seconds
+  water: { moving: 0.3, ride: 12 }, // moving water: the current's strength at the head over `moving`; a stretch in it is a ride when it carried the head `ride` metres or more along its way, else a crossing
+  creature: 0.3, // how near a creature is (castNear's 0 to 1) for it to count as met
+  key: 'oarfish.record',
+};
+
+// every place the plans name, in the order a reader would list them
+export const PLACES = ['nest', 'nursery', 'bloom', 'sandflat', 'meadow', 'market', 'burrows', 'puffer', 'reef', 'reefstation', 'kelpwood', 'clearing', 'nook', 'temple', 'ancestor', 'colonnade', 'garden', 'mural', 'stone', 'keeper', 'spring', 'station', 'rift', 'palace'];
+// what the dive can do once that counts as a feature (and the shells worn, each its own: shell:<kind>)
+export const FEATURES = ['feat:swarm', 'feat:cache', 'feat:guard', 'feat:mural', 'band:1', 'band:2', 'band:3', 'band:4', 'end:won', 'ride', 'crossing', 'strong', 'shed', 'bribe', 'beat:mason', 'beat:shearer', 'beat:keeper', 'beat:warden', 'beat:sum', 'fight:mason', 'fight:shearer', 'fight:keeper', 'fight:warden', 'column', 'swarm:s', 'swarm:m', 'swarm:l', 'swarm:h', 'disc', 'workbench'];
+// the creatures a player can meet (npc.js's groups Swarms, Company, Rivals, Hunters, Keepers of the rifts, The Sum; `tools/analytics_catalogue.mjs` checks it)
+export const CREATURES = ['sprat', 'lanternfish', 'ghostfish', 'pilot', 'cleaner', 'moonjelly', 'octopus', 'hermit', 'burrow', 'gardeneel', 'puffer', 'squid', 'trumpet', 'biter', 'youngbiter', 'angler', 'drifter', 'leech', 'swallower', 'hook', 'humboldt', 'nettle', 'boxjelly', 'keeper', 'shearer', 'lamplighter', 'warden', 'masonkeeper', 'sum'];
+// the teaching lines (say ids), as `tools/analytics_catalogue.mjs` finds them in game/*.js; run it after adding a line
+// LINES:BEGIN
+export const LINES = [
+  'biters', 'bolt', 'boxjelly', 'burrow', 'charge', 'circle', 'clean', 'cost', 'crest', 'current', 'disc', 'eels', 'favour', 'fry', 'garden',
+  'garden-coat', 'garden-hide', 'garden-kept', 'garden-poor', 'garden-work', 'glow', 'grow', 'guard', 'hooks', 'keeper-column', 'keeper-held',
+  'keeper-knock', 'keeper-leg', 'keeper-rage', 'keeper-shed', 'keeper-shell', 'keeper-stomp', 'lamp-down', 'leech', 'lighter', 'loop', 'low', 'lures',
+  'market', 'market-bought', 'market-poor', 'mason-bounce', 'mason-coil', 'mason-down', 'mason-naked', 'mason-paid', 'mason-poor', 'mason-shields',
+  'mason-short', 'mason-stone', 'mine', 'nettle', 'oars', 'oars2', 'offer', 'pack', 'palace', 'ram', 'reefclean', 'scatter', 'shearer-rage',
+  'shearer-saw', 'shearer-still', 'shed', 'stamina', 'strongwater', 'swallower', 'swarm-h', 'swarm-l', 'swarm-m', 'toll', 'toobig', 'truce', 'twin',
+  'well'
+];
+// LINES:END
+
+// a place's creatures, counted as met when the fish comes into the place (they are too small or too many to be found by castNear)
+const PLACE_CREATURES = { sandflat: ['hermit', 'gardeneel', 'burrow', 'puffer'], reef: ['trumpet'], reefstation: ['cleaner'], station: ['cleaner'], bloom: ['moonjelly'], garden: ['octopus'], kelpwood: ['boxjelly'] };
+const CREATURE_OF = { mason: 'masonkeeper' }; // a keeper's kind where its component is named otherwise
+const SWARM_OF = ['sprat', 'sprat', 'lanternfish', 'lanternfish', 'ghostfish']; // npc.js swarmFor
+
+const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z');
+// a dive's id: its start in UTC, then three letters, so the ids sort by time (the store's path grammar: letters, digits and - only here)
+export const diveId = (ms, rnd = Math.random) => `${iso(ms).replace(/:/g, '-')}-${Array.from({ length: 3 }, () => 'abcdefghijkmnpqrstuvwxyz'[Math.floor(rnd() * 24)]).join('')}`;
+
+// o: { use: () => promise of the store or null (default: window.claude?.use?.("db")), now: () => ms, store: localStorage-like, timers: { set, clear } (setInterval),
+//      build: () => string (the commit the page shows), onStatus(text) }
+export function createAnalytics(o = {}) {
+  const A = ANALYTICS, now = o.now || (() => Date.now()), store = o.store ?? safeStore();
+  const timers = o.timers || { set: (f, ms) => setInterval(f, ms), clear: (h) => clearInterval(h) };
+  const build = () => { try { return String((o.build && o.build()) || 'dev').slice(0, 40); } catch { return 'dev'; } };
+  let db = null, dead = false, phase = 'waiting', on = readOn(), ctx = null, failed = 0, refused = 0, timer = null;
+  // ---- the dive in hand
+  const bribed = new WeakSet(); let paidSince = 0;
+  let dive = null, band = null, acc = 0, places = null, placesWas = [], placesWorld = null, placesAge = 0, lastDiscs = null, fight = null, water = null, closed = false;
+  const writers = { dive: writer(), seen: writer(), totals: writer() };
+  // ---- seen and totals: loaded once from the store when it answers, then kept here
+  const seen = { loaded: false, exists: false, doc: { line: {}, place: {}, creature: {}, feature: {} }, news: {}, all: false };
+  const totals = { loaded: false, doc: null, dirty: false };
+
+  function safeStore() { try { return window.localStorage; } catch { return null; } }
+  function readOn() { try { return store?.getItem(A.key) !== '0'; } catch { return true; } }
+  const guard = (f) => (...a) => { if (dead) return undefined; try { return f(...a); } catch (e) { failed++; return undefined; } };
+
+  // ---- the store: asked once; null (or no answer at all) and nothing is ever written
+  try {
+    const p = o.use ? o.use() : (typeof window !== 'undefined' ? window.claude?.use?.('db') : null);
+    Promise.resolve(p).then((got) => { if (!got || typeof got.doc !== 'function') { die(); return; } db = got; phase = 'connected'; status(); load(); }, () => die());
+  } catch { die(); }
+  function die() { dead = true; phase = 'none'; dive = band = fight = water = null; places = null; status(); stopTimer(); }
+  function status() { try { o.onStatus?.(statusText()); } catch {} }
+  function statusText() { return !on ? 'off' : phase === 'none' ? 'no store here' : phase === 'waiting' ? 'looking for the store' : 'recording'; }
+
+  // what was met before recording began counts as seen, dated 'before' (the teaching lines a player has learned, the feats, the places been to)
+  function load() {
+    const d = db;
+    swallow(() => d.doc('meta/seen').get()).then((s) => { if (!s) return; seen.loaded = true; seen.exists = !!s.exists;
+      const got = s.exists ? s.data() || {} : {}; for (const k of ['line', 'place', 'creature', 'feature']) { const had = got[k] || {}; seen.doc[k] = { ...seen.doc[k], ...had }; // (what the store already had stands: met again before it answered is not news)
+        if (seen.news[k]) { for (const id of Object.keys(had)) delete seen.news[k][id]; if (!Object.keys(seen.news[k]).length) delete seen.news[k]; } }
+      seen.all = !!got.all && got.all.n === catalogue().n; if (!seen.all || Object.keys(seen.news).length) writers.seen.want(); });
+    swallow(() => d.doc('meta/totals').get()).then((s) => { if (!s) return; totals.loaded = true; totals.doc = s.exists ? { ...blankTotals(), ...JSON.parse(JSON.stringify(s.data() || {})) } : blankTotals(); if (dive?.pendingFold) fold(); });
+  }
+  function swallow(f) { try { return Promise.resolve(f()).catch(() => { refused++; return null; }); } catch { refused++; return Promise.resolve(null); } } // (a store call refused or failing: counted, never thrown)
+
+  // ---- a writer per document: one write at a time, at most one every `every` seconds, but forced at the end
+  function writer() {
+    return { busy: false, owed: false, force: false, last: -1e12, log: [],
+      want(force = false) { this.owed = true; if (force) this.force = true; },
+    };
+  }
+  function startTimer() { if (!timer && !dead) timer = timers.set(() => { try { pump(false); } catch { failed++; } }, A.poll * 1000); }
+  function stopTimer() { if (timer) { try { timers.clear(timer); } catch {} timer = null; } }
+  startTimer();
+  function pump(end) {
+    if (dead || !db || !on) return;
+    go(writers.dive, 'dive', end); go(writers.seen, 'seen', end); go(writers.totals, 'totals', end);
+  }
+  function go(w, which, end) {
+    if (!w.owed || w.busy) return;
+    const t = now(); if (!(w.force || end) && t - w.last < A.every * 1000) return;
+    const job = which === 'dive' ? diveJob() : which === 'seen' ? seenJob() : totalsJob(); if (!job) { if (which !== 'dive') w.owed = false; return; }
+    w.owed = false; w.force = false; w.busy = true; w.last = t; w.log.push({ t, which, end: !!end, bytes: job.bytes || 0 });
+    if (w.log.length > 200) w.log.shift();
+    swallow(job.run).then(() => { w.busy = false; if (w.owed && (w.force || end)) go(w, which, true); });
+  }
+  function diveJob() {
+    if (!dive || dive.play < A.minPlay) return null;
+    const doc = capped(diveDoc()); if (!doc) return null; const d = db, path = `dives/${dive.id}`; dive.written = true;
+    return { bytes: doc.bytes, run: () => d.doc(path).set(doc.body) };
+  }
+  function seenJob() {
+    if (!seen.loaded) return null; const news = seen.news; seen.news = {}; const d = db;
+    const body = { v: A.v, upd: iso(now()) }; for (const k of Object.keys(news)) body[k] = news[k];
+    if (!seen.all) { body.all = catalogue(); seen.all = true; }
+    if (!seen.exists) { seen.exists = true; const whole = { ...body, line: seen.doc.line, place: seen.doc.place, creature: seen.doc.creature, feature: seen.doc.feature }; return { bytes: JSON.stringify(whole).length, run: () => d.doc('meta/seen').set(whole) }; }
+    if (Object.keys(body).length <= 2) return null;
+    return { bytes: JSON.stringify(body).length, run: () => d.doc('meta/seen').update(body) };
+  }
+  function totalsJob() {
+    if (!totals.loaded || !totals.dirty) return null; totals.dirty = false; const body = JSON.parse(JSON.stringify(totals.doc)); body.v = A.v; body.upd = iso(now()); const d = db;
+    return { bytes: JSON.stringify(body).length, run: () => d.doc('meta/totals').set(body) };
+  }
+
+  // ---- the seen document: a key the first time it is met, with when and in which build
+  function met(kind, id) {
+    if (!id || seen.doc[kind]?.[id]) return; const v = [iso(now()), build()];
+    seen.doc[kind][id] = v; (seen.news[kind] ??= {})[id] = v; if (dive) dive.firsts++; writers.seen.want();
+  }
+  function before(kind, ids) { for (const id of ids) if (id && !seen.doc[kind][id]) { const v = ['before', null]; seen.doc[kind][id] = v; (seen.news[kind] ??= {})[id] = v; writers.seen.want(); } }
+  function catalogue() { const all = { line: LINES, place: PLACES, creature: CREATURES, feature: [...FEATURES, ...(ctx?.shellTypes?.() || []).map((t) => `shell:${t}`)] }; all.n = all.line.length + all.place.length + all.creature.length + all.feature.length; return all; }
+
+  // ---- totals: a dive's share, folded in as a difference from what it gave last time (so a dive written at page hide and then played on is not counted twice)
+  function blankTotals() { return { v: A.v, dives: 0, bench: 0, play: 0, died: 0, won: 0, quit: 0, closed: 0, reached: [0, 0, 0, 0, 0], lost: {}, keepers: {}, swarms: 0, shells: 0, discs: 0, rides: 0, cross: 0, strong: 0, last: null }; }
+  function share() {
+    const s = blankTotals(); delete s.v; delete s.last; if (!dive) return s;
+    if (dive.wb) { s.bench = 1; return s; } // a dive the Workbench touched is counted apart from real play
+    s.dives = 1; s.play = Math.round(dive.play); if (dive.how && s[dive.how] !== undefined) s[dive.how] = 1;
+    for (const b of Object.keys(dive.bands)) s.reached[+b] = 1;
+    for (const b of Object.values(dive.bands)) { for (const [k, n] of Object.entries(b.lost)) s.lost[k] = (s.lost[k] || 0) + n; s.swarms += Object.values(b.swarms).reduce((a, n) => a + n, 0); s.shells += b.shells.length; s.discs += b.discs.got; s.rides += b.cur.rides; s.cross += b.cur.cross; s.strong += Math.round(b.cur.strong); }
+    for (const f of dive.fights) { const k = (s.keepers[f.k] ??= { fights: 0, beaten: 0, bribed: 0, left: 0, died: 0, open: 0 }); k.fights++; k[f.out] = (k[f.out] || 0) + 1; }
+    return s;
+  }
+  function fold() {
+    if (!dive || dive.play < A.minPlay) return; // (a dive too short to be written is not counted either)
+    if (!totals.doc) { dive.pendingFold = true; return; } // the store's totals have not been read yet: folded when they are (load)
+    dive.pendingFold = false; const s = share(), was = dive.folded || share0(); dive.folded = s;
+    add(totals.doc, s, was); totals.doc.last = dive.id; totals.dirty = true; writers.totals.want(true);
+  }
+  function share0() { const s = blankTotals(); delete s.v; delete s.last; return s; }
+  function add(T, s, was) {
+    for (const k of Object.keys(s)) {
+      if (k === 'reached') { T.reached = T.reached || [0, 0, 0, 0, 0]; for (let i = 0; i < 5; i++) T.reached[i] = (T.reached[i] || 0) + (s.reached[i] || 0) - (was.reached[i] || 0); }
+      else if (typeof s[k] === 'number') T[k] = (T[k] || 0) + s[k] - (was[k] || 0);
+      else if (k === 'lost') { T.lost = T.lost || {}; for (const q of new Set([...Object.keys(s.lost), ...Object.keys(was.lost)])) T.lost[q] = (T.lost[q] || 0) + (s.lost[q] || 0) - (was.lost[q] || 0); }
+      else if (k === 'keepers') { T.keepers = T.keepers || {}; for (const q of new Set([...Object.keys(s.keepers), ...Object.keys(was.keepers)])) { const a = s.keepers[q] || {}, b = was.keepers[q] || {}, t = (T.keepers[q] ??= {}); for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) t[f] = (t[f] || 0) + (a[f] || 0) - (b[f] || 0); } }
+    }
+  }
+
+  // ---- the dive document
+  function newBand(i) { return { b: i, t: 0, at: dive ? round(dive.play) : 0, n: 0, places: {}, swarms: {}, fish: 0, shells: [], discs: { got: 0, paid: 0, lost: 0 }, lost: {}, cur: { rides: 0, cross: 0, strong: 0, water: 0, ids: [] }, out: null }; }
+  function diveDoc() {
+    const D = dive, bands = Object.values(D.bands).sort((a, b) => a.b - b.b).map((b) => ({ b: b.b, t: round(b.t), at: b.at, n: b.n, out: b.out, places: b.places, swarms: b.swarms, fish: b.fish, shells: b.shells, discs: b.discs, lost: b.lost, cur: { ...b.cur, strong: round(b.cur.strong), water: round(b.cur.water) } }));
+    return { v: A.v, id: D.id, build: D.build, seed: D.seed, ms0: D.ms0, t0: iso(D.ms0), t1: iso(D.ms1 || now()), how: D.how || 'open', by: D.by || null, band: D.deep, play: round(D.play), idle: round(D.idle),
+      len: D.len, longest: D.longest, discs: D.discs, wb: D.wb ? 1 : 0, bench: D.bench, set: setDoc(D.set), bands, fights: D.fights.map(fightDoc),
+      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, trunc: 0 };
+  }
+  function setDoc(S) { return { input: roundAll(S.input), cam: roundAll(S.cam), water: S.water, rings: S.rings, shed: S.shed, sound: S.sound }; }
+  const roundAll = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, round(v)]));
+  function fightDoc(f) { return { k: f.k, b: f.b, t: round(f.t), dur: round(f.dur), out: f.out, lost: f.lost, bait: f.bait, cols: f.cols, hits: f.hits }; }
+  // the hard cap: lists cut back (fights, shells, Workbench ids, places) until it fits; marked `trunc`
+  function capped(doc) {
+    let s = JSON.stringify(doc); if (s.length <= A.cap) return { body: doc, bytes: s.length };
+    doc.trunc = 1; doc.bench = {}; doc.shells.got = doc.shells.got.slice(-10); doc.shells.gone = doc.shells.gone.slice(-10); doc.fights = doc.fights.slice(-4);
+    for (const b of doc.bands) { b.shells = b.shells.slice(-6); b.cur.ids = []; }
+    s = JSON.stringify(doc); if (s.length <= A.cap) return { body: doc, bytes: s.length };
+    for (const b of doc.bands) { b.places = {}; b.lost = {}; } doc.fights = []; s = JSON.stringify(doc);
+    return s.length <= A.cap ? { body: doc, bytes: s.length } : null; // (never: what is left is a few dozen numbers)
+  }
+
+  // ---- what the game tells it
+  const api = {
+    get on() { return on; },
+    set on(v) { on = !!v; try { store?.setItem(A.key, on ? '1' : '0'); } catch {} status(); if (on) { if (dive) writers.dive.want(); pump(false); } },
+    status: statusText,
+    attach: guard((c) => { ctx = c; known(); }),
+    // a dive begins (startRun): the one before it, if it was played, ends as left
+    dive: guard((seed) => {
+      if (dive) end('quit', null);
+      const t = now(); closed = false;
+      dive = { id: diveId(t), ms0: t, ms1: 0, seed: seed | 0, build: build(), play: 0, idle: 0, how: null, by: null, deep: 0, len: 0, longest: 0, discs: 0, wb: false, bench: {}, bands: {}, fights: [], shells: [], gone: [], worn: [], firsts: 0, written: false, folded: null,
+        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [] } };
+      band = null; fight = null; water = null; lastDiscs = null; paidSince = 0; acc = 0; places = null;
+      known();
+    }),
+    // a band entered (enterFloor): the one left is marked as left by the rift, or by rising out of it at the end
+    band: guard((i) => {
+      if (!dive) return; if (band && band.b !== i && !band.out) band.out = i > band.b ? 'rift' : 'rise';
+      band = dive.bands[i] ??= newBand(i); band.n++; dive.deep = Math.max(dive.deep, i); places = null; water = null;
+      if (i > 0) met('feature', `band:${i}`);
+      if (fight && fight.b !== i) closeFight('left');
+    }),
+    // every frame of play: a number added; every `tick` seconds a look at where things are
+    frame: guard((dt, playing, idle) => {
+      if (!dive || !band || !(dt > 0)) return;
+      if (!playing) return; dive.play += dt; band.t += dt; if (idle) dive.idle += dt;
+      if (fight) fight.dur += dt;
+      if ((acc += dt) >= A.tick) { const k = acc; acc = 0; look(k); }
+    }),
+    // the water at the head this frame (curStep): k its strength, tier 'weak' | 'strong', c the current it is (its id), x, z the head, fx, fz the way the water goes
+    water: guard((dt, k, tier, c, x, z, fx, fz) => {
+      if (!dive || !band || !(dt > 0)) return;
+      if (k > A.water.moving) {
+        band.cur.water += dt; if (tier === 'strong') { band.cur.strong += dt; met('feature', 'strong'); }
+        if (!water) water = { x, z, id: c?.id ?? null, ux: 0, uz: 0, t: 0 }; water.t += dt; if (c && c.id != null) water.id = c.id;
+        water.ux += (fx || 0) * dt; water.uz += (fz || 0) * dt;
+        water.ex = x; water.ez = z;
+      } else if (water) { endWater(); }
+    }),
+    lost: guard((n, what) => { if (!dive || !band) return; const k = String(what || 'unknown'); band.lost[k] = (band.lost[k] || 0) + n; if (fight) fight.lost += n; dive.by = k; changed(); }),
+    died: guard((what) => { if (fight) closeFight('died'); end('died', what || dive?.by || null); }),
+    won: guard((how) => { end('won', how || null); met('feature', 'end:won'); }),
+    swarm: guard((tier, n) => { if (!band) return; band.swarms[tier] = (band.swarms[tier] || 0) + 1; band.fish += n | 0; changed(); met('feature', `swarm:${tier}`); met('creature', SWARM_OF[band.b] || 'sprat'); }),
+    shell: guard((type) => { if (!dive || !band) return; if (dive.shells.length < A.shells) dive.shells.push([type, band.b, round(dive.play)]); if (band.shells.length < A.shells) band.shells.push(type); changed(); met('feature', `shell:${type}`); }),
+    shellGone: guard((types, why) => { if (!dive) return; for (const t of types || []) if (dive.gone.length < A.shells) dive.gone.push([t, why || 'lost', band ? band.b : null]); changed(); }),
+    shed: guard(() => { met('feature', 'shed'); if (fight) fight.bait++; }),
+    paid: guard((n) => { if (band && n > 0) { band.discs.paid += n; paidSince += n; changed(); } }),
+    // a keeper's fight: an event of its fight (guards.js, mason.js, basin.js), or a bite by it. who: its kind
+    keeper: guard((who, kind) => {
+      if (!dive || !band || !who) return;
+      if (!fight || fight.k !== who) { if (fight) closeFight('left'); fight = { k: who, b: band.b, t: dive.play, dur: 0, out: 'open', lost: 0, bait: 0, cols: 0, hits: 0, quiet: 0 }; if (dive.fights.length < A.fights) dive.fights.push(fight); changed(); if (kind !== 'down' && kind !== 'bribed') met('feature', `fight:${who}`); } // (beaten or bribed with no fight before it: a fight of no length)
+      fight.quiet = 0; if (kind === 'hurt' || kind === 'crack' || kind === 'numb' || kind === 'off' || kind === 'tooth' || kind === 'hit') fight.hits++;
+      if (kind === 'down') { closeFight('beaten'); met('feature', `beat:${who}`); met('feature', 'feat:guard'); } else if (kind === 'bribed') { closeFight('bribed'); met('feature', 'bribe'); }
+    }),
+    column: guard(() => { met('feature', 'column'); if (fight) fight.cols++; }),
+    line: guard((id) => met('line', id)),
+    feature: guard((id) => met('feature', id)),
+    place: guard((name) => visit(name)),
+    bench: guard((id) => { if (!dive || !id) return; dive.wb = true; if (dive.bench[id] || Object.keys(dive.bench).length < A.bench) dive.bench[id] = (dive.bench[id] || 0) + 1; met('feature', 'workbench'); if (dive.folded) fold(); writers.dive.want(); }),
+    // the page is going away or hidden: what is owed goes now; on pagehide the dive is written as closed (played on, it is written again)
+    hide: guard((gone) => { if (!dive) return pump(true); if (gone && !dive.how) { dive.how = 'closed'; dive.ms1 = now(); closed = true; snapEnd(); writers.dive.want(true); fold(); } else writers.dive.want(true); pump(true); }),
+    show: guard(() => { if (dive && closed && dive.how === 'closed') { dive.how = null; dive.ms1 = 0; closed = false; } }),
+    flush: guard((end) => pump(!!end)),
+    // for the checks
+    debug: { get dive() { return dive && diveDoc(); }, get seen() { return seen; }, get totals() { return totals; }, writers, get dead() { return dead; }, get failed() { return failed; }, get refused() { return refused; }, get phase() { return phase; }, capped, catalogue, pump, get fight() { return fight; } },
+  };
+  // what was met before recording began, from the game's own memory (teaching lines learned, feats, shells found, places been to): dated 'before'
+  function known() { try { const k = ctx?.known?.(); if (k) { before('line', k.lines); before('feature', k.features); before('place', k.places); } } catch { failed++; } }
+  function end(how, by) {
+    if (!dive || dive.how && dive.how !== 'closed') return; closed = false;
+    dive.how = how; if (by) dive.by = by; dive.ms1 = now(); if (band && !band.out) band.out = how;
+    if (fight) closeFight(how === 'died' ? 'died' : 'left');
+    if (water) endWater();
+    snapEnd(); writers.dive.want(true); fold(); pump(true);
+  }
+  function snapEnd() { try { const s = ctx?.state?.(); if (s) { dive.len = s.segs; dive.longest = Math.max(dive.longest, s.longest || 0); dive.discs = s.discs; dive.worn = s.worn || []; } } catch {} }
+  function closeFight(out) { if (!fight) return; fight.out = out; fight = null; changed(); }
+  function changed() { writers.dive.want(); } // something other than the clock moved: the dive is owed a write (sent at the next batch)
+  function endWater() {
+    const w = water; water = null; if (!w || !band) return;
+    const dx = ctx?.wrap ? ctx.wrap(w.ex - w.x) : w.ex - w.x, dz = ctx?.wrap ? ctx.wrap(w.ez - w.z) : w.ez - w.z, ul = Math.hypot(w.ux, w.uz);
+    const along = ul > 1e-6 ? (dx * w.ux + dz * w.uz) / ul : 0;
+    changed();
+    if (along >= A.water.ride) { band.cur.rides++; met('feature', 'ride'); if (w.id != null && band.cur.ids.length < 12 && !band.cur.ids.includes(w.id)) band.cur.ids.push(w.id); }
+    else { band.cur.cross++; met('feature', 'crossing'); }
+  }
+  function visit(name) {
+    if (!band || !dive) return; const p = band.places[name];
+    if (p) p[1]++; else band.places[name] = [round(dive.play), 1]; changed();
+    met('place', name); for (const c of PLACE_CREATURES[name] || []) met('creature', c);
+  }
+  // every `tick` seconds of play: where the fish is against the band's places, which creatures are near, the discs, the keeper's fight, the settings
+  function look(k) {
+    const c = ctx; if (!c) return;
+    const s = c.state?.(); if (!s) return;
+    if (s.segs !== dive.len) changed(); dive.len = s.segs; dive.longest = Math.max(dive.longest, s.longest || 0);
+    // discs: what came on the coat, and what went off it other than paid
+    if (lastDiscs !== null && s.discs + paidSince !== lastDiscs) { const d = s.discs + paidSince - lastDiscs; if (d > 0) { band.discs.got += d; met('feature', 'disc'); } else band.discs.lost += -d; } // (paid is counted where it is paid: not again as lost)
+    paidSince = 0;
+    if (s.discs !== lastDiscs) changed();
+    lastDiscs = s.discs; dive.discs = s.discs;
+    // settings in use, by time
+    const S = dive.set; S.input[s.input] = (S.input[s.input] || 0) + k; S.cam[s.cam] = (S.cam[s.cam] || 0) + k;
+    for (const [key, v] of [['water', s.water], ['rings', s.rings], ['shed', s.shed], ['sound', s.sound]]) if (v !== undefined && v !== null && !S[key].includes(v) && S[key].length < 6) S[key].push(v);
+    // places
+    if (!places || placesWorld !== s.world || (placesAge += k) > 4) { const was = new Map(places ? places.map((p, i) => [p.name + (p.x ?? '') + (p.z ?? ''), placesWas[i]]) : []); places = c.places?.() || []; placesWas = places.map((p) => !!was.get(p.name + (p.x ?? '') + (p.z ?? ''))); placesWorld = s.world; placesAge = 0; }
+    const wrap = c.wrap || ((d) => d);
+    for (let i = 0; i < places.length; i++) { const p = places[i]; // (what the game hands in is read, never written: whether the fish was inside is kept here)
+      const inside = p.in ? p.in(s.x, s.z) : Math.hypot(wrap(p.x - s.x), wrap(p.z - s.z)) < p.r;
+      if (inside && !placesWas[i]) visit(p.name); placesWas[i] = inside;
+    }
+    // creatures near enough to be heard (castNear), each by its component
+    const near = c.creatures?.(); if (near) for (const id in near) if (near[id] > A.creature) met('creature', CREATURE_OF[id] || id);
+    // the band's keeper bribed (with or without a fight first: a bribe paid straight is a fight of no length, out 'bribed')
+    const bk = c.bandKeeper?.(); if (bk && bk.bribed && !bribed.has(bk.ref)) { bribed.add(bk.ref); api.keeper(bk.kind, 'bribed'); }
+    // a keeper's fight: beaten or bribed as the keeper says; left when the fish is far and nothing has happened for a while
+    if (fight) {
+      const g = c.keeper?.(fight.k);
+      if (g && g.bribed) { closeFight('bribed'); met('feature', 'bribe'); } else if (g && g.beaten) { closeFight('beaten'); met('feature', `beat:${fight?.k}`); }
+      else if (fight && (fight.quiet += k) > A.fight.quiet && (!g || g.d > A.fight.far)) closeFight('left');
+    }
+  }
+  return api;
+}

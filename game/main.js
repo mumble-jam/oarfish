@@ -43,6 +43,7 @@ import { CURRENTS, currentsOn, layBand, moveHomes, carry } from './currents.js';
 import { createCurrentsFx, CURFX } from './currentsfx.js';
 import { waterLook } from './waterlooks.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
+import { createAnalytics } from './analytics.js';
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
@@ -330,6 +331,9 @@ export async function start(saved = {}) {
     else if (hap.last[0] || hap.last[1]) { pad.still(); hap.last = [0, 0]; }
   }
   const session = { dives: 0, played: 0, frames: 0, clock: 0 }; // what this visit has been like, for a note of feedback
+  // play analytics (analytics.js; ANALYTICS.md): the dive counted for the owner's store on the private preview. With no store (null: GitHub Pages, the checks) it does nothing at all
+  const ana = createAnalytics({ build: () => window.__build || document.querySelector('meta[name="oarfish-build"]')?.content, onStatus: (t) => { const el = document.getElementById('dev-record-state'); if (el) el.textContent = t; } });
+  let anaCast = null; // (the creatures the band's frame found near, kept for the analytics' look)
   const fb = { open: false, own: false }; // the feedback sheet. own: it opened over the end of a dive, with no pause menu under it
   const run = { seed: 1, floor: 0, segs: START_SEGS, food: 0, charge: 0, toll: 0, spared: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, state: 'play', stateT: 0, safe: 0,
     stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 };
@@ -369,7 +373,7 @@ export async function start(saved = {}) {
       if (run.favour && FAVOUR.kinds.includes(kind)) { favourTook(joint, from, kind); return true; } // the puffer's favour takes it, before the Cap (favour.js)
       const cap = run.shells.findIndex((s) => s.type === 'cap');
       if (cap >= 0) { // the Cap takes it
-        run.shells.splice(cap, 1); shellsChanged(); buildFish(run.segs);
+        run.shells.splice(cap, 1); shellsChanged(); buildFish(run.segs); ana.shellGone(['cap'], 'cap');
         run.safe = 1; pulse('hurt'); moment('burst'); tell('It took that bite for you.', 4, { kind: 'warn', title: 'The Cap broke' });
         tail.hit(joint, null); // it flinches all the same
       } else lose(n, kind, joint);
@@ -452,6 +456,7 @@ export async function start(saved = {}) {
     if (run.state === 'play' && dt > 0) {
       const f = cur.plan.field, c = carry(f, rig.pos.x, rig.pos.z, rig.forward.x * rig.speed, rig.forward.z * rig.speed, run.segs, curO);
       if (c.k > 0.002) { rig.pos.x += c.x * dt; rig.pos.z += c.z * dt; }
+      ana.water(dt, c.k, c.tier, c.c, rig.pos.x, rig.pos.z, c.x, c.z); // (analytics: rides, crossings, time in strong water)
       for (const t of rig.trail) { const w = f.at(t.p.x, t.p.z, curW); if (w.k > 0.002) { t.p.x += w.x * dt; t.p.z += w.z * dt; } } // the whole body is carried, each part by the water it is in
       if (c.k > 0.4) say('current', 'A current. Go with it and you fly. Against it, row the oars (a sprint helps), or go round. The water always runs down toward the rift.', 9, 'teach', { first: true });
     }
@@ -501,8 +506,9 @@ export async function start(saved = {}) {
   const masonWords = (who, S) => () => { const m = who(); return !!m && !m.done && !!S(m.state); };
   const masonGameOf = (who) => ({ // who: the Mason these hooks belong to (the band's own, or the Workbench's spare)
     bite: (n, joint, from) => game.bite(n, joint, from, 'guard'),
-    daze(t, dir, push) { masonDaze = t; rig.dashT = 0; rig.yaw = Math.atan2(dir.x, dir.z); rig.speed = push; rig.yawRate = 0; cam.shake = Math.max(cam.shake, 0.35); }, // bounced off his jar: turned away, pushed off, nothing asked of it is done for a moment
+    daze(t, dir, push) { ana.keeper('mason', 'daze'); masonDaze = t; rig.dashT = 0; rig.yaw = Math.atan2(dir.x, dir.z); rig.speed = push; rig.yawRate = 0; cam.shake = Math.max(cam.shake, 0.35); }, // bounced off his jar: turned away, pushed off, nothing asked of it is done for a moment
     event(kind, pos) {
+      ana.keeper('mason', kind); // (analytics: the fight, and how it ends)
       if (kind === 'clang') { moment('clang'); say('mason-bounce', MASON.words.bounce, 8, 'teach'); }
       else if (kind === 'clunk') moment('ram');
       else if (kind === 'squeeze') say('mason-coil', MASON.words.coil, 9, 'teach', { while: masonWords(who, (S) => S.armour === 'jar') });
@@ -630,7 +636,7 @@ export async function start(saved = {}) {
     run.haul = null; // what was being carried stays in the band it was found in
     sum?.dispose(); sum = null;
     world?.dispose(); spineFx.clear(); foes?.dispose();
-    run.floor = index;
+    run.floor = index; ana.band(index);
     world = createWorld(scene, { seed: run.seed, floor: index, calm, nursery: index === 0 && teach.on && !teach.done && !window.__noNursery,
       nest: index === 0 ? { record: nest.record, fragments: nest.fragments, places: SHELL_TYPES.map((type) => ({ type, found: nest.shells.includes(type), sign: SHELL_FEATS[type] || null, open: !SHELL_FEATS[type] || !!nest.feats[SHELL_FEATS[type]] })) } : null });
     nestShells.length = 0; // the shells the nest has to show, each over its own place (the world made the places; the shells are this file's to make)
@@ -680,7 +686,7 @@ export async function start(saved = {}) {
   // the length gauge (lengthtrack.js): the plate's scale bar, as shell slots
   const track = createTrack($('scale'), { every: SLOT_EVERY, max: MAX_SEGS, colour: (t) => SHELLS[t]?.colour || '#ddd', name: (t) => SHELLS[t]?.name || t });
   function startRun(seed = (Math.random() * 1e6) | 0) {
-    session.dives++; track.reset();
+    session.dives++; track.reset(); ana.dive(seed);
     masonClear(); // (the Workbench's Mason goes with the dive)
     if (end.kind) { cam.zoom = 1; cam.pitch = feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL; cam.ease = null; } // an ending leaves the camera somewhere odd
     Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, spared: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 });
@@ -797,7 +803,7 @@ export async function start(saved = {}) {
   // A feat, done for the first time in any dive, puts a new kind of shell in the pool for the dives after this one (shells.js, SHELL_FEATS).
   function feat(kind) {
     if (nest.feats[kind]) return false;
-    nest.feats[kind] = true; store.set('oarfish.nest', nest);
+    nest.feats[kind] = true; store.set('oarfish.nest', nest); ana.feature(`feat:${kind}`);
     const type = Object.keys(SHELL_FEATS).find((t) => SHELL_FEATS[t] === kind), d = SHELLS[type];
     if (d) tell(`${d.worn}\nIt can be found from your next dive on.`, 9, { kind: 'shell', kick: 'A new kind of shell', title: d.name, tone: d.colour });
     return true;
@@ -867,13 +873,14 @@ export async function start(saved = {}) {
   }
   const debtOwed = () => owedOf(run.debt, run.segs); // segments lost to being hurt that young fry may still grow back
   function lose(n, kind, joint) {
+    ana.lost(n, kind === 'guard' ? guard?.kind || 'guard' : kind); if (kind === 'guard' && guard) ana.keeper(guard.kind, 'bite'); // (analytics: what took it)
     { const how = tail.markOf(kind === 'guard' ? guard?.kind : kind); tail.hit(joint, how); // (tail.js) the flinch from where it was hit, and the mark of what hit it;
       if (run.segs - n >= MIN_SEGS) tail.cut(n, how, null, run.shells.filter((s) => s.seg > run.segs - n)); } // what is lost leaves as one piece of the body, its shells on it
     pulse('hurt'); run.chain = 0; run.chainT = 0; run.harmony = Math.max(0, run.harmony - 2); run.drive = 0; letGo('bite');
     if (run.segs - n < MIN_SEGS) { discs.scatterAll(); return die(); }
     discs.bite(joint, run.segs - n); // the discs where it landed, and on what is lost, burst off (discs.js, DISCS.bite)
     run.segs -= n; run.safe = 1.5;
-    if (trimShells().length) tell('It rode on the segment you lost.', 4, { kind: 'warn', title: 'A shell is gone' });
+    { const g = trimShells(); if (g.length) { ana.shellGone(g.map((x) => x.type), kind); tell('It rode on the segment you lost.', 4, { kind: 'warn', title: 'A shell is gone' }); } }
     buildFish(run.segs);
     moment(kind === 'hook' ? 'snag' : 'bite');
     biteFeel(joint);
@@ -923,7 +930,7 @@ export async function start(saved = {}) {
     trimShells();
     if (worn) throwShell(piece, worn.type);
     buildFish(run.segs);
-    moment('shed');
+    moment('shed'); ana.shed();
     music.snap(); // a crisp snap and a bright note in the band's chord (FEEL.shed); no freeze, nothing waits
     logFeel({ what: 'shed', freeze: run.freeze, segs: run.segs, at: run.time, boost: rig.boost, n });
   }
@@ -945,7 +952,7 @@ export async function start(saved = {}) {
   const couldFeed = () => world.schools.some((sc) => sc.left > 0 && canWrap(bodyMetres() - 0.05, sc.least || sc.ball)); // is there still a swarm here this body could take
   const overRift = () => world.rift && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.rift.in(rig.pos.x, rig.pos.z) > 0 && rig.pos.y < world.rift.y + 6;
   const tollHere = () => (run.state === 'play' && overRift() ? tollOf(run.segs) : 0);
-  function payToll(n, spared = 0) { // the tail goes; the shells that rode on it move up the body to the rearmost places left. spared: what the mural took off it
+  function payToll(n, spared = 0) { if (n > 0) ana.lost(n, 'toll'); // the tail goes; the shells that rode on it move up the body to the rearmost places left. spared: what the mural took off it
     if (n <= 0) return;
     const riding = run.shells.filter((sh) => sh.seg > run.segs - n).sort((a, b) => b.seg - a.seg);
     run.segs -= n; debtSpend(run.debt, n); run.shells = run.shells.filter((sh) => sh.seg <= run.segs); // (the toll is a price: not owed back)
@@ -964,7 +971,7 @@ export async function start(saved = {}) {
     let seg = 0;
     for (let s = SLOT_EVERY; s <= run.segs; s += SLOT_EVERY) if (!run.shells.some((x) => x.seg === s)) seg = s;
     if (!seg) return false;
-    run.shells.push({ type, seg }); shellsChanged(); buildFish(run.segs); remember();
+    run.shells.push({ type, seg }); shellsChanged(); buildFish(run.segs); remember(); ana.shell(type);
     return true;
   }
   function throwShell(piece, type) {
@@ -977,7 +984,7 @@ export async function start(saved = {}) {
     else if (type === 'coil') piece.push = new THREE.Vector3(piece.pos.x - rig.pos.x, 0, piece.pos.z - rig.pos.z).setLength(2.2);
   }
   function die() {
-    run.state = 'dead'; run.stateT = 0;
+    run.state = 'dead'; run.stateT = 0; ana.died();
     moment('dead');
     endScreen('Taken by the deep', `You reached ${world.floor.name.replace(/^The /, 'the ')}, ${world.floor.depth} metres down.`);
   }
@@ -988,6 +995,7 @@ export async function start(saved = {}) {
     bite: (n, joint, from) => game.bite(n, joint, from, 'guard'),
     fed: (pos, food) => mote(pos, food), // a leg the Keeper has lost, eaten
     event(kind, pos) {
+      ana.keeper(guard?.kind, kind); // (analytics: the fight, and how it ends)
       if (kind === 'clang') moment('burst');
       else if (kind === 'windup') music.flourish(guard?.kind, 'fill'); // the wind-up of its biggest blow: its instrument plays a fill (seldom: music.js sees to that)
       else if (kind === 'laststand') music.flourish(guard?.kind, 'solo');
@@ -1017,7 +1025,7 @@ export async function start(saved = {}) {
     },
   };
   // the Keeper's basin (basin.js): a column his great claw breaks
-  const basinHooks = { event(kind, at) { if (kind === 'smash') { moment('shatter'); run.freeze = Math.max(run.freeze, 0.06); if (at && Math.hypot(wrapD(at.x - rig.pos.x), wrapD(at.z - rig.pos.z)) < 30) cam.shake = Math.max(cam.shake, 0.55); } } };
+  const basinHooks = { event(kind, at) { if (kind === 'smash') { ana.column(); moment('shatter'); run.freeze = Math.max(run.freeze, 0.06); if (at && Math.hypot(wrapD(at.x - rig.pos.x), wrapD(at.z - rig.pos.z)) < 30) cam.shake = Math.max(cam.shake, 0.55); } } };
   const sumGame = {
     take: (n) => game.bite(n, null, null, 'sum'),
     event(kind) {
@@ -1071,7 +1079,7 @@ export async function start(saved = {}) {
     moment('win');
   }
   function finish() {
-    run.state = 'won'; run.stateT = 0;
+    run.state = 'won'; run.stateT = 0; ana.won(end.kind);
     const m = Math.floor(run.time / 60), sec = String(Math.floor(run.time % 60)).padStart(2, '0');
     endScreen('The dive is over', `It took ${m}:${sec}.`, FLOORS[FLOORS.length - 1].depth);
   }
@@ -1125,7 +1133,7 @@ export async function start(saved = {}) {
   // a line of text is the last resort: once ever, never while the nursery is teaching the same thing by other means
   // (review polish) o.while: a line about a passing moment is shown at once and only while it lasts, taken down when it ends, and if it ended before its turn came
   // it is not counted as said; o.first: a line about a place, shown as soon as the place is met and not behind whatever is waiting
-  function say(id, text, hold = 7, kind = 'teach', o = {}) { if (!teach.on || said.has(id) || teach.learned[`say:${id}`] || (tut.on && COVERED.has(id))) return; said.add(id); know(`say:${id}`); const m = { text, hold, kind, id, while: o.while }; if (o.while) { if (showing && hintT > 1.2 && showing.kind !== 'note' && hintQueue.length < 4) hintQueue.unshift({ ...showing, hold: Math.max(3, hintT) }); hintQueue.unshift(m); hintT = 0; } else if (o.first) hintQueue.unshift(m); else hintQueue.push(m); } // (a line about a moment goes up at once, and what it interrupts comes back after it, as tell() does; a line about a place goes next, after what is showing)
+  function say(id, text, hold = 7, kind = 'teach', o = {}) { if (!teach.on || said.has(id) || teach.learned[`say:${id}`] || (tut.on && COVERED.has(id))) return; said.add(id); know(`say:${id}`); ana.line(id); const m = { text, hold, kind, id, while: o.while }; if (o.while) { if (showing && hintT > 1.2 && showing.kind !== 'note' && hintQueue.length < 4) hintQueue.unshift({ ...showing, hold: Math.max(3, hintT) }); hintQueue.unshift(m); hintT = 0; } else if (o.first) hintQueue.unshift(m); else hintQueue.push(m); } // (a line about a moment goes up at once, and what it interrupts comes back after it, as tell() does; a line about a place goes next, after what is showing)
   const unsay = (id) => { said.delete(id); if (teach.learned[`say:${id}`]) { delete teach.learned[`say:${id}`]; saveTeach(); } }; // (review polish)
   const lasts = (test) => () => { try { return !!guard && !guard.done && !!test(guard.state); } catch { return false; } }; // (review polish) a moment of the keeper's fight
   function setTeach(on, quiet) {
@@ -2560,6 +2568,7 @@ export async function start(saved = {}) {
     if (run.state === 'play') { effort(dt, inp); inp = assist(inp); }
     run.stateT += dt;
     if (run.state === 'play') run.time += dt;
+    ana.frame(dt, run.state === 'play', adrift.on); // (analytics: a number added; every quarter second a look at where the fish is)
     scripted.sprint = false; scripted.gentle = false;
     if (run.state === 'play') petStep(dt);
     if (run.state === 'arrive') { // sinking in from the band above
@@ -2661,7 +2670,7 @@ export async function start(saved = {}) {
         if (w.angle < rule.sweep) continue;
         if (sc.can && w.minD >= sc.fit * 0.88) { // long enough, and the body went round the ball, not through it
           flashWrap(w.k, sc.y);
-          const at = world.take(sc); // the whole swarm streams to the mouth, a few fish to a spark
+          const at = world.take(sc); ana.swarm(sc.tier, at.length); // the whole swarm streams to the mouth, a few fish to a spark
           gulp(at, at.length, clamp(Math.sqrt(sc.n / SWARMS.h.n), 0, 1), at.young);
           fishCaught += sc.n;
           if (sc.tier === world.react?.greatest && sc.n === SWARMS[sc.tier].n) { world.react.earn('swarm'); feat('swarm'); discs.burst(sc.x, sc.y, sc.z, DISCS.pay.swarm); } // the band's greatest swarm, whole: a carving on its mural
@@ -2803,7 +2812,7 @@ export async function start(saved = {}) {
     hud(dt);
     music.update(dt, {
       speed: clamp(rig.speed / SPEED.sprint, 0, 1), coil: Math.max((hap.wrap = wrapBest, rig.coiling * 0.5), wrapBest), danger: Math.max(foes.state.danger, sum ? sum.state.danger : 0, guard ? guard.state.danger : 0), // the roll tightens as the wrap closes
-      low: run.segs <= MIN_SEGS + 2, alive: run.state !== 'dead', length: run.segs / MAX_SEGS, activity: activity(), cast: castNear(), places: castPlaces(), far: keeperAt(), chain: run.state === 'play' ? run.chain : 0, harmony: run.state === 'play' ? run.harmony : 0,
+      low: run.segs <= MIN_SEGS + 2, alive: run.state !== 'dead', length: run.segs / MAX_SEGS, activity: activity(), cast: (anaCast = castNear()), places: castPlaces(), far: keeperAt(), chain: run.state === 'play' ? run.chain : 0, harmony: run.state === 'play' ? run.harmony : 0,
     });
   }
 
@@ -2871,6 +2880,56 @@ export async function start(saved = {}) {
 
   // the Workbench tidied (bench.js): every button made above moved under its heading, a search box, the last few used; a button added later finds its place by itself
   const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
+  // ---- play analytics (analytics.js, ANALYTICS.md): what it reads of the dive, the Workbench's presses, the page going away, and its switch
+  { const posOf = (g) => g && (g.worldPos || g.pos);
+    ana.attach({
+      wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
+      state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
+        water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type) }),
+      creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
+      places: () => anaPlaces(),
+      keeper: (k) => { const g = guard?.kind === k ? guard : k === 'mason' && mason ? mason : null, p = posOf(g); return g && { beaten: !!g.beaten, bribed: !!g.bribed, d: p ? Math.hypot(wrapD(p.x - rig.pos.x), wrapD(p.z - rig.pos.z)) : 0 }; },
+      bandKeeper: () => guard && { ref: guard, kind: guard.kind, bribed: !!guard.bribed },
+      known: () => ({ lines: Object.keys(teach.learned || {}).filter((k) => k.startsWith('say:')).map((k) => k.slice(4)),
+        features: [...Object.keys(nest.feats || {}).filter((k) => nest.feats[k]).map((k) => `feat:${k}`), ...(nest.shells || []).map((t) => `shell:${t}`)], places: Object.keys(nest.places || {}).filter((k) => nest.places[k]) }),
+    });
+    // every place the plans name in the band the fish is in: { name, x, z, r } (or `in(x, z)`), read from the world and the places' own plans
+    function anaPlaces() {
+      const L = [], at = (name, p, r) => { if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) L.push({ name, x: p.x, z: p.z, r }); };
+      if (!world) return L;
+      at('nest', world.spawn, 6);
+      if (world.nursery) { for (const h of world.nursery.hoops || []) at('nursery', h, 6); if (world.nursery.jar) at('nursery', world.nursery.jar, 6); }
+      if (world.bloom) at('bloom', world.bloom, world.bloom.R || 13);
+      const q = world.quiet;
+      if (q) { for (const pl of q.places || []) at(pl.name, pl, pl.R); const sf = q.sandflat, rf = q.reef, kw = q.kelpwood;
+        if (sf) { at('meadow', sf.meadow, sf.meadow?.r); at('market', sf.tables?.[SANDFLAT.market.table], 5); for (const b of sf.burrows || []) at('burrows', b, 4); at('puffer', sf.puffer, 4); }
+        if (rf) at('reefstation', rf.station, (rf.station?.r || 3) + 1);
+        if (kw) { at('clearing', kw.clearing, kw.clearing?.r); at('nook', kw.nook, (kw.nook?.r || 2) + 1); } }
+      if (world.landmark) at(world.landmark.kind, world.landmark, 18);
+      if (garden?.plan) at('garden', garden.plan, (garden.plan.extent || 8) + 2);
+      if (world.react?.mural) at('mural', world.react.mural, 8);
+      if (bribe?.plan) at('stone', bribe.plan, 6);
+      if (world.keeperGround) at('keeper', world.keeperGround, 20);
+      if (cur?.plan?.spring) at('spring', cur.plan.spring, cur.plan.spring.r1 || 15);
+      for (const st of world.react?.stations || []) at('station', st, 6);
+      if (world.rift) L.push({ name: 'rift', in: (x, z) => world.rift.in(x, z) > 0 });
+      if (world.hall) at('palace', world.hall, world.hall.R || 20);
+      return L;
+    }
+    // every Workbench button pressed, by its id (a band's and a creature's buttons by `band:<n>` and `bring:<id>`, as bench.js keys them); the Recent row's copies press the real one
+    const work = document.querySelector('#pause .set.dev')?.closest('.ch'); // (the Workbench chapter's page: the left page's line for it has data-ch too)
+    work?.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (!b || b.id === 'dev-record' || b.classList.contains('b-head') || b.classList.contains('b-proxy')) return;
+      ana.bench(b.id || (b.dataset.band != null ? `band:${b.dataset.band}` : b.dataset.bring ? `bring:${b.dataset.bring}` : null)); }, true);
+    // the switch: "Record my play: on / off" (kept in localStorage 'oarfish.record'), and beside it whether the store is there
+    if (work) { const row = document.createElement('div'); row.className = 'row'; row.id = 'dev-record-row';
+      const b = document.createElement('button'); b.type = 'button'; b.id = 'dev-record'; const st = document.createElement('span'); st.id = 'dev-record-state'; st.setAttribute('aria-live', 'polite');
+      const draw = () => { b.textContent = `Record my play: ${ana.on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(ana.on)); st.textContent = ana.status(); };
+      b.addEventListener('click', () => { ana.on = !ana.on; draw(); }); draw(); row.append(b, st);
+      (work.querySelector('.lf-plain') || work.firstElementChild)?.after(row); }
+    { const take = discs.take; discs.take = (n, to) => { const was = discs.count, r = take(n, to); ana.paid(was - discs.count); return r; }; } // discs paid (the crabs, the octopus, a keeper's bribe), told apart from discs knocked off
+    addEventListener('pagehide', () => ana.hide(true));
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ana.hide(false); else ana.show(); });
+  }
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
@@ -2886,6 +2945,7 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
+  Object.defineProperties(window.__game, { analytics: { value: ana } }); // play analytics (analytics.js), for the checks
   Object.defineProperties(window.__game, { specimen: { value: specimen }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)
   window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks
   Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try
