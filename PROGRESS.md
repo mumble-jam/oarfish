@@ -1,3 +1,38 @@
+# Landmarks: the owner's three monuments in the game (branch `monuments`, from squid-play at 7641a45)
+
+Brief: /home/claude/brief/monuments-chat-29nov.md, sections 1.4, 1.7, 1.8 and items 1 to 4 of section 2 (not the ancestor through the bands, the sixth level or the arena). Models fetched from the owner's artifact "Sunken Monuments" (colossus.js, monuments.js, ancestor.js), ported as built. Sheet: /home/claude/monuments-sheet.jpg.
+
+## Done
+- [x] The models in the game (`game/colossus.js`, `game/monuments.js`, `game/ancestor.js` unused) through the game's kit.js; the library's Stonework has all three (95 -> 98 entries, test_library in line).
+- [x] The domed temple, 1st band (outer ring, clear of the garden's fixed rule, the quiet side, the bloom, the nursery's way, the Mason); break turned to the sun; the shaft additive, fading by distance; solid podium, columns, dais, ring wall, dome (not the break) and seats (not the aisles). Lowered for the fish's ceiling (columns 9 -> 5.5 m, drum 2.2 -> 1.0, break 0.82 -> 0.3 rad up): as built its break was 21 m up and unreachable.
+- [x] The coiled ancestor, 2nd band; gap turned to the start, behind the start; solid tower, plinth, coil, fallen pieces; no strong water on its ground, none at all in the gap (40 worlds).
+- [x] The spiral colonnade, 4th band; instanced (whole columns, broken ones, drums, beams: one shape each); lintels lowered 0.6 m onto the capitals (the artifact's hung over them); the band's nearest shell at its heart; corridor as built (1.7 m half width at the heart was enough: a 26-segment fish, 8.1 m, turned there and came back out, nothing widened).
+- [x] Hunters' homes moved off the landmarks from a run of their own; Workbench Go to a place > Landmarks (three buttons); `shot_map.mjs` draws them; `digest.mjs --leave monuments`.
+
+## Cost (Node, software; only the comparison means anything)
+| landmark | meshes (draw calls; + as many shadow-only while in the sun's box) | triangles | solids | laying the band, median / worst (ms, without -> with) |
+|---|---|---|---|---|
+| domed temple (band 1) | 2 (temple, shaft) | 7,554 | 29 balls/cylinders + 1 shape (ring, dome, seats) | 52 / 92 -> 94 / 143 (+42 median) |
+| coiled ancestor (band 2) | 1 | 6,401 | 98 | 18 / 28 -> 41 / 65 (+23) |
+| spiral colonnade (band 4) | 5 (columns, broken, drums, beams, paving and heart) | 11,624 (as built: instancing saves memory and build time, not drawn triangles) | 262 | 16 / 48 -> 56 / 99 (+40) |
+The models are built once a page: ancestor 54 ms, temple 50 ms, colonnade's plan about 1 ms. The 2nd band's currents, laid at its first frame, over 40 worlds: 117 / 466 / 1392 ms (least / median / most), against about 202 / 560 / 1305 measured for Currents 2.
+
+## What gave way (40 worlds, `node tools/landmarks_fn.mjs 40`)
+- No step of `ease` was needed in any band and no stonework was left out under a landmark; only natural dressing under it (rocks, kelp, grass, pebbles, bed life).
+- 1st band: nothing else. 2nd band: the currents are laid again round it in every world (39 of 40 in 5 to 7 zones, every rule (a) to (f) held; world 11 has no ride, which test_game's 40-world check wants in every world); 12 hunters' homes moved in 41 worlds. 4th band: one shell to the heart in every world; 120 homes moved in 41 worlds; the octopus's garden moved in 4 (world 1: 4.1 m).
+- Fingerprints: bands 3 and 5 unchanged in full. With `--leave monuments`, bands 1, 2 and 4 of worlds 1, 2, 3, 7, 4242 as at 7641a45 to the letter. World by world: 1 band 4 shell 0 to the heart, a leech and two drifters moved, garden 4.1 m; 7 band 2 two drifters; 7 band 4 shell 2, a swallower, an angler, a drifter; 4242 band 4 shell 1, a leech, two anglers; nothing else in 1, 7, 4242.
+
+## Checks
+- `tools/monuments_check.mjs` (7 checks, all pass), `tools/landmarks_fn.mjs 40` (all hold), `tools/currents_check.mjs` (all pass after the gauge check's spot was brought in line), test_quick before and after.
+- Brought in line: tools/swap_fp.mjs (`--leave monuments` for bands 1, 2, 4), tools/digest.mjs (`--leave monuments`), tools/currents_checks.mjs (gauge: the side of the spring with no weak current near), tools/quiet_fn.mjs, tools/kelp_fn.mjs, tools/keeper_ground_fn.mjs, tools/mega_fn.mjs layout (`landmarks: false`), tools/test_library.mjs (98 entries).
+- Not run here (the full suites are the next job's): test_game's 40-world currents check will now FAIL on its "every world with a ride" (world 11), see above; audit_fn (in test_game) not run.
+
+## Open
+- The ride in world 11 of the 2nd band (owner's call: accept, or move the ancestor).
+- From the adventure camera at 40 to 48 m the temple and the colonnade are mostly in fog (Deep twilight's fog is 22 m): they are found near, not seen from afar; the ancestor's head is above the fish's ceiling and reads from below.
+- A fish let be in the stills hangs head up (the idle show's pose), so the fish for scale is upright in most stills.
+- Nobody has swum any of it.
+
 # Check of the Mason, the swap, the water's looks, the instruments and Currents 2 (branch `qa-swap`, from squid-play at 0e71f4a; the last full check was e63d5cc)
 
 The seven suites once each, failures sorted into the game's and the checks', then the failed suite again (none of them takes part filters; single checks were re-run alone in a page of their own first). Sheet: /home/claude/qa5-sheet.jpg (the stills looked at; nothing visible was changed).

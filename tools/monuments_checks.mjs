@@ -46,10 +46,10 @@ export async function monumentsChecks(ev, check, only = null) {
       ['temple', 'ancestor', 'colonnade'].every((k) => s[k].solids > 10 && s[k].held === s[k].solids) && s.temple.wall > 0.3 && s.temple.dome > 0.3 && s.temple.seat > 0.3 && s.temple.under === 0 && s.temple.breach === 0 && s.temple.podium > 0.3 && s.temple.dais > 0.3, JSON.stringify(s));
   }
   if (want('ancestor')) {
-    s = await ev(({ setup, swim }) => { const g = window.__game; const L = eval(setup)(1), G = L.gap, pts = [];
+    s = await ev(({ setup, swim }) => { const g = window.__game, C = window.__currents, was = C?.switch.on; if (C) C.switch.on = false; const L = eval(setup)(1), G = L.gap, pts = []; // (the currents off: this is the stone's part; that no water runs in the gap is landmarks_fn.mjs's, and a weak current may run by the way out past it)
       for (let d = -14; d <= 14; d += 2) pts.push([G.x + G.tx * d, G.y, G.z + G.tz * d]);
       g.rig.reset(new g.THREE.Vector3(G.x - G.tx * 20, G.y, G.z - G.tz * 20), Math.atan2(G.tx, G.tz)); g.snap(); const r = eval(swim)(pts);
-      r.gapY = +G.y.toFixed(1); r.ceiling = g.world.ceiling; return r; }, { setup, swim });
+      r.gapY = +G.y.toFixed(1); r.ceiling = g.world.ceiling; if (C) C.switch.on = was; return r; }, { setup, swim });
     check('a fish of 26 segments swims through the gap in the coiled ancestor\'s coil, along the way the gap opens, at its height: every point of the way reached, nothing of the body in the stone',
       s.reached === s.of && s.clip === 0 && s.length > 7, JSON.stringify(s));
   }

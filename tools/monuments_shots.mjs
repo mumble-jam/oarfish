@@ -16,7 +16,7 @@ export async function monumentsShots(browser, url, ev, page) {
     g.run.segs = 26; g.run.debt.whole = 26; g.run.longest = 26; g.buildFish(26); g.sim(6, window.T.none()); document.getElementById('toast')?.classList.remove('on'); }, band);
   // the fish at (x, y, z) heading `yaw`, still; the camera `mode` ('look' the adventure camera, 'point' the plate's), turned `turn` from behind the fish, pitched, at a zoom
   const view = (o) => ev((o) => { const g = window.__game, T = window.T; g.setMode(o.mode || 'look'); T.put(o.x, o.y, o.z, o.yaw); g.rig.speed = 0; g.cam.yaw = o.yaw + Math.PI + (o.turn || 0); g.cam.pitch = o.pitch ?? 0.18; g.cam.zoom = o.zoom ?? 1; g.cam.ease = null;
-    g.sim(o.settle ?? 0.5, { ...T.none(), dir: { x: Math.sin(o.yaw), y: 0, z: Math.cos(o.yaw) }, gentle: true }); // (swimming gently on: a fish let be hangs head up, the idle show's pose) g.cam.yaw = g.rig.yaw + Math.PI + (o.turn || 0); g.cam.pitch = o.pitch ?? 0.18; g.snap(); }, o);
+    g.sim(o.settle ?? 0.5, { ...T.none(), dir: { x: Math.sin(o.yaw), y: 0, z: Math.cos(o.yaw) }, gentle: true }); /* (swimming gently on: a fish let be hangs head up, the idle show's pose) */ g.cam.yaw = g.rig.yaw + Math.PI + (o.turn || 0); g.cam.pitch = o.pitch ?? 0.18; g.snap(); }, o);
   const L = (band) => ev((band) => { const l = window.__game.world.landmark, w = window.__game.world, s = w.spawn; return { x: l.x, y: l.y, z: l.z, yaw: l.yaw, gap: l.gap, mouth: l.mouth, breach: l.breach, floorY: l.floorY, baseY: l.baseY, shell: l.shell,
     mids: l.mid ? [0, 0.3, 0.6, 0.93, 1].map((u) => l.mid(u)) : null, from: Math.atan2(w.wrap(l.x - s.x), w.wrap(l.z - s.z)), bed: w.height(l.x, l.z) }; }, band);
   const H = (x, z) => ev(({ x, z }) => window.__game.world.height(x, z), { x, z });
