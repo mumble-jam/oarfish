@@ -1464,3 +1464,42 @@ What this says: held still so that only colour counts, the pack no longer flashe
 - Nobody has heard any of them: only the note logs, levels, left and right, and spectrograms. Whether the cornet is too thin, the trombones too much, the bassoon too like the clarinet, the octopus's eight notes too busy for 'a quiet voice', is all unjudged.
 - Behind is not darker for these five (the keeper's from-behind lowpass is not used): left and right only.
 - The library's Hear it for the swallower plays two bars: one gulp and one hiccup.
+
+
+# The rift's look: a dark, breathing rift as a trial beside the glow (branch `rift-dark`, from squid-play at 1b19f34)
+The owner: the opposite of the glow, 'very, very slightly pulsating darkness as we're going deeper'. A Workbench switch, **Rift look: glow / darkness** (in the Workbench chapter, right after `Rings: …`; `riftlooks.js`, kept in `localStorage['oarfish.riftlook']`, live). Glow is the default and is exactly what it was.
+- **Darkness** reuses what draws the glow (`lamps` and `beaconMat` in `world.js`): the two pools laid over the cloud, the heart, the loom and the beam are given a dark tone (per band, `RIFTLOOK.tones`) and normal blending instead of added; the two pools are drawn 1.15 times longer and 1.9 times wider (the walls hide what passes under the ledges), and the upper pool over the thin wisps (`topOrder`). No new geometry, except on band 4: a thin pale strip along each ledge's inner edge (`rim`, additive, drawn past the fog), made the first time darkness is shown on that band, so the build and every fingerprint are untouched (digest seeds 1 and 4242, five bands: identical).
+- **Sealed and open**: the glow itself does not change between sealed and open today (it swells every 3 s either way; the seal over it shows its gold, read through `rift.light()`). Darkness: sealed it lies flat and still; open it breathes, a sine of 7 s, 5% of its strength either way, coming in over about 2 s when the seal opens. `rift.light()` still reports the glow's swell in both looks, so the seal is as it was (its faint gold middle still keeps time over the darkness).
+- **Band 5** has no rift (the palace gate): nothing there changed.
+- Contrast in a still (`tools/riftdark_shots.mjs`, `tools/riftdark_sheet.py`, world 4242, open, the adventure camera 25 m from the rift's middle, and close at the ledge): |mouth − bank| / (mouth + bank) of mean relative luminance, the mouth sampled over the cloud between the ledges, the banks 2 to 7 m outside the rift's line. **Darkness reads worse than half as well as the glow on band 3** (25 m: 0.09 against 0.52 over both banks, 0.12 against 0.49 against the near bank), and on band 2 against the far bank (the far bank sits in fog at nearly the darkness's own luminance); against the near bank, which is what the adventure camera looks over, it holds on bands 1 and 2. On band 3 the bed is already dark (L about 0.05) and the darkness goes down to it; giving band 3 a fainter rim is one number (`tones[2].rim`). In the stills the dark mouth reads as a pit on every band; the measure is of mean luminance and does not see the outline.
+| still | camera to rift middle (m) | mouth L | bed L (both banks) | contrast | near bank L | contrast near | far bank L | contrast far |
+|---|---|---|---|---|---|---|---|---|
+| 2-sealed-far-glow | 25 | 0.2212 | 0.1696 | 0.132 | 0.231 | 0.021 | 0.154 | 0.179 |
+| 2-sealed-far-dark | 24.9 | 0.1350 | 0.1352 | 0.000 | 0.237 | 0.274 | 0.110 | 0.103 |
+| 1-open-far-glow | 24.8 | 0.5316 | 0.2946 | 0.287 | 0.288 | 0.297 | 0.297 | 0.283 |
+| 1-open-near-glow | 16.4 | 0.6734 | 0.2456 | 0.465 | - | - | 0.246 | 0.465 |
+| 1-open-far-dark | 24.8 | 0.1751 | 0.2394 | 0.155 | 0.291 | 0.249 | 0.220 | 0.114 |
+| 1-open-near-dark | 16.4 | 0.1180 | 0.1901 | 0.234 | - | - | 0.190 | 0.234 |
+| 2-open-far-glow | 25 | 0.3409 | 0.1721 | 0.329 | 0.233 | 0.187 | 0.157 | 0.371 |
+| 2-open-near-glow | 18.4 | 0.4651 | 0.1052 | 0.631 | 0.160 | 0.488 | 0.101 | 0.644 |
+| 2-open-far-dark | 24.9 | 0.1038 | 0.1347 | 0.129 | 0.237 | 0.391 | 0.109 | 0.026 |
+| 2-open-near-dark | 18.4 | 0.0743 | 0.0888 | 0.088 | 0.166 | 0.380 | 0.082 | 0.051 |
+| 3-open-far-glow | 25.1 | 0.2118 | 0.0670 | 0.520 | 0.072 | 0.490 | 0.067 | 0.522 |
+| 3-open-near-glow | 20.7 | 0.2960 | 0.0512 | 0.705 | - | - | 0.051 | 0.705 |
+| 3-open-far-dark | 25.1 | 0.0575 | 0.0478 | 0.092 | 0.073 | 0.118 | 0.046 | 0.110 |
+| 3-open-near-dark | 20.7 | 0.0531 | 0.0387 | 0.156 | - | - | 0.039 | 0.156 |
+| 4-open-far-glow | 25.3 | 0.1311 | 0.0303 | 0.624 | - | - | 0.030 | 0.624 |
+| 4-open-near-glow | 23.9 | 0.1561 | 0.0193 | 0.780 | - | - | 0.019 | 0.780 |
+| 4-open-far-dark | 25.3 | 0.0435 | 0.0200 | 0.371 | - | - | 0.020 | 0.371 |
+| 4-open-near-dark | 24 | 0.0473 | 0.0182 | 0.444 | - | - | 0.018 | 0.444 |
+
+band 1 far: both banks: glow 0.287 darkness 0.155 ratio 0.54   near bank: glow 0.297 darkness 0.249 ratio 0.84
+band 1 near: both banks: glow 0.465 darkness 0.234 ratio 0.50   near bank: glow nan darkness nan ratio nan
+band 2 far: both banks: glow 0.329 darkness 0.129 ratio 0.39  << under half   near bank: glow 0.187 darkness 0.391 ratio 2.09
+band 2 near: both banks: glow 0.631 darkness 0.088 ratio 0.14  << under half   near bank: glow 0.488 darkness 0.380 ratio 0.78
+band 3 far: both banks: glow 0.520 darkness 0.092 ratio 0.18  << under half   near bank: glow 0.490 darkness 0.118 ratio 0.24  << under half
+band 3 near: both banks: glow 0.705 darkness 0.156 ratio 0.22  << under half   near bank: glow nan darkness nan ratio nan
+band 4 far: both banks: glow 0.624 darkness 0.371 ratio 0.59   near bank: glow nan darkness nan ratio nan
+band 4 near: both banks: glow 0.780 darkness 0.444 ratio 0.57   near bank: glow nan darkness nan ratio nan
+- Checks (`riftdark_shots.mjs`, under the lock): the switch's label and default, both ways through its button, live; every lamp's colour, blending and size back as they were after a round trip; `rift.light()` the same in both looks; sealed flat (strength exactly 1 over 16 s); open within 0.95 to 1.05; kept over a reload; no page error. `test_quick` passed. The breath's change to the picture: 5% of an overlay over 3.5 s, at most about 0.03 of relative luminance in the mouth, far under the flash rule's 0.1 and under one change a second: not run through `flash_count.py`.
+- Open: nobody has seen it moving or played it; the switch is a cut (a testing switch); the beam goes dark too (a faint dark plume over the rift), which may or may not be wanted.
