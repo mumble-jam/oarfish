@@ -1,5 +1,5 @@
 // The currents' checks alone (tools/currents_checks.mjs, in the page) and their pictures (the trial on the 2nd band; game/currents.js):
-//   node tools/currents_check.mjs [parts…] [--shots] [--sheet]   (under the lock, as every browser run). Parts: build carry strong gauge chase drift layout eye ride cross switch teach
+//   node tools/currents_check.mjs [parts…] [--shots] [--sheet] [--sheet2]   (under the lock, as every browser run). Parts: build carry strong gauge chase drift layout eye ride cross switch teach
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { currentsChecks } from "./currents_checks.mjs";
 import { chromium } from 'playwright';
@@ -62,5 +62,6 @@ const parts = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const t0 = Date.now();
 if (!parts.includes('none')) await currentsChecks(ev, check, parts.length ? parts : null);
 if (process.argv.includes('--sheet')) { const { currentsShots } = await import('./currents_shots.mjs'); await currentsShots(page, ev); }
+if (process.argv.includes('--sheet2')) { const { currents2Shots } = await import('./currents2_shots.mjs'); await currents2Shots(page, ev); } // Currents 2's three stills
 console.log(failures ? `${failures} failed` : 'all passed', `in ${Math.round((Date.now() - t0) / 1000)} s`);
 await browser.close(); server.close(); process.exit(failures ? 1 : 0);
