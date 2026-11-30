@@ -16,6 +16,7 @@ import { gradeOf } from './foes.js';
 import { layLandmarkSteps, buildLandmarkSteps, heartOf, shaftGlow, LANDMARKS } from './landmarks.js';
 import { settleAncestor, settleAhead } from './ride.js';
 import { drain } from './steps.js';
+import { RIFTLOOK, riftLook } from './riftlooks.js';
 
 export const BASE = 144; // a band is this far across unless it says otherwise. What a band counts (rocks, kelp, the wave counts of its bed) is counted for a square of this size
 const CELL = 3, GRID = 46;
@@ -2196,8 +2197,13 @@ float seaLight(vec2 p, float t) {
       const swell = 0.5 - 0.5 * Math.cos(t * 1.9), glow = 0.3 + 0.7 * swell * Math.sqrt(swell);
       lamps.house.position.set(rift.x + ox, 0, rift.z + oz);
       lamps.loom.rotation.y = Math.atan2(camera.position.x - lamps.house.position.x, camera.position.z - lamps.house.position.z);
-      for (const l of lamps) l.mesh.material.opacity = l.peak * glow;
-      beaconMat.opacity = 0.34 * 0.45 * (0.6 + 0.6 * glow); // (the beam dimmed with the lamp, 27 Nov)
+      lampGlow = glow;
+      if (riftLook.look === 'darkness') riftDark(dt, t, ox, oz);
+      else {
+        if (darkShown) dressRift(false);
+        for (const l of lamps) l.mesh.material.opacity = l.peak * glow;
+        beaconMat.opacity = 0.34 * 0.45 * (0.6 + 0.6 * glow); // (the beam dimmed with the lamp, 27 Nov)
+      }
     }
     for (const b of beacons) {
       b.position.x = goal.x + ox; b.position.z = goal.z + oz;
@@ -2406,15 +2412,55 @@ float seaLight(vec2 p, float t) {
     lamps.house = add(new THREE.Group()); lie.rotation.y = Math.atan2(-rift.tz, rift.tx); lamps.house.add(lie); // `lie` has the rift running along its x
     const lamp = (parent, wide, tall, y, peak, order, color, added) => {
       const m = new THREE.Mesh(unit, mat(new THREE.MeshBasicMaterial({ map: added ? G.glow : G.pool, color, transparent: true, opacity: 0, blending: added ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })));
-      m.scale.set(wide, tall, 1); m.position.y = y; m.renderOrder = order; m.frustumCulled = false; parent.add(m); lamps.push({ mesh: m, peak: peak * (added ? RIFT_LAMP.added : RIFT_LAMP.pool) }); return m;
+      m.scale.set(wide, tall, 1); m.position.y = y; m.renderOrder = order; m.frustumCulled = false; parent.add(m); lamps.push({ mesh: m, peak: peak * (added ? RIFT_LAMP.added : RIFT_LAMP.pool), glow: { color: m.material.color.clone(), blending: m.material.blending }, k: 1, role: added ? (parent === lamps.house ? 'loom' : 'heart') : order < -4 ? 'low' : 'top' }); return m;
     };
     const flat = (u, ...a) => { const m = lamp(lie, ...a); m.rotation.x = -Math.PI / 2; m.position.x = u; m.position.z = side * riftMid(u); };
     for (const [u, k] of [[-28, 0.4], [-14, 0.7], [0, 1], [14, 0.7], [28, 0.4]]) {
-      flat(u, 30, 24, rift.y - rift.step - 1.75, 0.95 * k, -4.5, '#ffb85c', false); // between the layers: the upper puffs lie dark across it
-      flat(u, 28, 22, rift.y - rift.step - 0.3, 0.42 * k, -3.5, '#ffc477', false); // on the top of the bank, under the wisps
+      flat(u, 30, 24, rift.y - rift.step - 1.75, 0.95 * k, -4.5, '#ffb85c', false); lamps[lamps.length - 1].k = k; // between the layers: the upper puffs lie dark across it
+      flat(u, 28, 22, rift.y - rift.step - 0.3, 0.42 * k, -3.5, '#ffc477', false); lamps[lamps.length - 1].k = k; // on the top of the bank, under the wisps
     }
     flat(0, 15, 12, rift.y - rift.step - 0.25, 0.4, -3.4, '#ffd9a0', true);
     lamps.loom = lamp(lamps.house, 26, 14, rift.y + 2.4, 0.42, -2, '#ffb45a', true);
+  }
+  // The rift's look (riftlooks.js, the Workbench's "Rift look: glow / darkness"): the same lamps and beam, dressed dark and laid over what is behind them
+  // instead of added; open, a slow breath; sealed (`riftOpen` false, set by main.js from the keeper), flat and still. Nothing here runs while the glow is shown
+  // but the one undressing when it comes back, so the glow is exactly as it was. The rim on the deep bands is made the first time it is asked for.
+  let lampGlow = 0.5, darkShown = false, rimMesh = null, breath = 0;
+  const riftDarkState = { open: true, breath: 0, strength: 1, rim: 0 };
+  const darkTone = rift ? RIFTLOOK.tones[Math.min(floor, RIFTLOOK.tones.length - 1)] : null, darkColor = darkTone && new THREE.Color(darkTone.dark);
+  const beamGlow = { color: beaconMat.color.clone(), blending: beaconMat.blending };
+  function dressRift(dark) {
+    darkShown = dark;
+    for (const l of lamps) { const mt = l.mesh.material, m = l.mesh; l.base = l.base || { sx: m.scale.x, sy: m.scale.y, order: m.renderOrder };
+      if (dark) { mt.color.copy(darkColor); mt.blending = THREE.NormalBlending; if (l.role === 'low' || l.role === 'top') m.scale.set(l.base.sx * RIFTLOOK.spread[0], l.base.sy * RIFTLOOK.spread[1], 1); if (l.role === 'top') m.renderOrder = RIFTLOOK.topOrder; }
+      else { mt.color.copy(l.glow.color); mt.blending = l.glow.blending; m.scale.set(l.base.sx, l.base.sy, 1); m.renderOrder = l.base.order; } }
+    if (dark) { beaconMat.color.copy(darkColor); beaconMat.blending = THREE.NormalBlending; } else { beaconMat.color.copy(beamGlow.color); beaconMat.blending = beamGlow.blending; }
+    if (rimMesh) rimMesh.visible = dark;
+  }
+  function makeRim() { // a thin pale strip along each ledge's inner edge, where it drops sheer
+    const m = mesher(), W = RIFTLOOK.rimWide;
+    const P = (u, a) => { const c = a + riftMid(u), x = rift.x + rift.tx * u + rift.nx * c, z = rift.z + rift.tz * u + rift.nz * c; return [x, z]; };
+    for (const side of [-1, 1]) for (let u = -rift.half; u < rift.half; u += 1) {
+      const e0 = riftW(u) - rift.ledge, e1 = riftW(u + 1) - rift.ledge; if (e0 < 0.4 || e1 < 0.4) continue;
+      const pt = (uu, a) => { const [x, z] = P(uu, side * a); return [x, 0, z]; };
+      const a0 = pt(u, e0), b0 = pt(u, e0 + W), a1 = pt(u + 1, e1), b1 = pt(u + 1, e1 + W);
+      // the height of the ledge at the edge: read a little outward of it, on the ledge's floor
+      for (const [q, uu, e] of [[a0, u, e0 + 0.15], [b0, u, e0 + W], [a1, u + 1, e1 + 0.15], [b1, u + 1, e1 + W]]) { const [x, z] = P(uu, side * e); q[1] = height(x, z) + 0.06; }
+      m.quad(a0, b0, b1, a1, '#ffffff');
+    }
+    const geo = m.geometry(), mt = new THREE.MeshBasicMaterial({ color: darkTone.rimTone || '#ffffff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    const mesh = add(new THREE.Mesh(geo, mt)); mesh.frustumCulled = false; mesh.renderOrder = -1.5; owned.push({ dispose: () => { geo.dispose(); mt.dispose(); } });
+    return mesh;
+  }
+  function riftDark(dt, t, ox, oz) {
+    if (!darkShown) dressRift(true);
+    const D = darkTone, R = RIFTLOOK, open = riftDarkState.open !== false;
+    breath += ((open ? 1 : 0) - breath) * (dt > 0 ? 1 - Math.exp(-dt * 3 / R.ease) : 0); // the breath comes in and goes out over `ease` seconds, never a cut
+    const k = 1 + R.pulse * breath * Math.sin((t * 2 * Math.PI) / R.period);
+    for (const l of lamps) l.mesh.material.opacity = Math.min(1, D[l.role] * l.k * k);
+    beaconMat.opacity = D.beam * k;
+    if (D.rim > 0) { if (!rimMesh) rimMesh = makeRim(); rimMesh.visible = true; rimMesh.position.set(ox, 0, oz); rimMesh.material.opacity = D.rim; }
+    Object.assign(riftDarkState, { breath, strength: k, rim: D.rim });
   }
   // has the fish gone down the rift, or through the palace gate?
   function atGoal(p) {
@@ -2459,6 +2505,6 @@ float seaLight(vec2 p, float t) {
   // ride.js judges the band as the page will have it, hunters and all, before the page makes its own hunters; the hunters' homes are drawn from the
   // band's run (openSpot), so the judging draws from a copy of that run, where it has got to, and the band's own run is left where it was
   const ownRun = (fn) => { const own = randNow, copy = rng(RUN0); for (let i = 0; i < drawn; i++) copy(); randNow = copy; try { return fn(); } finally { randNow = own; } };
-  return { asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
+  return { asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

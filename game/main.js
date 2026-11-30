@@ -42,6 +42,7 @@ import { createTrack, TRACK } from './lengthtrack.js';
 import { CURRENTS, currentsOn, layBand, moveHomes, carry } from './currents.js';
 import { createCurrentsFx, CURFX } from './currentsfx.js';
 import { waterLook } from './waterlooks.js';
+import { riftLook } from './riftlooks.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { createAnalytics } from './analytics.js';
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
@@ -1952,6 +1953,9 @@ export async function start(saved = {}) {
     const rb = document.createElement('button'); rb.type = 'button'; rb.id = 'dev-rings'; const rbText = () => `Rings: ${ringLooks.name()}`; rb.textContent = rbText(); $('dev-seal').after(rb);
     rb.addEventListener('click', () => { ringLooks.next(); rb.textContent = rbText(); stir();
       showDev({ today: 'Rings as today: a pale stroke when you are long enough, coral when not.', engraver: 'Rings drawn as an engraver’s line on the plate: whole and ticked when you are long enough, broken red dashes when not.', motes: 'Rings of drifting motes: an even band when you are long enough, ragged coral clumps drifting off when not.' }[ringLooks.look]); });
+    const fb = document.createElement('button'); fb.type = 'button'; fb.id = 'dev-riftlook'; const fbText = () => `Rift look: ${riftLook.name()}`; fb.textContent = fbText(); rb.after(fb); // the rift's look (riftlooks.js): glow, or darkness; kept in the browser, live
+    fb.addEventListener('click', () => { riftLook.next(); fb.textContent = fbText(); stir();
+      showDev({ glow: 'The rift glows gold under its cloud, as before.', darkness: 'The rift is a darkness over its mouth, breathing very slowly once it is open; on the deep bands its ledges have a thin pale rim.' }[riftLook.look]); });
     const pb = document.createElement('button'); pb.type = 'button'; pb.id = 'dev-ringpair'; pb.textContent = 'Go to a swarm too big for me and one I can loop'; rb.after(pb);
     pb.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.');
       const plain = (sc) => sc.left > 0 && !sc.bloom && !sc.of && !sc.split && sc.kind !== 'glow' && !sc.emptied && !(sc.young > 0) && sc.ring; // (a fry home shows no ring to a short fish: fry.js)
@@ -2776,6 +2780,7 @@ export async function start(saved = {}) {
 
     placeCamera(dt);
     body.joints = rig.joints; body.total = bodyMetres() - 0.05; body.assist = feel.assist; body.segs = run.segs; // (segs: a fry home shows no ring to a fish that snaps, world.js)
+    if (world.rift?.look) world.rift.look.open = !guard || !!(guard.state?.done || guard.state?.bribed); // the rift's dark look breathes once open (riftlooks.js)
     world.update(dt, focus, rig.pos, camera, body);
     if (world.react) for (const c of world.react.opened.splice(0)) openCache(c);
     for (const sh of nestShells) { sh.m.rotation.y += dt * 0.5; sh.m.position.y = sh.p.y + 0.05 * Math.sin(world.time.value * 1.3 + sh.ph); } // the nest's shells turn over their places
@@ -2947,7 +2952,7 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
   Object.defineProperties(window.__game, { analytics: { value: ana } }); // play analytics (analytics.js), for the checks
   Object.defineProperties(window.__game, { specimen: { value: specimen }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)
-  window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks
+  window.__game.riftLook = riftLook; window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks
   Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try
   Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep }, fryCrest: { value: fryCrest }, crest: { value: crest }, phraseStep: { value: () => phraseStep(run.debt) } }); // young fry and the debt (fry.js)
   return true;
