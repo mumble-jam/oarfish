@@ -1,3 +1,40 @@
+# Check of the ride ahead (branch `qa-ride`, from squid-play at fafd3fe; the last full check was 4e5a757)
+
+The seven suites once each, for three jobs: 513af8d (the ancestor's next spot), a6338f6 (play analytics), fafd3fe (the 2nd band worked out in slices in the 1st). One check brought in line; no game fault found. No sheet (nothing visible changed).
+
+## Verdict
+- test_game: 1 failed of 314 (33 min), the currents' 'chase' (below); after it was brought in line it passes alone twice and in the whole `currents_check` (12 pass). The 40-world currents check ("every world with a ride") PASSES unchanged (rides 1 to 9 a world, no bad world). Not re-run whole: the change is that one check's set-up.
+- test_controls 76, test_leaf 36, test_library 27, test_boss 57, test_teach 12, test_title 61: all pass, first time.
+- No console error in any suite's log; nothing mentions analytics (the suites run with no store). The Workbench's checks all pass with "Record my play" as its first row.
+
+## Game faults
+- None found.
+
+## Checks brought in line (312ad43)
+- currents_checks 'chase' (test_game): the grown Tail-biter was brought 5 m straight behind the fish's head, which is on the body (the body lies along that line). Whether it bit in the first 0.1 s (and then chewed, cooled and never chased: gave 0, held 0) rode on how far the body had moved on the band's real-time beat. It failed alone at 4e5a757, 513af8d, a6338f6 and d5171d4 as well; qa-monuments' test_game had it pass. Now brought 5 m behind and 2.5 m to one side: it hunts from the first step, is held at the ring and gives up (gave 2, held 2), the same thing tested.
+
+## Chance failures seen
+- None of the listed ones came up.
+
+## The slices interrupted (scratch `out/ride_life.mjs`, in the page, currents on; all pass)
+- Death mid-slices (world 11, 34 frames in): the slices stop while dead; a new dive in world 2 drops 11's half-done job (nothing chosen for 11); world 2 settled ahead, entered: Node's spot, the same what-is-solid print, the same spots tried, the plan handed over.
+- A new dive in another world mid-slices (11 to 61, no death): the same, 61 takes its 3rd spot as Node does (spots 1 and 2: no laying proved).
+- The same world again after its plan was used: known, no job, no plan left; entering lays the band itself (world 61: 1.5 s in the page, the old cost).
+- Hidden and shown mid-slices (world 88): the job is kept and goes on; 88 takes its 2nd spot as Node does. (While the page was 'hidden' here the pause menu was up and the slices ran on: they run while paused.)
+- Quit to the front page mid-slices (a random world, `?title=1`): the slices stand still behind the page; diving again drops the old job; the new world settled ahead as Node builds it.
+- The slices stand still while the band's title card shows (7 intervals of 0.3 s, none moved), 15 m from the Mason (title aside, 6), and in the idle show (10); they go on after each. The idle show's checks in test_game (act count, joint jumps) pass; the slices never run during the show, so they cannot touch it.
+
+## Frame time in the 1st band, slices on against off (the page, software renderer, 60 s real each, two rounds)
+- The frames themselves come in steps of the screen's 16.7 ms here (about 167 ms a frame): median 166.7 ms on and off in both worlds; 90th percentile 183 to 200 off, 200 on; worst 250 to 367 on, 267 to 283 off. No difference the frame times can show.
+- What the slices themselves add (their own time each frame, past the dive's first 6 s): world 11 median 2.9 ms, worst 12.0 and 7.8, over 4 ms in 34 of 215 and 16 of 227 frames; world 2 median 2.9, worst 7.3 and 7.8, over 4 ms in 22 of 226 and 18 of 233.
+
+## Fingerprints
+- `digest.mjs` against `--ref 4e5a757`, all five bands of worlds 1, 7, 11, 61, 88, 4242: the same to the letter but the 2nd band of 11, 61 and 88 (moved). With `--currents`, the 2nd band: the same but 11, 61, 88; against 513af8d all six the same; `--ahead` the same as at once.
+
+## Open
+- Slices run while paused (harmless; a frame's few ms while nothing moves).
+- A world's plan is handed over once a page: a later dive in the same world lays its 2nd band on entering, as before 513af8d.
+
 # No freeze on the way down: the 2nd band's choice made in the 1st (branch `ridefast`, from squid-play at 513af8d)
 
 The coiled ancestor's place (ride.js, 513af8d) is now worked out while the fish is still in the 1st band, 3 ms a frame, and entering the 2nd band only builds it once with his spot and hands its first frame the plan. Same spot and same plan as before in every world measured. No sheet.
