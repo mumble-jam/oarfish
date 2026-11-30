@@ -19,6 +19,14 @@
 //   Every current keeps clear of the start, the Shearer's ground, the rift, every claimed site (ruins, puzzles, pens, the mural), the
 //   cleaning station, the octopus's garden, the shells' spots, the sealed jars, the swarms' homes and the hooks; the hunters' homes that end
 //   up in or by a current are moved (`moveHomes`, a run of its own). `solve` (tools/currents_fn.mjs) proves each world; one that fails is laid again.
+// Currents 2 (the layout's second pass, 30 Nov; the trial's form is kept as 'simple', the fallback): the 'full' form lays the bonus spring first
+//   (its calm eye wider: r0 8.5), then the strong reach (a strong stream across a way from the start to a swarm, the garden or the station, its
+//   head well uphill of that way so that round it is the long way), ridge springs whose arms may close on another current, end springs, the trunk
+//   (which must close: it is a ride), V springs whose two arms must both close and keep apart, forks (a branch leaving one current for another:
+//   each cuts a zone in two), a lone stream. Nothing joins the bonus spring's ring. `layBand` proves each attempt on the page's own 2 m grid
+//   (`prove`: rules (a) to (f), the bonus spring's ring left to the 1 m proof) and takes the first that is proved, cut into 5 to 7 zones (the eye
+//   left out) and has a ride (`routes`); the first three attempts also want a crossing of strong water that saves 20 m. tools/currents_fn.mjs proves
+//   the attempt taken again on 1 m and measures it.
 import * as THREE from 'three';
 import { rng, clamp, lerp } from './geo.js';
 
