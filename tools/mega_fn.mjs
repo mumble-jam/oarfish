@@ -22,6 +22,7 @@
 //             pack and sprints, holding the sprint (with its stamina, as the game has it) until no pack hunts it, then goes on with its round; how far
 //             it swam and how long it took from the turn to the pack giving up is written down (`shook`)
 import { pathToFileURL } from 'node:url';
+import { SWAP_BASE } from './swap_fp.mjs';
 import { load } from './headless.mjs';
 const TRACE = !!process.env.TRACE;
 
@@ -30,6 +31,11 @@ const STAMINA = { sprint: 5, regen: 3, pause: 0.7, dash: 0.3, cool: 0.55, linger
 
 export async function layout({ worlds = 40, ref = '708b114' } = {}) {
   const now = await load(), was = await load({ ref }), [Fn, Fw, Gn] = await Promise.all([now.mod('foes.js'), was.mod('foes.js'), now.mod('garden.js')]); const bad = [], count = {};
+  // (The swap of 29 Nov laid the 3rd band again round the Keeper's basin, and the hunters with it: they are laid from the built world, which claims the basin,
+  // and a home still within the basin's keep-clear is moved, `basin:<kind>` in foes.moved. So the 3rd band is compared here as it was just before the swap
+  // (SWAP_BASE, tools/swap_fp.mjs), and today's 3rd band is held only to its moves: each from inside the basin's keep-clear to clear of it and of the
+  // garden's keep-clear for its kind, qa-swap.)
+  const base = await load({ ref: SWAP_BASE }), Fb = await base.mod('foes.js'); let basinMoves = 0;
   let undone = 0;
   // The octopus's job (octo3) moved, on purpose, every hunter's home that lay within its kind's keep-clear of the garden (OCTOGARDEN.keep; foes.moved
   // lists each, from and to). Each such move is put back here before comparing, and only after it is shown to be that move: the home it came from lay
@@ -49,7 +55,12 @@ export async function layout({ worlds = 40, ref = '708b114' } = {}) {
       if (!o) bad.push(`${tag}: a moved ${m.kind} not found`); else undone++; } };
   const r4 = (v) => +(+v).toFixed(4);
   for (let seed = 1; seed <= worlds; seed++) for (const band of [0, 1, 2, 3, 4]) {
-    const a = now.build(seed, band), b = was.build(seed, band), fa = Fn.createFoes(a.scene, a.world, { seed }, {}), fb = Fw.createFoes(b.scene, b.world, { seed }, {});
+    if (band === 2) { const c = now.build(seed, band), fc = Fn.createFoes(c.scene, c.world, { seed }, {}), kg = c.world.keeperGround, KR = kg.ground.leash + kg.ground.reach + 4, gd = fc.garden, K = Gn.OCTOGARDEN.keep;
+      const dB = (p) => Math.hypot(c.world.wrap(p[0] - kg.x), c.world.wrap(p[1] - kg.z)), dG = (p) => (gd ? Math.hypot(c.world.wrap(p[0] - gd.x), c.world.wrap(p[1] - gd.z)) - gd.R : 1e9);
+      for (const m of fc.moved.filter((x) => x.kind.startsWith('basin:'))) { basinMoves++; const kind = m.kind.slice(6), kk = kind === 'biter' ? 'grown' : kind; if (!(dB(m.from) <= KR && dB(m.to) > KR && dG(m.to) > K[kk])) bad.push(`${seed}/3: a ${m.kind} moved from ${dB(m.from).toFixed(1)} to ${dB(m.to).toFixed(1)} m of the basin (keep-clear ${KR.toFixed(1)}), ${dG(m.to).toFixed(1)} past the garden (keep ${K[kk]})`); }
+      fc.dispose(); c.world.dispose(); }
+    const H = band === 2 ? base : now, Fh = band === 2 ? Fb : Fn;
+    const a = H.build(seed, band), b = was.build(seed, band), fa = Fh.createFoes(a.scene, a.world, { seed }, {}), fb = Fw.createFoes(b.scene, b.world, { seed }, {});
     undo(fa, a.world, `${seed}/${band + 1}`, band);
     // (the leeches the commit compared with had, in its order; the Leeches' job, leech2, added more after them from runs of their own: two on the 2nd band, swallowers on the 4th and 5th)
     // (rounded to 1e-4 m: a home put back by the inverse of its move differs from the old one by float error only)
@@ -62,7 +73,7 @@ export async function layout({ worlds = 40, ref = '708b114' } = {}) {
       const order = [...sq, ...kite].map(seat); if (JSON.stringify(order) !== JSON.stringify(old)) bad.push(`${seed}/${band + 1}: seats ${order.length} vs ${old.length}`); void mine; }
     fa.dispose(); fb.dispose(); a.world.dispose(); b.world.dispose();
   }
-  return { worlds, count, bad, undone };
+  return { worlds, count, bad, undone, basinMoves };
 }
 
 export async function swims({ worlds = 40, first = 1, ref = null, bands = [3, 4], routes = ['straight', 'look', 'stops', 'dash', 'ram', 'fight', 'flee'], tusk = 0 } = {}) {

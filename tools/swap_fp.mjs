@@ -1,0 +1,25 @@
+// Fingerprints across the swap of 29 Nov (qa-swap), for the checks that compare bands with an old commit (tools/digest.mjs).
+// The swap changed two bands on purpose: the first band's `keeper` part now describes the Mason's ground (layMasonGround) where it described the crab's,
+// and the 3rd band was laid again round the Keeper's basin (its pieces, sites, things, shells, the bed's store, the instances of the dressing laid round
+// the places that moved, hunters, keeper, chance: PROGRESS.md, The swap). So, band by band, for the same seeds:
+//   band 1 (0): compared with `--without keeper` added;
+//   band 3 (2): "now" is read from the commit just before the swap (SWAP_BASE, 1526e02), so the old commit's band 3 is held to what it was until the
+//               swap; what the swap itself did to it is not compared here;
+//   every other band: exactly as asked.
+//   fpRun([...digest args, seeds, bands]) prints what `node tools/digest.mjs <args>` would, its "seed" lines joined, in the same order.
+import { execFileSync } from 'node:child_process'; import path from 'node:path';
+export const SWAP_BASE = '1526e02';
+const ROOT = path.resolve(import.meta.dirname, '..');
+const run = (a) => execFileSync('node', [path.join(ROOT, 'tools', 'digest.mjs'), ...a], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed'));
+function without(a, part) { const i = a.indexOf('--without'); if (i < 0) return [...a, '--without', part]; const b = [...a]; b[i + 1] = `${b[i + 1]},${part}`; return b; }
+export function fpRun(all) {
+  const args = all.slice(0, -2), seeds = all[all.length - 2], bands = String(all[all.length - 1]).split(','), hasRef = args.includes('--ref'), byBand = {};
+  for (const b of bands) {
+    let a = args;
+    if (b === '0') a = without(a, 'keeper');
+    if (b === '2' && !hasRef) a = ['--ref', SWAP_BASE, ...a];
+    byBand[b] = run([...a, seeds, b]);
+  }
+  const lines = []; for (const sd of String(seeds).split(',')) for (const b of bands) lines.push(...byBand[b].filter((l) => l.startsWith(`seed ${sd} band ${+b + 1} `)));
+  return lines.join('\n');
+}

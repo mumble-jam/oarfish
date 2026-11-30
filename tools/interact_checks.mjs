@@ -107,7 +107,7 @@ export async function tradeChecks(ev, check) {
     const G0 = GD.fresh(); out.has = !!G0; if (!G0) return out; const P = G0.plan, s0 = g.world.spawn;
     out.plan = { R: P.R, outer: Math.max(Math.abs(P.x - s0.x), Math.abs(P.z - s0.z)) > 72 + P.R, rift: +g.world.rift.in(P.x, P.z).toFixed(1), keeper: +Math.hypot(P.x - g.world.keeperGround.x, P.z - g.world.keeperGround.z).toFixed(1),
       quiet: Math.min(...g.world.quiet.places.map((q) => Math.hypot(P.x - q.x, P.z - q.z) - q.R)), dishes: P.dishes.length, octo: 0, extent: P.extent ?? 5 };
-    g.scene.traverse((x) => { if (x.name === 'octopus') out.plan.octo++; });
+    g.scene.traverse((x) => { if (x.name === 'octopus') { let m = false; for (let q = x; q; q = q.parent) if (q.name === 'mason') m = true; if (!m) out.plan.octo++; } }); // (the Mason, the first band's keeper since the swap, is an octopus too: his rig is not the garden's, qa-swap)
     // harmless: the fish swims back and forth through his garden at a sprint and lies over him; nothing is lost, he stays in his garden
     { g.run.safe = 0; const segs = g.run.segs, O = G.debug.octo; let far = 0; GD.outside(12);
       for (let k = 0; k < 4; k++) { const w = GD.where('den'); for (let t = 0; t < 4; t += 1 / 30) { const h = g.rig.snout, dx = w.x - h.x + (k % 2 ? 6 : -6) * Math.cos(P.facing), dz = w.z - h.z, d = Math.hypot(dx, dz) || 1; g.sim(1 / 30, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, sprint: true }); far = Math.max(far, Math.hypot(O.x - P.x, O.z - P.z)); } }

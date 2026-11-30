@@ -2,6 +2,7 @@
 // reef (the meadow as colonies, the height rule, the trumpetfish's tells, its pass and its way home). Run by test_game.mjs; `ev` runs a function in
 // the page, `check(name, ok, detail)` counts. The page has window.T and window.SF from test_game.mjs.
 import path from 'node:path'; import { execFileSync } from 'node:child_process';
+import { fpRun } from './swap_fp.mjs';
 export async function mixChecks(ev, check, ROOT) {
   let s;
   // ---- the draw: over many seeds, one place rests once two are known, never one not yet been to; about two dives in five run a current
@@ -146,7 +147,7 @@ export async function mixChecks(ev, check, ROOT) {
     s.joins.filter(Boolean).length >= 5 && s.joins[0] && s.look.off < s.look.homeOff - 0.3 && s.look.glints >= 4 && s.home.at === 'hang' && s.home.jump < 0.6, JSON.stringify(s));
 
   // ---- the layout of every band is as it was (nothing here draws from a band's run of numbers)
-  { const run = (...a) => execFileSync('node', [path.join(ROOT, 'tools', 'digest.mjs'), ...a, '1,2,3,777,4242', '0,1,2,3,4'], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
+  { const run = (...a) => fpRun([...a, '1,2,3,777,4242', '0,1,2,3,4']) /* (across the swap: tools/swap_fp.mjs) */;
     const was = run('--ref', 'b767049', '--without', 'hunters', '--leave', 'tables,meadow'), now = run('--without', 'hunters', '--leave', 'tables,meadow'); // (--leave tables: the sand flat's three ruined market tables, garden2) // squid-play as merged in: its own changes to the first band (the Keeper's ground, the fry) came after 2ff5016
     // (the hunters are left out: the first band has its young Tail-biters since 58001aa; that they moved nothing else, and that every other band's hunters are as they were, is checked in test_game.mjs)
     check('the mix moved nothing in any band: all five fingerprint as at b767049 (squid-play as merged in), in five worlds', was.length > 100 && was === now, now === was ? '' : now.slice(0, 300)); }
