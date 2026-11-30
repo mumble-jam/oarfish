@@ -44,6 +44,8 @@ import { createCurrentsFx, CURFX } from './currentsfx.js';
 import { waterLook } from './waterlooks.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { createAnalytics } from './analytics.js';
+import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
+const WLIGHT_FISH = WLIGHT.near.fish;
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
 // Balance, all in one place. A segment is one spine bone, about 0.31 m of body.
@@ -161,6 +163,7 @@ export async function start(saved = {}) {
   // (a fish owed length is never full grown, so the two never show at once). steps: 0 to FRY.phrase.notes; flash: seconds left of the flash
   const fryCrest = { steps: 0, flash: 0, gold: new THREE.Color('#ffd27a'), pink: new THREE.Color(FRY.phrase.glow), owner: 'charge' };
   const hitView = createShapeView(scene); // the testing tool 'Show hit shapes' (shapes.js)
+  const wlight = createWaterLight(scene, store, { world: () => world, time: () => run.time, hunters: () => foes && [foes.biters, foes.anglers, foes.leeches] }); // water light, a trial (waterlight.js; the Workbench's "Water light" switch and dials): off, nothing is touched
   const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js; the shoal since George chose it over the glass, 27 Nov)
   scene.add(hemi, sun, sun.target, lamp);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.3, 260);
@@ -172,6 +175,7 @@ export async function start(saved = {}) {
   for (const [name, color] of Object.entries(PALETTE)) {
     fishMats[name] = new THREE.MeshStandardMaterial({ color, roughness: 0.92, metalness: 0, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     fishMats[name].name = name;
+    fishMats[name].userData.waterLightNear = WLIGHT_FISH; // (water light: the fish keeps most of its pink)
     fishMats[name].onBeforeCompile = (sh) => { // a swell of light that runs from the head to the tail when the fish grows
       sh.uniforms.uPulse = fishPulse;
       sh.vertexShader = `uniform vec3 uPulse;\nvarying float vPulse;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPulse = uPulse.y * exp(-pow((-position.z / uPulse.z - uPulse.x) / 0.085, 2.0));\n  transformed.xy *= 1.0 + 0.22 * vPulse;')}`;
@@ -2879,7 +2883,9 @@ export async function start(saved = {}) {
   window.claude?.hot?.snapshot?.(() => ({ seed: run.seed, floor: run.floor, segs: run.segs, cam_yaw: cam.yaw, cam_pitch: cam.pitch, cam_zoom: cam.zoom, wire: show.wire, bones: show.bones }));
 
   // the Workbench tidied (bench.js): every button made above moved under its heading, a search box, the last few used; a button added later finds its place by itself
+  const wlBench = waterLightButton(document, wlight, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(wlBench.button); // water light (waterlight.js): its switch with the others, its dials under it
   const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
+  wlBench.dials();
   // ---- play analytics (analytics.js, ANALYTICS.md): what it reads of the dive, the Workbench's presses, the page going away, and its switch
   { const posOf = (g) => g && (g.worldPos || g.pos);
     ana.attach({
@@ -2945,7 +2951,8 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
-  Object.defineProperties(window.__game, { analytics: { value: ana } }); // play analytics (analytics.js), for the checks
+  Object.defineProperties(window.__game, { analytics: { value: ana } });
+  Object.defineProperties(window.__game, { wlight: { value: wlight }, WLIGHT: { value: WLIGHT } }); // water light (waterlight.js), for the checks // play analytics (analytics.js), for the checks
   Object.defineProperties(window.__game, { specimen: { value: specimen }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)
   window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks
   Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try

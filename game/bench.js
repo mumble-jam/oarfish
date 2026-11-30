@@ -38,6 +38,7 @@ export const BENCH = {
       ['The world', ['dev-keeper', 'dev-octofright', 'dev-discscatter', 'dev-discsdrop', 'dev-figures', 'dev-forget']]] },
     { id: 'show', name: 'Measure and show', subs: [
       ['Switches', ['dev-shapes', 'dev-marker', 'dev-seal', 'dev-rings', 'dev-tip', 'dev-mousejumps', 'dev-magnet']],
+      ['Water light (a trial)', ['dev-wlight']],
       ['This dive’s mix', ['dev-rest', 'dev-current']],
       ['Frame time', ['dev-frametime', 'dev-measure']]] },
   ],
