@@ -1,3 +1,49 @@
+# Currents 2: the 2nd band's layout, second pass (branch `currents2`, from squid-play at 4742219): progress
+
+The owner's green light of 29 Nov 23:25 (queue: Currents 2). The trial's weakness, from its own report: two to four zones a world, and the fish goes back up beside a current, never against it. Sheet: /home/claude/currents2-sheet.jpg (six worlds, each beside the trial's plan, and three stills).
+
+## Done
+- [x] The full form of the layout (`CURRENTS.form.full` in currents.js; the trial's own is kept as `simple`, the fallback): the bonus spring first, its calm eye wider (r0 4.5 -> 8.5 m, r1 12 -> 15.5); the strong reach (a strong stream across a way from the start to a swarm, the garden or the station, crossing it at least 24 m down from its head); ridge springs whose arms may close on another current; the trunk must close (a ride); V springs whose arms both close and keep apart (an arm may not join its own sibling); forks (a branch leaving a current for another); nothing joins the spring's ring. Streams may run more across the slope (0.15 m down a metre, was 0.35) and join from 3.4 m (1.6 was stepped over on the 2 m grid, and streams stopped short).
+- [x] The proof in the page (`prove`, 2 m grid, rules (a) to (f) with the spring's ring left to the 1 m proof) for every attempt; `layBand` takes the first proved attempt with 5 to 7 zones (the eye left out) and a ride (the first three also want a crossing of strong water that saves 20 m), else the nearest proved one, else the trial's form proved the same way, else the trial's first attempt. Node (`tools/currents_fn.mjs`) proves the attempt taken again on 1 m: rule (f) is new (the keeper's ground, the rift, the garden, the station and a swarm, there and back at a plain swim with no strong water). The solver's long moves now read the water at their middle cell too (with only their ends, a 3-cell move could pass the wider ring's 5 m of full-speed water in two strides).
+- [x] Rides and crossings (`routes`), marked in the plan (`plan.rides`, `plan.crossings`); the Workbench's `Go to a ride` and `Go to a crossing` (main.js, two buttons in the currents row; bench.js lists them).
+- [x] Checks: `tools/currents_checks.mjs` parts `layout`, `eye`, `ride`, `cross` (and `chase` moved the biter 5 m behind the fish: from 7 m it lost the fish before the wider ring); test_game's 40-world proof now asks for (f), 5 to 7 zones in 36 of 40 and a ride in every world. Stills: `tools/currents2_shots.mjs` (`node tools/currents_check.mjs none --sheet2`); sheet: `python3 tools/currents2_sheet.py <out> <new.json> <trial.json> <seeds>`.
+
+## Numbers (`node tools/currents_fn.mjs 40 --measure 40`, and the same with `--ref 4742219` for the trial's layout; measures are this folder's)
+| | the trial | Currents 2 |
+|---|---|---|
+| proved on 1 m, rules (a) to (f) | 40 of 40 | 40 of 40 (all in the full form) |
+| zones a world, the eye left out (least / median / most) | 2 / 3 / 4 | 3 / 5 / 6 (5 to 7 in 39 of 40) |
+| currents a world, weak; strong | 3 / 8 / 11; 1 / 1 / 2 | 8 / 17 / 20; 1 / 2 / 3 |
+| a crossing from the start that saves 20 m or more against going round | 21 of 40 (53%) | 36 of 40 (90%); with a way round that exists 30 (75%), no way round at all in 20 |
+| the same across strong water | 0 | 5 of 40 (13%) |
+| a ride (head within 22 m of a place the dive needs, to the rift in 0.8 or less of a plain swim's time) | 22 of 40 (55%) | 40 of 40 (100%); best ride 0.5 / 0.7 / 0.8 of the swim |
+| start to the rift, currents off (s) | 11.6 / 13.7 / 15.5 | 11.6 / 13.7 / 15.5 |
+| on, a fish that reads them, 10 and 26 segments | 10.5 / 13.1 / 15.2 (both) | 9.9 / 12.4 / 13.9 (both) |
+| on, a fish that ignores them, 10 and 26 segments | 11.6 / 13.6 / 15.2 (both) | 11.6 / 13.6 / 15.2 (both) |
+| back up the longest weak current: oars (5 voices, 8 drive) / plain swim round | 9.8 / 22.6 | 10.4 / 23.3 |
+| shortest fish, every zone's middle back to the start's zone | 1.6 / 3.1 / 9.9 | 1.7 / 3.8 / 12.2 (the eye left out) |
+| into the bonus eye (long, oars, sprint) / out with the water | 4.9 / 0.9 | 5.1 / 0.8 |
+| hunters' homes moved; still within 3 m of moving water after | 145 in 38 worlds; 0 | 199 in 40 worlds; 0 |
+| laying a band in Node (ms) | 38 / 441 / 1182 | 202 / 560 / 1305 |
+
+In the page (world 4242): 5 zones (6 with the eye), the strong reach crossing the way to a swarm (round is 36 m longer), ride ridge2a 8 s against 10 s swimming; a fish of 24 and 26 segments let be in the eye lies whole in the calm (farthest joint 6.0 m from the middle, calm to 7.5); across the reach at a plain swim, swept 21 to 22 m down it; with the oars and a sprint under 5 m, at 10 segments as at 14; up it with the oars and a sprint, 14 segments gain 11.9 m in 4 s, 10 segments lose 13.7 m. Streaks: 11,472 triangles in world 4242 (7,388 before: more water), one draw call; each water look within its budget.
+
+## Fingerprints (`node tools/digest.mjs 1,7,4242,31 0,1,2,3,4` and `--currents --parts 1,7,4242,31 1`, before and after)
+Bands 1, 3, 4 and 5, and band 2 without currents: the same to the letter. Band 2 with currents: only `currents` and `hunters` differ (the layout, and the hunters' homes it moves).
+
+## Decisions (made without the owner, with the reason)
+- The tail of a long fish: the calm was widened (r0 8.5), not the ring made to spare what is in it: a ring that spares the body would leave the tail lying in moving water that does not move it.
+- The bonus spring's eye is a zone of its own now (177 m2, over the 150 that counts); zones are counted without it.
+- Crossing strong water asks for speed, not length: with the oars and a sprint a 10-segment fish crosses the reach nearly straight; at a plain swim any fish is swept about 20 m down it. Length still decides only headway against it (the climb, the spring's eye), as the owner decided.
+- The page proves on a 2 m grid (about 60 ms an attempt) and leaves the spring's ring to the 1 m proof (on 2 m the ring is too few cells to hold a fish out); Node proves every world on 1 m.
+
+## Open
+- Nobody has played it. The first-frame cost of laying the band grew: median 0.56 s, worst 1.3 s in Node (the trial: 0.44 / 1.2).
+- Climbing a weak current is still done beside it (the oars beside it beat the oars in it); the new reasons to use the oars are strong crossings (only in 13% of worlds a crossing of strong water saves 20 m) and the spring.
+- Half the worlds have a place the start can reach only by crossing moving water (no way round at all); weak water is crossed by anyone, so the proof holds, but it is a change in feel.
+- A fish that ignores the currents is no slower to the rift than in still water; one that reads them is about 1.3 s quicker (the trial: 0.6 s).
+- No eels live in the 2nd band (the garden eels are the first band's); nothing to change for them.
+
 # The swap: the Mason keeps the first band, the Keeper crab the 3rd as a giant in his basin, the Lamplighter benched (branch `swap`, from squid-play at 1526e02): progress
 
 Brief: /home/claude/brief/voice-brief-29nov.md, batch 3 items 1 to 3 and the decisions at its end (29 Nov 23:15: the Mason left as he is). Sheet: /home/claude/swap-sheet.jpg.
