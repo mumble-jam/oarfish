@@ -2136,10 +2136,10 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {};
   { g.startRun(4242); g.run.hush = 0; g.run.segs = 14; g.buildFish(14); for (const h of g.foes.hooks) h.y0 += 500; [b, c] = g.foes.biters; for (const o of [b, c]) o.wake = 0;
     T.put(b.home.x, b.home.y, b.home.z, 0); T.idle(0.3); g.run.safe = 0; const J = g.rig.joints; b.pos.copy(J[J.length - 1]); b.pos.x += 4; b.vel.set(0, 0, 0); const before = g.run.segs; g.shed(); b.state = 'roam'; b.cool = 0; b.t = 0; T.idle(0.5);
     out.bait = { cost: before - g.run.segs, state: b.state, lured: !!b.lured || b.state === 'chew', danger: +g.foes.state.danger.toFixed(2) };
-    b.state = 'roam'; b.cool = 0; b.lured = null; for (const p of g.foes.pieces) p.life = 0; T.idle(0.1); g.run.safe = 0; const J2 = g.rig.joints; b.pos.copy(J2[J2.length - 1]); b.pos.x += 5; T.idle(0.3); out.hunted = { state: b.state, danger: +g.foes.state.danger.toFixed(2), cast: +(g.castNear().biter || 0).toFixed(2) }; }
+    b.state = 'roam'; b.cool = 0; b.lured = null; for (const p of g.foes.pieces) p.life = 0; T.idle(0.1); g.run.safe = 0; const J2 = g.rig.joints; b.pos.copy(J2[J2.length - 1]); b.pos.x += 5; T.idle(0.3); out.hunted = { state: b.state, danger: +g.foes.state.danger.toFixed(2), cast: +(g.castNear()[b.grade.look] || 0).toFixed(2), look: b.grade.look }; } // (since the instruments for five creatures, 5fbe533, a young one plays its own cup-muted cornet, 'youngbiter', not the kitefin's trumpet: qa-swap)
   return out; });
 check('a dash head-first breaks a young Tail-biter, a loop closed round it takes it, a shed tail draws it off, and one hunting near the fish raises the danger and its trumpet sits in',
-  s.ram.alive === false && s.ram.gained >= 1 && s.loop.found && s.loop.alive === false && s.loop.gained >= 3 && s.bait.cost === 3 && s.bait.lured && s.hunted.state === 'hunt' && s.hunted.danger > 0 && s.hunted.cast > 0.5, JSON.stringify(s));
+  s.ram.alive === false && s.ram.gained >= 1 && s.loop.found && s.loop.alive === false && s.loop.gained >= 3 && s.bait.cost === 3 && s.bait.lured && s.hunted.state === 'hunt' && s.hunted.danger > 0 && s.hunted.cast > 0.5 && s.hunted.look === 'youngbiter', JSON.stringify(s));
 
 // ---- how a bite and a shed feel (game/feel.js; tools/feel_checks.mjs)
 await feelChecks(ev, check);
