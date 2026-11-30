@@ -1,3 +1,33 @@
+# Check of the monuments (branch `qa-monuments`, from squid-play at 9ec5f17; the last full check was 7641a45)
+
+The seven suites once each, failures sorted into the game's and the checks', single checks re-run alone in a page of their own (`out/recheck.mjs`, scratch), then test_game again (a broad change: the currents switch). Sheet: /home/claude/qa6-sheet.jpg (the stills looked at; nothing visible was changed).
+
+## Verdict
+- test_game: 1 fails, on purpose: the 40-world currents check's "every world with a ride" (world 11). First run 5 failed; after the checks below, re-run whole: only that one (23 min).
+- test_controls, test_leaf, test_library (98 entries), test_boss, test_teach, test_title: all pass, first time.
+- tools/audit_rift.mjs 4242 1 7 (run under the lock this time): nothing hangs and nothing is buried, bands 1 to 4.
+
+## Game faults
+- None found.
+
+## Checks brought in line (d996e33)
+- test_game, the first band's "nothing outside the square": world 4242's temple stands 7.5 m from the seam and a fallen drum of it lies 11.3 m past it (the band wraps: solids, the bed and the drawing all go by the nearest copy; the bed checked periodic to 4e-9 m there). Now the landmark's middle must be in the square and its own solids within its ground; everything else as before.
+- currents_checks gauge: the far spot (60 m out on the side the builder chose) lay 5 m from the 'reach', a strong current laid round the ancestor; now 60 m out with no strong water within 24 m.
+- currents_checks put the currents switch back as found: they left it on for every later check of test_game, and the 2nd band's currents, laid round the ancestor, now ran a weak current (4.9 m/s) through feel_checks' "a chasing biter peels off" (reached the piece in 2.27-2.3 s against 2; 0.83 s at 7641a45 in the same sequence, and in still water now).
+
+## Chance failures seen
+- The black swallower's "straight swim past a column at 1 m" read 2.24 against 2.1 in the first test_game; 1.4 to 1.65 in five other pages, now and at 7641a45, the geometry identical: a thin margin, noted in CLAUDE.md.
+
+## Measured for the owner
+- Rides, 60 worlds of the 2nd band: no ride only in world 11 (59 of 60). Zones 5 to 7 in 58 of 60; every rule (a) to (f) proved in all 60.
+- A rule "take the next clear spot until there is a ride" (Node only, scratch copy, not committed): world 11 is fixed at the 7th spot, 55.5 m from the start (now 37; range over 60 worlds 34 to 53), 4 zones (now 5), every keep-clear held. Spots 1 and 2 had a ride but broke a currents rule; 3 to 6 none. Cost: about 5 lines in layLandmark to hand out its ranked spots, and the world's laying would have to lay the currents for each spot tried (0.5 to 1.4 s each in Node; 7 more in world 11), since the currents are laid round the ancestor after it.
+- Frame cost at 15 m from each landmark, adventure camera, worlds 1 / 7 / 4242 (draw calls, triangles), against 7641a45 at the same spot: temple 630/464/702 vs 624/456/694, 1.00M/857k/928k vs 988k/848k/912k (+1 to 2%); ancestor 394/398/474 vs 390/396/470, 580k/586k/596k vs 556k/580k/576k (+1 to 4%); colonnade 644/320/326 vs 634/328/316, 453k/416k/408k vs 433k/403k/392k (+3 to 5%).
+- The fish's ceiling by the ancestor's head: the fish gets to 14.39 m; the head is at 21.3 / 23.8 / 21.3 m (worlds 1, 7, 4242), 7 to 9.5 m out of reach; from below, the jaw and upper coil read over the fish.
+
+## Looked at (stills, 3 worlds each)
+- Nothing standing in a wall, no column inside a column, no hunter's home within 3 m past the colonnade's ground in any of the three, no moving water under any of the ancestor's solids (worlds 1, 2, 3, 7, 4242: 0 of about 100), the temple's shaft not seen through the dome from behind (only between the columns, under it, which reads as light inside).
+- The band's title card is over the middle of every still (each was taken just after entering the band).
+
 # Landmarks: the owner's three monuments in the game (branch `monuments`, from squid-play at 7641a45)
 
 Brief: /home/claude/brief/monuments-chat-29nov.md, sections 1.4, 1.7, 1.8 and items 1 to 4 of section 2 (not the ancestor through the bands, the sixth level or the arena). Models fetched from the owner's artifact "Sunken Monuments" (colossus.js, monuments.js, ancestor.js), ported as built. Sheet: /home/claude/monuments-sheet.jpg.
