@@ -46,6 +46,7 @@ import { riftLook } from './riftlooks.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { createAnalytics } from './analytics.js';
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
+import { CONTACT, readContact, contactButton } from './contact.js';
 const WLIGHT_FISH = WLIGHT.near.fish;
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
@@ -165,6 +166,7 @@ export async function start(saved = {}) {
   const fryCrest = { steps: 0, flash: 0, gold: new THREE.Color('#ffd27a'), pink: new THREE.Color(FRY.phrase.glow), owner: 'charge' };
   const hitView = createShapeView(scene); // the testing tool 'Show hit shapes' (shapes.js)
   const wlight = createWaterLight(scene, store, { renderer, world: () => world, time: () => run.time, hunters: () => foes && [foes.biters, foes.anglers, foes.leeches] }); // water light, a trial (waterlight.js; the Workbench's "Water light" switch and dials): off, nothing is touched
+  CONTACT.on = readContact(store); // contact shadows, a trial (contact.js; the Workbench's switch beside the water light): read before any band is laid
   const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js; the shoal since George chose it over the glass, 27 Nov)
   scene.add(hemi, sun, sun.target, lamp);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.3, 260);
@@ -2889,6 +2891,7 @@ export async function start(saved = {}) {
 
   // the Workbench tidied (bench.js): every button made above moved under its heading, a search box, the last few used; a button added later finds its place by itself
   const wlBench = waterLightButton(document, wlight, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(wlBench.button); // water light (waterlight.js): its switch with the others, its dials under it
+  $('dev-seal').parentElement.append(contactButton(document, () => world, store, () => stir(), (t) => showDev(t)).button); // contact shadows (contact.js), beside it
   const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
   wlBench.dials();
   // ---- play analytics (analytics.js, ANALYTICS.md): what it reads of the dive, the Workbench's presses, the page going away, and its switch
@@ -2961,7 +2964,7 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
   Object.defineProperties(window.__game, { analytics: { value: ana } });
-  Object.defineProperties(window.__game, { wlight: { value: wlight }, WLIGHT: { value: WLIGHT } }); // water light (waterlight.js), for the checks // play analytics (analytics.js), for the checks
+  Object.defineProperties(window.__game, { wlight: { value: wlight }, WLIGHT: { value: WLIGHT }, CONTACT: { value: CONTACT } }); // water light (waterlight.js), for the checks // play analytics (analytics.js), for the checks
   Object.defineProperties(window.__game, { specimen: { value: specimen }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)
   window.__game.riftLook = riftLook; window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks
   Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try

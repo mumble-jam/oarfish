@@ -117,6 +117,8 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
     const pal = actor.look.palette, mat = keep(alive(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }))), jarG = keep(jarModel(pal)), drumG = keep(drumModel(pal));
     const put = (g, x, y, z, rx, ry, rz = 0) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz, 'YXZ'); o.castShadow = true; o.receiveShadow = true; root.add(o); props.push(o); return o; };
     for (const d of plan.den) put(drumG, d.x, ground(d.x, d.z) - 0.05 + d.y * MASONLOOK.drum.h * 0.98, d.z, d.lean, d.yaw, d.lean * 0.5);
+    const skirt = world.contact?.add(plan.den.filter((d) => d.y === 0).map((d) => ({ x: d.x, z: d.z, r: MASONLOOK.drum.r, top: ground(d.x, d.z) + MASONLOOK.drum.h * 2 }))); // the den's soft shadow on the bed (contact.js; his jars and drum stacks have none: they go when he takes them)
+    if (skirt) trash.push({ dispose: () => skirt.remove() });
     for (const r of plan.refuges) { const g = new THREE.Group(); root.add(g); const b = ground(r.x, r.z);
       if (r.kind === 'jar') { const o = new THREE.Mesh(jarG, mat); o.castShadow = o.receiveShadow = true; o.rotation.set(Math.PI, r.yaw, 0, 'YXZ'); o.position.set(r.x, b + MASONLOOK.jar.h - 0.04, r.z); g.add(o); } // standing, mouth up
       else for (let i = 0; i < 2; i++) { const o = new THREE.Mesh(drumG, mat); o.castShadow = o.receiveShadow = true; o.position.set(r.x + (i ? 0.06 : 0), b - 0.04 + i * MASONLOOK.drum.h, r.z); o.rotation.y = r.yaw + i * 0.5; g.add(o); }

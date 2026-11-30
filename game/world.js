@@ -17,6 +17,7 @@ import { layLandmarkSteps, buildLandmarkSteps, heartOf, shaftGlow, LANDMARKS } f
 import { settleAncestor, settleAhead } from './ride.js';
 import { drain } from './steps.js';
 import { RIFTLOOK, riftLook } from './riftlooks.js';
+import { CONTACT, kitOf, aoSteps, boxSource, solidSource, skirt } from './contact.js';
 
 export const BASE = 144; // a band is this far across unless it says otherwise. What a band counts (rocks, kelp, the wave counts of its bed) is counted for a square of this size
 const CELL = 3, GRID = 46;
@@ -503,7 +504,7 @@ class Scatter {
   // size: how far across the world it is scattered in is
   constructor(geometry, material, items, { cast = true, receive = true, reach = 0, shade = material, size = BASE } = {}) {
     const n = items.length;
-    this.items = items; this.reach = reach; this.shaded = n; this.size = size;
+    this.items = items; this.reach = reach; this.shaded = n; this.size = size; this.geo0 = geometry; // (geo0: its own model; contact shadows may draw a darkened copy, contact.js)
     this.mesh = new THREE.InstancedMesh(geometry, material, Math.max(n, 1));
     this.mesh.count = n;
     this.mesh.frustumCulled = false;
@@ -562,7 +563,7 @@ export function aheadOf(opts) { return settleAhead(opts, buildBandSteps); }
 function buildBand(scene, opts) { return drain(buildBandSteps(scene, opts)); }
 // (the band's builder is a run of steps, so that ride.js can build the 2nd band a few milliseconds at a time while the fish is still in the 1st:
 // steps.js. Each `yield` below only ends a slice there; run through at once (`drain`) it is the builder it always was)
-function* buildBandSteps(scene, { seed = 1, floor = 0, calm = false, nursery = false, nest = null, landmarks = true, ancestor = 0 } = {}) { // (landmarks: false lays the band without its landmark, for the tools that measure what it costs)
+function* buildBandSteps(scene, { seed = 1, floor = 0, calm = false, nursery = false, nest = null, landmarks = true, ancestor = 0, bake = true } = {}) { // (bake: false, the contact shadows are not worked out even with the switch on: ride.js's judging runs, never drawn) // (landmarks: false lays the band without its landmark, for the tools that measure what it costs)
   const F = FLOORS[floor], G = geometries();
   const last = floor === FLOORS.length - 1;
   // How far across this world is, and what follows from it: how many cells of bed come round, the start at its middle, the shortest way round.
@@ -676,6 +677,7 @@ function* buildBandSteps(scene, { seed = 1, floor = 0, calm = false, nursery = f
   tGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
   tGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
   tGeo.setAttribute('normal', new THREE.BufferAttribute(tNor, 3));
+  const bedShade = { on: false, C: null, F: null }; // contact shadows (contact.js): each corner of the bed darkened by what stands near it, worked out once (`contactSteps`, below)
   const tMat = mat(new THREE.MeshLambertMaterial({ vertexColors: true }));
   tMat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = time; sh.uniforms.uSea = seaLight; sh.uniforms.uFlow = FLOW.map; sh.uniforms.uFlowOn = FLOW.on; sh.uniforms.uFlowSize = FLOW.size; // (FLOW: the currents, kit.js)
@@ -774,6 +776,8 @@ float seaLight(vec2 p, float t) {
     let o = 0;
     // one triangle, its corners given in steps of `step` metres: whole cells, or the small ones
     const tri = (ax, az, bx, bz, qx, qz, salt, step = CELL, Y = vertexY) => {
+      const sk = bedShade.on ? (Y === vertexY ? bedShade.C : bedShade.F) : null, sn = Y === vertexY ? NCELL : NF; // (contact shadows: the darkening at each corner)
+      const kA = sk ? sk[wrapI(az, sn) * sn + wrapI(ax, sn)] : 1, kB = sk ? sk[wrapI(bz, sn) * sn + wrapI(bx, sn)] : 1, kQ = sk ? sk[wrapI(qz, sn) * sn + wrapI(qx, sn)] : 1;
       A.set(ax * step, Y(ax, az), az * step); B.set(bx * step, Y(bx, bz), bz * step); C.set(qx * step, Y(qx, qz), qz * step);
       n.subVectors(B, A).cross(e.subVectors(C, A)).normalize();
       const mx = (A.x + B.x + C.x) / 3, mz = (A.z + B.z + C.z) / 3, my = (A.y + B.y + C.y) / 3;
@@ -792,7 +796,8 @@ float seaLight(vec2 p, float t) {
       for (const p of [A, B, C]) {
         tPos[o] = p.x; tPos[o + 1] = p.y; tPos[o + 2] = p.z;
         tNor[o] = n.x; tNor[o + 1] = n.y; tNor[o + 2] = n.z;
-        tCol[o] = col.r; tCol[o + 1] = col.g; tCol[o + 2] = col.b;
+        const k = p === A ? kA : p === B ? kB : kQ; // (1, exactly, with contact shadows off)
+        tCol[o] = col.r * k; tCol[o + 1] = col.g * k; tCol[o + 2] = col.b * k;
         o += 3;
       }
     };
@@ -2487,7 +2492,7 @@ float seaLight(vec2 p, float t) {
   const react = { rang: stirred.rang, swarms: swarmNews, cleaned: cleanNews, stations, mural, earn, nest: nestAt, carved: muralNews, greatest: [...F.schools].reduce((a, b) => (TIERS.indexOf(b) > TIERS.indexOf(a) ? b : a), 's'), opened, puzzles, posts: puzzles.filter((p) => p.ring).map((p) => p.ring), fragments, settle, wake, pilots, chimes: chimeSets, grown: grownAt, get rings() { return stirred.rings; }, get puffed() { return stirred.puffed; }, get puffs() { return puffs.filter((pf) => pf.age < pf.life).length; }, get speed() { return stirred.speed; } };
   // for the tools that audit and map what stands where (tools/audit_rift.mjs, tools/shot_map.mjs): every instanced piece with the name of its model, and the single ones.
   // `turn` is how it is turned (a quaternion: x, y, z, w) and `box` the corners of its model ([least x, y, z, most x, y, z]), which with its place and size give the ground it covers
-  const pieceOf = (sc) => { const name = Object.keys(G).find((k) => G[k] === sc.mesh.geometry) || 'other'; if (!sc.mesh.geometry.boundingBox) sc.mesh.geometry.computeBoundingBox(); const b = sc.mesh.geometry.boundingBox;
+  const pieceOf = (sc) => { const name = Object.keys(G).find((k) => G[k] === sc.geo0) || 'other'; if (!sc.geo0.boundingBox) sc.geo0.computeBoundingBox(); const b = sc.geo0.boundingBox;
     return sc.items.map((it) => ({ name, x: it.x, y: it.y, z: it.z, sx: it.s.x, sy: it.s.y, sz: it.s.z, turn: [it.q.x, it.q.y, it.q.z, it.q.w], box: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], lo: b.min.y, hi: b.max.y, half: Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z), tilt: 2 * Math.acos(Math.min(1, Math.hypot(it.q.w, it.q.y))) })); };
   const singles = () => single.filter((o) => o.signs || o.uses !== undefined || (o.held !== undefined && !o.held && !o.gone)).map((o) => ({ name: o.signs ? 'mural' : o.uses !== undefined ? 'station' : 'fragment', x: o.x, y: o.y - (o.held !== undefined ? 0.45 : 0), z: o.z, sx: 1, sy: 1, sz: 1, lo: 0, hi: 1, half: o.signs ? 1.6 : 0.6, tilt: 0 })); // (a fragment lies with its middle 0.45 m up; the moving parts of the puzzles hang where they are meant to)
   const pieces = () => [...scatters.flatMap(pieceOf), ...singles()];
@@ -2505,6 +2510,63 @@ float seaLight(vec2 p, float t) {
   // ride.js judges the band as the page will have it, hunters and all, before the page makes its own hunters; the hunters' homes are drawn from the
   // band's run (openSpot), so the judging draws from a copy of that run, where it has got to, and the band's own run is left where it was
   const ownRun = (fn) => { const own = randNow, copy = rng(RUN0); for (let i = 0; i < drawn; i++) copy(); randNow = copy; try { return fn(); } finally { randNow = own; } };
-  return { asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
+  // ---- contact shadows (contact.js), worked out once: the instanced stone's darkened models, the one-of-a-kind stone corner by corner, the bed's
+  // skirt. Nothing here draws a number or asks the drawn bed's store of corners (the bed as meant, `height`), so nothing laid moves; off, none of it runs
+  const KITNAME = new Map([['block', G.block], ['base', G.base], ['shaft', G.shaft], ['stump', G.stump], ['echinus', G.echinus], ['drum', G.drum]].map(([k, g]) => [g, k]));
+  const BYHEIGHT = new Set([G.shaft, G.shaftEnd]); // drums: one model, no corners part way up it, so a drum low on its column is darkened whole, by its height over the bed (its instance colour)
+  const SKIRTED = new Set([G.block, G.base, G.shaft, G.shaftEnd, G.stump, G.echinus, G.drum, G.coil]); // what stands or lies on the bed for good (not jars, sherds, coins, flags, rubble)
+  const contact = { on: false, baked: false, ms: 0, kits: [], ones: [], tones: [], dyn: [], C0: null, F0: null, H: null, HF: null };
+  const cornerH = (ix, iz, fine) => { const n = fine ? NF : NCELL, k = wrapI(iz, n) * n + wrapI(ix, n), A = fine ? contact.HF : contact.H; let y = A[k]; if (y !== y) y = A[k] = fine ? height(ix * SUB, iz * SUB) : height(ix * CELL, iz * CELL); return y; };
+  const fineNear = (gx, gz) => { const ix = Math.floor(gx / FINE), iz = Math.floor(gz / FINE), ex = gx % FINE === 0, ez = gz % FINE === 0; return fineCell(ix, iz) || (ex && fineCell(ix - 1, iz)) || (ez && fineCell(ix, iz - 1)) || (ex && ez && fineCell(ix - 1, iz - 1)); };
+  // each corner of the bed a source reaches: fn(index, coarse?, x, y, z)
+  const reachOf = (src, fn) => { const R = src.half + CONTACT.bed.reach;
+    for (let iz = Math.ceil((src.z - R) / CELL); iz * CELL <= src.z + R; iz++) for (let ix = Math.ceil((src.x - R) / CELL); ix * CELL <= src.x + R; ix++) fn(wrapI(iz, NCELL) * NCELL + wrapI(ix, NCELL), true, ix * CELL, cornerH(ix, iz, false), iz * CELL);
+    if (!fineCells) return;
+    for (let gz = Math.ceil((src.z - R) / SUB); gz * SUB <= src.z + R; gz++) for (let gx = Math.ceil((src.x - R) / SUB); gx * SUB <= src.x + R; gx++) if (fineNear(gx, gz)) fn(wrapI(gz, NF) * NF + wrapI(gx, NF), false, gx * SUB, cornerH(gx, gz, true), gz * SUB); };
+  const lay = (src, into) => { const b = height(src.x, src.z); reachOf(src, (k, coarse, x, y, z) => { const d = skirt(src, x, y, z, b); if (d > 0) (coarse ? into.C : into.F)[k] *= 1 - d; }); };
+  // the final darkening at the corners a source reaches: the band's own sources, then whatever stands there now (the basin's columns, the Mason's den)
+  const settleCorners = (src) => { const fl = CONTACT.bed.floor;
+    reachOf(src, (k, coarse, x, y, z) => { let v = (coarse ? contact.C0 : contact.F0)[k]; for (const d of contact.dyn) { const s = skirt(d, x, y, z, d.bed); if (s > 0) v *= 1 - s; } (coarse ? bedShade.C : bedShade.F)[k] = Math.max(fl, v); }); };
+  function* contactSteps() {
+    const t0 = performance.now(), m4 = new THREE.Matrix4(), pv = new THREE.Vector3();
+    contact.H = new Float32Array(NCELL * NCELL).fill(NaN); contact.HF = fineCells ? new Float32Array(NF * NF).fill(NaN) : null;
+    const into = { C: new Float32Array(NCELL * NCELL).fill(1), F: fineCells ? new Float32Array(NF * NF).fill(1) : new Float32Array(0) };
+    let n = 0;
+    for (const sc of scatters) {
+      const kind = KITNAME.get(sc.geo0) || sc.geo0.userData?.piece; if (kind && kitOf(sc.geo0, kind) !== sc.geo0) contact.kits.push({ sc, kit: kitOf(sc.geo0, kind) });
+      if (BYHEIGHT.has(sc.geo0)) { const D = CONTACT.drum, on = sc.tone.slice(); sc.items.forEach((it, i) => { const up = it.y - height(it.x, it.z), k = 1 - D.dark * (1 - Math.min(1, Math.max(0, up / D.over))) ** 2; for (let j = 0; j < 3; j++) on[i * 3 + j] *= k; }); contact.tones.push({ sc, off: sc.tone, on }); }
+      if (!SKIRTED.has(sc.geo0) && !/^colonnade-(whole|broken|drum)$/.test(sc.geo0.userData?.piece || '')) continue;
+      if (!sc.geo0.boundingBox) sc.geo0.computeBoundingBox();
+      for (const it of sc.items) { if ((++n & 127) === 0) yield 'contact-bed'; lay(boxSource(sc.geo0.boundingBox, m4.compose(pv.set(it.x, it.y, it.z), it.q, it.s)), into); }
+    }
+    yield 'contact-bed';
+    if (landmark?.made) {
+      for (const o of landmark.made.solids) if (!(o.y !== undefined && o.y - o.r > height(o.x, o.z) + 1)) lay(solidSource(o), into); // (the temple's podium and columns, the ancestor's plinth, what lies fallen)
+      for (const pc of landmark.made.pieces) { if (!landmark.made.owned.includes(pc.geo)) continue; const it = pc.items[0]; yield 'contact-ao';
+        const r = yield* aoSteps(pc.geo, m4.compose(pv.set(it.x, it.y, it.z), it.q, it.s), height); contact.ones.push({ geo: pc.geo, ...r }); }
+    }
+    contact.C0 = into.C; contact.F0 = into.F; bedShade.C = new Float32Array(into.C.length); bedShade.F = new Float32Array(into.F.length);
+    for (let i = 0; i < into.C.length; i++) bedShade.C[i] = Math.max(CONTACT.bed.floor, into.C[i]);
+    for (let i = 0; i < into.F.length; i++) bedShade.F[i] = Math.max(CONTACT.bed.floor, into.F[i]);
+    for (const d of contact.dyn) settleCorners(d);
+    contact.baked = true; contact.ms = performance.now() - t0;
+  }
+  const shadeNow = (on) => { contact.on = on;
+    for (const { sc, kit } of contact.kits) sc.mesh.geometry = on ? kit : sc.geo0; // (what casts keeps its own model: a shadow is by shape alone)
+    for (const o of contact.ones) { o.geo.attributes.color.array.set(on ? o.on : o.off); o.geo.attributes.color.needsUpdate = true; }
+    for (const t of contact.tones) t.sc.tone = on ? t.on : t.off; if (contact.tones.length) sight.fx = NaN; // (the drums' instance colours: seated again on the next frame)
+    bedShade.on = on; tcx = tcz = 1e9; }; // (the bed's colours are made again on the next frame)
+  const contactApi = { get on() { return contact.on; }, get baked() { return contact.baked; }, get ms() { return contact.ms; }, get extra() { return contact.dyn.length; }, terrain, kits: contact.kits, ones: contact.ones, tones: contact.tones, bed: bedShade, // (terrain, kits, ones, tones, bed: for the checks)
+    // live: on works the band out now if it was laid with the switch off (one long piece of a frame, once), off puts back what was there
+    set(on) { on = !!on; if (on === contact.on) return; if (on && !contact.baked) drain(contactSteps()); shadeNow(on); },
+    // a skirt for something that stands in the band but is not the band's (the basin's columns, the Mason's den): solids as world.solids has them.
+    // Gives { remove() }: what is taken away takes its skirt with it
+    add(list) { const srcs = list.map((o) => Object.assign(solidSource(o), { bed: height(o.x, o.z) })); contact.dyn.push(...srcs);
+      if (contact.baked) { for (const s of srcs) settleCorners(s); if (contact.on) tcx = tcz = 1e9; }
+      return { remove() { let any = false; for (const s of srcs) { const i = contact.dyn.indexOf(s); if (i >= 0) { contact.dyn.splice(i, 1); any = true; if (contact.baked) settleCorners(s); } } if (any && contact.on) tcx = tcz = 1e9; } }; },
+    at(x, z) { if (!bedShade.C) return 1; const ix = Math.round(x / CELL), iz = Math.round(z / CELL); return bedShade.C[wrapI(iz, NCELL) * NCELL + wrapI(ix, NCELL)]; }, // (the checks: the darkening at the coarse corner nearest a point)
+  };
+  if (bake && CONTACT.on) { yield 'contact'; yield* contactSteps(); shadeNow(true); }
+  return { contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

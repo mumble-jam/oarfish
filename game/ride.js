@@ -31,6 +31,7 @@ import { shellSpots } from './shells.js';
 import { createFoes } from './foes.js';
 import { geometry, NPC } from './npc.js';
 import { drain, slices } from './steps.js';
+import { CONTACT } from './contact.js';
 
 export const RIDE = {
   tries: 12, // spots laid in full at most, after the first (world 11 of 60 takes its 7th: 6 tried)
@@ -82,10 +83,11 @@ export function settleAncestor(scene, opts, build) {
 function settleNow(scene, opts, build) {
   const floor = opts.floor ?? 0, seed = opts.seed ?? 1, key = keyOf(seed, floor);
   const t0 = performance.now(), tried = [];
+  opts = { ...opts, bake: false }; const kept = (w) => { w.contact?.set(CONTACT.on); return w; }; // (contact shadows: worked out once, on the band kept, not on those judged and thrown away)
   const w0 = build(scene, opts);
-  if (!w0.landmark || !w0.rift || w0.hall) { CHOSEN.set(key, 0); return w0; }
+  if (!w0.landmark || !w0.rift || w0.hall) { CHOSEN.set(key, 0); return kept(w0); }
   const j0 = judge(w0, seed, floor); tried.push({ pick: 0, ok: j0.ok, rides: j0.rides, zones: j0.zones, why: j0.why, ms: Math.round(performance.now() - t0) });
-  if (j0.ok) { CHOSEN.set(key, 0); w0.ride = { seed, band: floor, pick: 0, plan: j0.plan, extras: j0.extras, tried, ms: tried[0].ms }; return w0; }
+  if (j0.ok) { CHOSEN.set(key, 0); w0.ride = { seed, band: floor, pick: 0, plan: j0.plan, extras: j0.extras, tried, ms: tried[0].ms }; return kept(w0); }
   w0.dispose();
   let laid = 0;
   for (let k = 1; laid < RIDE.tries; k++) {
@@ -93,16 +95,17 @@ function settleNow(scene, opts, build) {
     if (!w.landmark) { w.dispose(); break; } // (past his last spot)
     laid++; const j = judge(w, seed, floor, { full: true });
     tried.push({ pick: k, ok: j.ok, rides: j.rides, zones: j.zones, why: j.why, ms: Math.round(performance.now() - t) });
-    if (j.ok) { CHOSEN.set(key, k); w.ride = { seed, band: floor, pick: k, plan: j.plan, extras: j.extras, tried, ms: Math.round(performance.now() - t0) }; return w; }
+    if (j.ok) { CHOSEN.set(key, k); w.ride = { seed, band: floor, pick: k, plan: j.plan, extras: j.extras, tried, ms: Math.round(performance.now() - t0) }; return kept(w); }
     w.dispose();
   }
   const w = build(scene, { ...opts, ancestor: -1 }); CHOSEN.set(key, -1); // no spot keeps the ride and every rule: he is left out of this band
-  w.ride = { pick: -1, tried, ms: Math.round(performance.now() - t0) }; return w;
+  w.ride = { pick: -1, tried, ms: Math.round(performance.now() - t0) }; return kept(w);
 }
 
 // The same choice as settleNow, as a run of steps, in worlds of its own (each built into a scene of its own that is never drawn, and thrown
 // away): { pick, plan, extras, tried, ms }. `steps`: the band's builder as a run of steps (world.js buildBandSteps)
 export function* chooseSteps(opts, steps) {
+  opts = { ...opts, bake: false }; // (never drawn: no contact shadows worked out)
   const floor = opts.floor ?? 0, seed = opts.seed ?? 1, scene = new THREE.Scene(), tried = [];
   let spent = 0, t = performance.now(); const lap = () => { const n = performance.now(), d = n - t; t = n; return d; }; // (time in the steps only, not between frames)
   const timed = function* (it) { let r = { value: undefined }; for (;;) { spent += lap(); yield r.value; lap(); r = it.next(); if (r.done) return r.value; } }; // (counts only the pieces' own time)
