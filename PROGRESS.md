@@ -1,3 +1,53 @@
+# Water light, a trial behind a Workbench switch; frame time in play analytics (branch `water-light`, from squid-play at 1b19f34, squid-play's 16c0887 (rift look) merged in)
+
+The owner asked whether the game can afford better light. Three effects inside the materials, behind `Water light: off / on` (off as shipped) and three dials; and the play analytics now keep frame time per band and per set of look switches, so the cost can be judged on the owner's own machine. Sheet: /home/claude/waterlight-sheet.jpg.
+
+## Done
+- [x] `game/waterlight.js` (new): the patch (caustics, colour lost with distance, the fog by direction), `WLIGHT` per band, the switch and its dials. `main.js`: made after the scene, the fish's materials marked, the button beside the other switches and the dials after `createBench`, `window.__game.wlight`. `bench.js`: one sub-heading, `Water light (a trial)`, under Measure and show.
+- [x] `game/analytics.js`: `ft(ms)` (65 fixed bins, worst, over 25 ms), runs per set of switches read at the quarter-second look, `bands[].ft[]`, `gpu`; `main.js`: one call in the animation loop, `looks`, `screen`, `gpu` in `ana.attach` (with the rift look from the merge). ANALYTICS.md: the fields and query 4, "frame time by band, water light on against off".
+- [x] Tools: `tools/waterlight_check.mjs` (off / full / base), `tools/waterlight_read.py`, `tools/waterlight_sheet.py`; `tools/analytics_check.mjs` extended.
+
+## Off is today's
+- The 85 programs three.js builds over the five bands (world 4242): the same sources, byte for byte (hash of each), at 1b19f34 and on this branch with the switch off; none carries the patch.
+- In one page, each band's two stills (a wide view of the bed and stonework, a view toward far things): off, off again, and off after it had been on: the same to the pixel, all ten. (Stills from two different pages differ by a few thousand pixels even at the same commit: things that move with real time; the comparison is within a page.)
+
+## On: what it costs (software renderer: only counts and comparisons mean anything)
+- Draw calls and triangles: the same on as off, every band, both views (e.g. band 1 180 / 179 calls, 388,084 / 384,505 triangles).
+- Shader size: a lit stone's fragment shader 1,095 to 1,143 lines (39.2 to 41.8 KB of source). By hand: about 130 more operations a pixel where the caustics run (bands 1 to 3, faces looking up, near; 8 sines, a few exp, fwidth), about 40 elsewhere and on unlit materials (a length, three exp, a few smoothsteps).
+- The first frame after a band is entered (wall time in the page, its programs built then), off against on: band 2 361 / 431 to 699 ms, band 3 315 / 340 to 542, band 4 439 / 582 to 1,684, band 5 374 / 444 to 1,926, band 1 again 460 / 538 to 566 (three runs with it on, one off and one at 1b19f34, which matched off). So +70 to 340 ms on bands 1 to 3, and on bands 4 and 5 +140 ms in one run and +1.2 to 1.5 s in two: not understood, and it may be this machine (another job shares it); on a graphics card compiles are far quicker, but it has not been measured there. Switching it on or off recompiles what is drawn: a hitch once.
+- The caustics moving, nothing else moving (band 1, from above and the wide view, 90 frames at 30 a second of the dive's clock): the largest frame-to-frame change of a 4 by 4 block 0.019 of relative luminance; `flash_count.py`: at most 2 changes a block in any second, no area with 4 or more. Under the rule.
+
+## Readability, off against on (`waterlight_read.py`: colour difference dE, CIELAB, of the thing against the same still without it, mean over the pixels it changes; the rift: its cloud against the shelf beside it; adventure camera)
+| band | thing | at | off | on | change |
+|---|---|---|---|---|---|
+| 1 | fish | 15 m | 20.4 | 17.8 | -13% |
+| 1 | fish | 25 m | 15.2 | 17.3 | +13% |
+| 1 | Tail-biter | 15 / 25 m | 21.3 / 22.7 | 22.9 / 21.7 | +8% / -4% |
+| 1 | rift | 25 m | 7.0 | 9.1 | +30% |
+| 2 | fish | 15 / 25 m | 19.5 / 18.7 | 19.9 / 19.4 | +2% / +3% |
+| 2 | Tail-biter | 15 / 25 m | 30.7 / 26.6 | 29.5 / 26.2 | -4% / -2% |
+| 2 | rift | 25 m | 19.1 | 20.3 | +6% |
+| 3 | fish | 15 / 25 m | 23.5 / 21.6 | 23.0 / 21.7 | -2% / +1% |
+| 3 | Tail-biter | 15 / 25 m | 19.1 / 16.1 | 16.9 / 15.6 | -11% / -3% |
+| 3 | rift | 25 m | 20.4 | 18.7 | -8% |
+| 4 | fish | 15 / 25 m | 58.5 / 41.8 | 53.1 / 41.3 | -9% / -1% |
+| 4 | Tail-biter (pack) | 15 / 25 m | 45.6 / 32.8 | 41.0 / 30.9 | -10% / -6% |
+| 4 | rift | 25 m | 27.4 | 26.9 | -2% |
+| 5 | fish | 15 / 25 m | 55.0 / 41.1 | 52.8 / 40.8 | -4% / -1% |
+| 5 | Tail-biter (pack) | 15 / 25 m | 39.9 / 30.0 | 31.7 / 28.4 | -21% / -5% |
+- Harder to see by more than a tenth: **the fish at 15 m on band 1 (-13%: the bright caustic lines on the pale sand behind a pale fish; in lightness alone 15.5 to 11.7)**, **the hunters at 15 m on bands 3, 4 and 5 (-11%, -10%, -21%)**. Before the hunters were given a fifth of the colour loss, the deep packs lost a third to a half (a red Humboldt squid gone blue); that is why `near.hunters` exists. The rift at 15 m was not measured (its points fell outside the picture from there).
+- How sight distances were kept: the fog's near and far are not touched (`scene.fog` is never written), and the fog's colour returns to the band's own as the fog closes, so a surface wholly in the fog is exactly the colour it is today; the colour loss works on hue at the surface's own brightness, so it darkens nothing.
+
+## Checks
+- `waterlight_check.mjs off` (draw calls the same on and off, no patched program off, no console error, every band), `full` (the switch and the Caustics dial live and kept, its home under Measure and show, the dials after it, labels `Caustics`, `Colour loss`, `Fog gradient`; the library and the front page with it on: no shader error; a fresh page remembers it), `base`: all pass.
+- `analytics_check.mjs`: all pass (frame time per band and set of switches, read back right, a hidden tab's gap left out, a game handing in nothing, nothing made per frame in a child Node with a big young space, query 4).
+- `test_quick.mjs` after merging squid-play: all pass. The seven suites not run (a later job runs them).
+
+## Open
+- Whether the owner likes it: nobody has seen it move or played with it on. The caustics drift slowly; the first band's sand goes a little cooler with distance.
+- The deep bands' first-frame time with it on (above).
+- If it stays: the bed's own ripple light (`seaLight` in world.js) and the caustics now both draw on the 1st band's bed; one of them could go.
+
 # Check of the ride ahead (branch `qa-ride`, from squid-play at fafd3fe; the last full check was 4e5a757)
 
 The seven suites once each, for three jobs: 513af8d (the ancestor's next spot), a6338f6 (play analytics), fafd3fe (the 2nd band worked out in slices in the 1st). One check brought in line; no game fault found. No sheet (nothing visible changed).

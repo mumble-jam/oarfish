@@ -259,10 +259,16 @@ for (const [name, use] of [['null', () => Promise.resolve(null)], ['undefined (n
     a2.dive(78); a2.band(0); for (let i = 0; i < 600; i++) { a2.frame(1 / 60, true, false); a2.ft(16.7); c2.advance(16.7); } a2.died(); await flush(20);
     const e = [...F2.docs.values()].find((x) => x.seed === 78);
     check('a game that hands in no switches, canvas or card: frame time still kept (one run, looks null, gpu null)', e && e.bands[0].ft.length === 1 && e.bands[0].ft[0].looks === null && e.bands[0].ft[0].n === 600 && e.gpu === null, JSON.stringify(e?.bands[0].ft)); }
-  // nothing allocated per frame, and the cost: a million frames
-  { const c3 = fakeClock(), a3 = createAnalytics({ use: () => new Promise(() => {}), now: c3.now, store: memStore(), timers: c3.timers_ }); a3.attach(fakeGame().ctx); a3.dive(1); a3.band(0); a3.ft(16);
-    const h0 = process.memoryUsage().heapUsed, t0 = performance.now(); for (let i = 0; i < 1e6; i++) a3.ft(10 + (i % 50)); const t = performance.now() - t0, grew = process.memoryUsage().heapUsed - h0;
-    check('nothing made per frame: a million frames grow the heap by under 256 KB; each under 0.1 us on average', grew < 262144 && t / 1e6 < 0.1e-3 * 1000, `heap +${(grew / 1024).toFixed(0)} KB, ${(t / 1e6 * 1000).toFixed(3)} us a frame`); }
+  // nothing allocated per frame, and the cost: a million frames, in a child Node with a young space big enough that nothing is collected meanwhile
+  // (so whatever a frame made would still be in the heap: one small object a frame would be 16 MB or more)
+  { const { execFileSync } = await import('node:child_process');
+    const code = `const { createAnalytics } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'game/analytics.js')).href)});
+      const a = createAnalytics({ use: () => new Promise(() => {}), now: () => 0, store: null, timers: { set: () => 0, clear: () => {} } });
+      a.attach({ state: () => null }); a.dive(1); a.band(0); for (let i = 0; i < 1000; i++) a.ft(16); globalThis.gc(); globalThis.gc();
+      const h0 = process.memoryUsage().heapUsed, t0 = performance.now(); for (let i = 0; i < 1e6; i++) a.ft(10 + (i % 50));
+      const t = performance.now() - t0; console.log(JSON.stringify({ grew: process.memoryUsage().heapUsed - h0, us: t / 1e6 * 1000 }));`;
+    let r = { grew: 1e9, us: 1 }; try { r = JSON.parse(execFileSync(process.execPath, ['--expose-gc', '--max-semi-space-size=64', '--input-type=module', '-e', code], { encoding: 'utf8' }).trim().split('\n').pop()); } catch (e) { console.log(String(e).slice(0, 300)); }
+    check('nothing made per frame: a million frames with nothing collected grow the heap by under 2 MB (JIT and the like; one small object a frame would be 16 MB); each under 0.1 us on average', r.grew < 2097152 && r.us < 0.1, `heap +${(r.grew / 1024).toFixed(0)} KB, ${r.us.toFixed(3)} us a frame`); }
   // the query of ANALYTICS.md: frame time by band, water light on against off
   { const db = F.db;
     const dives = (await db.collection('dives').where('wb', '==', 0).orderBy('ms0', 'desc').limit(50).get()).docs.map((x) => x.data());
