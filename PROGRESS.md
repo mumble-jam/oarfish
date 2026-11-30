@@ -1,3 +1,27 @@
+# Play analytics, the game's side (branch `analytics`, from squid-play at 513af8d)
+
+Brief: /home/claude/brief/analytics.md. The schema, every field and its unit, and three example queries: `ANALYTICS.md`. Example dive document (from the scripted dive): /home/claude/analytics-example.json. Not published, nothing declared on the artifact, no admin tab: the orchestrator's.
+
+## Done
+- [x] `game/analytics.js`: `createAnalytics` (dive, band, frame, water, lost, died, won, swarm, shell, shellGone, shed, paid, keeper, column, line, feature, place, bench, hide, show), every call wrapped; `dives/<id>`, `meta/seen` (with the catalogue `all`), `meta/totals`; batched writes (25 s, at the end, on page hide), one write at a time a document, 60,000-byte cap, nothing at all with the store null.
+- [x] `game/main.js`: one-line calls at the game's event points (startRun, enterFloor, step, curStep, lose, payToll, die, finish, shed, giveShell, the Cap, a swarm taken, guardGame's and the Mason's events, the basin's smash, say, feat) and one block after `createBench` (attach, places, the Workbench clicks, `discs.take` wrapped, pagehide / visibilitychange, the switch). Nothing in the game reads anything back from it.
+- [x] The switch at the top of the Workbench chapter: **Record my play: on** / **off**, and its line: `recording`, `no store here`, `off` (`looking for the store` while the store has not answered).
+- [x] `tools/analytics_check.mjs` (Node, fake store), `tools/analytics_page.mjs` (one page), `tools/analytics_catalogue.mjs` (75 teaching lines found; creatures against npc.js).
+
+## Measured
+- Cost (Node, the module alone, a 15-minute scripted dive at 60 fps, 54,000 frames): `frame()` + `water()` 0.5 to 1.1 µs a frame on average over several runs, 99th percentile about 4 µs, 99.9th about 30 µs; the quarter-second look 2.4 to 5 µs on average (30 places, 12 creatures). A few single frames of 1 to 8 ms in each run, at different frames each run: a third of the slow looks overlapped a garbage collection; the rest are not understood (the machine is shared). In the page (software renderer): `frame()` 0.08 µs a call between looks.
+- Size: the scripted 15-minute dive 1,424 bytes; a 40-minute one three times as eventful 2,032 bytes; one stuffed with 15,000 kinds of harm 648 KB in memory, cut to 1,789 bytes written (`trunc` 1). In the page a short dive with nine places was 908 bytes.
+- Writes in the 15-minute dive: 37 to its document, 25 s apart but the last (at the end, 15 s after).
+
+## Checks
+- `analytics_check.mjs`: all pass (46 checks). `analytics_page.mjs`: all pass. `test_quick`: see below.
+
+## Open
+- The build id: nothing in the page says which commit it is. The module reads `window.__build` or `<meta name="oarfish-build">`; until one is stamped on publishing, every dive says `dev`.
+- Totals are approximate across two tabs at once, and miss a dive that ended in the first seconds before the store answered.
+- Not hooked: keyboard against mouse (one `keys`); lines shown by `tell()` (no id); the octopus's and the crabs' shell moves; a creature seen but not heard (castNear) is counted only by its place.
+- Nobody has played with it on; the store's real write limits are not documented (the type says 256 KiB a document, 25,000 documents an artifact).
+
 # The coiled ancestor never costs the 2nd band its ride (branch `ancestor-ride`, from squid-play at 4e5a757)
 
 The owner's call on the open point of the monuments' check: move him. Sheet: /home/claude/ride-sheet.jpg (world 11's 2nd band before and after, with currents, the ride in green; a still of him at his new place).
