@@ -2,7 +2,7 @@
 // The models are the owner's, from the artifact "Sunken Monuments" (29 Nov): colossus.js (the coiled ancestor) and monuments.js (the spiral
 // colonnade, the domed temple and its shaft of light). This file says where each stands, what of it is solid and how it is drawn in the game.
 //
-//   the 1st band (The sunlight zone): the domed temple, its break turned to the sun, a shaft of light through it (the band has the sun)
+//   the 1st band (The sunlight zone): the domed temple, its break turned to the sun, its shaft of light through it switched off (LANDMARKS.shaft.on)
 //   the 2nd band (The edge of light): the coiled ancestor, the gap in its coil turned to the start
 //   the 4th band (Deep twilight):     the spiral colonnade, its mouth turned to the start, a shell of the band's at its heart
 //
@@ -52,7 +52,9 @@ export const LANDMARKS = {
   ease: [{}, { ruin: 0.55 }, { ruin: 0.3, swarm: 2.5, shell: 2.5 }, { ruin: 0, swarm: 2.5, shell: 2.5, way: 7, start: 11, station: 17 }],
   // the light through the temple's break (templeShaft): drawn additively without writing depth, as the bloom's shafts; its glow fades in from `far`
   // to `near` metres (the camera from the temple's middle) and out as the camera comes within `inside` metres of the shaft itself
-  shaft: { glow: 0.18, far: 56, near: 34, inside: [1.5, 7], colour: '#fff3cf' },
+  // on: SWITCHED OFF (the owner, 1 Dec: he does not like it). Nothing of it is made or drawn; the break in the dome is as it was (the hole, the way in).
+  // Everything below is kept so that it can come back, softer: set `on` true
+  shaft: { on: false, glow: 0.18, far: 56, near: 34, inside: [1.5, 7], colour: '#fff3cf' },
   // hunters' homes keep this far past its ground (foes.js), and the shell moved to the colonnade's heart lies this far from its middle
   homes: { young: 8, grown: 8, mega: 14, leech: 6, swallower: 6, angler: 6, hook: 4, drifter: 6 },
   heartShell: 1.9,
@@ -251,7 +253,7 @@ export function* buildLandmarkSteps(at, { tones, drawnY, shafts = 0 }) {
     info.light = { from: [fx, at.y + L.from[1], fz], to: [tx, at.y + L.to[1], tz] };
     const hb = K.hole.az, [bx, bz] = W(Math.sin(hb) * K.dome.r, Math.cos(hb) * K.dome.r); info.breach = { x: bx, z: bz, y: at.y + M.baseY, top: at.y + M.baseY + Math.sin(K.hole.el + K.hole.size * 0.6) * K.dome.r * K.dome.squash, nx: (bx - at.x) / K.dome.r, nz: (bz - at.z) / K.dome.r };
     info.floorY = floorY; info.baseY = at.y + M.baseY;
-    if (shafts > 0) info.shaft = { geo: shaftGeometry(M), glow: LANDMARKS.shaft.glow };
+    if (shafts > 0 && LANDMARKS.shaft.on) info.shaft = { geo: shaftGeometry(M), glow: LANDMARKS.shaft.glow };
   }
   return { pieces, solids, shapes, owned, info };
 }
@@ -352,7 +354,7 @@ export function shaftGlow(info, cam, wrap) {
 const ABOUT = {
   coiledancestor: ['The coiled ancestor', 24, [1], 'A colossal stone oarfish wound round a ruined temple tower, its crested head raised over the broken top. One stretch of the coil has fallen and lies on the bed in three pieces: the gap it left is a way through. The 2nd band’s landmark. From the owner’s “Sunken Monuments”.'],
   spiralcolonnade: ['The spiral colonnade', 46, [3], 'Two rows of columns winding inward like the inside of a shell, rising as they close, lintels on top and a beam across every third pair, a carved coil at the heart. The corridor between the rows is the way in; something of the band’s waits at the heart. The 4th band’s landmark (in the dive it is drawn instanced). From the owner’s “Sunken Monuments”.'],
-  domedtemple: ['The domed temple', 32, [0], 'A round temple on a stepped podium, its dome broken open on one side; inside, tiers of seats round a dais with the carved coil, chunks of the dome among them. In the first band the sun comes in through the break. The 1st band’s landmark, lower than as first built so that a fish can use the break. From the owner’s “Sunken Monuments”.'],
+  domedtemple: ['The domed temple', 32, [0], 'A round temple on a stepped podium, its dome broken open on one side; inside, tiers of seats round a dais with the carved coil, chunks of the dome among them. The 1st band’s landmark, lower than as first built so that a fish can use the break. From the owner’s “Sunken Monuments”.'],
 };
 for (const [id, [name, length, bands, about]] of Object.entries(ABOUT)) {
   register({ id, group: 'Stonework', name, length, bands, about, tintWith: 'stone', role: 'Has no colour of its own: it takes its band’s stone (see Colours of the world). A landmark: one stands in its band.',

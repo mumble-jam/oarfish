@@ -4,7 +4,7 @@
 //   monumentsChecks(ev, check, only)   ev runs a function in the page; check(name, ok, detail) reports one; only: a list of parts, or null for all
 // Parts: exist (each in its band in ten worlds, drawn), solid (what stands holds the fish's head out, the temple's ring, dome and seats too), ancestor
 // (a fish of 26 segments through the gap in the coil), colonnade (from the mouth to the heart, takes the shell there, turns and comes back out), temple
-// (in through the break in the dome, down to the dais, out between two columns), shaft (the light fades in and out with distance, never a jump), bench
+// (in through the break in the dome, down to the dais, out between two columns), shaft (switched off: no light drawn, the break still open), bench
 // (the three Workbench buttons).
 export async function monumentsChecks(ev, check, only = null) {
   const want = (k) => !only || only.includes(k);
@@ -75,16 +75,19 @@ export async function monumentsChecks(ev, check, only = null) {
     check('a fish of 26 segments swims into the domed temple through the break in its dome, down over the seats to above the dais, and out between two of its columns: every point reached, nothing of the body in the stone',
       s.reached === s.of && s.clip === 0, JSON.stringify({ ...s, path: undefined }));
   }
-  if (want('shaft')) {
-    s = await ev(({ setup }) => { const g = window.__game, L = eval(setup)(0), W = g.world, sh = L.shaft, cam = new g.THREE.PerspectiveCamera(), focus = new g.THREE.Vector3(), out = { glow: [], jump: 0 };
-      const a = L.yaw + 0.7; let prev = null; // a camera coming in from 90 m, through the shaft's ground, to the middle and out again
-      for (let d = 90; d >= -30; d -= 0.5) { cam.position.set(L.x + Math.sin(a) * d, L.floorY + 6, L.z + Math.cos(a) * d); focus.copy(cam.position); W.update(0, focus, focus, cam, null); const k = sh.now;
-        if (prev !== null) out.jump = Math.max(out.jump, Math.abs(k - prev)); prev = k; if (Math.abs(d % 10) < 0.01) out.glow.push([d, +k.toFixed(3)]); }
-      out.max = Math.max(...out.glow.map((x) => x[1])); out.far = out.glow[0][1]; out.additive = sh.mesh.material.blending === g.THREE.AdditiveBlending && !sh.mesh.material.depthWrite; out.jump = +out.jump.toFixed(4);
-      // and none in bands without the sun (the colonnade's, the ancestor's: no shaft at all)
-      for (const band of [1, 3]) { g.startRun(4242); g.enterFloor(band, false); out[`band${band + 1}`] = !!g.world.landmark?.shaft; } return out; }, { setup });
-    check('the temple\'s light is drawn additively without writing depth, and fades in and out with the camera\'s distance: nothing from far off, full near, gone as the camera comes into the shaft, never quicker than a whole fade over 5 m of the camera\'s travel (nothing flashes: at a plain swim that is a second and a half); no shaft where the band has no sun',
-      s.additive && s.far === 0 && s.max > 0.15 && s.jump < (0.18 * 1.5 * 0.5) / 5 + 1e-4 && !s.band2 && !s.band4, JSON.stringify(s));
+  if (want('shaft')) { // the temple's shaft of light is switched off (LANDMARKS.shaft.on, the owner, 1 Dec): no light drawn, the break as it was, a way in
+    s = await ev(async ({ setup }) => { const g = window.__game, L = eval(setup)(0), W = g.world, V = g.THREE.Vector3, cam = new g.THREE.PerspectiveCamera(), focus = new g.THREE.Vector3(), out = { flag: (await import('/game/landmarks.js')).LANDMARKS.shaft.on };
+      out.info = !!L.shaft; out.lit = 0; // nothing of it is made: no info, and no additive mesh anywhere within the temple's reach, from a camera coming in from 90 m to its middle
+      const a = L.yaw + 0.7;
+      for (let d = 90; d >= -30; d -= 5) { cam.position.set(L.x + Math.sin(a) * d, L.floorY + 6, L.z + Math.cos(a) * d); focus.copy(cam.position); W.update(0, focus, focus, cam, null);
+        g.scene.traverse((o) => { if (!o.isMesh || !o.visible || o.material?.blending !== g.THREE.AdditiveBlending) return; const p = o.getWorldPosition(new V()); const dx = W.wrap(p.x - L.x), dz = W.wrap(p.z - L.z); if (Math.hypot(dx, dz) < 20) out.lit++; }); }
+      // the break: the water in it holds nothing out (the dome is open there), at three heights through it
+      const b = L.breach, push = (p) => { const p0 = p.clone(); W.pushOut(p, 0.42); return +p.distanceTo(p0).toFixed(2); };
+      out.breach = [0.6, 1.3, 2.2].map((h) => push(new V(L.x + b.nx * 12.6, b.y + h, L.z + b.nz * 12.6)));
+      out.dome = push(new V(L.x + Math.sin(L.yaw + 1.4) * 12.62, L.baseY + 1.0, L.z + Math.cos(L.yaw + 1.4) * 12.62)); // and the dome away from it still holds
+      return out; }, { setup });
+    check('the temple\'s shaft of light is switched off: nothing of it made (no shaft on the landmark, no additive light within 20 m of the temple from 90 m out to its middle); the break in the dome is still open water (a way in) and the dome away from it still holds',
+      s.flag === false && !s.info && s.lit === 0 && s.breach.every((m) => m === 0) && s.dome > 0.3, JSON.stringify(s));
   }
   if (want('bench')) {
     s = await ev(() => { const g = window.__game, out = {}; g.startRun(4242); g.run.hush = 0; g.sim(0.05);
