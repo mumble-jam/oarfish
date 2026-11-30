@@ -571,6 +571,7 @@ export function routes(plan, world, G, extras = {}) {
 // of the full form nearest that; else the trial's form ('simple'), proved the same way; else the trial's first attempt (tools/currents_fn.mjs
 // would name such a world: none in the worlds measured). tools/currents_fn.mjs proves the choice again on a 1 m grid, world by world.
 export function layBand(world, seed, band, extras = {}) {
+  { const R = world.ride; if (R?.plan && R.band === band && R.seed === seed && sameExtras(R.extras, extras)) { const plan = R.plan; R.plan = null; return plan; } } // (the 2nd band's laying, made once already when the band was built to judge where the coiled ancestor stands: ride.js; handed over once)
   for (const form of ['full', 'simple']) {
     const F = CURRENTS.form[form]; let best = null;
     for (let attempt = 0; attempt < F.tries; attempt++) {
@@ -588,6 +589,8 @@ export function layBand(world, seed, band, extras = {}) {
   }
   const plan = layCurrents(world, seed, band, extras, 0, 'simple'); plan.zones = zonesOf(plan, world); plan.proved = null; plan.rides = []; plan.crossings = []; return plan;
 }
+const sameExtras = (a, b) => { const g = (x) => x ? [x.x, x.z, x.R] : null, h = (l) => (l || []).map((p) => [p.x, p.z]);
+  return JSON.stringify([g(a.garden), a.shells || [], h(a.hooks)]) === JSON.stringify([g(b.garden), b.shells || [], h(b.hooks)]); };
 // zonesOf's answer from a grid the page has made already (cell 2)
 function zonesFrom(G, plan) {
   const Z = zonesG(G), lab = new Int32Array(G.N * G.N).fill(-1), map = new Map(Z.big.map((z, k) => [z.id, k]));

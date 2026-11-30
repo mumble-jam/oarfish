@@ -1,3 +1,40 @@
+# The coiled ancestor never costs the 2nd band its ride (branch `ancestor-ride`, from squid-play at 4e5a757)
+
+The owner's call on the open point of the monuments' check: move him. Sheet: /home/claude/ride-sheet.jpg (world 11's 2nd band before and after, with currents, the ride in green; a still of him at his new place).
+
+## Done
+- [x] `game/ride.js`: the band built with his first spot and judged with the laying the page makes anyway (handed over to the first frame, not laid again); only where it has no ride (or no proved laying), his next spots in ranked order, each built and laid in full, the first with a ride, every rule (a) to (f) on 1 m, no strong water on his ground and none moving in his gap taken; at most 12; else left out. One place per world, whatever the currents switch says.
+- [x] `landmarks.js` (`pick`, `spread` 6 m), `world.js` (`createWorld` -> `settleAncestor`; the band's run counted, `ownRun`; `ancestor` option; `world.asked`), `currents.js` (`layBand` hands over the plan the band was judged with).
+- [x] `tools/ride_fn.mjs` (the 200-world measure); `tools/shot_map.mjs` marks rides (green, a ring at the head).
+
+## Measured (200 worlds of the 2nd band, `node tools/ride_fn.mjs 200 --prove`)
+| | |
+|---|---|
+| worlds with a ride | 200 of 200 (all where he stands) |
+| worlds changed | 4: 11 (5th spot), 61 (3rd), 88 (2nd), 141 (2nd) |
+| where he stands | 34.3 to 57.9 m from the start; the moved: 11 56.5 m (was 37), 61 36.3, 88 40.3, 141 34.5 |
+| zones (eye left out) | 2: 2, 3: 5, 4: 18, 5: 124, 6: 43, 7: 8 (the moved: 4, 3, 6, 4; the 2s and most 3s are first spots as they were) |
+| left out | 0 |
+| 1 m proof | every rule in all 200 |
+- World 11 takes his 5th spot at 56.5 m, not the 7th at 55.5 m the check's note gave: the scratch copy's rule with its default spacing (6 m) gives the same 5th spot when run again; spots 2 to 4 failed ((c) on 1 m; no ride; no ride).
+- World 61's first spot had no proved laying at all (not only no ride): it was outside the 60 worlds measured before.
+
+## Cost (Node; only the comparison means anything)
+- Arriving in the 2nd band (build, hunters, the first frame's laying), 60 worlds: before median 648 ms, worst 1604; now median 674, worst 1715 but for world 11: 6.3 s. The first frame itself: before worst 1.42 s, now worst 38 ms (the laying is made at the build).
+- The moved worlds over 200: 1.6, 2.7, 3.3, 6.4 s. In the page (software renderer) world 11 entered in 7.0 s with the switch on, 8.4 s off.
+- The switch off: the band is judged anyway (median about 0.6 s on entering, was 60 ms).
+- MORE THAN 2 S IN THE RARE CASE. Proposed, not built: judge the 2nd band ahead while the fish is in the 1st (its idle frames or a worker: only numbers cross, no scene), so the choice is known before the descent. A cheap necessary test was looked for and not found: a spot is refused only after all 30 attempts of the full form (and the simple form) are laid, so a refused spot costs the most.
+
+## Fingerprints
+- 2nd band, worlds 1 to 100, `digest.mjs` and `digest.mjs --currents` against `--ref 4e5a757`: the same to the letter but 11, 61, 88 (141 not run). Bands 1, 3, 4, 5 of worlds 1, 7, 11, 4242: the same.
+
+## Checks
+- test_game's 40-world currents check, its block taken verbatim and run alone (`out/ride_recheck.mjs`, scratch): PASS. currents_check (12 pass), monuments_check (7 pass), landmarks_fn 60 and currents_fn 60 (all hold; 60 of 60 with a ride), test_quick (all pass, 48 s).
+- In the page, world 11: the same place with the switch on and off (127.5, 82.5), the laying handed over to the first frame (53 ms), one ride.
+
+## Open
+- The rare case's freeze (above). Nobody has swum to his new places.
+
 # Check of the monuments (branch `qa-monuments`, from squid-play at 9ec5f17; the last full check was 7641a45)
 
 The seven suites once each, failures sorted into the game's and the checks', single checks re-run alone in a page of their own (`out/recheck.mjs`, scratch), then test_game again (a broad change: the currents switch). Sheet: /home/claude/qa6-sheet.jpg (the stills looked at; nothing visible was changed).

@@ -14,6 +14,7 @@ import { FRY } from './fry.js';
 import { seeThrough } from './sight.js';
 import { gradeOf } from './foes.js';
 import { layLandmark, buildLandmark, heartOf, shaftGlow, LANDMARKS } from './landmarks.js';
+import { settleAncestor } from './ride.js';
 
 export const BASE = 144; // a band is this far across unless it says otherwise. What a band counts (rocks, kelp, the wave counts of its bed) is counted for a square of this size
 const CELL = 3, GRID = 46;
@@ -551,7 +552,10 @@ class Scatter {
 // from 1.5 on, every piece of it keeps 75 m or more from the Keeper's ground (less and the pens come nearer, the other way lies the kelp forest);
 // of 1.45 to 1.7, tried in ten worlds each, 1.6 had the most swarms in sight of the jar.
 export const NURSE_TURN = 1.6;
-export function createWorld(scene, { seed = 1, floor = 0, calm = false, nursery = false, nest = null, landmarks = true } = {}) { // (landmarks: false lays the band without its landmark, for the tools that measure what it costs)
+// A band's world. On the 2nd band the coiled ancestor's place is settled by ride.js (the currents laid round him must keep a ride and every rule): it
+// builds the band, judges it, and only where his first spot fails builds it again with his next (`ancestor`: which of his ranked spots; -1 leaves him out).
+export function createWorld(scene, opts = {}) { return settleAncestor(scene, opts, buildBand); }
+function buildBand(scene, { seed = 1, floor = 0, calm = false, nursery = false, nest = null, landmarks = true, ancestor = 0 } = {}) { // (landmarks: false lays the band without its landmark, for the tools that measure what it costs)
   const F = FLOORS[floor], G = geometries();
   const last = floor === FLOORS.length - 1;
   // How far across this world is, and what follows from it: how many cells of bed come round, the start at its middle, the shortest way round.
@@ -565,7 +569,9 @@ export function createWorld(scene, { seed = 1, floor = 0, calm = false, nursery 
   const HOME = Math.min(F.home || T, T); // how far across the home water is: the square round the start in which swarms and hunters live (the whole band, unless it says less)
   // the two runs of chance are read through `randNow` and `drandNow`, so that a place with a run of its own (the quiet side, below) can lend it to the
   // builders the rest of the band uses (a column, a table, a lintel) and give the band's own back untouched
-  let randNow = rng(seed * 977 + floor * 7919 + 13);
+  // (the band's own run is counted, so that ride.js can judge the band with a copy of it where it has got to: `ownRun`, below)
+  const RUN0 = seed * 977 + floor * 7919 + 13, run0 = rng(RUN0); let drawn = 0;
+  let randNow = () => { drawn++; return run0(); };
   const rand = () => randNow();
   const rr = (a, b) => a + (b - a) * rand();
   const pick = (list) => list[Math.floor(rand() * list.length)];
@@ -1414,12 +1420,14 @@ float seaLight(vec2 p, float t) {
   // The band's landmark (landmarks.js: the domed temple on the 1st band, the coiled ancestor on the 2nd, the spiral colonnade on the 4th), laid by a rule
   // that draws no number, clear of all of the above; what of the band's own stonework stands under it is left out (made, then dropped, as on the Keeper's
   // ground), and what is scattered from here on keeps off it. Its ground is claimed in `sites` after the scatter ('landmark'), as the bloom's is.
+  let asked = null; // (what ride.js asked of the ancestor's spots, and how many there are: world.asked)
   const landmark = (() => {
-    if (!LANDMARKS.of[floor] || !rift || !landmarks) return null;
-    const at = layLandmark({ floor, T, spawn: SPAWN, wrap: wrapD, goal, riftIn, keeper: floor === 0 ? keeperW : { x: goal.x, z: goal.z }, sites, nurseSites: nurse ? 9 : 0,
+    if (!LANDMARKS.of[floor] || !rift || !landmarks || ancestor < 0) return null;
+    const at = layLandmark({ pick: LANDMARKS.of[floor] === 'ancestor' ? ancestor : 0, floor, T, spawn: SPAWN, wrap: wrapD, goal, riftIn, keeper: floor === 0 ? keeperW : { x: goal.x, z: goal.z }, sites, nurseSites: nurse ? 9 : 0,
       schools: schools.filter((sc) => sc.n > 0 || sc.hx !== undefined), shells: shellSpots({ spawn: SPAWN, wrap: wrapD, goal, rift: rift && { in: riftIn }, hall }, { seed, floor, count: hall ? 2 : 3 }),
       stations, bloom, quiet, nurse: floor === 0 ? { dir: goalAngle + NURSE_TURN, len: 53.5 } : null, height }); // (the bed as meant: asking the drawn bed now would fill its store of corners in another order, as the bloom's note says)
-    if (!at) return null;
+    if (at && at.pick !== undefined) asked = { pick: at.pick, spots: at.spots, none: !!at.none };
+    if (!at || at.none) return null;
     const under = (x, z, pad = 0) => at.ground.some(([gx, gz, r]) => !farFrom(x, z, gx, gz, r + pad));
     let left = 0; // what stood under it: left out
     for (const l of [blocks, bases, shafts, shaftEnds, stumps, echini, flags, rubbles, shards, jars, jarsBroken, drums, coins, hoops, coils, chimeSets, discSpots]) for (let i = l.length; i--;) if (under(l[i].x, l[i].z, 0.4)) { l.splice(i, 1); left++; }
@@ -2393,6 +2401,9 @@ float seaLight(vec2 p, float t) {
   // size, spawn, wrap: how far across this world is, its start, and the shortest way round it. solids and sites are for the tools that map and audit: what stands in the way, and the ground that places have claimed
   // the octopus's garden grows the band's own plants round him (garden.js): it asks for a plant's model, and for a material that sways and answers the fish as the band's own do
   const grow = (o) => growing(o, time, wake), plantGeo = (name) => G[name];
-  return { grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
+  // ride.js judges the band as the page will have it, hunters and all, before the page makes its own hunters; the hunters' homes are drawn from the
+  // band's run (openSpot), so the judging draws from a copy of that run, where it has got to, and the band's own run is left where it was
+  const ownRun = (fn) => { const own = randNow, copy = rng(RUN0); for (let i = 0; i < drawn; i++) copy(); randNow = copy; try { return fn(); } finally { randNow = own; } };
+  return { asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

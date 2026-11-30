@@ -40,7 +40,7 @@ export const LANDMARKS = {
   // the models with the game's numbers: footing, how far the lowest step reaches into the bed (so a slope never shows under it); the temple lower than
   // the artifact's (columns 9 -> 5.5 m, drum 2.2 -> 1.0 m) and its break lower on the dome (0.82 -> 0.3 rad up), because the fish swims no higher than
   // 14 m (world.ceiling 15.5, rig.js keeps 1.5 under it): as built, the break stood 21 m up and no fish could have used it
-  ancestor: { K: { ...COLOSSUS, footing: 2 }, relief: 1.6, sink: 0.35, start: 20, behind: true }, // start: its ground keeps this far from the start; behind: it stands no nearer the rift than the start does (the 2nd band's currents run from the start's side down to the rift, and its rides and zones want that water: currents.js)
+  ancestor: { K: { ...COLOSSUS, footing: 2 }, relief: 1.6, sink: 0.35, start: 20, behind: true, spread: 6 }, // start: its ground keeps this far from the start; behind: it stands no nearer the rift than the start does (the 2nd band's currents run from the start's side down to the rift, and its rides and zones want that water: currents.js)
   colonnade: { K: SPIRAL, relief: 9, sink: 0.25 },
   temple: { K: { ...TEMPLE, colH: 5.5, drum: 1.0, hole: { az: 0, el: 0.3, size: 0.62 }, footing: 3 }, relief: 2.6, sink: 1.3, dome: 11.5 }, // dome: the highest the dome's foot may stand (world y), so that the break is a way in under the fish's ceiling
   garden: { rel: [[0.45, 1.1], [2.1, 3.14], [-3.14, -0.45]], dist: [72, 100], R: 5.4, room: 2, pad: 3 }, // the first band's garden's rule (garden.js OCTOGARDEN: rel, dist, R, room), kept clear of
@@ -92,7 +92,10 @@ export function model(kind) {
 
 // ---------------------------------------------------------------- where it stands (pure: reads the band as laid so far, draws no number)
 // ctx: { floor, T, spawn, wrap, goal, riftIn, keeper ({x, z} or null), sites, nurseSites (how many of `sites`, from the start, are the nursery's), schools,
-//        shells ([[x, z]]), stations, bloom, quiet, nurse ({ dir, len }), height (the bed as meant) }
+//        shells ([[x, z]]), stations, bloom, quiet, nurse ({ dir, len }), height (the bed as meant), pick }
+// pick (0 unless asked): which of the clear spots to take, in ranked order: 0 the one the rule takes, 1 the next by the same score (and so on), each
+// at least `spread` metres from every spot ranked before it. Asked only on the 2nd band, where the coiled ancestor must not cost the currents their ride
+// (ride.js); past the last spot it answers { none: true, spots }.
 export function layLandmark(ctx) {
   const kind = LANDMARKS.of[ctx.floor]; if (!kind || !ctx.riftIn) return null;
   const L = LANDMARKS, M = model(kind), T = ctx.T, wrap = ctx.wrap, S = ctx.spawn, g = ctx.goal, cell = L.cell, N = Math.round(T / cell);
@@ -146,10 +149,10 @@ export function layLandmark(ctx) {
   const relief = (cx, cz, yaw) => { let lo = 99, hi = -99; const R = M.ground[0][2] - 0.5;
     for (const k of [0, 0.5, 1]) for (let a = 0; a < (k ? 12 : 1); a++) { const t = (a / 12) * TAU, y = ctx.height(cx + Math.sin(t) * R * k, cz + Math.cos(t) * R * k); lo = Math.min(lo, y); hi = Math.max(hi, y); }
     void yaw; return { lo, hi }; };
-  let pickd = null;
+  let pickd = null, spots = null; const pick = ctx.pick || 0;
   for (let step = 0; step < L.ease.length && !pickd; step++) {
     const own = LANDMARKS[kind], E = { ...keep, ...(own.start ? { start: own.start } : {}), ...(own.swarm ? { swarm: own.swarm } : {}), ...L.ease[step] }, F = field(E);
-    let best = null, most = null;
+    let best = null, most = null; const rank = pick > 0 ? [] : null; // (rank: every clear spot, for a later pick: see `pick` above)
     for (let cx = L.grid / 2; cx < T; cx += L.grid) for (let cz = L.grid / 2; cz < T; cz += L.grid) {
       if (LANDMARKS[kind].behind && wrap(cx - S.x) * wx + wrap(cz - S.z) * wz > 0) continue;
       if (at(F, cx, cz) < 0) continue; // (the middle itself is never clear of what it must be: skip it before turning)
@@ -162,14 +165,21 @@ export function layLandmark(ctx) {
       if (kind === 'temple' && hi - LANDMARKS.temple.sink + M.baseY > LANDMARKS.temple.dome) continue;
       const score = (LANDMARKS[kind].far ? -1 : 1) * d2(cx, cz, S.x, S.z) + L.slope * (hi - lo);
       if (!best || score < best.score - 1e-9) best = { x: cx, z: cz, yaw, slack, score, lo, hi };
+      rank?.push({ x: cx, z: cz, yaw, slack, score, lo, hi });
+    }
+    if (best && pick > 0) { // the spots in ranked order: the one the rule takes first, then the others by the same score, each kept only `spread` metres from every spot before it (a spot 3 m along is the same place)
+      const sep = LANDMARKS[kind].spread || L.grid, kept = [best];
+      for (const c of rank.sort((a, b) => a.score - b.score)) if (kept.every((o) => d2(o.x, o.z, c.x, c.z) >= sep)) kept.push(c);
+      spots = kept.length; best = kept[pick] || null; if (!best) return { kind, none: true, pick, spots };
     }
     if (best) pickd = { ...best, eased: step, E };
     else if (step === L.ease.length - 1 && most) { const { lo, hi } = relief(most.x, most.z, most.yaw); pickd = { ...most, lo, hi, eased: L.ease.length, E }; } // (none clear at all: the clearest)
   }
   if (!pickd) return null;
+  if (pick > 0 && spots === null) return { kind, none: true, pick, spots: 1 }; // (no spot clear at all: there is only the clearest)
   const { x, z, yaw } = pickd, y = pickd.hi - LANDMARKS[kind].sink;
   const ground = M.ground.map((c) => { const [gx, gz, r] = turn(yaw, c); return [x + gx, z + gz, r]; });
-  return { kind, x, z, y, yaw, eased: pickd.eased, slack: +pickd.slack.toFixed(2), relief: +(pickd.hi - pickd.lo).toFixed(2), ground, ruin: pickd.E.ruin };
+  return { kind, x, z, y, yaw, eased: pickd.eased, slack: +pickd.slack.toFixed(2), relief: +(pickd.hi - pickd.lo).toFixed(2), ground, ruin: pickd.E.ruin, pick, spots };
 }
 
 // ---------------------------------------------------------------- what it is made of, in the band: instanced pieces, solids, shapes, its places

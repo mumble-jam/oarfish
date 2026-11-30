@@ -61,7 +61,7 @@ async function survey(from) {
     // the currents (currents.js), laid as the page lays them: with the garden, the shells and the hooks
     currents: noCurrents ? null : await (async () => { let CU; try { CU = await game.mod('currents.js'); } catch { return null; } if (!CU.layBand || !CU.currentsOn(band) || !r) return null;
       const GD = await game.mod('garden.js'), sh = Shells.shellSpots(w, { seed, floor: band, count: w.hall ? 2 : 3 }), plan = CU.layBand(w, seed, band, { garden: GD.layGarden(w, seed, band, sh), shells: sh, hooks: foes.hooks.map((h) => ({ x: h.x, z: h.z })) });
-      return { list: plan.list.map((c) => ({ kind: c.kind, tier: c.tier, half: c.half, pts: c.pts, x: c.x, z: c.z, r0: c.r0, r1: c.r1 })), wants: plan.wants, vents: plan.vents, cache: plan.cache, attempt: plan.attempt,
+      return { list: plan.list.map((c) => ({ id: c.id, kind: c.kind, tier: c.tier, half: c.half, pts: c.pts, x: c.x, z: c.z, r0: c.r0, r1: c.r1 })), rides: (plan.rides || []).map((q) => ({ id: q.id, x: q.x, z: q.z, from: q.from })), wants: plan.wants, vents: plan.vents, cache: plan.cache, attempt: plan.attempt,
         zones: { N: plan.zones.N, cell: plan.zones.cell, n: plan.zones.n, lab: Array.from(plan.zones.lab) } }; })(),
     count: { pieces: P.length, wild: wild.length, solid: solids.length, fish: w.schools.reduce((a, s) => a + s.n, 0), perKm2: Math.round(wild.length / ((size * size) / 1000)) } };
   w.dispose(); return out;
@@ -104,7 +104,7 @@ function draw({ panels, scale }) {
   for (const p of panels) {
     const S = p.size, px = S * scale, oy = HEAD + (tall - px), X = (x) => ox + x * scale, Y = (z) => oy + (S - z) * scale; // z up the page, so the plan is as seen from above with x to the right
     text(p.title, ox, 22, { size: 15, weight: 600 });
-    text(`${S} m across · ${p.from}${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.zones.n} zones, the strong water wants ${p.currents.wants} segments` : ''}`, ox, 42, { size: 12, color: INK2 });
+    text(`${S} m across · ${p.from}${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.zones.n} zones, ${p.currents.rides.length} ride${p.currents.rides.length === 1 ? '' : 's'}, the strong water wants ${p.currents.wants} segments` : ''}`, ox, 42, { size: 12, color: INK2 });
     text(`${p.count.pieces.toLocaleString('en')} pieces · ${p.count.perKm2} of natural dressing to 1000 m² · ${p.swarms.length} swarms, ${p.count.fish} fish · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, 59, { size: 11.5, color: INK2 });
     g.save(); g.beginPath(); g.rect(ox, oy, px, px); g.clip(); g.fillStyle = SEA; g.fillRect(ox, oy, px, px);
     // everything is drawn on all nine copies of the square and cut to the one, so that what lies across the seam shows where it comes round
@@ -130,6 +130,8 @@ function draw({ panels, scale }) {
         g.lineCap = 'butt'; g.beginPath(); c.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.strokeStyle = fill; g.lineWidth = c.half * 2 * scale; g.stroke();
         if (strong) { g.strokeStyle = INK; g.lineWidth = c.half * 2 * scale + 2.4; g.globalCompositeOperation = 'destination-over'; g.stroke(); g.globalCompositeOperation = 'source-over'; }
         g.lineCap = 'round'; let acc = 4; for (let i = 1; i < c.pts.length; i++) { const [ax, az] = c.pts[i - 1], [bx, bz] = c.pts[i], l = Math.hypot(bx - ax, bz - az); if (!l) continue; for (; acc < l; acc += 8) chev(ax + (bx - ax) * acc / l, az + (bz - az) * acc / l, (bx - ax) / l, (bz - az) / l, strong ? 1.5 : 1.1, strong ? INK : '#245d7a'); acc -= l; } }
+        for (const q of CU.rides || []) { const c = CU.list.find((k) => k.id === q.id); if (!c?.pts) continue; // a ride (currents.js routes): the current drawn over in green, a ring at its head
+          g.lineCap = 'round'; g.beginPath(); c.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.strokeStyle = 'rgba(31,154,74,0.9)'; g.lineWidth = 2.6; g.stroke(); dot(X(q.x), Y(q.z), 7, null, '#1f9a4a', 2.4); }
         for (const v of CU.vents) dot(X(v.x), Y(v.z), 3, '#245d7a', SURFACE, 1.2);
         if (CU.cache) { const cx = X(CU.cache.x), cy = Y(CU.cache.z); g.fillStyle = '#f2b632'; g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); for (let k = 0; k < 10; k++) { const rr = k % 2 ? 2.6 : 6, t = (k / 10) * Math.PI * 2; g[k ? 'lineTo' : 'moveTo'](cx + Math.sin(t) * rr, cy - Math.cos(t) * rr); } g.closePath(); g.fill(); g.stroke(); } });
     }
@@ -216,6 +218,7 @@ function draw({ panels, scale }) {
       item((cx, cy) => { g.strokeStyle = 'rgba(110,190,232,0.55)'; g.lineWidth = 9; g.beginPath(); g.moveTo(cx - 11, cy); g.lineTo(cx + 11, cy); g.stroke(); g.strokeStyle = '#245d7a'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx - 2, cy - 3); g.lineTo(cx + 2, cy); g.lineTo(cx - 2, cy + 3); g.stroke(); }, 'Weak current, and its way', 'the oars beat it; with it the fish flies');
       item((cx, cy) => { g.strokeStyle = INK; g.lineWidth = 11; g.beginPath(); g.moveTo(cx - 11, cy); g.lineTo(cx + 11, cy); g.stroke(); g.strokeStyle = 'rgba(226,85,58,0.9)'; g.lineWidth = 8.6; g.stroke(); g.strokeStyle = INK; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx - 2, cy - 3); g.lineTo(cx + 2, cy); g.lineTo(cx - 2, cy + 3); g.stroke(); }, 'Strong current (dark banks)', 'only the oars and a sprint, and a body long enough');
       item((cx, cy) => { dot(cx, cy, 9, 'rgba(226,85,58,0.55)', INK, 1.1); dot(cx, cy, 3.5, SURFACE, INK, 1.1); }, 'The bonus spring, its calm eye', 'the cache is the star in it');
+      item((cx, cy) => { g.strokeStyle = 'rgba(31,154,74,0.9)'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(cx - 11, cy); g.lineTo(cx + 11, cy); g.stroke(); dot(cx - 11, cy, 5, null, '#1f9a4a', 2); }, 'A ride', 'a current from beside a place the dive needs (ring: its head) that carries a fish to the rift');
       item((cx, cy) => dot(cx, cy, 3, '#245d7a', SURFACE, 1.2), 'Where water rises', 'a spring sending its arms down to the rift');
       item((cx, cy) => { for (const [k, dx] of [[0, -6], [1, 0], [2, 6]]) { g.fillStyle = `hsla(${(k * 97 + 20) % 360}, 55%, 55%, 0.35)`; g.fillRect(cx + dx - 3, cy - 7, 6, 14); } }, 'Zones', 'water the currents (and the rift) cut apart');
     }
