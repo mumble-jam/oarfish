@@ -1,3 +1,38 @@
+# Check of the rift look and the water light (branch `qa-light`, from squid-play at 88a4235; the last full check was 1b19f34)
+
+The seven suites once each, switches at their defaults, for 16c0887 (rift look) and 907f59e, bf29e35, 88a4235 (water light, frame time in analytics); then test_quick and test_boss with both switches on, the deep-band hitch, the rift's dark look through a whole dive. One game fault fixed (the water light and the front page's background compile); no check needed bringing in line. No sheet (nothing visible changed).
+
+## Verdict (switches at their defaults)
+- test_game 314 pass (29 min, alone), test_controls 76, test_leaf 36, test_library 27, test_boss 57, test_title 61: all pass, first time.
+- test_teach: 11 pass, 1 fail the first time (the nursery jar's shell count, a listed chance failure: 2 shells, not 1); the suite again: 12 pass.
+- No console error in any suite's log.
+
+## With both switches on (water light on, dials 1; rift look darkness; set by `tools/with_switches.mjs` before every page loads)
+- test_quick 19 pass, test_boss 57 pass. Nothing fails only with the switches on.
+- `tools/riftdark_dive.mjs` (darkness alone, and `--wl` with the water light too; all pass both ways): on bands 1 to 4, sealed the dark lies flat (strength 1.000 throughout) while `rift.light()` still swings 0.30 to 0.99, and the glass seal's gold uniform with it (the shoal, the default seal, has no gold); open it breathes 0.950 to 1.050; diving in pays the toll (40 segments: 13, 8, 4, 3), the descent and the next band start, its rift dressed dark from its first frame (13 meshes in the dark tone; band 4's rim 0.3); band 5 runs. Nothing thrown.
+
+## Game fault: the front page's background compile threw its work away with the water light on (5e6cf9b)
+- `title.js` `warmDive` compiles the dive behind the front page with `compileAsync`, which never calls `Material.onBeforeRender`, where the patch is put on. So with the switch on every program it built was unpatched, and the warm draw then patched, let go and built them again, in one long task: 117 programs created for 92 kept (off: 90 for 85), longest task 651 ms (off 468 to 496).
+- Fix: `waterlight.js` looks at the scene's materials in the dive renderer's own `compile` too (three.js puts `compile` on the renderer, not its prototype; `main.js` hands the renderer in, one word). Now 102 created for 97 kept, longest task 517 ms. Off: only marks materials, as the hook does: the 85 programs the same sources byte for byte as at 88a4235, every still the same to the pixel after on and off (waterlight_check off, base, full and waterlight_read).
+
+## The deep-band hitch (`tools/wl_hitch.mjs`, world 4242, bands 2, 3, 4, 5, 1, two rounds, alone on the machine)
+- Not the patch defeating the program cache: off and on build the same programs (121 / 122 cache keys, 342 / 345 created; each patched key is the unpatched one plus `|waterlight1L` or `B`, and three.js shares it as before). No program is compiled again because of the patch.
+- First frame of a band, ms (programs built), off / on before / on after: round 1: band 2 320 (27) / 386 / 379; band 3 268 (25) / 357 / 339; band 4 412 (31) / 525 / 566; band 5 375 (33) / 429 / 447; band 1 412 (42) / 502 / 541. Round 2: band 2 304 / 417 / 384; band 3 266 / 329 / 361; band 4 258 (26) / 309 / 329; band 5 212 (28) / 268 / 252; band 1 411 / 491 / 499. So +50 to +130 ms on, from the bigger shaders; the builder's +1.2 to 1.5 s on bands 4 and 5 did not come back alone (another job shared the machine then). The fix above does not touch band entry.
+- Off and on alike, a band's entry compiles again 23 to 36 programs whose keys an earlier band had built (`again`): the old band's world disposes its materials and the last user of a program lets it go. Pre-existing, not the patch; keeping them would save about half of each entry's compiles.
+
+## The builder's note on a material changing its hook
+- None in the game does it in play: every `onBeforeCompile` is set where its material is made, before it is drawn (the rigs in assemble, world.js's builders, sight.js only while SEE.on, which is false; the rings' copies are lines, which the patch does not take). `riftdark_dive.mjs --wl` reads every material drawn in five bands: 101, 97, 106, 87, 70 that should carry it, all do, none has lost its wrapper.
+
+## Readability (waterlight_check full + waterlight_read.py, not retuned)
+- Confirmed: the fish at 15 m on band 1, dE 20.4 off / 17.8 on (-13%, lightness 15.5 to 11.7); the hunter pack at 15 m on band 5, 39.9 / 31.7 (-21%). The rest of the table as the builder's, within 0.1.
+
+## Chance failures seen
+- The nursery jar's shell count (teach), once.
+
+## Open
+- The 2nd seal look (glass) with darkness was checked by its uniform and one still; its gold at the rift's middle is faint from the 1st band's adventure camera with a column in the way.
+- Nothing measured on a graphics card.
+
 # Water light, a trial behind a Workbench switch; frame time in play analytics (branch `water-light`, from squid-play at 1b19f34, squid-play's 16c0887 (rift look) merged in)
 
 The owner asked whether the game can afford better light. Three effects inside the materials, behind `Water light: off / on` (off as shipped) and three dials; and the play analytics now keep frame time per band and per set of look switches, so the cost can be judged on the owner's own machine. Sheet: /home/claude/waterlight-sheet.jpg.
