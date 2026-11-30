@@ -45,6 +45,7 @@ async function survey(from) {
     swarms: w.schools.filter((s) => !s.of).map((s) => [s.hx, s.hz, s.n, s.kind || '']), puzzles: w.react.puzzles.map((p) => ({ kind: p.kind, x: p.x, z: p.z, cx: p.cache.x, cz: p.cache.z, hoops: (p.hoops || []).map((h) => [h.x, h.z]) })),
     fragments: w.react.fragments.map((f) => [f.x, f.z]), shells: shells.map((it) => [it.x, it.z]), jars: w.urns.map((u) => [u.x, u.z]), mural: w.react.mural && [w.react.mural.x, w.react.mural.z, w.react.mural.yaw], stations: w.react.stations.map((s) => [s.x, s.z]),
     leeches: foes.leeches.map((l) => [l.home.x, l.home.z, l.grade?.look === 'swallower' ? 1 : 0]), // the Leeches' homes, by grade (foes.js, LEECHES)
+    landmark: w.landmark && { name: { temple: 'Domed temple', ancestor: 'Coiled ancestor', colonnade: 'Spiral colonnade' }[w.landmark.kind] || w.landmark.kind, x: w.landmark.x, z: w.landmark.z, ground: w.landmark.ground, solids: (w.landmark.made?.solids || []).map((c) => [c.x, c.z, c.r]) }, // the band's landmark (landmarks.js): its ground and what of it is solid
     // the octopus's garden (octo3: one on every band, foes.js keeps the hunters' homes clear of it): its ground, and how far each kind of hunter's home keeps from it
     garden: foes.garden && await (async () => { const { OCTOGARDEN } = await game.mod('garden.js'); const K = OCTOGARDEN.keep || {}, kinds = new Set([...foes.biters.filter((b) => !b.pack).map((b) => (b.grade?.lay ? 'young' : 'grown')), ...(foes.packs || []).map(() => 'mega'), ...foes.leeches.map((l) => (l.grade?.look === 'swallower' ? 'swallower' : 'leech')), ...foes.anglers.map(() => 'angler'), ...foes.hooks.map(() => 'hook'), ...foes.mines.map(() => 'drifter')]);
       const rings = {}; for (const k of kinds) if (K[k] !== undefined) (rings[K[k]] ||= []).push(k); return { x: foes.garden.x, z: foes.garden.z, R: foes.garden.R, rings: Object.entries(rings).map(([d, ks]) => [+d, ks]), moved: (foes.moved || []).map((m) => [...m.from, ...m.to, m.kind]) }; })(),
@@ -140,6 +141,7 @@ function draw({ panels, scale }) {
     // what is set down one at a time
     tiles(() => { for (const q of p.puzzles) { g.strokeStyle = TASK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(q.x), Y(q.z)); for (const [hx, hz] of q.hoops) g.lineTo(X(hx), Y(hz)); g.lineTo(X(q.cx), Y(q.cz)); g.stroke(); mark.cache(X(q.cx), Y(q.cz)); mark.puzzle(X(q.x), Y(q.z)); }
       for (const [x, z] of p.fragments) mark.fragment(X(x), Y(z)); for (const [x, z] of p.jars) mark.jar(X(x), Y(z)); for (const [x, z] of p.shells) mark.shell(X(x), Y(z)); for (const [x, z] of p.stations) mark.station(X(x), Y(z));
+      if (p.landmark) { const LC = '#7a3fb0'; for (const [x, z, r] of p.landmark.ground) dot(X(x), Y(z), r * scale, 'rgba(122,63,176,0.13)', LC, 1.4); for (const [x, z, r] of p.landmark.solids) dot(X(x), Y(z), Math.max(1.2, r * scale), 'rgba(122,63,176,0.5)', null, 0); }
       if (p.garden) { const G = p.garden, GC = '#2f8f5b'; dot(X(G.x), Y(G.z), G.R * scale, 'rgba(47,143,91,0.22)', GC, 2); for (const [d] of G.rings) dashed([5, 4], () => dot(X(G.x), Y(G.z), (G.R + d) * scale, null, GC, 1.1));
         for (const [fx, fz, tx, tz] of G.moved) { g.strokeStyle = 'rgba(208,59,59,0.55)'; g.lineWidth = 1; dashed([2, 3], () => { g.beginPath(); g.moveTo(X(fx), Y(fz)); g.lineTo(X(tx), Y(tz)); g.stroke(); }); dot(X(fx), Y(fz), 3, null, HARM, 1); } }
       for (const [x, z] of p.hunters) mark.hunter(X(x), Y(z)); for (const [x, z, two] of p.leeches || []) mark.leech(X(x), Y(z), two); for (const [x, z, reach] of p.young || []) { dashed([3, 4], () => dot(X(x), Y(z), reach * scale, 'rgba(208,59,59,0.05)', HARM, 1)); mark.young(X(x), Y(z)); } if (p.mural) mark.mural(X(p.mural[0]), Y(p.mural[1]), p.mural[2]);
@@ -183,6 +185,7 @@ function draw({ panels, scale }) {
     if (p.mural) label('Mural', p.mural[0], p.mural[1], 9, {});
     if (p.garden) { label('Octopus’s garden', p.garden.x, p.garden.z, p.garden.R * scale, { weight: 600, size: 12.5, color: '#2f8f5b' }); for (const [d, ks] of p.garden.rings) label(`${d} m: ${ks.join(', ')}`, p.garden.x, p.garden.z - p.garden.R - d, 3, { size: 10, color: '#2f8f5b' }); }
     if (p.bloom) label('Bloom water', p.bloom.x, p.bloom.z, p.bloom.R * scale, { weight: 600, size: 12.5 });
+    if (p.landmark) label(p.landmark.name, p.landmark.x, p.landmark.z, Math.max(...p.landmark.ground.map((q) => Math.hypot(q[0] - p.landmark.x, q[1] - p.landmark.z) + q[2])) * scale, { weight: 700, size: 13.5, color: '#7a3fb0' });
     if (p.quiet) { label('Sand flat', p.quiet.sand[0], p.quiet.sand[1], p.quiet.sand.R * scale, { weight: 600, size: 12.5 }); label('Reef head', p.quiet.reef[0], p.quiet.reef[1], p.quiet.reef.R * scale, { weight: 600, size: 12.5 });
       label('Kelp forest', p.quiet.kelp.mid[0], p.quiet.kelp.mid[1], p.quiet.kelp.R * scale * 0.6, { weight: 600, size: 12.5 }); }
     for (const q of p.puzzles) label(q.kind[0].toUpperCase() + q.kind.slice(1), q.x, q.z, 7, {});
@@ -227,6 +230,7 @@ function draw({ panels, scale }) {
     if (any('shells')) item((cx, cy) => mark.shell(cx, cy), 'Shell');
     if (any('jars')) item((cx, cy) => mark.jar(cx, cy), 'Sealed jar');
     if (any('stations')) item((cx, cy) => mark.station(cx, cy), 'Cleaning station');
+    if (panels.some((q) => q.landmark)) item((cx, cy) => { dot(cx, cy, 9, 'rgba(122,63,176,0.13)', '#7a3fb0', 1.4); dot(cx, cy, 2.5, 'rgba(122,63,176,0.5)', null, 0); }, 'Landmark (landmarks.js)', 'its ground; dots: what of it is solid');
     if (any('hunters')) item((cx, cy) => mark.hunter(cx, cy), 'Hunter’s seat', 'hook, biter, angler, drifter, leech');
     if (panels.some((q) => q.garden)) item((cx, cy) => { dot(cx, cy, 6, 'rgba(47,143,91,0.22)', '#2f8f5b', 2); dashed([5, 4], () => dot(cx, cy, 10, null, '#2f8f5b', 1.1)); }, 'Octopus’s garden', 'dashed: how far each kind of hunter’s home keeps from it; red dotted: a home moved for it');
     if (panels.some((q) => q.leeches?.some((l) => !l[2]))) item((cx, cy) => mark.leech(cx, cy, 0), 'Leech’s home', 'it roams 12 m about it');

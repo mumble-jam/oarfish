@@ -8,6 +8,7 @@ import { make, geometry } from './npc.js';
 import { layStone, stoneBefore } from './bribe.js';
 import { layGarden, OCTOGARDEN } from './garden.js';
 import { shellSpots } from './shells.js';
+import { LANDMARKS } from './landmarks.js';
 const BASIN_KEEP = 4; // metres past the Keeper's basin (his leash and reach) that no hunter's home lies within (the 3rd band)
 
 // ---------------------------------------------------------------- the grades of tail-biter: every number of how each hunts, in one place
@@ -555,7 +556,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
   const leechSpot = (lo, hi, r = lrand) => { let x = 0, z = 0;
     for (let t = 0; t < 40; t++) { x = s0.x - HOME / 2 + r() * HOME; z = s0.z - HOME / 2 + r() * HOME;
       const far = (cx, cz, r) => Math.hypot(world.wrap(x - cx), world.wrap(z - cz)) > r;
-      if (far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r]) => far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(x, z) < -3)) break; }
+      if (far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r, what]) => what === 'landmark' || far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(x, z) < -3)) break; }
     return new THREE.Vector3(x, world.height(x, z) + lo + (hi - lo) * r(), z); };
   // a black swallower at home at (x, z): a Leech of the second grade, with what it has swallowed kept on it (`swallowed`, for the bloat that is to come)
   function swallowerOf(x, z, y) { const l = leechOf(LEECHES.swallower, new THREE.Vector3(x, y ?? world.height(x, z) + 3, z)); l.swallowed = 0; l.scrape = 0; l.gulp = Infinity; l.meal = null; l.tipAt = new THREE.Vector3(); l.tipOk = false; l.actor.depth?.(world.index); return l; }
@@ -797,7 +798,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     const K = OCTOGARDEN.keep, grand = rng((((seed | 0) * 977) + OCTOGARDEN.seed + 2 + world.index * 7919) >>> 0), HW = Math.min(F.home || T, T), s0 = world.spawn;
     const gap = (x, z) => Math.hypot(world.wrap(x - garden.x), world.wrap(z - garden.z)) - garden.R;
     const away = (x, z, keep) => { for (let t = 0; t < 80; t++) { const nx = s0.x - HW / 2 + grand() * HW, nz = s0.z - HW / 2 + grand() * HW, far = (cx, cz, r) => Math.hypot(world.wrap(nx - cx), world.wrap(nz - cz)) > r;
-        if (gap(nx, nz) > keep + 1 && far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r]) => far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(nx, nz) < -3)) return [nx, nz]; }
+        if (gap(nx, nz) > keep + 1 && far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r, what]) => what === 'landmark' || far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(nx, nz) < -3)) return [nx, nz]; }
       const dx = world.wrap(x - garden.x), dz = world.wrap(z - garden.z), d = Math.hypot(dx, dz) || 1, to = garden.R + keep + 1; return [garden.x + (dx / d) * to, garden.z + (dz / d) * to]; }; // (never needed in the worlds tried)
     const lift = (v, x, z) => { const up = v.y - world.height(v.x, v.z); v.set(x, world.height(x, z) + up, z); };
     for (const b of biters) { if (b.pack || b.grade === BITERS.young) continue; const k = K.grown; if (gap(b.home.x, b.home.z) > k) continue; // (the young are laid clear by layYoung)
@@ -824,7 +825,7 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     const KG = OCTOGARDEN.keep, gapB = (x, z) => Math.hypot(world.wrap(x - kg0.x), world.wrap(z - kg0.z)) - KR, gapG = (x, z, kind) => (garden ? Math.hypot(world.wrap(x - garden.x), world.wrap(z - garden.z)) - garden.R - (KG[kind] ?? 8) - 1 : 1);
     const st0 = world.react?.stations?.[0], seat = (x, z) => st0 && Math.hypot(world.wrap(x - st0.x), world.wrap(z - st0.z)) < 15.5;
     const free = (nx, nz, kind) => { const far = (cx, cz, r) => Math.hypot(world.wrap(nx - cx), world.wrap(nz - cz)) > r;
-      return gapB(nx, nz) > 1 && gapG(nx, nz, kind) > 0 && far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r]) => far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(nx, nz) < -3); };
+      return gapB(nx, nz) > 1 && gapG(nx, nz, kind) > 0 && far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r, what]) => what === 'landmark' || far(sx, sz, r * 0.75 + 2)) && (!world.rift || world.rift.in(nx, nz) < -3); };
     const away = (x, z, kind) => { if (seat(x, z)) for (const r of [15, 18, 22, 26]) for (let k = 0; k < 24; k++) { const a = Math.atan2(world.wrap(x - st0.x), world.wrap(z - st0.z)) + Math.ceil(k / 2) * 0.2618 * (k % 2 ? 1 : -1), nx = st0.x + Math.sin(a) * r, nz = st0.z + Math.cos(a) * r; if (free(nx, nz, kind)) return [nx, nz]; }
       for (let t = 0; t < 120; t++) { const nx = s0.x - HW / 2 + brand() * HW, nz = s0.z - HW / 2 + brand() * HW; if (free(nx, nz, kind)) return [nx, nz]; }
       const dx = world.wrap(x - kg0.x), dz = world.wrap(z - kg0.z), d = Math.hypot(dx, dz) || 1; return [kg0.x + (dx / d) * (KR + 1), kg0.z + (dz / d) * (KR + 1)]; };
@@ -835,6 +836,30 @@ export function createFoes(scene, world, { seed = 1 } = {}, game) {
     for (const a of anglers) { if (gapB(a.home.x, a.home.z) > 0) continue; const [x, z] = away(a.home.x, a.home.z, 'angler'); moved.push({ kind: 'basin:angler', from: [a.home.x, a.home.z], to: [x, z] }); a.home.set(x, world.height(x, z) + 2, z); a.pos.copy(a.home); a.group.position.copy(a.pos); }
     for (const h of hooks) { if (gapB(h.x, h.z) > 0) continue; const [x, z] = away(h.x, h.z, 'hook'); moved.push({ kind: 'basin:hook', from: [h.x, h.z], to: [x, z] }); h.y0 += world.height(x, z) - world.height(h.x, h.z); h.x = x; h.z = z; }
     for (const m of mines) { if (gapB(m.home.x, m.home.z) > 0) continue; const [x, z] = away(m.home.x, m.home.z, 'drifter'); moved.push({ kind: 'basin:drifter', from: [m.home.x, m.home.z], to: [x, z] }); lift(m.home, x, z); m.pos.copy(m.home); m.mesh.position.copy(m.pos); }
+  }
+  // ------------------------------------------------------------ the band's landmark is nobody's home (landmarks.js: the temple, the coiled ancestor, the colonnade)
+  // (the garden's and the basin's moves above pass over its ground, as openSpot does, so that they draw as they always did; what they put on it is moved here)
+  // As for the garden and the basin: every hunter is laid as it always was (openSpot passes over the landmark's ground, so no number is drawn differently);
+  // then a home within its kind's keep-clear past the landmark's ground (LANDMARKS.homes) is moved, from a run of numbers of its own (seed * 977 +
+  // LANDMARKS.seed + band * 7919), to a spot in the home water clear of it, of the garden, the basin, the start (20 m), what places claim and the rift.
+  // `moved` lists these too, kind 'landmark:<kind>', with the hunter's index in its list (`i`) for the tools.
+  const LM = world.landmark;
+  if (LM && LM.ground) {
+    const KL = LANDMARKS.homes, lrand = rng((((seed | 0) * 977) + LANDMARKS.seed + world.index * 7919) >>> 0), HW = Math.min(F.home || T, T), s0 = world.spawn, KG = OCTOGARDEN.keep;
+    const gapL = (x, z) => Math.min(...LM.ground.map(([gx, gz, r]) => Math.hypot(world.wrap(x - gx), world.wrap(z - gz)) - r));
+    const free = (nx, nz, kind) => { const far = (cx, cz, r) => Math.hypot(world.wrap(nx - cx), world.wrap(nz - cz)) > r;
+      return gapL(nx, nz) > (KL[kind] ?? 6) + 1 && (!garden || far(garden.x, garden.z, garden.R + (KG[kind] ?? 8) + 1)) && (!kg0?.basin || far(kg0.x, kg0.z, kg0.ground.leash + kg0.ground.reach + BASIN_KEEP + 1))
+        && far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r, what]) => far(sx, sz, what === 'landmark' ? r + (KL[kind] ?? 6) : r * 0.75 + 2)) && (!world.rift || world.rift.in(nx, nz) < -3); };
+    const away = (x, z, kind) => { for (let t = 0; t < 160; t++) { const nx = s0.x - HW / 2 + lrand() * HW, nz = s0.z - HW / 2 + lrand() * HW; if (free(nx, nz, kind)) return [nx, nz]; }
+      const [gx, gz, r] = LM.ground[0], dx = world.wrap(x - gx), dz = world.wrap(z - gz), d = Math.hypot(dx, dz) || 1, to = r + (KL[kind] ?? 6) + 30; return [gx + (dx / d) * to, gz + (dz / d) * to]; }; // (never needed in the worlds tried)
+    const near = (x, z, kind) => gapL(x, z) <= (KL[kind] ?? 6);
+    const lift = (v, x, z) => { const up = v.y - world.height(v.x, v.z); v.set(x, world.height(x, z) + up, z); };
+    biters.forEach((b, i) => { if (b.pack) return; const kind = b.grade === BITERS.young ? 'young' : 'grown'; if (!near(b.home.x, b.home.z, kind)) return; const [x, z] = away(b.home.x, b.home.z, kind); moved.push({ kind: `landmark:${kind}`, i, from: [b.home.x, b.home.z], to: [x, z] }); lift(b.home, x, z); b.pos.copy(b.home); b.wander.copy(b.home); b.mesh.position.copy(b.pos); });
+    packs.forEach((pk, i) => { if (!near(pk.home.x, pk.home.z, 'mega')) return; const [x, z] = away(pk.home.x, pk.home.z, 'mega'); moved.push({ kind: 'landmark:mega', i, from: [pk.home.x, pk.home.z], to: [x, z] }); rehome(pk, x, z); });
+    leeches.forEach((l, i) => { const kind = l.grade === LEECHES.swallower ? 'swallower' : 'leech'; if (!near(l.home.x, l.home.z, kind)) return; const [x, z] = away(l.home.x, l.home.z, kind); moved.push({ kind: `landmark:${kind}`, i, from: [l.home.x, l.home.z], to: [x, z] }); lift(l.home, x, z); l.pos.copy(l.home); l.wander.copy(l.home); l.actor.object.position.copy(l.pos); });
+    anglers.forEach((a, i) => { if (!near(a.home.x, a.home.z, 'angler')) return; const [x, z] = away(a.home.x, a.home.z, 'angler'); moved.push({ kind: 'landmark:angler', i, from: [a.home.x, a.home.z], to: [x, z] }); a.home.set(x, world.height(x, z) + 2, z); a.pos.copy(a.home); a.group.position.copy(a.pos); });
+    hooks.forEach((h, i) => { if (!near(h.x, h.z, 'hook')) return; const [x, z] = away(h.x, h.z, 'hook'); moved.push({ kind: 'landmark:hook', i, from: [h.x, h.z], to: [x, z] }); h.y0 += world.height(x, z) - world.height(h.x, h.z); h.x = x; h.z = z; });
+    mines.forEach((m, i) => { if (!near(m.home.x, m.home.z, 'drifter')) return; const [x, z] = away(m.home.x, m.home.z, 'drifter'); moved.push({ kind: 'landmark:drifter', i, from: [m.home.x, m.home.z], to: [x, z] }); lift(m.home, x, z); m.pos.copy(m.home); m.mesh.position.copy(m.pos); });
   }
   // the hunters chasing the fish now within `r` of (x, z) (the octopus hides from them: garden.js). Chasing: a Tail-biter hunting, a pack closing or
   // striking, a Leech darting or fastened on, a black swallower likewise, an angler winding up or lunging

@@ -60,7 +60,8 @@ export async function layout({ worlds = 40, ref = '708b114' } = {}) {
       for (const m of fc.moved.filter((x) => x.kind.startsWith('basin:'))) { basinMoves++; const kind = m.kind.slice(6), kk = kind === 'biter' ? 'grown' : kind; if (!(dB(m.from) <= KR && dB(m.to) > KR && dG(m.to) > K[kk])) bad.push(`${seed}/3: a ${m.kind} moved from ${dB(m.from).toFixed(1)} to ${dB(m.to).toFixed(1)} m of the basin (keep-clear ${KR.toFixed(1)}), ${dG(m.to).toFixed(1)} past the garden (keep ${K[kk]})`); }
       fc.dispose(); c.world.dispose(); }
     const H = band === 2 ? base : now, Fh = band === 2 ? Fb : Fn;
-    const a = H.build(seed, band), b = was.build(seed, band), fa = Fh.createFoes(a.scene, a.world, { seed }, {}), fb = Fw.createFoes(b.scene, b.world, { seed }, {});
+    const a = H.build(seed, band, { landmarks: false }), b = was.build(seed, band), // (now without the landmarks of 30 Nov: the homes they move, from runs of their own, are held to their rule by landmarks_fn.mjs; with none, every band lays as before)
+      fa = Fh.createFoes(a.scene, a.world, { seed }, {}), fb = Fw.createFoes(b.scene, b.world, { seed }, {});
     undo(fa, a.world, `${seed}/${band + 1}`, band);
     // (the leeches the commit compared with had, in its order; the Leeches' job, leech2, added more after them from runs of their own: two on the 2nd band, swallowers on the 4th and 5th)
     // (rounded to 1e-4 m: a home put back by the inverse of its move differs from the old one by float error only)

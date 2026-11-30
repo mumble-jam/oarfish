@@ -10,7 +10,7 @@ export async function quietAudit({ worlds = 120, ref = '5428c39' } = {}) {
   const note = (k, seed, s) => { fail[k].push(seed); if (why.length < 12) why.push(`${k} ${seed}: ${s}`); };
   const stats = { kelpArea: [], columns: [], grow: [] };
   for (let seed = 1; seed <= worlds; seed++) for (const nursery of [false, true]) {
-    const tag = `${seed}${nursery ? 'n' : ''}`, { world: w, spawn, wrap, size } = game.build(seed, 0, { nursery }), q = w.quiet, r = w.rift;
+    const tag = `${seed}${nursery ? 'n' : ''}`, { world: w, spawn, wrap, size } = game.build(seed, 0, { nursery, landmarks: false }) /* (the first band's landmark, the domed temple of 30 Nov, left out: what it moved is digest.mjs --leave monuments's, and what it keeps clear of landmarks_fn.mjs's) */, q = w.quiet, r = w.rift;
     const far = (x, z, cx, cz) => Math.hypot(wrap(x - cx), wrap(z - cz)), keeper = { x: r.x - r.nx * 24, z: r.z - r.nz * 24, r: KEEPER_FIGHT.leash || 14 };
     const homes = w.schools.filter((s) => s.n > 0 && !s.bloom), b = w.bloom;
     // every place and every anchor: inside the square, out of the rift, off the Keeper's ground, out of the bloom, clear of every swarm's home

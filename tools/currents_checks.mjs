@@ -55,7 +55,9 @@ export async function currentsChecks(ev, check, only = null) {
   }
   if (want('gauge')) {
     s = await ev((setup) => { const g = window.__game, C = window.__currents, T = window.T; eval(setup); const cur = C.cur, sp = cur.plan.spring, sc = document.getElementById('scale'), out = {};
-      const at = (segs, d) => { g.run.segs = segs; g.run.debt.whole = segs; g.buildFish(segs); const x = sp.x + d, z = sp.z; T.put(x, g.world.height(x, z) + 3, z, 0); g.sim(0.3, T.none()); return sc.dataset.want || null; };
+      const f = cur.plan.field, side = (() => { let best = 0, far = -1; for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, px = sp.x + Math.sin(a) * (sp.r1 + 6), pz = sp.z + Math.cos(a) * (sp.r1 + 6); let m = 99; // (the side of the spring with no weak current near: since the landmarks of 30 Nov the 2nd band's currents are laid round the coiled ancestor, and in world 4242 a weak one ran by the spot east of the spring that this used, louder there than the strong ring)
+        for (let r = 0; r <= 10; r += 1) for (let q = 0; q < 12; q++) { const w = f.at(px + Math.sin(q / 12 * 6.283) * r, pz + Math.cos(q / 12 * 6.283) * r); if (w.tier === 'weak' && w.k > 0.02) m = Math.min(m, r); } if (m > far) { far = m; best = a; } } return best; })();
+      const at = (segs, d) => { g.run.segs = segs; g.run.debt.whole = segs; g.buildFish(segs); const x = sp.x + Math.sin(side) * d, z = sp.z + Math.cos(side) * d; T.put(x, g.world.height(x, z) + 3, z, 0); g.sim(0.3, T.none()); return sc.dataset.want || null; };
       out.far = at(10, 60); out.short = at(cur.plan.wants - 2, sp.r1 + 6); out.long = at(cur.plan.wants + 1, sp.r1 + 6); out.wants = cur.plan.wants; return out; }, setup);
     check('the gauge shows the length a strong current wants only near one, as a small mark under the scale: hollow (short) for a body too short, filled for one long enough; nothing far from it',
       s.far === null && s.short === `${s.wants} short` && s.long === `${s.wants}`, JSON.stringify(s));

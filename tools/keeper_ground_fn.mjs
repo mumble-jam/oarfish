@@ -22,7 +22,7 @@ export async function keeperGround({ seeds = [1, 2, 3, 777, 4242], ref = '2ff501
   const v = (o) => JSON.stringify(o, (k, x) => (typeof x === 'number' ? +x.toFixed(6) : x));
   // (worlds without the nursery only: the nursery's way was turned away from the rift after this commit, so in a first dive what is laid after it moved with it)
   for (const seed of seeds) for (const nursery of [false]) {
-    const a = was.build(seed, 0, { nursery }).world, b = now.build(seed, 0, { nursery }).world, K = b.keeperGround;
+    const a = was.build(seed, 0, { nursery }).world, b = now.build(seed, 0, { nursery, landmarks: false }).world /* (now without the domed temple of 30 Nov: what it moved is digest.mjs --leave monuments's) */, K = b.keeperGround;
     const near = (p) => K.reach(p.x, p.z, margin + 1.6), key = (p, grass) => v([p.name, p.x, p.y, p.z, ...(grass && p.name === 'kelp' ? [] : [p.sx, p.sy, p.sz])]);
     // (the sand flat's three ruined market tables and the stall, garden2: laid again on purpose with the same numbers drawn; left out here as in kelp_fn.mjs)
     // (and the stones of the cistern's rim round the garden eels, taken away on 29 Nov, batch2: every piece within 0.9 m of the meadow's ring, as digest.mjs --leave meadow and kelp_fn.mjs)

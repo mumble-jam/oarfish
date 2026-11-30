@@ -145,11 +145,14 @@ export function shellSpot(rand, i, floor, world) {
   }
   return [x, z];
 }
+// The band's landmark may hold one of its shells (landmarks.js: the spiral colonnade's heart): that shell lies there, its kind and phase drawn as ever.
+// heartOf(world, i, spot): the spot shell i lies at (`spot` itself where the landmark holds none), or with no spot given that one alone, or null.
+const heartOf = (world, i, spot = null) => { const h = world.landmark?.shell; return h && h.i === i ? [h.x, h.z] : spot; };
 // Where every shell of a band will lie, without making any: the same numbers in the same order as createShellField (a spot, then the kind it
 // picks, then its phase), so that what the world builds can keep clear of them (world.js keeps the quiet side's stonework three metres off).
 export function shellSpots(world, { seed = 1, floor = 0, count = 3 } = {}) {
   const rand = rng(seed * 53 + floor * 173 + 29);
-  return Array.from({ length: count }, (_, i) => { const p = shellSpot(rand, i, floor, world); rand(); rand(); return p; });
+  return Array.from({ length: count }, (_, i) => { const p = shellSpot(rand, i, floor, world); rand(); rand(); return heartOf(world, i) || p; });
 }
 
 // The shells lying about one band. Swim the head over one to take it.
@@ -169,7 +172,7 @@ export function createShellField(scene, world, kit, { seed = 1, floor = 0, count
     return it;
   }
   for (let i = 0; i < count; i++) {
-    const [x, z] = shellSpot(rand, i, floor, world);
+    const [x, z] = heartOf(world, i, shellSpot(rand, i, floor, world));
     const p = new THREE.Vector3(x, world.height(x, z) + 1.2, z); world.pushOut(p, 1.2);
     drop(p.x, p.z, pool.splice(Math.floor(rand() * pool.length), 1)[0]);
   }

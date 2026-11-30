@@ -18,6 +18,7 @@ export const BENCH = {
       ['Places in the first band', ['dev-bloom', 'dev-sandflat', 'dev-reef', 'dev-kelpwood', 'dev-octogarden', 'dev-crabtable']],
       ['By the rift', ['dev-mural-go', 'dev-keeperstone']],
       ['The Mason', ['dev-mason-go', 'dev-mason-stone']],
+      ['Landmarks', ['dev-lm-temple', 'dev-lm-ancestor', 'dev-lm-colonnade']],
       ['The 2nd band’s currents (a trial)', ['dev-cur-weak', 'dev-cur-strong', 'dev-cur-bonus', 'dev-cur-ride', 'dev-cur-cross', 'dev-currents', 'dev-water']],
       ['Hunters', ['dev-youngbiter']],
       ['Swarms', ['dev-ringpair']]] },

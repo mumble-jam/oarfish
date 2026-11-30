@@ -12,6 +12,11 @@
 //   node tools/digest.mjs --leave tables,meadow 4242 0               and every piece within 0.9 m of the garden eels' meadow's ring, where the cistern's rim stood
 //                                                                     until 29 Nov (batch2); the count of pieces at the end of the line is then of what is left in
 //                                                                     (it counted every piece, so the rim's stones gone showed there though the fingerprint matched)
+//   node tools/digest.mjs --leave monuments 4242 0,1,3            leaves out the band's landmark (game/landmarks.js, 30 Nov) and what it pushed aside: every
+//                                                                     piece, instance, solid and site within a metre of its ground, the shell it holds (the
+//                                                                     colonnade's), and the hunters whose homes it moved (by their place in their lists); with
+//                                                                     --ref the old copy leaves out the same, found with this copy's world. `things` then counts
+//                                                                     what grew, and lists the chimes, outside that ground only
 // One line to a world. What goes into it: the world's size, start and way down; the bed (its height, the height as drawn, and the mesh that is
 // drawn, from five places); every piece that is scattered, with its turn and its tint; every other instanced thing, cloud and swarm fish included;
 // what is solid; the ground that places claim; swarms, puzzles, fragments, cleaning stations, the mural, jars, pilot fish, chimes, hunters' seats;
@@ -24,6 +29,11 @@ const args = process.argv.slice(2), take = (flag) => { const i = args.indexOf(fl
 const withCurrents = args.includes('--currents'); if (withCurrents) args.splice(args.indexOf('--currents'), 1); // the band as the page lays it with its currents on (currents.js): their plan, and the hunters' homes they move
 const BASIN_AT = new Map(); // (--leave basin with --ref: where this copy lays the basin, seed by seed, so the old copy leaves out the same ground)
 if (args.includes('--leave') && /basin/.test(args[args.indexOf('--leave') + 1] || '') && args.includes('--ref')) { const here = await load(); const ss = (args.filter((a) => /^\d+(,\d+)*$/.test(a))[0] || '4242').split(',').map(Number); for (const sd of ss) { const b = here.build(sd, 2); if (b.world.keeperGround?.basin) BASIN_AT.set(sd, { x: b.world.keeperGround.x, z: b.world.keeperGround.z }); b.world.dispose(); } }
+const LAND_AT = new Map(); // (--leave monuments: this copy's landmark, seed and band: its ground, the shell it holds, the hunters it moved)
+if (args.includes('--leave') && /monuments/.test(args[args.indexOf('--leave') + 1] || '')) { const here = await load(), F0 = await here.mod('foes.js'); const ss = (args.filter((a) => /^\d+(,\d+)*$/.test(a))[0] || '4242').split(',').map(Number), bs = (args.filter((a) => /^\d+(,\d+)*$/.test(a))[1] || '0,1,2,3,4').split(',').map(Number);
+  for (const sd of ss) for (const bd of bs) { const b = here.build(sd, bd), L = b.world.landmark; if (L) { const f = F0.createFoes(b.scene, b.world, { seed: sd }, {}), gone = { biters: new Set(), leeches: new Set(), anglers: new Set(), hooks: new Set(), mines: new Set() };
+      for (const m of f.moved || []) { if (!/^landmark:/.test(m.kind)) continue; const k = m.kind.slice(9); if (k === 'mega') f.biters.forEach((bb, j) => { if (bb.pack === f.packs[m.i]) gone.biters.add(j); }); else (gone[{ young: 'biters', grown: 'biters', leech: 'leeches', swallower: 'leeches', angler: 'anglers', hook: 'hooks', drifter: 'mines' }[k]]).add(m.i); }
+      LAND_AT.set(`${sd}/${bd}`, { ground: L.ground, shell: L.shell ? L.shell.i : -1, gone }); } b.world.dispose(); } }
 const ref = take('--ref'), leave = (take('--leave') || '').split(',').filter(Boolean), without = (take('--without') || '').split(',').filter(Boolean), parts = args.includes('--parts'); if (parts) args.splice(args.indexOf('--parts'), 1);
 // the hunters' homes the currents move, as main.js moves them (curBuild): the home and the hunter itself
 let CUmod = null; const moveFor = (w, f, seed) => { const homes = [...f.biters.filter((b) => !b.pack).map((b) => ({ kind: 'biter', home: b.home, who: [b] })), ...f.packs.map((pk) => ({ kind: 'pack', home: pk.home, who: f.biters.filter((b) => b.pack === pk) })),
@@ -48,7 +58,8 @@ for (const seed of seeds) for (const band of bands) {
   const basin = leave.includes('basin') && band === 2 && w.rift ? (w.keeperGround?.basin ? w.keeperGround : null) : null; // (--leave basin: the Keeper's basin on the 3rd band, the swap of 29 Nov: every piece and instance within 28 m of its middle, his leash and reach and a metre; in the old copy, where there is no basin, the same circle, found with this copy's world)
   const basinAt = leave.includes('basin') && band === 2 ? (basin || BASIN_AT.get(seed)) : null; if (basin) BASIN_AT.set(seed, { x: basin.x, z: basin.z });
   const mead = leave.includes('meadow') && w.quiet?.sandflat?.meadow; // (--leave meadow: the stones of the cistern's rim round the garden eels, taken away on 29 Nov, batch2: every piece within 0.9 m of that ring)
-  const skip = (x, z) => (basinAt && Math.hypot(wrapD(x - basinAt.x), wrapD(z - basinAt.z)) < 28) || skipAt.some(([tx, tz]) => Math.hypot(wrapD(x - tx), wrapD(z - tz)) < 2.6) || (mead && Math.abs(Math.hypot(wrapD(x - mead.x), wrapD(z - mead.z)) - mead.r) < 0.9);
+  const LM = leave.includes('monuments') ? LAND_AT.get(`${seed}/${band}`) : null; // (--leave monuments)
+  const skip = (x, z) => (LM && LM.ground.some(([gx, gz, r]) => Math.hypot(wrapD(x - gx), wrapD(z - gz)) < r + 1)) || (basinAt && Math.hypot(wrapD(x - basinAt.x), wrapD(z - basinAt.z)) < 28) || skipAt.some(([tx, tz]) => Math.hypot(wrapD(x - tx), wrapD(z - tz)) < 2.6) || (mead && Math.abs(Math.hypot(wrapD(x - mead.x), wrapD(z - mead.z)) - mead.r) < 0.9);
   out.frame = text({ size, spawn: v3(spawn), goal: plain(w.goal), hall: w.hall && plain(w.hall), rift: r && { ...plain(r), ins: [-30, -8, 0, 8, 30].flatMap((u) => [-20, -6, 0, 6, 20].map((a) => r.in(r.x + r.tx * u + r.nx * a, r.z + r.tz * u + r.nz * a))), w: [-30, -8, 0, 8, 30].map(r.w), mid: [-30, -8, 0, 8, 30].map(r.mid) } });
   // the bed: as it is meant, as it is drawn, and the mesh itself with its colours (the green patches are colours)
   { const hs = []; for (let x = 0.7; x < size; x += 3.7) for (let z = 1.1; z < size; z += 3.7) hs.push(w.height(x, z), w.drawn(x, z));
@@ -60,29 +71,31 @@ for (const seed of seeds) for (const band of bands) {
       meshes.push(bed.geometry.attributes.position.array.subarray(0, n), bed.geometry.attributes.color.array.subarray(0, n));
       scene.traverse((o) => { if (!o.isInstancedMesh) return; let m = o.instanceMatrix.array.slice(), c = o.instanceColor ? o.instanceColor.array.slice() : null;
         let count = o.count;
-        if (skipAt.length || mead) { const keep = []; for (let i = 0; i < m.length / 16; i++) if (!skip(m[i * 16 + 12], m[i * 16 + 14])) keep.push(i); else if (mead && i < o.count) count--; m = Float32Array.from(keep.flatMap((i) => [...m.subarray(i * 16, i * 16 + 16)])); if (c) c = Float32Array.from(keep.flatMap((i) => [...c.subarray(i * 3, i * 3 + 3)])); } // (with the meadow left out, the count is of what is kept: the rim's stones were drawn)
+        if (LM) { const keep = []; for (let i = 0; i < Math.min(o.count, m.length / 16); i++) if (!skip(m[i * 16 + 12], m[i * 16 + 14])) keep.push(i); if (o.geometry.userData.piece) return; count = keep.length; // (only the slots in use: a mesh made for fewer pieces has fewer spare ones)
+          m = Float32Array.from(keep.flatMap((i) => [...m.subarray(i * 16, i * 16 + 16)])); if (c) c = Float32Array.from(keep.flatMap((i) => [...c.subarray(i * 3, i * 3 + 3)])); } // (a landmark's own meshes, wholly inside its ground, are left out whole)
+        else if (skipAt.length || mead) { const keep = []; for (let i = 0; i < m.length / 16; i++) if (!skip(m[i * 16 + 12], m[i * 16 + 14])) keep.push(i); else if (mead && i < o.count) count--; m = Float32Array.from(keep.flatMap((i) => [...m.subarray(i * 16, i * 16 + 16)])); if (c) c = Float32Array.from(keep.flatMap((i) => [...c.subarray(i * 3, i * 3 + 3)])); } // (with the meadow left out, the count is of what is kept: the rim's stones were drawn)
         everything.push(new Float32Array([count]), m); if (c) everything.push(c); }); }
     out.bed = text(hs) + bytes(meshes); out.instances = bytes(everything); }
   out.pieces = text(w.pieces().filter((p) => !skip(p.x, p.z)).map((p) => [p.name, p.x, p.y, p.z, p.sx, p.sy, p.sz, p.tilt])); // (how each is turned, and its tint, are in `instances`)
-  out.solids = text(solids.map((c) => [c.x, c.y, c.z, c.r, c.top, !!c.off]));
-  out.sites = text(sites);
+  out.solids = text(solids.filter((c) => !LM || !skip(c.x, c.z)).map((c) => [c.x, c.y, c.z, c.r, c.top, !!c.off]));
+  out.sites = text(LM ? sites.filter((st) => !skip(st[0], st[1])) : sites);
   out.swarms = text(w.schools.map((s) => [s.tier, s.kind, s.n, s.hx, s.hz, s.hy, s.r, s.ph, s.clock, s.tone, s.ball, s.slack, s.tall, s.gap]));
   const R = w.react;
   out.things = text({ puzzles: R.puzzles.map((p) => ({ ...plain(p), cache: plain(p.cache), hoops: p.hoops && p.hoops.map((h) => plain(h)) })), fragments: R.fragments.map((f) => plain(f)), stations: R.stations.map((s) => ({ ...plain(s), fish: s.fish.map((f) => [v3(f.p), f.ph, f.slot, f.side, f.yaw]) })),
-    mural: R.mural && plain(R.mural), urns: w.urns.map((u) => plain(u)), pilots: R.pilots.map((p) => plain(p)), chimes: R.chimes.map((c) => ({ ...plain(c), bars: c.bars.map((b) => plain(b)) })),
-    spots: { ...w.spots, pens: [...(w.spots.pens || [])] }, grown: Object.fromEntries(Object.entries(R.grown).map(([k, v]) => [k, v.length])), stats: w.stats, greatest: R.greatest, nursery: !!w.nursery });
+    mural: R.mural && plain(R.mural), urns: w.urns.map((u) => plain(u)), pilots: R.pilots.map((p) => plain(p)), chimes: R.chimes.filter((c) => !LM || !skip(c.x, c.z)).map((c) => ({ ...plain(c), bars: c.bars.map((b) => plain(b)) })),
+    spots: { ...w.spots, pens: [...(w.spots.pens || [])] }, grown: Object.fromEntries(Object.entries(R.grown).map(([k, v]) => [k, LM ? v.filter((it) => !skip(it.x, it.z)).length : v.length])), stats: LM ? { ...w.stats, rocks: undefined, coral: undefined, colliders: undefined } : w.stats, greatest: R.greatest, nursery: !!w.nursery });
   const count = w.hall ? 2 : 3, kit = { mesh: () => new THREE.Object3D(), glow: null };
-  out.shells = tried(() => text(Shells.createShellField(scene, w, kit, { seed, floor: band, count, types: Shells.SHELL_TYPES }).items.map((it) => [it.type, it.x, it.y, it.z, it.ph])));
+  out.shells = tried(() => text(Shells.createShellField(scene, w, kit, { seed, floor: band, count, types: Shells.SHELL_TYPES }).items.filter((it, i) => !LM || i !== LM.shell).map((it) => [it.type, it.x, it.y, it.z, it.ph])));
   out.hunters = tried(() => { const f = Foes.createFoes(scene, w, { seed }, {}); if (withCurrents && CUmod.currentsOn(band) && w.rift) { const sh = Shells.shellSpots(w, { seed, floor: band, count: w.hall ? 2 : 3 });
       w.__curPlan = CUmod.layBand(w, seed, band, { garden: GDmod.layGarden(w, seed, band, sh), shells: sh, hooks: f.hooks.map((h) => ({ x: h.x, z: h.z })) }); moveFor(w, f, seed);
-      out.currents = text(w.__curPlan.list.map((c) => [c.id, c.tier, c.half, c.pts || [c.x, c.z, c.r0, c.r1]])); } return text({ biters: f.biters.map((b) => [v3(b.pos), v3(b.home), b.wig]), hooks: f.hooks.map((h) => [h.x, h.z, h.y0, h.ph]), anglers: f.anglers.map((a) => [v3(a.pos), v3(a.home), a.yaw, a.ph]), mines: f.mines.map((m) => [v3(m.pos), m.ph]), leeches: f.leeches.map((l) => [v3(l.pos)]) }); });
+      out.currents = text(w.__curPlan.list.map((c) => [c.id, c.tier, c.half, c.pts || [c.x, c.z, c.r0, c.r1]])); } const kept = (list, k) => (LM ? list.filter((_, i) => !LM.gone[k].has(i)) : list); return text({ biters: kept(f.biters, 'biters').map((b) => [v3(b.pos), v3(b.home), b.wig]), hooks: kept(f.hooks, 'hooks').map((h) => [h.x, h.z, h.y0, h.ph]), anglers: kept(f.anglers, 'anglers').map((a) => [v3(a.pos), v3(a.home), a.yaw, a.ph]), mines: kept(f.mines, 'mines').map((m) => [v3(m.pos), m.ph]), leeches: kept(f.leeches, 'leeches').map((l) => [v3(l.pos)]) }); });
   out.keeper = tried(() => (w.hall ? (() => { const s = Boss.createSum(scene, w, { seed }, {}); return text({ hp: v3(s.debug.hp), home: s.debug.home, n: s.debug.N }); })()
     : band === 0 && Mason?.layMasonGround && w.keeperGround ? (() => { const kg = w.keeperGround, sp = w.spawn, P = Mason.layMasonGround(w, { x: kg.x, z: kg.z, face: Math.atan2(wrapD(sp.x - kg.x), wrapD(sp.z - kg.z)) }); return text({ kind: 'mason', x: P.x, z: P.z, face: P.face, den: P.den, refuges: P.refuges }); })() // the Mason's ground (main.js bandMason)
     : (() => { const g = Guards.createGuard(scene, w, { seed, floor: band }, {}); return text({ kind: g.kind, pos: v3(g.pos), yaw: g.yaw }); })()));
   out.chance = text([w.rand(), w.rand(), w.rand(), w.openSpot(), w.openSpot(10)]);
   for (const k of without) delete out[k];
   const failed = Object.entries(out).filter(([, v]) => v.startsWith('could not')).map(([k, v]) => `${k} ${v}`);
-  console.log(`seed ${seed} band ${band + 1}  ${size} m  ${text(out)}  (${w.pieces().filter((p) => !skip(p.x, p.z)).length} pieces, ${solids.length} solid, ${w.schools.length} swarms)${failed.length ? `  NOT IN IT: ${failed.join('; ')}` : ''}`);
+  console.log(`seed ${seed} band ${band + 1}  ${size} m  ${text(out)}  (${w.pieces().filter((p) => !skip(p.x, p.z)).length} pieces, ${LM ? solids.filter((c) => !skip(c.x, c.z)).length : solids.length} solid, ${w.schools.length} swarms)${failed.length ? `  NOT IN IT: ${failed.join('; ')}` : ''}`);
   if (parts) console.log('   ' + Object.entries(out).map(([k, v]) => `${k} ${v}`).join('  '));
   w.dispose();
 }

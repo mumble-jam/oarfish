@@ -40,7 +40,7 @@ export const LANDMARKS = {
   // the models with the game's numbers: footing, how far the lowest step reaches into the bed (so a slope never shows under it); the temple lower than
   // the artifact's (columns 9 -> 5.5 m, drum 2.2 -> 1.0 m) and its break lower on the dome (0.82 -> 0.3 rad up), because the fish swims no higher than
   // 14 m (world.ceiling 15.5, rig.js keeps 1.5 under it): as built, the break stood 21 m up and no fish could have used it
-  ancestor: { K: { ...COLOSSUS, footing: 2 }, relief: 1.6, sink: 0.35 },
+  ancestor: { K: { ...COLOSSUS, footing: 2 }, relief: 1.6, sink: 0.35, start: 20, behind: true }, // start: its ground keeps this far from the start; behind: it stands no nearer the rift than the start does (the 2nd band's currents run from the start's side down to the rift, and its rides and zones want that water: currents.js)
   colonnade: { K: SPIRAL, relief: 9, sink: 0.25 },
   temple: { K: { ...TEMPLE, colH: 5.5, drum: 1.0, hole: { az: 0, el: 0.3, size: 0.62 }, footing: 3 }, relief: 2.6, sink: 1.3, dome: 11.5 }, // dome: the highest the dome's foot may stand (world y), so that the break is a way in under the fish's ceiling
   garden: { rel: [[0.45, 1.1], [2.1, 3.14], [-3.14, -0.45]], dist: [72, 100], R: 5.4, room: 2, pad: 3 }, // the first band's garden's rule (garden.js OCTOGARDEN: rel, dist, R, room), kept clear of
@@ -51,7 +51,7 @@ export const LANDMARKS = {
   ease: [{}, { ruin: 0.55 }, { ruin: 0.3, swarm: 2.5, shell: 2.5 }, { ruin: 0, swarm: 2.5, shell: 2.5, way: 7, start: 11, station: 17 }],
   // the light through the temple's break (templeShaft): drawn additively without writing depth, as the bloom's shafts; its glow fades in from `far`
   // to `near` metres (the camera from the temple's middle) and out as the camera comes within `inside` metres of the shaft itself
-  shaft: { glow: 0.3, far: 56, near: 34, inside: [1.5, 7], colour: '#fff3cf' },
+  shaft: { glow: 0.18, far: 56, near: 34, inside: [1.5, 7], colour: '#fff3cf' },
   // hunters' homes keep this far past its ground (foes.js), and the shell moved to the colonnade's heart lies this far from its middle
   homes: { young: 8, grown: 8, mega: 14, leech: 6, swallower: 6, angler: 6, hook: 4, drifter: 6 },
   heartShell: 1.9,
@@ -69,7 +69,7 @@ export function model(kind) {
     // its ground: the plinth and tower; the pieces that fell, each a circle round its length; and the way through the gap, out to 10 m either side
     const ground = [[0, 0, K.plinth[0].r + 0.5]];
     for (const p of f) ground.push([p.x, p.z, p.len / 2 + p.h + 0.8]);
-    for (const d of [-10, -5, 5, 10]) ground.push([g.x + g.tx * d, g.z + g.tz * d, 2.6]);
+    for (const d of [-5, 0, 5]) ground.push([g.x + g.tx * d, g.z + g.tz * d, 2.4]); // (the gap and the way through it either side: no current runs there)
     for (const k of [0.3, 0.55, 0.8]) ground.push([g.nx * 7 * k + g.nx * 3, g.nz * 7 * k + g.nz * 3, 3]); // (the rubble out under the gap)
     out = { geo, ground, face: Math.atan2(g.nx, g.nz), gap: g, height: 21 };
   } else if (kind === 'colonnade') {
@@ -148,9 +148,10 @@ export function layLandmark(ctx) {
     void yaw; return { lo, hi }; };
   let pickd = null;
   for (let step = 0; step < L.ease.length && !pickd; step++) {
-    const E = { ...keep, ...L.ease[step] }, F = field(E);
+    const own = LANDMARKS[kind], E = { ...keep, ...(own.start ? { start: own.start } : {}), ...(own.swarm ? { swarm: own.swarm } : {}), ...L.ease[step] }, F = field(E);
     let best = null, most = null;
     for (let cx = L.grid / 2; cx < T; cx += L.grid) for (let cz = L.grid / 2; cz < T; cz += L.grid) {
+      if (LANDMARKS[kind].behind && wrap(cx - S.x) * wx + wrap(cz - S.z) * wz > 0) continue;
       if (at(F, cx, cz) < 0) continue; // (the middle itself is never clear of what it must be: skip it before turning)
       const yaw = yawAt(cx, cz); let slack = Infinity;
       for (const c of M.ground) { const [x, z, r] = turn(yaw, c); slack = Math.min(slack, at(F, cx + x, cz + z) - r); if (slack < -6) break; }
@@ -159,7 +160,7 @@ export function layLandmark(ctx) {
       const { lo, hi } = relief(cx, cz, yaw);
       if (hi - lo > LANDMARKS[kind].relief) continue;
       if (kind === 'temple' && hi - LANDMARKS.temple.sink + M.baseY > LANDMARKS.temple.dome) continue;
-      const score = d2(cx, cz, S.x, S.z) + L.slope * (hi - lo);
+      const score = (LANDMARKS[kind].far ? -1 : 1) * d2(cx, cz, S.x, S.z) + L.slope * (hi - lo);
       if (!best || score < best.score - 1e-9) best = { x: cx, z: cz, yaw, slack, score, lo, hi };
     }
     if (best) pickd = { ...best, eased: step, E };

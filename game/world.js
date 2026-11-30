@@ -13,6 +13,7 @@ import { shellSpots } from './shells.js';
 import { FRY } from './fry.js';
 import { seeThrough } from './sight.js';
 import { gradeOf } from './foes.js';
+import { layLandmark, buildLandmark, heartOf, shaftGlow, LANDMARKS } from './landmarks.js';
 
 export const BASE = 144; // a band is this far across unless it says otherwise. What a band counts (rocks, kelp, the wave counts of its bed) is counted for a square of this size
 const CELL = 3, GRID = 46;
@@ -550,7 +551,7 @@ class Scatter {
 // from 1.5 on, every piece of it keeps 75 m or more from the Keeper's ground (less and the pens come nearer, the other way lies the kelp forest);
 // of 1.45 to 1.7, tried in ten worlds each, 1.6 had the most swarms in sight of the jar.
 export const NURSE_TURN = 1.6;
-export function createWorld(scene, { seed = 1, floor = 0, calm = false, nursery = false, nest = null } = {}) {
+export function createWorld(scene, { seed = 1, floor = 0, calm = false, nursery = false, nest = null, landmarks = true } = {}) { // (landmarks: false lays the band without its landmark, for the tools that measure what it costs)
   const F = FLOORS[floor], G = geometries();
   const last = floor === FLOORS.length - 1;
   // How far across this world is, and what follows from it: how many cells of bed come round, the start at its middle, the shortest way round.
@@ -1273,7 +1274,7 @@ float seaLight(vec2 p, float t) {
       sites.push([x, z, 3, 'puzzle']);
       mural = { x, y, z, yaw, cx: x, cz: z, near: false, whole: false, glow: 0, wait: 0, signs: MURAL.signs.map((kind) => ({ kind, earned: false, lit: 0, on: false, mesh: null })) };
       break find; } }
-  const clearOfSites = (x, z, pad = 0) => sites.every(([sx, sz, r]) => farFrom(x, z, sx, sz, r * 0.75 + pad)) && farFrom(x, z, SPAWN.x, SPAWN.z, 5 + pad) && riftClear(x, z, pad + 0.6);
+  const clearOfSites = (x, z, pad = 0) => sites.every(([sx, sz, r, what]) => what === 'landmark' || farFrom(x, z, sx, sz, r * 0.75 + pad)) && farFrom(x, z, SPAWN.x, SPAWN.z, 5 + pad) && riftClear(x, z, pad + 0.6);
 
   // ------------------------------------------------------------ swarms of small fish: the food, in four sizes
   const fishKit = swarmKit(swarmFor(floor), { glow: F.fishGlow }); // this band's small fish, as their component gives them
@@ -1410,6 +1411,26 @@ float seaLight(vec2 p, float t) {
     shells: shellSpots({ spawn: SPAWN, wrap: wrapD, goal, rift: rift && { in: riftIn }, hall }, { seed, floor, count: hall ? 2 : 3 }),
     riftIn, keeper: rift ? { x: rift.x - rift.nx * 24, z: rift.z - rift.nz * 24, r: 14 } : null, solids: colliders }) : null; // (solids: what stands that claimed no ground, such as the fallen columns of the town)
   if (quiet) buildQuiet(quiet);
+  // The band's landmark (landmarks.js: the domed temple on the 1st band, the coiled ancestor on the 2nd, the spiral colonnade on the 4th), laid by a rule
+  // that draws no number, clear of all of the above; what of the band's own stonework stands under it is left out (made, then dropped, as on the Keeper's
+  // ground), and what is scattered from here on keeps off it. Its ground is claimed in `sites` after the scatter ('landmark'), as the bloom's is.
+  const landmark = (() => {
+    if (!LANDMARKS.of[floor] || !rift || !landmarks) return null;
+    const at = layLandmark({ floor, T, spawn: SPAWN, wrap: wrapD, goal, riftIn, keeper: floor === 0 ? keeperW : { x: goal.x, z: goal.z }, sites, nurseSites: nurse ? 9 : 0,
+      schools: schools.filter((sc) => sc.n > 0 || sc.hx !== undefined), shells: shellSpots({ spawn: SPAWN, wrap: wrapD, goal, rift: rift && { in: riftIn }, hall }, { seed, floor, count: hall ? 2 : 3 }),
+      stations, bloom, quiet, nurse: floor === 0 ? { dir: goalAngle + NURSE_TURN, len: 53.5 } : null, height }); // (the bed as meant: asking the drawn bed now would fill its store of corners in another order, as the bloom's note says)
+    if (!at) return null;
+    const under = (x, z, pad = 0) => at.ground.some(([gx, gz, r]) => !farFrom(x, z, gx, gz, r + pad));
+    let left = 0; // what stood under it: left out
+    for (const l of [blocks, bases, shafts, shaftEnds, stumps, echini, flags, rubbles, shards, jars, jarsBroken, drums, coins, hoops, coils, chimeSets, discSpots]) for (let i = l.length; i--;) if (under(l[i].x, l[i].z, 0.4)) { l.splice(i, 1); left++; }
+    for (const l of [grownFingers, grownBulbs]) for (const g of l) if (under(g.x, g.z, 0.4)) g.gone = true;
+    for (let i = colliders.length; i--;) if (under(colliders[i].x, colliders[i].z, 0.2)) { colliders.splice(i, 1); left++; }
+    keeps.push((x, z) => !under(x, z, 0.6));
+    const info = { ...at, left, made: null };
+    if (at.kind === 'colonnade') { const sp = shellSpots({ spawn: SPAWN, wrap: wrapD, goal, rift: rift && { in: riftIn }, hall }, { seed, floor, count: hall ? 2 : 3 }); let bi = 0, bd = Infinity;
+      sp.forEach(([x, z], i) => { const d = Math.hypot(wrapD(x - at.x), wrapD(z - at.z)); if (d < bd) { bd = d; bi = i; } }); const h = heartOf(at); info.shell = { i: bi, x: h.x, z: h.z, from: sp[bi] }; } // the band's shell nearest it lies at its heart (shells.js)
+    return info;
+  })();
   if (keeps.length) keepOff = (x, z) => keeps.every((k) => k(x, z));
   const total = schools.reduce((a, sc) => a + sc.n, 0) + (bloom ? bloom.fry.n : 0);
   const minnowMat = mat(fishKit.material), fishSize = new THREE.Vector3().setScalar(fishKit.scale), youngSize = fishSize.clone().multiplyScalar(FRY.look.size);
@@ -1534,6 +1555,7 @@ float seaLight(vec2 p, float t) {
   if (bloom) sites.push([bloom.x, bloom.z, bloom.R, 'bloom']);
   if (basinClaim) sites.push([...basinClaim, 'keeper']); // the Keeper's basin (KEEPER_BASIN), claimed likewise
   if (quiet) { for (const [x, z, r] of quiet.claimed) sites.push([x, z, r, 'quiet']); for (const c of quiet.colonnade) sites.push([c.x, c.z, 2, 'quiet']); } // the quiet side's ground, claimed likewise
+  if (landmark) for (const [x, z, r] of landmark.ground) sites.push([x, z, r, 'landmark']); // the landmark's (landmarks.js), likewise; openSpot passes over it (the hunters' homes are moved off it from a run of their own: foes.js)
   if (quiet) { // what grows only on the quiet side
     scatter(G.coralHead, plant({ double: false }), (grownAt.coralhead = quietGrown.heads));
     scatter(G.seaRod, plant({ sway: 0.6, give: 0.2 }), (grownAt.searod = quietGrown.rods), { receive: false });
@@ -1681,6 +1703,17 @@ float seaLight(vec2 p, float t) {
   scatter(G.shard, mat(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide })), shards, { cast: false, reach: 40 });
   scatter(G.jar, stone, jars);
   scatter(G.jarBroken, mat(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide })), jarsBroken);
+  // the landmark, built now that everything else stands (it reads the drawn bed only after the rest has: see the bloom's note): its solids, and each of
+  // its pieces one instanced mesh in the band's stone (the temple's two-sided: its dome is seen from inside), and the temple's shaft of light
+  if (landmark) {
+    const made = landmark.made = buildLandmark(landmark, { tones: stoneTones, drawnY: height, shafts: F.shafts }); // (by the bed as meant: asking the drawn bed fills its store of corners in another order, and the bed as drawn moves by a hundred-millionth: the bloom's note) colliders.push(...made.solids); Object.assign(landmark, made.info, { kind: landmark.kind });
+    colliders.push(...made.solids); Object.assign(landmark, made.info, { kind: landmark.kind });
+    const two = mat(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, side: THREE.DoubleSide }));
+    for (const pc of landmark.made.pieces) if (pc.items.length) scatter(pc.geo, pc.geo.userData.piece === 'domedtemple' ? two : stone, pc.items);
+    for (const g of landmark.made.owned) owned.push({ dispose: () => g.dispose() });
+    if (landmark.shaft) { const m = add(new THREE.Mesh(landmark.shaft.geo, mat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }))));
+      m.frustumCulled = false; m.visible = false; m.renderOrder = 2; m.rotation.y = landmark.yaw; landmark.shaft.mesh = m; owned.push({ dispose: () => landmark.shaft.geo.dispose() }); }
+  }
 
   // ------------------------------------------------------------ what answers the fish as it goes by. No rule hangs on any of it
   // Silt: where a body moves close over the bed, puffs of it lift, spread and thin away. Close is as close as the fish can swim: it is
@@ -2020,6 +2053,8 @@ float seaLight(vec2 p, float t) {
     wrapTimer -= dt;
     dress(focus);
     if (wrapTimer <= 0) { wrapTimer = 0.3; for (const o of single) o.mesh.position.set(o.x + T * Math.round((focus.x - o.x) / T), o.y, o.z + T * Math.round((focus.z - o.z) / T)); }
+    if (landmark?.shaft?.mesh && camera) { const sh = landmark.shaft, m = sh.mesh, k = shaftGlow(landmark, camera.position, wrapD); // the temple's light: by how near the camera is (landmarks.js), never a cut
+      sh.now = k; m.visible = k > 0.002; m.material.opacity = k; m.position.set(landmark.x + T * Math.round((camera.position.x - landmark.x) / T), landmark.y, landmark.z + T * Math.round((camera.position.z - landmark.z) / T)); }
     const t = time.value;
 
     // each swarm drifts on its own clock, balls up when the oarfish comes near, and gives way to its body
@@ -2195,6 +2230,7 @@ float seaLight(vec2 p, float t) {
         p.x += dx * k; p.y += dy * k; p.z += dz * k;
       }
     }
+    if (landmark?.made) for (const sh of landmark.made.shapes) sh.push(p, radius, wrapD); // (the temple's ring wall, dome and seats: landmarks.js)
   }
 
   // the whole swarm is taken at once; returns where its fish were
@@ -2357,6 +2393,6 @@ float seaLight(vec2 p, float t) {
   // size, spawn, wrap: how far across this world is, its start, and the shortest way round it. solids and sites are for the tools that map and audit: what stands in the way, and the ground that places have claimed
   // the octopus's garden grows the band's own plants round him (garden.js): it asks for a plant's model, and for a material that sways and answers the fish as the band's own do
   const grow = (o) => growing(o, time, wake), plantGeo = (name) => G[name];
-  return { grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, nibble, revive, snap, leave,
+  return { grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lamps[0].mesh.material.opacity / lamps[0].peak }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

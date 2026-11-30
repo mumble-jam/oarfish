@@ -7,6 +7,7 @@ import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder } from './npc.js';
 import { createWorld, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap } from './world.js';
+import { LANDMARKS } from './landmarks.js';
 import { createFoes, gradeOf, BITERS } from './foes.js';
 import { createMusic } from './music.js';
 import { createPad, BTN } from './pad.js';
@@ -2021,6 +2022,19 @@ export async function start(saved = {}) {
     mk('dev-mason-stone', `Go to a spare Mason’s stone, with ${BRIBE.price} discs`, () => { const no = mason ? null : masonBuild(); if (no) return no; if (mason.done) return mason.bribed ? 'He has taken his bribe already.' : 'He is beaten already.';
       if (discs.count < BRIBE.price) discs.give(BRIBE.price - discs.count); const P = masonStone.plan, a = P.yaw + Math.PI, R = masonStone.debug.R + 9, x = P.x + Math.sin(a) * R, z = P.z + Math.cos(a) * R;
       rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.6, z), P.yaw); focus.copy(rig.joints[0]); run.safe = 1.5; return null; });
+    $('dev-msg').before(row);
+  }
+  { // ---- the landmarks (landmarks.js): the fish put before each, in its band, facing the way in (the gap in the coil, the colonnade's mouth, the temple's break)
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-landmarks';
+    const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(b); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.appendChild(b); return b; };
+    const there = (kind) => { const band = LANDMARKS.of.indexOf(kind); if (run.floor !== band) enterFloor(band, false); return world.landmark && world.landmark.made ? world.landmark : null; };
+    const put = (x, y, z, yaw) => { rig.reset(new THREE.Vector3(x, Math.min(y, world.ceiling - 2), z), yaw); focus.copy(rig.joints[0]); run.safe = 1.5; if (feel.mode === 'look') cam.ease = { yaw: yaw + Math.PI, pitch: cam.pitch, t: 1 }; };
+    // 12 m back along the way through the gap, at its height, facing through it
+    mk('dev-lm-ancestor', 'Go to the coiled ancestor', () => { const L = there('ancestor'); if (!L) return 'No coiled ancestor in this band.'; const g = L.gap; put(g.x - g.tx * 12, g.y, g.z - g.tz * 12, Math.atan2(g.tx, g.tz)); });
+    // 8 m before the colonnade's mouth, facing in along the corridor
+    mk('dev-lm-colonnade', 'Go to the spiral colonnade', () => { const L = there('colonnade'); if (!L) return 'No spiral colonnade in this band.'; const m = L.mouth, x = m.x - m.dx * 8, z = m.z - m.dz * 8; put(x, world.height(x, z) + 2.4, z, Math.atan2(m.dx, m.dz)); });
+    // outside the break in the dome, level with its lowest part, facing the temple's middle
+    mk('dev-lm-temple', 'Go to the domed temple', () => { const L = there('temple'); if (!L) return 'No domed temple in this band.'; const b = L.breach, x = L.x + b.nx * 24, z = L.z + b.nz * 24; put(x, b.y + 1.6, z, Math.atan2(-b.nx, -b.nz)); });
     $('dev-msg').before(row);
   }
   { // ---- testing tools for the currents (currents.js; the trial on the 2nd band): the switch, and the fish put by a weak current, a strong one, the bonus spring

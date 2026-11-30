@@ -17,7 +17,7 @@ export async function kelpLayout({ seeds = [1, 2, 3, 777, 4242], ref = '26b7785'
     fragments: w.react.fragments.map((f) => [f.x, f.z, f.yaw]), chance: [w.rand(), w.rand(), w.openSpot()], kelp: kelp ? w.pieces().filter((p) => p.name === 'giantKelp').length : 0 });
   // (worlds without the nursery only: the nursery's way was turned away from the rift after this commit, so in a first dive what is laid after it moved with it)
   for (const seed of seeds) for (const nursery of [false]) {
-    const a = was.build(seed, 0, { nursery }).world, b = now.build(seed, 0, { nursery }).world; K = b.keeperGround; const A = pick(a, true), B = pick(b, true);
+    const a = was.build(seed, 0, { nursery }).world, b = now.build(seed, 0, { nursery, landmarks: false }).world; /* (now without the domed temple of 30 Nov: what it moved is digest.mjs --leave monuments's) */ K = b.keeperGround; const A = pick(a, true), B = pick(b, true);
     const moved = Object.keys(A).filter((k) => k !== 'kelp' && v(A[k]) !== v(B[k]));
     out.push({ seed, nursery, moved, kelp: [A.kelp, B.kelp] }); a.dispose(); b.dispose();
   }
