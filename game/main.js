@@ -2033,6 +2033,12 @@ export async function start(saved = {}) {
     // in the spring's calm eye, by the cache, facing out the way the water leaves toward the rift
     mk('dev-cur-bonus', 'Go to the bonus area', () => { const no = there(); if (no) return no; const s = cur.plan.spring; if (!s) return 'No bonus spring here.';
       const ax = world.wrap(world.goal.x - s.x), az = world.wrap(world.goal.z - s.z), l = Math.hypot(ax, az) || 1; put(s.x - (ax / l) * 1.6, s.z - (az / l) * 1.6, Math.atan2(ax, az), 2.2); });
+    // (Currents 2) at the head of the band's best ride, facing down it; and 6 m short of where the straight way from the start to a place crosses
+    // moving water (strong water first, then the crossing that saves most against going round), facing that place
+    mk('dev-cur-ride', 'Go to a ride', () => { const no = there(); if (no) return no; const r = [...(cur.plan.rides || [])].sort((a, b) => a.t / a.still - b.t / b.still)[0]; if (!r) return 'No ride in this band.';
+      const c = cur.plan.list.find((q) => q.id === r.id), [ax, az] = c.pts[0], [bx, bz] = c.pts[Math.min(2, c.pts.length - 1)]; put(r.x, r.z, Math.atan2(bx - ax, bz - az)); });
+    mk('dev-cur-cross', 'Go to a crossing', () => { const no = there(); if (no) return no; const xs = (cur.plan.crossings || []).filter((q) => q.at && q.kind !== 'bonus' && q.save >= 20).sort((a, b) => (b.tier === 'strong') - (a.tier === 'strong') || Math.min(b.save, 999) - Math.min(a.save, 999)); const q = xs[0]; if (!q) return 'No crossing that saves 20 m here.';
+      const S0 = world.spawn, dx = world.wrap(q.x - S0.x), dz = world.wrap(q.z - S0.z), l = Math.hypot(dx, dz) || 1; put(q.at[0] - (dx / l) * 6, q.at[1] - (dz / l) * 6, Math.atan2(dx, dz)); });
     void sw; $('dev-msg').before(row);
   }
   { // ---- testing tools for the octopus's garden (garden.js): go there, and shells to have him move

@@ -1,5 +1,5 @@
 // The currents' checks alone (tools/currents_checks.mjs, in the page) and their pictures (the trial on the 2nd band; game/currents.js):
-//   node tools/currents_check.mjs [parts…] [--shots] [--sheet]   (under the lock, as every browser run). Parts: build carry strong gauge chase drift switch teach
+//   node tools/currents_check.mjs [parts…] [--shots] [--sheet]   (under the lock, as every browser run). Parts: build carry strong gauge chase drift layout eye ride cross switch teach
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { currentsChecks } from "./currents_checks.mjs";
 import { chromium } from 'playwright';

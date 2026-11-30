@@ -67,7 +67,7 @@ export async function currentsChecks(ev, check, only = null) {
       g.run.segs = n; g.run.debt.whole = n; g.run.longest = n; g.buildFish(n);
       let ax = g.world.wrap(sp.x - g.world.goal.x), az = g.world.wrap(sp.z - g.world.goal.z); const l = Math.hypot(ax, az); ax /= l; az /= l; const x = sp.x + ax * (sp.r1 + 3), z = sp.z + az * (sp.r1 + 3);
       T.put(x, g.world.height(x, z) + 3, z, Math.atan2(-ax, -az)); g.run.safe = 0;
-      const b = g.foes.bring(x + ax * 7, z + az * 7); b.wake = 0; b.cool = 0; let inStrong = 0, gave = 0, held = 0, inEye = 0; const trace = [];
+      const b = g.foes.bring(x + ax * 5, z + az * 5); b.wake = 0; b.cool = 0; let inStrong = 0, gave = 0, held = 0, inEye = 0; const trace = []; // (5 m behind the fish: Currents 2's wider eye puts the fish further in, and from 7 m back the biter lost it before it reached the ring)
       for (let t = 0; t < 10; t += 0.1) { g.run.safe = 0; g.run.harmony = 5; g.run.drive = 8; g.rig.tempo = 2.15; const dx = sp.x - g.rig.pos.x, dz = sp.z - g.rig.pos.z, d = Math.hypot(dx, dz) || 1;
         g.sim(0.1, d > 1.5 ? { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, sprint: true } : T.none()); if (d < sp.r0 - 1) inEye++;
         const w = f.at(b.pos.x, b.pos.z); if (w.tier === 'strong' && w.k > 0.6) inStrong++; gave = b.gaveUp || 0; held = b.balked || 0; if (Math.round(t * 10) % 10 === 0) trace.push([+Math.hypot(g.world.wrap(b.pos.x - sp.x), g.world.wrap(b.pos.z - sp.z)).toFixed(1), b.state]); }
@@ -85,6 +85,67 @@ export async function currentsChecks(ev, check, only = null) {
       out.lying = mine.filter((l) => l.mode === 'lie' || l.landed).length; return out; }, setup);
     check('loose discs in a current drift with it as they sink, never over the rift\'s edge, and lie where they land',
       s.moved > 2 && s.overRift === 0 && s.overRiftLater === 0, JSON.stringify(s));
+  }
+  // ---- Currents 2: the layout's second pass
+  if (want('layout')) {
+    s = await ev((setup) => { eval(setup); const C = window.__currents, p = C.cur.plan, x = (p.crossings || []).filter((q) => q.kind !== 'bonus');
+      return { form: p.form, proved: p.proved, zones: p.zones.real, withEye: p.zones.n, rides: (p.rides || []).map((r) => `${r.id} ${(r.t / r.still).toFixed(2)}`), cross: x.filter((q) => q.save >= 20).length, strongCross: x.filter((q) => q.tier === 'strong' && q.strongSave >= 20).length,
+        strong: p.list.filter((c) => c.tier === 'strong').map((c) => c.id), r0: p.spring?.r0, r1: p.spring?.r1 }; }, setup);
+    check('Currents 2: the 2nd band is laid in the full form, proved on the page\'s own grid before it is taken, cut into 5 to 7 zones (the bonus spring\'s eye left out), with a ride to the rift and a crossing from the start that saves 20 m against going round; the bonus spring\'s calm eye is wider (r0 8.5 m)',
+      s.form === 'full' && s.proved && s.zones >= 5 && s.zones <= 7 && s.rides.length >= 1 && s.cross >= 1 && s.r0 === 8.5, JSON.stringify(s));
+  }
+  if (want('eye')) {
+    // a long fish (26 segments, and one as long as the spring wants) goes into the calm eye with the oars and a sprint, to the cache, and is let be
+    // there 5 s: every joint of its body lies in the calm (under r0 - 1 from the middle), none out in the ring
+    s = await ev((setup) => { const g = window.__game, C = window.__currents, T = window.T; eval(setup); const sp = C.cur.plan.spring, out = { r0: sp.r0, calm: sp.r0 - 1 };
+      const tryEye = (segs) => { g.run.segs = segs; g.run.debt.whole = segs; g.run.longest = Math.max(g.run.longest, segs); g.buildFish(segs);
+        let ax = g.world.wrap(sp.x - g.world.goal.x), az = g.world.wrap(sp.z - g.world.goal.z); const l = Math.hypot(ax, az); ax /= l; az /= l; const x = sp.x + ax * (sp.r1 + 2), z = sp.z + az * (sp.r1 + 2);
+        T.put(x, g.world.height(x, z) + 3, z, Math.atan2(-ax, -az)); g.rig.speed = 0;
+        for (let t = 0; t < 14; t += 0.1) { g.run.harmony = 5; g.run.drive = 8; g.rig.tempo = 2.15; const dx = sp.x - g.rig.pos.x, dz = sp.z - g.rig.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 1) break; g.sim(0.1, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, sprint: true }); }
+        g.run.harmony = 0; g.run.drive = 0; g.rig.tempo = 1; g.sim(5, T.none());
+        const far = Math.max(...g.rig.joints.map((j) => Math.hypot(g.world.wrap(j.x - sp.x), g.world.wrap(j.z - sp.z)))), head = Math.hypot(g.world.wrap(g.rig.joints[0].x - sp.x), g.world.wrap(g.rig.joints[0].z - sp.z));
+        return { segs, length: +g.rig.length.toFixed(2), head: +head.toFixed(2), far: +far.toFixed(2) }; };
+      out.wants = tryEye(C.cur.plan.wants); out.long = tryEye(24); out.longer = tryEye(26); return out; }, setup);
+    check('Currents 2: the bonus spring\'s calm eye holds a long fish whole: one as long as the spring wants, and one of 24 segments, swum in to the cache with the oars and a sprint and let be 5 s, lie with every joint in the calm (its tail no longer hangs out into the ring)',
+      s.wants.far < s.calm && s.long.far < s.calm, JSON.stringify(s));
+  }
+  if (want('ride')) {
+    // the Workbench's "Go to a ride": at the head of the band's best ride; the fish swims the way the water goes (and, out of it, at the rift) at a plain
+    // swim: it gets to the rift quicker than a plain swim in still water from the same place
+    s = await ev((setup) => { const g = window.__game, C = window.__currents, T = window.T; eval(setup); window.__leaf?.show?.('work'); document.getElementById('dev-cur-ride').click(); g.setPaused(false); g.run.safe = 0;
+      const f = C.cur.plan.field, w = g.world, p0 = { x: g.rig.pos.x, z: g.rig.pos.z }, rift = () => w.rift.in(g.rig.pos.x, g.rig.pos.z) > -4 || Math.hypot(w.wrap(g.rig.pos.x - w.goal.x), w.wrap(g.rig.pos.z - w.goal.z)) < 20;
+      // the nearest point of the rift (or the keeper's ground) in still water, from the ride's head
+      let best = Infinity; for (let u = -w.rift.half; u <= w.rift.half; u += 1) { const x = w.rift.x + w.rift.tx * u, z = w.rift.z + w.rift.tz * u; best = Math.min(best, Math.hypot(w.wrap(x - p0.x), w.wrap(z - p0.z)) - Math.max(0, (w.rift.w?.(u) || 0)) - 4); }
+      best = Math.min(best, Math.hypot(w.wrap(w.goal.x - p0.x), w.wrap(w.goal.z - p0.z)) - 20);
+      let t = 0; for (; t < 40 && !rift(); t += 0.1) { const q = f.at(g.rig.pos.x, g.rig.pos.z); let dx, dz; if (q.k > 0.1) { dx = q.x / q.speed; dz = q.z / q.speed; } else { dx = w.wrap(w.goal.x - g.rig.pos.x); dz = w.wrap(w.goal.z - g.rig.pos.z); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
+        g.run.safe = 0; g.sim(0.1, { ...T.none(), dir: { x: dx, y: 0, z: dz } }); }
+      return { ride: C.cur.plan.rides?.[0]?.id, t: +t.toFixed(1), still: +(best / 3.3).toFixed(1), got: rift() }; }, setup);
+    check('Currents 2: a ride carries the fish to the rift quicker than swimming: from the Workbench\'s "Go to a ride", swimming the way the water goes, the rift is reached sooner than a plain swim in still water would reach it from there',
+      s.got && s.t < s.still, JSON.stringify(s));
+  }
+  if (want('cross')) {
+    // the strong reach (or the bonus spring's tail when the band has no reach): across its middle at a right angle, aiming at the point straight across.
+    // What the water does there: at a plain swim (any length) the fish is swept far down it; with the oars and a sprint it holds its line, at a dive's
+    // starting length (10 segments) as well as at the length it wants: crossing asks for speed, and length only for headway against it (the climb, below)
+    s = await ev((setup) => { const g = window.__game, C = window.__currents, T = window.T; eval(setup); const p = C.cur.plan, c = p.list.find((q) => q.id === 'reach') || p.list.find((q) => q.id === 'tail'), out = { id: c?.id, wants: p.wants };
+      if (!c) return out; const f = p.field, i = Math.floor(c.pts.length / 2), [ax, az] = c.pts[i - 1], [bx, bz] = c.pts[i], mx = (ax + bx) / 2, mz = (az + bz) / 2, w0 = f.at(mx, mz), ux = w0.x / w0.speed, uz = w0.z / w0.speed, nx = uz, nz = -ux, off = c.half + 5; // (the water's own way there)
+      const go = (segs, oars) => { g.run.segs = segs; g.run.debt.whole = segs; g.run.longest = Math.max(g.run.longest, segs); g.buildFish(segs); const x = mx + nx * off, z = mz + nz * off, tx = mx - nx * off, tz = mz - nz * off;
+        T.put(x, g.world.height(x, z) + 3, z, Math.atan2(-nx, -nz)); g.rig.speed = 0; let t = 0, most = 0; // most: the farthest down it the head was carried on the way (a plain swim gets across, far down, and then swims back up the bank)
+        for (; t < 10; t += 0.1) { most = Math.max(most, g.world.wrap(g.rig.pos.x - mx) * ux + g.world.wrap(g.rig.pos.z - mz) * uz); g.run.safe = 0; if (oars) { g.run.harmony = 5; g.run.drive = 8; g.rig.tempo = 2.15; } else { g.run.harmony = 0; g.run.drive = 0; g.rig.tempo = 1; }
+          const dx = g.world.wrap(tx - g.rig.pos.x), dz = g.world.wrap(tz - g.rig.pos.z), d = Math.hypot(dx, dz) || 1; if (d < 1.5) break; if ((g.world.wrap(g.rig.pos.x - mx) * nx + g.world.wrap(g.rig.pos.z - mz) * nz) < -off) break; g.sim(0.1, { ...T.none(), dir: { x: dx / d, y: 0, z: dz / d }, sprint: oars }); }
+        const down = g.world.wrap(g.rig.pos.x - mx) * ux + g.world.wrap(g.rig.pos.z - mz) * uz, across = -(g.world.wrap(g.rig.pos.x - mx) * nx + g.world.wrap(g.rig.pos.z - mz) * nz);
+        return { segs, oars, t: +t.toFixed(1), down: +Math.max(most, down).toFixed(1), across: +across.toFixed(1) }; };
+      out.plainLong = go(p.wants + 2, false); out.plainShort = go(10, false); out.oarsShort = go(10, true); out.oarsLong = go(p.wants + 2, true);
+      // and up it: from 4 m above its mouth, the oars and a sprint, 4 s against the water: the length it wants gains ground, 10 segments is carried down
+      // (steered straight up the water where the head is, each step; how far up it got is read off the current's own length, metres from its head)
+      const up = (segs) => { g.run.segs = segs; g.run.debt.whole = segs; g.buildFish(segs); const q0 = f.at(mx, mz), a0 = q0.along;
+        T.put(mx, g.world.height(mx, mz) + 3, mz, Math.atan2(-ux, -uz)); g.rig.speed = 0; let a1 = a0;
+        for (let t = 0; t < 4; t += 0.1) { g.run.safe = 0; g.run.harmony = 5; g.run.drive = 8; g.rig.tempo = 2.15; const q = f.at(g.rig.pos.x, g.rig.pos.z); if (q.c === c && q.k > 0.3) a1 = q.along;
+          const dx = q.c === c && q.speed > 0.5 ? -q.x / q.speed : -ux, dz = q.c === c && q.speed > 0.5 ? -q.z / q.speed : -uz; g.sim(0.1, { ...T.none(), dir: { x: dx, y: 0, z: dz }, sprint: true }); }
+        return +(a0 - a1).toFixed(1); };
+      out.climbLong = up(p.wants + 2); out.climbShort = up(10); g.run.harmony = 0; g.run.drive = 0; g.rig.tempo = 1; return out; }, setup);
+    check('Currents 2: across strong water (the strong reach): at a plain swim the fish is swept more than 15 m down it on the way, long or short; with the oars and a sprint it crosses nearly straight (under 6 m), at 10 segments too; up it, with the oars and a sprint, a body as long as it wants gains ground and one of 10 segments is carried back',
+      s.plainLong && s.plainLong.down > 15 && s.plainShort.down > 15 && s.oarsShort.down < 6 && s.oarsLong.down < 6 && s.climbLong > 0 && s.climbShort < 0, JSON.stringify(s));
   }
   if (want('switch')) {
     s = await ev((setup) => { const g = window.__game, C = window.__currents; eval(setup); const out = { on: !!C.cur }; window.__leaf?.show?.('work');
