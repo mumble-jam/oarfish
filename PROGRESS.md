@@ -1,3 +1,41 @@
+# Check of the Mason, the swap, the water's looks, the instruments and Currents 2 (branch `qa-swap`, from squid-play at 0e71f4a; the last full check was e63d5cc)
+
+The seven suites once each, failures sorted into the game's and the checks', then the failed suite again (none of them takes part filters; single checks were re-run alone in a page of their own first). Sheet: /home/claude/qa5-sheet.jpg (the stills looked at; nothing visible was changed).
+
+| suite | first run | after fixes |
+|---|---|---|
+| test_game | 168 pass, 7 fail, then stopped (tools/currents_fn.mjs did not parse) | 313 pass, 1 fail (about 27 min); that one, fixed, passed alone |
+| test_controls | 75 pass, 1 fail | 76 pass |
+| test_leaf | 36 pass | |
+| test_library | 25 pass, 2 fail | 27 pass |
+| test_boss | 48 pass, 8 fail | 57 pass |
+| test_teach | 11 pass, 1 fail (the nursery jar's shell count, known chance) | 12 pass |
+| test_title | 61 pass | |
+
+## Game faults (game/foes.js, 6ea0ddf)
+- [x] The 3rd band's hunters moved off the Keeper's basin kept a flat 8 m from the octopus's garden, so a home could land inside the garden's keep-clear for its kind (24 to 32 m): 6 of 60 worlds (octo3's 60-world check). Now the kind's own keep-clear.
+- [x] The two Tail-biters that keep by the cleaning station were moved anywhere in the home water when they lay in the basin's keep-clear, leaving the station with one hunter in 9 of 49 worlds (4242 among them; its promise is two). Now a station seat is moved round the station (15 to 26 m, no number drawn): 0 of 49. Only the 3rd band's `hunters` fingerprint changes.
+
+## Checks and tools brought in line (about 25)
+- tools/currents_fn.mjs (881fd43): a line comment swallowed the end of the zones' loop, so the module did not parse and test_game stopped at the 40-world proof. (The proof then passed as written.)
+- Fingerprints: every historical comparison in test_game (6) and mix_checks (1) goes through `tools/swap_fp.mjs` (band 1 without `keeper`, band 3 held to 1526e02); all pass. `mega_fn.mjs` layout: band 3 against 708b114 as at 1526e02, and today's 59 basin moves in 40 worlds each held to its rule. NB: against 1526e02 with `--leave basin` the 3rd band's `instances`, `solids` and (world 1) `shells` differ as well, not only the parts listed under The swap below.
+- The giant crab (test_game 3, test_boss 10): the dig begun from the middle of his ground (his leash is 17, not 13 K); the claws' test a ratio; the near eye under 0.4 with the other under 0.1; the slam set-ups 3.9 K (at 3.6 K the body counted as under him and he stomped); `ready()` clears his sinking and a stomp's leg; `home()` puts him down whole; a dash at a leg takes the run-in clearest of his other legs; the tail past his ground lies past his bait reach; the swim under him, the haul and a shed leg's settling given K times as long.
+- The Mason on band 1: the lap reads his `worldPos`; the garden and the library's brought octopus are counted without him; the library has 95 entries (masonkeeper).
+- test_controls: the 3rd band's keeper is `keeper`, not the Lamplighter. test_game: a young Tail-biter plays its own cornet (`youngbiter`).
+- tools/rate_keeper.mjs: `--segs n`, `--open f`.
+
+## The rammer against the giant (`node tools/rate_keeper.mjs --band 2 --fights --noblows --only rammer --seeds 31,4242,7,1,99`; measured, not changed)
+| openings (times KEEPER_FIGHT's) | 16 segments | 10 segments |
+|---|---|---|
+| 1.183 (shipped: √1.4) | 3 of 5 (dead in 2; 37 to 64 s) | 0 of 5 (dead in all, 30 to 50 s) |
+| 1.0 (his old size's) | 3 of 5 | |
+| 0.92 | 2 of 5 | |
+| 0.85 | 1 of 5 | |
+Seeds 31, 4242, 7 alone: 2 of 3 at the shipped value (the builder saw 3 of 3). For about 1 win in 3 at 16 segments the openings would be about 0.9 of KEEPER_FIGHT's (take them out of the √k scaling in `TIMES`, slam.stuck, the rests, stomp.stuck, belly.down, leg.stagger/torn/wrapped/stumble, haul.down, bait.feed, and multiply by about 0.9). Five worlds; one fight more or less moves it a fifth. For the owner.
+
+## Stills (/home/claude/qa5-sheet.jpg)
+Band 1, worlds 4242, 7, 31: the Mason in his jar in his den by the rift, his stone 27 to 31 m off; band 3: the basin and the giant in three worlds (in Node, 60 worlds: no basin column or fragment within 8.9 m of the rift's line or nearer than 2.1 m to a solid, nothing of the band's stonework inside one); band 2 with currents in each of the four looks; band 4 at its start and its rift. Nothing plainly broken. From above, the 1st and 3rd bands' overhead stills are murky in the fog (as the swap's sheet said).
+
 # Currents 2: the 2nd band's layout, second pass (branch `currents2`, from squid-play at 4742219): progress
 
 The owner's green light of 29 Nov 23:25 (queue: Currents 2). The trial's weakness, from its own report: two to four zones a world, and the fish goes back up beside a current, never against it. Sheet: /home/claude/currents2-sheet.jpg (six worlds, each beside the trial's plan, and three stills).
