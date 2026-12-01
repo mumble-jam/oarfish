@@ -129,6 +129,18 @@ await ev(() => { window.__hold = true; const g = window.__game;
     return out; });
   check('a closed rift is covered by its shoal, its fish drawn, in the band\'s own copy and in the next one (bands 1 and 2)', s.length === 4 && s.every((b) => b.look === 'shoal' && b.shut && b.shown && Math.abs(b.at - b.want) < 1 && b.px > 1500), JSON.stringify(s)); }
 
+// ---- 7c. the 2nd band's bonus spring (currentsfx.js: its ring of stones, beam and glow) is drawn where the spring is in the copy of the band the
+// fish is in (qa10, 1 Dec: laid in the band's own copy only, it was a band away from a fish in the next copy, which tools/copy_probe.mjs found)
+{ const s = await ev(() => { const g = window.__game, T = window.T, out = []; T.calm(4242, 14); g.enterFloor(1, false); g.run.safe = 1e9; T.idle(0.3);
+    const C = window.__currents?.cur, c = C?.fx?.cache; if (!c) return { none: true, on: window.__currents?.switch?.on };
+    for (const [sx, sz] of [[0, 0], [1, 0], [0, 1], [-1, -1]]) { const W = g.world.size; T.put(c.x + 9 + sx * W, g.world.drawn(c.x + 9, c.z) + 3, c.z + sz * W, -Math.PI / 2); T.idle(0.3);
+      const f = g.rig.joints[0], beam = c.group.children.find((o) => o.isMesh && o.geometry.type === 'PlaneGeometry'), at = beam.getWorldPosition(new g.THREE.Vector3());
+      let shown = true; for (let o = beam; o; o = o.parent) if (!o.visible) shown = false;
+      const wx = c.x + W * Math.round((f.x - c.x) / W), wz = c.z + W * Math.round((f.z - c.z) / W); // the spring in the fish's copy
+      out.push({ sx, sz, shown, off: +Math.hypot(at.x - wx, at.z - wz).toFixed(2), near: +Math.hypot(at.x - f.x, at.z - f.z).toFixed(1) }); }
+    return { out }; });
+  check('the 2nd band\'s bonus spring (its stones, beam and glow) is drawn at the spring in the copy of the band the fish is in, home and next copies', !s.none && s.out.every((o) => o.shown && o.off < 0.5 && o.near < 15), JSON.stringify(s)); }
+
 // ---- 8. the rift opens when its keeper falls, and the fish goes down a band
 { const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 1e9; T.idle(0.3); const w = g.world.goal, r = g.world.rift;
     g.guard.debug.fall(); T.put(w.x, r.y + 3, w.z, 0); T.idle(4.5); const open = g.guard.seal.state.gone;

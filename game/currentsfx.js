@@ -119,15 +119,18 @@ export function createCurrentsFx(scene, world, plan, hooks = {}) {
   let shownLook = waterLook.look; fadeOf[shownLook] = 1; lookOf(shownLook); // (the first frame shows the chosen look at once: a band is not faded in)
   // ---- the cache in the bonus spring's eye: a ring of pale stones, a beam of warm light over it that is seen from afar, a soft glow
   const cache = plan.spring ? { x: plan.spring.x, z: plan.spring.z, opened: false } : null;
+  // (its stones, beam and glow hang on a group of their own that update() moves to the copy of the band the fish is in, as the world's single
+  // things are moved: laid in the band's own copy, they were drawn a band away whenever the fish was in the next copy. qa10, 1 Dec)
+  const springG = cache ? new THREE.Group() : null; if (springG) { springG.name = 'spring'; group.add(springG); if (cache) cache.group = springG; }
   if (cache) {
     const y = world.drawn(cache.x, cache.z), C = CURFX.cache, stone = keep(new THREE.MeshLambertMaterial({ color: '#d9d2bd', flatShading: true }));
     const rock = keep(new THREE.DodecahedronGeometry(0.5, 0));
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2, m = new THREE.Mesh(rock, stone); m.position.set(cache.x + Math.sin(a) * 1.9, y + 0.15, cache.z + Math.cos(a) * 1.9); m.scale.set(1, 0.55 + 0.35 * ((i * 7) % 3) / 2, 1); m.rotation.y = a * 3; group.add(m); }
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2, m = new THREE.Mesh(rock, stone); m.position.set(cache.x + Math.sin(a) * 1.9, y + 0.15, cache.z + Math.cos(a) * 1.9); m.scale.set(1, 0.55 + 0.35 * ((i * 7) % 3) / 2, 1); m.rotation.y = a * 3; springG.add(m); }
     const bm = keep(new THREE.MeshBasicMaterial({ map: keep(beamTexture()), color: '#ffe2a6', transparent: true, opacity: C.beamAlpha, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
     const plane = keep(new THREE.PlaneGeometry(C.beam[0], C.beam[1]));
-    for (const r of [0, Math.PI / 2]) { const b = new THREE.Mesh(plane, bm); b.position.set(cache.x, y + C.beam[1] / 2, cache.z); b.rotation.y = r; b.renderOrder = 4; group.add(b); }
+    for (const r of [0, Math.PI / 2]) { const b = new THREE.Mesh(plane, bm); b.position.set(cache.x, y + C.beam[1] / 2, cache.z); b.rotation.y = r; b.renderOrder = 4; springG.add(b); }
     const glow = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: keep(glowTexture()), color: '#ffd98a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })));
-    glow.scale.setScalar(C.glow); glow.position.set(cache.x, y + 1.2, cache.z); group.add(glow); cache.glow = glow; cache.y = y;
+    glow.scale.setScalar(C.glow); glow.position.set(cache.x, y + 1.2, cache.z); springG.add(glow); cache.glow = glow; cache.y = y;
     if (hooks.dropShell && hooks.shellType) { cache.shell = hooks.shellType(); if (cache.shell) hooks.dropShell(cache.x, cache.z, cache.shell); }
     if (hooks.burst) hooks.burst(cache.x, y + 1.4, cache.z, C.discs);
   }
@@ -165,6 +168,7 @@ export function createCurrentsFx(scene, world, plan, hooks = {}) {
       s.gain.gain.setTargetAtTime(v, T, 0.25); s.bp.frequency.setTargetAtTime(P.hz, T, 0.4); s.bp.Q.setTargetAtTime(P.q, T, 0.4); s.rum.gain.setTargetAtTime(strong ? CURFX.sound.rumble : 0.04, T, 0.4);
       if (s.pan.pan) { const sp = Math.hypot(lastNear.wx, lastNear.wz) || 1; right.set(1, 0, 0).applyQuaternion(camera.quaternion); right.y = 0; right.normalize(); // the way the water runs across the view: right or left
         s.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, ((lastNear.wx * right.x + lastNear.wz * right.z) / sp) * CURFX.sound.pan)), T, 0.3); } }
+    if (springG) { const size = world.size; springG.position.set(size * Math.round((head.x - cache.x) / size), 0, size * Math.round((head.z - cache.z) / size)); } // the copy the fish is in
     if (cache?.glow) { cache.glow.material.opacity = 0.45 + 0.2 * Math.sin(time * 2.1); }
   }
   function dispose() {
