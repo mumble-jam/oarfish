@@ -121,6 +121,7 @@ if (MODE === 'full') {
   for (let b = 0; b < 5 && part('read'); b++) {
     await ev((b) => { const g = window.__game; g.startRun(4242); window.W.calm(); if (b) g.enterFloor(b, false); window.W.calm(); g.sim(0.6, window.W.none()); g.run.time = 12.5; }, b);
     for (const D of [15, 25]) for (const st of [...Object.keys(STATES), ...VARIANTS.map((v) => `v-${v.name}`)]) {
+      if (st === 'off') await ev((D) => { window.W.view(D, 0.34); window.W.view(D, 0.34); }, D); // (the camera settled first: the first view after a band's start framed it differently, and every state is then taken from the same place)
       const on = st, V = VARIANTS.find((v) => `v-${v.name}` === st);
       if (V) { await tune({ ...Object.fromEntries(Object.keys(base.bands[0]).filter((k) => typeof base.bands[0][k] === 'number').map((k) => [k, base.bands.map((x) => x[k])])), edge: base.rim.edge, albedo: base.rim.albedo, hold: base.rim.hold ?? 0, fish: base.rim.fish ?? 1, hunters: base.rim.hunters ?? 1, white: base.rim.white, warm: base.rim.warm, ...V.tune }); await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1 }); }
       else { await tune({ ...Object.fromEntries(['rim', 'sky', 'bed'].map((k) => [k, base.bands.map((x) => x[k])])), edge: base.rim.edge, albedo: base.rim.albedo, hold: base.rim.hold ?? 0, fish: base.rim.fish ?? 1, hunters: base.rim.hunters ?? 1, white: base.rim.white, warm: base.rim.warm }); await setWl(...STATES[st]); }
@@ -195,22 +196,23 @@ if (MODE === 'full') {
       const ok = await ev(([who, b]) => { const g = window.__game, f = window.W.fish().group; g.startRun(4242); window.W.calm(); if (b) g.enterFloor(b, false); window.W.calm(); g.sim(0.6, window.W.none()); g.run.time = 12.5;
         if (who === 'fish') { window.W.view(4.5, 0.3); return true; }
         const h = g.rig.joints[0];
-        if (who === 'biter' || who === 'humboldt') { const L = g.foes.biters.filter((x) => x.mesh && (who === 'humboldt' ? (x.look || x.grade) === 'humboldt' : (x.look || x.grade) !== 'young' && (x.look || x.grade) !== 'humboldt'));
+        if (who === 'biter' || who === 'humboldt') { const L = g.foes.biters.filter((x) => x.mesh && (who === 'humboldt' ? (x.grade?.look || x.look) === 'humboldt' : (x.grade?.look || x.look) === 'biter'));
           if (!L.length) return false; const n = who === 'humboldt' ? Math.min(4, L.length) : 1;
           L.slice(0, n).forEach((B, i) => { B.mesh.visible = true; B.mesh.position.set(h.x + (i % 2 ? 1.6 : -1.2) * Math.min(i, 1), h.y + (i - 1.5) * 0.5 * (n > 1), h.z + i * 1.4 - 1.5 * (n > 1)); B.mesh.updateMatrixWorld(true); });
-          f.visible = false; window.W.view(who === 'humboldt' ? 9 : 6, 0.3); return L.slice(0, n).map((B) => B.look || B.grade); }
-        if (who === 'crab') { const G = g.guard; if (!G?.mesh) return false; const c = G.mesh.getWorldPosition(new g.THREE.Vector3()), a = 0.9, ux = Math.sin(a), uz = Math.cos(a);
-          g.rig.reset(new g.THREE.Vector3(c.x + ux * 9, g.world.height(c.x + ux * 9, c.z + uz * 9) + 3, c.z + uz * 9), Math.atan2(-ux, -uz)); g.sim(0.3, window.W.none()); g.cam.yaw = Math.atan2(ux, uz); f.visible = false; window.W.view(9, 0.3, Math.atan2(ux, uz)); return G.kind; }
+          f.visible = false; window.W.view(who === 'humboldt' ? 9 : 6, 0.3); window.W.view(who === 'humboldt' ? 9 : 6, 0.3); return L.slice(0, n).map((B) => B.grade?.look || B.look); }
+        if (who === 'crab') { const G = g.guard; if (!G?.mesh) return false; const c = G.mesh.getWorldPosition(new g.THREE.Vector3()), a = (G.yaw ?? 0) + 0.5, ux = Math.sin(a), uz = Math.cos(a);
+          g.rig.reset(new g.THREE.Vector3(c.x + ux * 6, g.world.height(c.x + ux * 6, c.z + uz * 6) + 3.5, c.z + uz * 6), Math.atan2(-ux, -uz)); g.sim(0.3, window.W.none()); g.cam.yaw = Math.atan2(ux, uz); window.W.view(12, 0.25, Math.atan2(ux, uz)); window.W.view(12, 0.25, Math.atan2(ux, uz)); return G.kind; }
         return false; }, [who, b]);
       console.log('close', who, JSON.stringify(ok));
-      for (const k of [0, 1, 1.5]) { await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: k }); await ev(() => { window.W.render(); }); await save(`close-${who}-rim${k}`, await ev(() => window.W.shot())); }
-      await setWl(false); await save(`close-${who}-off`, await ev(() => window.W.shot()));
+      const shoot = () => ev((hide) => { const f = window.W.fish().group, was = f.visible; if (hide) f.visible = false; const s = window.W.shot(); f.visible = was; return s; }, who !== 'fish'); // (the fish hidden for the others, as the readability stills do)
+      for (const k of [0, 1, 1.5]) { await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: k }); await save(`close-${who}-rim${k}`, await shoot()); }
+      await setWl(false); await save(`close-${who}-off`, await shoot());
       await ev(() => { window.W.fish().group.visible = true; });
     }
     // the temple, its shaft switched off: outside the break and inside it, light off (as shipped) and on
     const tp = await ev(() => { const g = window.__game; g.startRun(4242); window.W.calm(); g.sim(0.4, window.W.none()); const L = g.world.landmark; if (!L?.breach) return null; const b = L.breach; return { x: L.x, z: L.z, nx: b.nx, nz: b.nz, y: Math.min(b.y + 1.5, g.world.ceiling - 2.2), floorY: L.floorY, shaft: !!L.shaft }; });
     console.log('temple', JSON.stringify(tp));
-    if (tp) for (const [v, r, y, D, p] of [['outside', 24, tp.y, 14, 0.15], ['inside', 3, tp.floorY + 4.5, 7, -0.05]]) {
+    if (tp) for (const [v, r, y, D, p] of [['outside', 17, tp.y, 8, 0.12], ['inside', 3, tp.floorY + 4.5, 7, -0.05]]) {
       await ev(([tp, v, r, y, D, p]) => { const g = window.__game, x = tp.x + tp.nx * r, z = tp.z + tp.nz * r, head = v === 'outside' ? Math.atan2(-tp.nx, -tp.nz) : Math.atan2(tp.nx, tp.nz);
         g.rig.reset(new g.THREE.Vector3(x, y, z), head); g.sim(0.3, window.W.none()); g.cam.yaw = head + Math.PI; window.W.view(D, p, head + Math.PI); }, [tp, v, r, y, D, p]);
       await setWl(false); await save(`temple-${v}-off`, await ev(() => window.W.shot())); await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1 }); await save(`temple-${v}-on`, await ev(() => window.W.shot()));

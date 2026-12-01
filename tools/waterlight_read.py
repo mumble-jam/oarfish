@@ -78,6 +78,11 @@ for b in range(1, 6):
             rows.append({'band': b, 'thing': what, 'at': Dm, 'off': round(o[0], 2), 'norim': round(r0[0], 2) if r0 else None, 'on': round(r1[0], 2), 'changeNoRim': round(c0) if c0 is not None else None, 'change': round(c1, 1), 'Loff': round(o[1], 1), 'Lon': round(r1[1], 1)})
             if c1 < -3: worse.append(rows[-1])
             print(f'| {b} | {what} | {Dm} m | {o[0]:.1f} | {r0[0] if r0 else float("nan"):.1f} | {c0 if c0 is not None else float("nan"):+.0f}% | {r1[0]:.1f} | {c1:+.1f}% |')
+dd = {}
+for r in J.get('read', []):
+    if 'dist' in r and not r.get('rift'): dd.setdefault((r['band'], r['D']), []).append(r['dist'])
+spread = max((max(v) - min(v) for v in dd.values()), default=0)
+print(f'  the camera the same distance from the head in every state (largest spread {spread:.2f} m)'); out['camSpread'] = round(spread, 2)
 print('  with the rim, harder to see than off by more than 3%:', json.dumps(worse) if worse else 'none')
 import glob, re
 vs = sorted({re.match(r'.*-(v-[^-]+)-a\.png$', x).group(1) for x in glob.glob(os.path.join(D, 'full', 'read-b*-v-*-a.png'))})
