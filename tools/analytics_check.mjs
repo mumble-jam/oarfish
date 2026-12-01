@@ -236,7 +236,7 @@ for (const [name, use] of [['null', () => Promise.resolve(null)], ['undefined (n
 }
 // ======================================================================== 7. frame time: per band, per set of look switches, in a fixed histogram
 {
-  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame(); const look = { wl: 0, wlc: 1, wll: 1, wlf: 1, wls: 1, wlr: 1, water: 'streaks', rings: 'today', seal: 'shoal', light: 0 };
+  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame(); const look = { wl: 0, wlc: 1, wll: 1, wlf: 1, wls: 1, wlr: 1, wlp: 1, water: 'streaks', rings: 'today', seal: 'shoal', light: 0 };
   Object.assign(G.ctx, { looks: () => ({ ...look }), screen: () => ({ w: 2880, h: 1640, dpr: 2, pr: 2 }), gpu: () => 'ANGLE (Apple, Apple M2, OpenGL 4.1)' });
   const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(G.ctx); await flush(10);
   ana.dive(77); ana.band(0);
@@ -257,6 +257,10 @@ for (const [name, use] of [['null', () => Promise.resolve(null)], ['undefined (n
   ana.dive(78); ana.band(0); look.wl = 1; feed(16.7, 120); look.wlr = 0.5; feed(16.7, 15); feed(16.7, 120); look.wls = 0; feed(16.7, 15); feed(16.7, 120); ana.died(); await flush(20);
   const d78 = [...F.docs.values()].find((x) => x.seed === 78), r78 = d78?.bands[0].ft || [];
   check('the switch list has the water light\'s Sky and bed light (wls) and Rim light (wlr) dials: each moved starts a run of its own, kept with its value', r78.length === 3 && r78[0].looks.wlr === 1 && r78[0].looks.wls === 1 && r78[1].looks.wlr === 0.5 && r78[1].looks.wls === 1 && r78[2].looks.wls === 0, JSON.stringify(r78.map((f) => [f.looks.wls, f.looks.wlr, f.n])));
+  // the third dial of the second batch, Lures and lamps (`wlp`): a dial moved starts a run of its own
+  ana.dive(79); ana.band(2); look.wl = 1; look.wls = 1; look.wlr = 1; feed(16.7, 120); look.wlp = 0; feed(16.7, 15); feed(16.7, 120); look.wlp = 1.5; feed(16.7, 15); feed(16.7, 120); ana.died(); await flush(20);
+  const d79 = [...F.docs.values()].find((x) => x.seed === 79), r79 = d79?.bands[0].ft || [];
+  check('the switch list has the water light\'s Lures and lamps dial (wlp): each move starts a run of its own, kept with its value', r79.length === 3 && r79[0].looks.wlp === 1 && r79[1].looks.wlp === 0 && r79[2].looks.wlp === 1.5, JSON.stringify(r79.map((f) => [f.looks.wlp, f.n])));
   check('the graphics card as the browser names it, once on the dive', d?.gpu === 'ANGLE (Apple, Apple M2, OpenGL 4.1)', String(d?.gpu));
   // no ctx.looks / screen / gpu (an older game): frames still counted, in one run with no looks; no card
   { const c2 = fakeClock(), F2 = fakeDb(c2), G2 = fakeGame(); const a2 = createAnalytics({ use: () => Promise.resolve(F2.db), now: c2.now, store: memStore(), timers: c2.timers_ }); a2.attach(G2.ctx); await flush(10);

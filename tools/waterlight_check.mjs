@@ -10,7 +10,8 @@
 //        each band's wide view on with the Sky and bed light dial at 0 and at 1 ('skybed'); which materials carry the rim ('rimset': every creature's,
 //        no stone, plant or bed); close-ups of the fish, a Tail-biter, the Humboldt pack and the Keeper crab with the rim at 0, 1 and 1.5 and the
 //        temple without its shaft ('close'); the two new dials live and kept.
-//        WL_PARTS=read,skybed,... runs only those parts of `full` (entry bands read skybed rimset close flash live library front);
+//        Lures and lamps: on bands 3 to 5 an angler beside the head, the fish and a hunter at 15 and 25 m, off / on with the dial at 0 / at 1 ('lamps').
+//        WL_PARTS=read,skybed,... runs only those parts of `full` (entry bands read lamps skybed rimset close flash live library front);
 //        WL_TUNE='{"rim":[..5 bands],"sky":[..],"bed":[..]}' sets WLIGHT.bands' numbers in the page first (for tuning; nothing is kept).
 // Writes PNGs and <mode>.json under --out; `python3 tools/waterlight_read.py <out>` compares and measures.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
@@ -153,6 +154,32 @@ if (MODE === 'full') {
     }
   }
 
+  // ---- lures and lamps (the second batch's last item): bands 3 to 5, an angler put 3.5 m beside the head (its lure lit), the fish and a grown hunter at
+  // 15 and 25 m, three ways: light off ('loff'), on with the Lures and lamps dial at 0 ('lamp0'), on as tuned ('lamp1'). Nothing stepped but the dive's
+  // clock (the lamps fade in on it): the angler does not strike. Written as read-b<band>-<fish|biter>-<D>-<state>-a/-b, read by waterlight_read.py §6
+  if (part('lamps')) for (const b of [2, 3, 4]) {
+    await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1, lamp: 1 });
+    const placed = await ev((b) => { const g = window.__game; g.startRun(4242); window.W.calm(); if (b) g.enterFloor(b, false); window.W.calm(); g.sim(0.6, window.W.none()); g.run.time = 12.5;
+      const A = (g.foes.anglers || [])[0]; if (!A) return null; const h = g.rig.joints[0], yaw = g.rig.yaw ?? 0, ux = Math.cos(yaw), uz = -Math.sin(yaw);
+      A.alive = true; A.state = 'lurk'; A.group.visible = true; A.home.set(h.x + ux * 3.5, h.y + 1.2, h.z + uz * 3.5); A.pos.copy(A.home); A.group.position.copy(A.home); A.group.updateMatrixWorld(true);
+      window.__lampTick = (s) => { for (let t = 0; t < s; t += 1 / 60) { g.run.time += 1 / 60; window.W.render(); } }; window.__lampTick(1); return { d: +A.home.distanceTo(h).toFixed(2) }; }, b);
+    if (!placed) continue;
+    for (const D of [15, 25]) for (const st of ['loff', 'lamp0', 'lamp1']) {
+      if (st === 'loff') await ev((D) => { window.W.view(D, 0.34); window.W.view(D, 0.34); }, D);
+      await setWl(st !== 'loff', { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1, lamp: st === 'lamp0' ? 0 : 1 }); await ev(() => window.__lampTick(0.7));
+      const dist = await ev((D) => window.W.view(D, 0.34), D);
+      await save(`read-b${b + 1}-fish-${D}-${st}-a`, await ev(() => window.W.shot()));
+      await save(`read-b${b + 1}-fish-${D}-${st}-b`, await ev(() => { const f = window.W.fish().group, was = f.visible; f.visible = false; const s = window.W.shot(); f.visible = was; return s; }));
+      const hb = await ev(() => { const g = window.__game, B = g.foes.biters.find((x) => (x.look || x.grade) !== 'young' && x.mesh) || g.foes.biters.find((x) => x.mesh); if (!B) return null;
+        const f = window.W.fish().group; f.visible = false; const h = g.rig.joints[0]; B.mesh.visible = true; B.mesh.position.set(h.x, h.y, h.z); B.mesh.updateMatrixWorld(true);
+        const a = window.W.shot(); B.mesh.visible = false; const c = window.W.shot(); f.visible = true; return { a, c, grade: B.grade?.look || B.look || '' }; });
+      if (hb) { await save(`read-b${b + 1}-biter-${D}-${st}-a`, hb.a); await save(`read-b${b + 1}-biter-${D}-${st}-b`, hb.c); }
+      const lit = await ev(() => window.__game.wlight.lamps.lit.map((l) => `${l.kind}:${l.d}:${l.fade}`));
+      result.read.push({ band: b + 1, D, on: st, dist, biter: hb ? hb.grade : null, angler: placed.d, lit }); console.log('lamps', b + 1, D, st, dist, JSON.stringify(lit));
+    }
+  }
+  await setWl(true, { caus: 1, loss: 1, fog: 1, sky: 1, rim: 1, lamp: 1 });
+
   // ---- second batch: the Sky and bed light dial at 0 and 1, each band's wide view (and the fish close up on the 1st band), the rest as tuned
   if (part('skybed')) for (let b = 0; b < 5; b++) {
     await ev((b) => { const g = window.__game; g.startRun(4242); window.W.calm(); if (b) g.enterFloor(b, false); window.W.calm(); g.sim(0.6, window.W.none()); g.run.time = 12.5; }, b);
@@ -247,6 +274,12 @@ if (MODE === 'full') {
   check('the Workbench switch changes live, no reload: "Water light: on" → "off" changes the picture and the state, and is kept', live.a.on && live.a.text === 'Water light: on' && !live.c.on && live.c.text === 'Water light: off' && diff && JSON.parse(live.c.kept).on === false && live.c.dialsHidden === true, JSON.stringify({ a: live.a.text, c: live.c.text, diff, kept: live.c.kept }));
   check('switched on again; the Caustics dial set to 0.5 takes at once and is kept; the dials sit right after the switch, under "Measure and show"', live.d.on && live.d.dialsHidden === false && live.e.caus === 0.5 && JSON.parse(live.e.kept).caus === 0.5 && live.dialsAfter === 'dev-wlight' && live.home === 'show', JSON.stringify({ e: live.e, home: live.home, after: live.dialsAfter, labels: live.labels }));
   result.live = { labels: live.labels, home: live.home };
+  // the third dial of the second batch: Lures and lamps, 0 to 1.5, live (on band 4, the four lights' colour halved at 0.5) and kept
+  const live3 = await ev(() => { const g = window.__game, U = g.wlight.uniforms, dial = document.getElementById('dev-wlight-lamp'); if (!dial) return null; g.enterFloor(3, false); window.W.calm(); g.sim(1.5, window.W.none());
+    const sum = () => { window.W.render(); let s = 0; for (const c of U.uWlLampC.value) s += c.x + c.y + c.z; return s; };
+    const before = sum(); dial.value = '0.5'; dial.dispatchEvent(new Event('input', { bubbles: true })); const half = sum(); const out = { label: dial.parentElement.querySelector('label')?.textContent, min: dial.min, max: dial.max, state: g.wlight.state.lamp, kept: JSON.parse(localStorage.getItem('oarfish.wlight')).lamp, before: +before.toFixed(4), half: +half.toFixed(4) };
+    dial.value = '1'; dial.dispatchEvent(new Event('input', { bubbles: true })); window.W.render(); return out; });
+  check('the Lures and lamps dial: "Lures and lamps", 0 to 1.5, takes at once (0.5: the lights\' colour halved, band 4) and is kept', live3 && live3.label === 'Lures and lamps' && live3.min === '0' && live3.max === '1.5' && live3.state === 0.5 && live3.kept === 0.5 && live3.before > 0 && Math.abs(live3.half - live3.before / 2) < 1e-3, JSON.stringify(live3));
   // the two new dials: Sky and bed light, Rim light; each takes at once (its uniform, the picture where a creature is) and is kept
   const live2 = await ev(() => { const g = window.__game, U = g.wlight.uniforms, out = {};
     for (const [k, u] of [['sky', 'uWlSky'], ['rim', 'uWlRim']]) { const dial = document.getElementById(`dev-wlight-${k}`); if (!dial) { out[k] = null; continue; }
@@ -254,8 +287,8 @@ if (MODE === 'full') {
       out[k] = { label: dial.parentElement.querySelector('label')?.textContent, min: dial.min, max: dial.max, state: g.wlight.state[k], kept: JSON.parse(localStorage.getItem('oarfish.wlight'))[k], before: +before.toFixed(4), half: +half.toFixed(4) };
       dial.value = '1'; dial.dispatchEvent(new Event('input', { bubbles: true })); window.W.render(); }
     return out; });
-  check('the two new dials sit under the others, "Sky and bed light" and "Rim light", 0 to 1.5, each takes at once (0.5: its light halved) and is kept',
-    JSON.stringify(live.labels) === JSON.stringify(['Caustics', 'Colour loss', 'Fog gradient', 'Sky and bed light', 'Rim light']) && ['sky', 'rim'].every((k) => live2[k] && live2[k].min === '0' && live2[k].max === '1.5' && live2[k].state === 0.5 && live2[k].kept === 0.5 && live2[k].before > 0 && Math.abs(live2[k].half - live2[k].before / 2) < 1e-3),
+  check('the dials sit under the switch: "Caustics", "Colour loss", "Fog gradient", "Sky and bed light", "Rim light", "Lures and lamps"; the second batch\'s two, "Sky and bed light" and "Rim light", 0 to 1.5, each takes at once (0.5: its light halved) and is kept',
+    JSON.stringify(live.labels) === JSON.stringify(['Caustics', 'Colour loss', 'Fog gradient', 'Sky and bed light', 'Rim light', 'Lures and lamps']) && ['sky', 'rim'].every((k) => live2[k] && live2[k].min === '0' && live2[k].max === '1.5' && live2[k].state === 0.5 && live2[k].kept === 0.5 && live2[k].before > 0 && Math.abs(live2[k].half - live2[k].before / 2) < 1e-3),
     JSON.stringify({ labels: live.labels, live2 }));
   }
 

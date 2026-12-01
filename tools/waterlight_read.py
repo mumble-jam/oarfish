@@ -8,6 +8,7 @@
 #    Second batch: the fish and the Tail-biter three ways, off / on with the rim at 0 (norim) / on as tuned (on).
 # 5. Sky and bed light: does it flatten the facets? Each band's wide view (and the fish close up and from under, band 1) on with the dial at 0 and 1:
 #    the steps in L* between neighbouring pixels (the facets' edges: steps of 1.5 L* or more), their mean and how many, and the spread of L*.
+# 6. Lures and lamps: the fish and a grown hunter with an angler beside the head, bands 3 to 5, off / on dial 0 / on dial 1.
 # 4. The caustics moving: tools/flash_count.py on the 90 frames, and the largest frame-to-frame change of a 4 by 4 block's relative luminance.
 import sys, os, json, subprocess
 import numpy as np
@@ -137,4 +138,18 @@ for f in ('flash', 'flash2'):
         prev = Y
     print(f'  {f}: largest frame-to-frame change of a 4x4 block {most:.3f} (relative luminance); flash_count: {r}')
     out['flash'][f] = {'step': round(most, 3), 'count': r}
+print('\n## 6. Lures and lamps: bands 3 to 5, an angler beside the head; the fish and a grown hunter, light off / on with the Lures and lamps dial at 0 / at 1')
+print('| band | thing | at | dE off | dE on, dial 0 | change | dE on, dial 1 | change |'); print('|---|---|---|---|---|---|---|---|')
+out['lamps'] = []; lworse = []
+for b in (3, 4, 5):
+    for what in ('fish', 'biter'):
+        for Dm in (15, 25):
+            o, z, l = thing(b, what, Dm, 'loff'), thing(b, what, Dm, 'lamp0'), thing(b, what, Dm, 'lamp1')
+            if not o or not l: continue
+            cz = (z[0] - o[0]) / o[0] * 100 if z and o[0] else 0; cl = (l[0] - o[0]) / o[0] * 100 if o[0] else 0
+            row = {'band': b, 'thing': what, 'at': Dm, 'off': round(o[0], 2), 'dial0': round(z[0], 2) if z else None, 'dial1': round(l[0], 2), 'change0': round(cz, 1), 'change1': round(cl, 1)}
+            out['lamps'].append(row)
+            if cl < -3 or cz < -3: lworse.append(row)
+            print(f'| {b} | {what} | {Dm} m | {o[0]:.1f} | {z[0] if z else float("nan"):.1f} | {cz:+.1f}% | {l[0]:.1f} | {cl:+.1f}% |')
+print('  harder to see than light off by more than 3%:', json.dumps(lworse) if lworse else 'none'); out['lampsWorse'] = lworse
 json.dump(out, open(os.path.join(D, 'read.json'), 'w'), indent=1)
