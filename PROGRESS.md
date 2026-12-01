@@ -1,3 +1,53 @@
+# Water light, second batch, last item: lures and lamps light what is near them (branch `light3`, from squid-play at 7f1103c)
+
+What glows on bands 3 to 5 lights its surroundings: an angler's lure (warm), a lanternfish / ghost fish swarm (one cold light at its middle), the lantern flowers and the lamps grown on the old plinths (cold, weak, small), the Keeper crab's eyes (weak). Four point lights as uniforms inside the water light's one patch, the nearest four chosen each frame, each fading over half a second. Dial `Lures and lamps`. Sheet: /home/claude/light3-sheet.jpg.
+
+## Done
+- [x] `game/waterlight.js`: `WLIGHT.lamps`, the uniforms `uWlLampN`, `uWlLampP[4]`, `uWlLampC[4]`, the `LAMPS` chunk (lit materials, after the sky and bed light), `createLamps` (the choice), the dial, `lamp` kept with the rest; `wlight.lamps` (what is lit, for the checks).
+- [x] `game/world.js`: `world.glows` (the band's lantern flowers and grown lamps as drawn; one word added to what the world hands out: digest of world 4242, five bands, the same as 7f1103c).
+- [x] `game/main.js`: `lamps: { foes, guard, head }` handed to the water light (getters, nothing made a frame); `wlp` in the analytics' look switches.
+- [x] ANALYTICS.md and `tools/analytics_check.mjs` (`wlp`); `tools/waterlight_check.mjs` (`lamps` part, the dial live), `tools/waterlight_read.py` §6; new `tools/lamps_check.mjs`, `tools/lamps_sheet.py`.
+
+## Readability (`waterlight_check.mjs full` part `lamps` + `waterlight_read.py` §6: an angler put 3.5 m beside the head, its lure lit; dE of the thing against the same still without it)
+| band | thing | at | light off | on, dial 0 | change | on, dial 1 | change |
+|---|---|---|---|---|---|---|---|
+| 3 | fish | 15 / 25 m | 22.7 / 21.8 | 25.4 / 24.4 | +12% / +12% | 27.9 / 27.5 | +23% / +26% |
+| 3 | Tail-biter | 15 / 25 m | 18.4 / 16.6 | 17.8 / 16.0 | -3.3% / -3.8% | 20.9 / 18.2 | +13% / +10% |
+| 4 | fish | 15 / 25 m | 53.7 / 42.0 | 58.1 / 45.5 | +8% / +8% | 62.4 / 50.1 | +16% / +19% |
+| 4 | Humboldt | 15 / 25 m | 42.1 / 32.9 | 42.7 / 32.6 | +2% / -1% | 54.2 / 41.9 | +29% / +27% |
+| 5 | fish | 15 / 25 m | 55.0 / 44.0 | 59.5 / 47.9 | +8% / +9% | 64.8 / 53.0 | +18% / +21% |
+| 5 | Humboldt | 15 / 25 m | 39.3 / 29.8 | 40.3 / 29.8 | +2% / 0% | 51.1 / 38.2 | +30% / +29% |
+- With the dial at 1 nothing reads worse than light off; everything near a lure gains. The two cells under -3% are dial 0 (the band 3 Tail-biter, the known weak point of the first two batches). A hunter beside a lure gains most (+27 to +30%): that is light showing what is near it, a hunter that comes to a lamp is seen.
+- **The angler's own body in its light** (`lamps_sheet.py`: the body against what is behind it, with and without the body, the lure in both), camera 12.5 / 19.5 / 29.4 m from it: band 3 -1% / -2% / +7% (its light also lights the plinth behind it), band 4 +12% / +9% / +7%, band 5 +9% / +14% / +17%. A modest gift: a dark shape under the lure a little easier to make out, never lit like the lure itself.
+- The other states at their usual camera (§3 of the read, rim as before, lamps on at 1 on bands 3 to 5 with whatever is near): as the second batch's table within a point but band 1 Tail-biter at 25 m -3.6% (no lamps on band 1: the rim's, measured -2.2% last time; tool or variance, not this item).
+
+## Choosing the four (`lamps_check.mjs check`, all pass)
+- Bands 1 and 2: nothing chosen, `uWlLampN` 0. Bands 3, 4, 5 (world 4242): 137, 138, 129 lights in all (126, 126, 117 flowers and lamps; 5, 3, 7 left dark by a hunter's home); the four lit are exactly the four nearest the head.
+- Hunters' homes: the nearest lit flower or lamp 5.06, 4.97, 4.5 m from a home (its light reaches 4.4 m with the margin).
+- Fading: a lamp found comes in over 30 frames (0.5 s) in steps of at most 1/30 and goes out as long; found at the next gathering, up to 0.25 s after the fish arrives.
+- A 20 s swim on each deep band: never more than four; the four changed 27, 9 and 15 times (each a fade, never a cut); no light's colour moved more than 0.1 of its brightest in one 1/30 s frame (the fade's steepest).
+- **Flash measure** (`flash_count.py`, as for the caustics): the rows of lantern flowers on band 3, camera still, fish hidden, the head jumped between the rows' two ends every second for 4 s (the four changed far more often than any swim): at most 2 changes in a block in any second, no area with 4 or 6: under the rule.
+
+## What it costs
+- Draw calls: unchanged (no light, no mesh added; `waterlight_check off`: on and off the same, every band and view).
+- Programs: the same keys and counts on every band; `wl_hitch.mjs on`, band entries 2, 3, 4, 5, 1: 27, 25, 31, 33, 43 programs built, at 7f1103c 27, 25, 31, 33, 43. No define, no variant: the loop is skipped on a uniform. First frames of a band 364 to 599 ms against 365 to 580 at 7f1103c (noise here). Front page's background compile with it on: 100 programs created for 95 kept (qa-light 102 for 97): it sees the patch.
+- Per pixel (by hand, as the first builder counted): the normal turned to the world once (~9 operations), then per light about 26 (a difference, two dot products, the falloff and its square, an inverse square root, the facet's share, a multiply-add of the colour): about 115 more operations a pixel of a lit surface on bands 3 to 5 while any light is lit (almost always there), one compare elsewhere (bands 1 and 2, the dial at 0). The fragment shader keeps 9 more uniform vectors. Unmeasured on a graphics card.
+- CPU, choosing: the whole water light frame on band 5, 3000 frames in the page, 5.3 µs a frame (the chooser 4.0 µs average over the run); in a swim stepped at 30 frames a second 15 to 25 µs a frame on average there, gathering every 0.25 s included (this machine is slow and shared). Nothing made per frame (fixed arrays, no sort: an insertion into eight).
+
+## Off is today's
+- `waterlight_check off` and `base` (GAME_ROOT 7f1103c) + `waterlight_read.py`: the 85 programs over the five bands the same sources byte for byte, none patched; each band's stills off, off again and off after on the same to the pixel, all ten.
+
+## Checks
+- `lamps_check.mjs check` all pass; `waterlight_check off`, `base`, `full` all pass (the full run's one failure was the new dial check setting up without drawing; fixed in the tool and the `live` and `library` parts run again: pass); front page and library with it on: no shader error. `analytics_check.mjs` 55 pass (a new one for `wlp`). `digest.mjs --ref 7f1103c 4242 0,1,2,3,4`: the same five lines. test_quick: all 19 pass.
+
+## Found, not caused by this
+- In this software renderer, a page that has built about a dozen bands fails to link programs (empty log, context not lost) during a 20 s swim across band 4: the same at 7f1103c and with the water light off (`lamps_check.mjs repro`, GAME_ROOT and WL_ON=0). The check gives each swim a browser of its own (a third page in one browser could not get a WebGL context). Worth knowing before a long test run is believed.
+
+## Open
+- It is modest, and modest in the stills: the fish's own light already lights what is close to it; the lure's warm pool shows best on band 4, the rows of flowers on band 3. The swarm's light and the Keeper's eyes hardly show in a still. Strengths are `WLIGHT.lamps`.
+- After a jump (a band's start, the Workbench's Go to) the new four take up to 0.75 s to come in (the old must fade out first).
+- Nobody has seen it move or played with it on; not measured on a graphics card.
+
 # Water light, second batch; the temple's shaft switched off (branch `light1`, from squid-play at d02f831)
 
 The owner saw the first batch ('it looks amazing'). This batch: the temple's shaft of light taken out (he does not like it), sky and bed light, and a rim light on creatures, both in the water light's one patch behind its switch. Sheet: /home/claude/light1-sheet.jpg.
