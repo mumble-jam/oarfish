@@ -1,3 +1,12 @@
+# The shoal over the 1st band's closed rift was gone (branch `shoal-seal`, from squid-play at a6b4c94)
+
+The owner, 1 Dec 22:41: 'where did our fishes from the closed rift went?' (1st band, at the Mason's stone, glow and darkness alike, live and preview).
+
+- **Real, and only on the 1st band.** Since the swap (5a99d93, 29 Nov; live with today's a6b4c94) the 1st band's seal is the Mason's, and it hung on his `root`. His root is moved to the copy of the band the fish is in, and the seal moves itself there too, so it was moved twice: from the next copy it was drawn 408 m off where it should be (204), nothing over the rift. A fish is in that copy whenever it comes to the rift the shortest way from the sand flat or the reef head (every point of the rift, in every world: `tools/seal_wrap_fn.mjs`), and sometimes from the kelp forest; never straight from the start, which is why the stills and checks never saw it. Fix: `createSeal(scene, …)` in `mason.js` (two lines).
+- **Not a hole in the game**: the rift stayed closed in both copies (`pushOut` reads `rift.in`, which wraps): a dive at its middle was held 0.92 m over the ledges, before and after.
+- **Nothing else was wrong** (`tools/seal_probe.mjs`, stills and the pixels the shoal's fish add to the frame, bands 1 to 4, the band's own copy and the next): defaults on a fresh page, a second dive in the same page, the dive begun from the front page, rift look darkness (the shoal reads better over the dark: about 34,000 px in band 1 against 30,000), water light with its six dials at 1 (a little weaker, 13% fewer px in band 3, still plainly there), contact shadows, and the glass look; the qa9 disposals share nothing with the seal. The look is not stored anywhere: every page starts on `SEAL.looks[0]`, the shoal since 27 Nov (at c8e22fa, live until today, it was still the glass; there the 1st band's seal was the crab's and was drawn right in both copies).
+- Checks: test_quick (all pass, with a new check: the shoal drawn, its fish counted, in both copies on bands 1 and 2; the same check fails on a6b4c94), leak_check (flat). Sheet: /home/claude/shoal-sheet.jpg.
+
 # The full check of the light's second batch (qa9, branch `qa-light2`, from squid-play at 8180576)
 
 The one full check after the quick-checked landings since d02f831: contact shadows (0602088), the temple's shaft off, sky and bed light and rim light (7f1103c), lures and lamps (8180576). Sheet: /home/claude/qa9-sheet.jpg.
