@@ -19,9 +19,10 @@
 // Each look is ONE draw call for every ring there is (an instanced strip, or instanced motes; where each ring is goes in as uniforms), against
 // today's three for each ring and three more for its arc (the line, and the two copies main.js's RINGS draws beside it). Reduced motion: nothing
 // orbits or drifts, the closing flourish does not grow or rush, it only fades.
-// The choice is kept in localStorage['oarfish.rings'] and changes every ring at once.
+// The choice is kept in localStorage['oarfish.rings'] and changes every ring at once; with nothing stored, RINGLOOK.default (the motes since 1 Dec).
 export const RINGLOOK = {
-  looks: ['today', 'engraver', 'motes'], // the first is the one a player gets until the owner picks
+  looks: ['today', 'engraver', 'motes'], // the Workbench switch's order
+  default: 'motes', // what a player gets with no choice stored (the owner, 1 Dec 22:45: 'set up rings: drifting motes as default'; it was 'today')
   names: { today: 'as today', engraver: 'engraver’s line', motes: 'drifting motes' },
   max: 24, // rings drawn at once (a band has up to ten swarms and their twins; the rest wait)
   fade: 0.6, out: 0.3, // seconds to come in from nothing when shown (as RINGS.fade), and to go when the owner hides it without a catch
@@ -60,7 +61,8 @@ export const RINGLOOK = {
 };
 
 const KEY = 'oarfish.rings';
-const readLook = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return RINGLOOK.looks.includes(v) ? v : RINGLOOK.looks[0]; } catch { return RINGLOOK.looks[0]; } };
+const DEFAULT = () => (RINGLOOK.looks.includes(RINGLOOK.default) ? RINGLOOK.default : RINGLOOK.looks[0]);
+const readLook = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return RINGLOOK.looks.includes(v) ? v : DEFAULT(); } catch { return DEFAULT(); } };
 const keepLook = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* storage is a convenience only */ } };
 
 const COMMON = /* glsl */ `

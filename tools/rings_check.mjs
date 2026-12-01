@@ -4,7 +4,8 @@
 // The checks: each new look draws every state (long enough, too short, half closed, just closed, hidden without a catch: nothing), too short has
 // its own shape and not only a colour (the engraver's line broken into dashes, the motes scattered outward), the switch changes every ring at once
 // and is remembered across a reload, the Workbench's pair button shows one ring of each kind, reduced motion holds the motes still, and with
-// "as today" the owners' lines, their colours and the picture are what they were. Also: what each look costs (draw calls, triangles, ms a frame).
+// "as today" the owners' lines, their colours and the picture are what they were. Since 1 Dec a new visitor gets the motes (RINGLOOK.default; the
+// switch's order is unchanged): checked here, and the motes under reduced motion, as a new visitor with that setting gets them, in a page of their own. Also: what each look costs (draw calls, triangles, ms a frame).
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 import { ringsChecks } from './rings_checks.mjs';
@@ -81,13 +82,13 @@ const ev = (page, fn, a) => page.evaluate(fn, a);
 const shot = async (page, name) => { if (!shots) return; await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: path.join(OUT, `${name}.png`) }); };
 
 const page = await open(url);
-check('a new visitor gets the rings as today', await ev(page, () => window.__game.rings.look === 'today' && document.getElementById('dev-rings')?.textContent === 'Rings: as today'));
+check('a new visitor gets the drifting motes (the default since 1 Dec), the switch\'s order as it was', await ev(page, () => window.__game.rings.look === 'motes' && window.__game.RINGLOOK.default === 'motes' && window.__game.RINGLOOK.looks.join() === 'today,engraver,motes' && localStorage.getItem('oarfish.rings') === null && document.getElementById('dev-rings')?.textContent === 'Rings: drifting motes'));
 check('the switch sits in the Workbench under Measure and show, the pair button under Go to a place', await ev(page, () => { const b = document.getElementById('dev-rings'), p = document.getElementById('dev-ringpair'); const grp = (el) => el?.closest('.b-grp')?.dataset.g; return grp(b) === 'show' && grp(p) === 'go'; }));
 
 // ---- every state of every look, measured (band 1, the adventure camera)
 const STATES = ['long', 'short', 'shortsame', 'half', 'closed', 'gone'];
 async function stage(look, state, band = 0, cam = 'look', zoom = 0.55) {
-  return ev(page, ([look, state, band, cam, zoom]) => { const g = window.__game; R.zoom = zoom; R.setup(band, cam); const { small, big } = R.pick(); if (!small || !big) return { err: `no pair: small ${!!small} big ${!!big}` };
+  return ev(stage.page || page, ([look, state, band, cam, zoom]) => { const g = window.__game; R.zoom = zoom; R.setup(band, cam); const { small, big } = R.pick(); if (!small || !big) return { err: `no pair: small ${!!small} big ${!!big}` };
     g.rings.set(look); document.getElementById('dev-ringpair').click(); g.sim(1.2, R.none); // on open ground beside the other kind (the Workbench's pair), the other's ring put out of the picture
     const shownNow = g.world.schools.filter((x) => x.ring.visible), sc = shownNow.find((x) => (state === 'short' ? !x.can : x.can)) || (state === 'short' ? big : small);
     for (const o of shownNow) if (o !== sc) o.ring.visible = o.arc.visible = false;
@@ -148,12 +149,24 @@ check('the switch changes every ring at once, without a new dive', sw.look === '
 check('the switch is remembered in the browser', sw.kept === '"engraver"' && sw.text === 'Rings: engraver’s line', sw.kept);
 await ev(page, () => document.getElementById('dev-rings').click()); // to the motes, kept for the reload
 const page2 = await open(url, { keep: true, calm: true });
-await page2.evaluate(() => { localStorage.setItem('oarfish.rings', '"motes"'); });
+await page2.evaluate(() => { localStorage.setItem('oarfish.rings', '"engraver"'); }); // (a stored choice that is not the default: it must win over it)
 await page2.reload({ waitUntil: 'domcontentloaded' }); await page2.waitForFunction('window.__ready === true', null, { timeout: 120000 }); await page2.evaluate(helpers);
 const re = await ev(page2, () => { const g = window.__game; const t0 = g.rings.debug.shared.uTime.value; R.setup(0, 'look'); const { small } = R.pick(); R.face(small); g.rings.debug.fixed = null; g.ringsFrame(0.5); g.ringsFrame(0.5);
   return { look: g.rings.look, text: document.getElementById('dev-rings').textContent, calm: g.rings.debug.shared.uCalm.value, still: g.rings.debug.shared.uTime.value === t0 }; });
-check('a reload keeps the look chosen', re.look === 'motes' && re.text === 'Rings: drifting motes', JSON.stringify(re));
+check('a reload keeps the look chosen (over the default)', re.look === 'engraver' && re.text === 'Rings: engraver’s line', JSON.stringify(re));
 check('under reduced motion nothing orbits or drifts', re.calm === 1 && re.still, JSON.stringify(re));
+await page2.context().close();
+// a new visitor with reduced motion: the motes as the default, in their calm variant (nothing orbits or drifts, too short still scattered and
+// ragged but held, a closed loop only fades at the calm pace and does not rush in)
+{ const page3 = await open(url, { calm: true }); stage.page = page3;
+  const d = await ev(page3, () => ({ look: window.__game.rings.look, calm: window.__game.rings.debug.shared.uCalm.value }));
+  const C = {}; for (const s of ['long', 'short', 'shortsame', 'closed']) { C[s] = await stage('motes', s); console.log(`  calm motes ${s}: ${JSON.stringify(C[s])}`); await shot(page3, `motes-calm-${s}-b1`); await ev(page3, () => { if (window.__sc && window.__left != null) { window.__sc.left = window.__left; window.__left = null; } }); }
+  const held = await ev(page3, () => { const g = window.__game; R.setup(0, 'look'); const { small } = R.pick(); R.face(small); const t0 = g.rings.debug.shared.uTime.value; R.step(1); const a = R.ink(small); R.step(3); const b = R.ink(small); return { a: a.n, b: b.n, mean: [a.mean, b.mean], t: g.rings.debug.shared.uTime.value === t0 }; });
+  stage.page = null; await page3.context().close();
+  check('reduced motion, a new visitor: the motes are the default there too, in their calm variant', d.look === 'motes' && d.calm === 1, JSON.stringify(d));
+  check('reduced motion: the motes draw a whole ring and hold it still (the same picture three seconds later)', C.long.ink?.n > 150 && C.long.ink.cover >= 0.85 && held.t && held.a === held.b && held.mean[0] === held.mean[1], JSON.stringify({ long: C.long.ink, held }));
+  check('reduced motion: too short is still ragged and lies farther out, held in place', C.short.st?.short && C.short.ink.cover <= 0.65 && C.shortsame.ink.mean > C.long.ink.mean * 1.08, `cover ${C.short.ink?.cover}, mean ${C.shortsame.ink?.mean} against ${C.long.ink?.mean}`);
+  check('reduced motion: a closed loop only fades, at the calm pace, and does not rush inward', Math.abs(C.closed.st?.closed - 0.4 / 0.5) < 0.02 && (C.closed.ink.n === 0 || C.closed.ink.mean >= C.long.ink.mean * 0.9), `phase ${C.closed.st?.closed}, ${C.closed.ink?.n} px, mean ${C.closed.ink?.mean} against ${C.long.ink?.mean}`); }
 // back to as today, by the switch (three looks round)
 const back = await ev(page, () => { const b = document.getElementById('dev-rings'); b.click(); return { look: window.__game.rings.look, kept: localStorage.getItem('oarfish.rings') }; });
 check('the switch goes round the three looks back to as today', back.look === 'today' && back.kept === '"today"', JSON.stringify(back));
@@ -179,7 +192,7 @@ if (baseUrl) {
   const px = {};
   for (const [u, tag] of [[url, 'now'], [baseUrl, 'before']]) {
     const p = await open(u, { hold: true });
-    px[tag] = await ev(p, () => { const g = window.__game; R.setup(0, 'look'); const { small } = R.pick(); R.face(small); R.arc(small, 0.4); g.renderer.setPixelRatio(1);
+    px[tag] = await ev(p, () => { const g = window.__game; g.rings?.set('today'); R.setup(0, 'look'); // ("as today" asked for: the default is the motes since 1 Dec) const { small } = R.pick(); R.face(small); R.arc(small, 0.4); g.renderer.setPixelRatio(1);
       const W = 640, H = 400, rt = new g.THREE.WebGLRenderTarget(W, H), a = new Uint8Array(W * H * 4); g.camera.aspect = W / H; g.camera.updateProjectionMatrix();
       g.renderer.setRenderTarget(rt); g.renderer.render(g.scene, g.camera); g.renderer.readRenderTargetPixels(rt, 0, 0, W, H, a); g.renderer.setRenderTarget(null); return Array.from(a); });
     await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await p.screenshot({ path: path.join(OUT, `same-${tag}.png`) }); await p.context().close();

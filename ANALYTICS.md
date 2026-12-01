@@ -36,7 +36,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `set.input` | seconds played on each kind of control: `keys` (keyboard and mouse: not told apart), `pad` (a controller), `touch` | `{ kind: s }` |
 | `set.cam` | seconds with each camera: `look` (the adventure camera), `point` (the plate's) | `{ kind: s }` |
 | `set.water` | the water looks in use (the Workbench's Water look: `streaks`, `silk`, `bubbles`, `lines`), in the order first used | list, at most 6 |
-| `set.rings` | the rings' looks in use (`today`, `engraver`, `motes`) | list |
+| `set.rings` | the rings' looks in use, in the switch's words (`as today`, `engraver’s line`, `drifting motes`; a new visitor gets `drifting motes` since 1 Dec, `as today` before) | list |
 | `set.shed` | the Settings dial "Shed: segments given up" values in use | list of 1 to 3 |
 | `set.sound` | `on` / `off` (the sound switch) in use | list |
 | `bands` | one entry for each band entered in this dive, in band order (below) | list, at most 5 |

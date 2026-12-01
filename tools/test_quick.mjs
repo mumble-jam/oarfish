@@ -153,18 +153,20 @@ await ev(() => { window.__hold = true; const g = window.__game;
     s.pack.added[0] === 3 && s.pack.added[1] === 1 && s.pack.ids === 'humboldt,humboldt,humboldt' && s.pack.d > 10 && s.pack.d < 18 && s.pack.alive === 3
     && s.sw.look === 'swallower' && s.sw.state === 'on' && s.sw.tip && s.sw.lost === 1 && errors.length === e0, JSON.stringify({ ...s, errors: errors.slice(e0) })); }
 
-// ---- 8c. the Workbench's ring switch (rings.js) steps through its three looks and back to as today, each drawn a frame, with no page error;
+// ---- 8c. a new visitor gets the drifting motes (RINGLOOK.default since 1 Dec) and they are drawn; the Workbench's ring switch (rings.js) steps
+// through its three looks (as today, engraver, motes) back to the motes, each drawn a frame, with no page error;
 // and one dash plays one cymbal voice (music.js DASH: choked and on the band's grid)
 { const e0 = errors.length;
   const s = await ev(async () => { const g = window.__game, T = window.T, wait = (ms) => new Promise((r) => setTimeout(r, ms)); T.calm(4242, 10); g.run.safe = 1e9; T.idle(0.2);
     window.__leaf?.show?.('work'); window.__bench?.reveal?.('dev-rings'); const b = document.getElementById('dev-rings'), looks = [g.rings.look];
-    document.getElementById('dev-ringpair').click(); T.idle(0.5);
+    const stored = localStorage.getItem('oarfish.rings'); document.getElementById('dev-ringpair').click(); T.idle(0.5); g.ringsFrame(1);
+    const first = { look: g.rings.look, stored, drawn: g.rings.debug.motes.visible && g.rings.debug.motes.geometry.instanceCount > 0, text: b.textContent };
     for (let i = 0; i < 3; i++) { b.click(); g.setPaused(false); T.idle(0.1); g.ringsFrame(1); looks.push(g.rings.look); }
     g.music.unlock(); await wait(300); const started = g.music.state.started; g.music.state.fx = {}; g.music.state.dash = null; T.idle(0.7); // (past the dash's cooldown)
     g.sim(1 / 30, { ...T.none(), dashNow: true }); const log = (g.music.state.fx.dash || []).slice(), d = g.music.state.dash;
-    return { looks, text: b.textContent, started, hits: log.length, merged: log.filter((x) => x.merged).length, voice: !!(d && d.voice), wait: log[0]?.wait }; });
-  check('the Workbench\'s ring switch steps through its three looks and back to as today; one dash plays one cymbal voice; no page error',
-    s.looks.join() === 'today,engraver,motes,today' && s.started && s.hits === 1 && s.merged === 0 && s.voice && s.wait >= 0 && s.wait < 0.4 && errors.length === e0, JSON.stringify({ ...s, errors: errors.slice(e0) })); }
+    return { first, looks, text: b.textContent, started, hits: log.length, merged: log.filter((x) => x.merged).length, voice: !!(d && d.voice), wait: log[0]?.wait }; });
+  check('a new visitor gets the drifting motes, drawn; the Workbench\'s ring switch steps through its three looks and back to the motes; one dash plays one cymbal voice; no page error',
+    s.first.stored === null && s.first.look === 'motes' && s.first.drawn && s.first.text === 'Rings: drifting motes' && s.looks.join() === 'motes,today,engraver,motes' && s.started && s.hits === 1 && s.merged === 0 && s.voice && s.wait >= 0 && s.wait < 0.4 && errors.length === e0, JSON.stringify({ ...s, errors: errors.slice(e0) })); }
 
 // ---- 9. the end screen shows and gives the mouse back (the adventure camera holds it; a click on the water takes it, if this browser grants it)
 { await ev(() => { const g = window.__game; g.startRun(4242); g.setMode('look'); g.setPaused(false); window.__hold = false; });
