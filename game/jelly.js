@@ -274,5 +274,5 @@ ${sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   shadeDepth.customProgramCacheKey = () => 'jelly-shade-half';
   shade.customDepthMaterial = shadeDepth;
   function set(i, matrix, q, lag, clock) { mesh.setMatrixAt(i, matrix); beat.setXYZW(i, q, lag, clock, 0); }
-  return { mesh, shade, geometry, material, triangles: total / 3, stroke: T, set, done() { mesh.instanceMatrix.needsUpdate = true; beat.needsUpdate = true; }, dispose() { geometry.dispose(); material.dispose(); mesh.dispose(); shadeGeo.dispose(); shadeMat.dispose(); shadeDepth.dispose(); } };
+  return { mesh, shade, geometry, material, triangles: total / 3, stroke: T, set, done() { mesh.instanceMatrix.needsUpdate = true; beat.needsUpdate = true; }, dispose() { geometry.dispose(); material.dispose(); mesh.dispose(); shade.dispose(); shadeGeo.dispose(); shadeMat.dispose(); shadeDepth.dispose(); } };
 }

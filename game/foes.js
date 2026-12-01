@@ -783,7 +783,7 @@ export function createFoes(scene, world, { seed = 1, garden: laid0 } = {}, game)
     return got;
   }
   function dispose() {
-    for (const o of owned) scene.remove(o);
+    for (const o of owned) { if (o.isObject3D) scene.remove(o); else o.dispose(); } // (the bait's threads and the rings' circle are this band's own: they were never let go, a geometry a band on the GPU, qa9)
     for (const a of actors) a.dispose();
     for (const m of materials) m.dispose();
   }

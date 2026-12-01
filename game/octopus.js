@@ -137,7 +137,7 @@ export function octopusRig(a, pal, kind = 'neighbour') {
       foot: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), lift: 0, swing: -1, ph: def.i * 2.399, sign: 1, amt: 0.75 + 0.5 * frac(def.i * 0.618 + 0.3), set: false };
   });
   // the web, the eyes and the siphon
-  const web = makeWeb(mat); group.add(web.mesh); triangles += web.tris;
+  const web = makeWeb(mat); group.add(web.mesh); triangles += web.tris; a.owned.push(web.geo); // (disposed with him: it was not, one web left on the GPU for every octopus or Mason made, qa9)
   const eyeGeo = octoEye(pal), eyes = [1, -1].map((s) => { const e = piece(eyeGeo, group); const E = OCTO.eye; e.position.set(s * E.at[0], E.at[1], E.at[2]); return { e, s, rest: new THREE.Vector3(s * E.look[0], E.look[1], E.look[2]).normalize(), look: new THREE.Vector3(s * E.look[0], E.look[1], E.look[2]).normalize() }; });
   a.owned.pop(); a.owned.push(eyeGeo); // (one geometry for both eyes)
   const siphon = piece(octoSiphon(pal), group); siphon.position.set(...OCTO.siphon.at); const siphonAim = new THREE.Vector3(...OCTO.siphon.look).normalize();

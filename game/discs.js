@@ -512,6 +512,6 @@ export function createBoard(parent, at, r, mat, keep = null) {
       const g = discs.geometry.attributes.aLook, k = st.can ? B.glow * (0.55 + 0.45 * Math.sin(t * B.breathe)) : 0;
       for (let i = 0; i < discs.count; i++) g.array[i * 4 + 3] = k; g.needsUpdate = true;
     },
-    dispose() { parent.remove(rings, discs); ringGeo.dispose(); ringMat.dispose(); discs.geometry.dispose(); },
+    dispose() { parent.remove(rings, discs); ringGeo.dispose(); ringMat.dispose(); discs.geometry.dispose(); rings.dispose(); discs.dispose(); }, // (the instanced meshes' own buffers too: they were left on the GPU, qa9)
   };
 }

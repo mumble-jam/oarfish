@@ -107,7 +107,7 @@ export function createBribe(scene, world, guard, hooks, opts = {}) {
     solid(new THREE.DodecahedronGeometry(0.13, 0), '#fbf6ea', B.post - 0.08, capMat, Math.sin(a) * r, Math.cos(a) * r, a); }
   const board = createBoard(stand, { x: 0, y: topY, z: 0 }, B.top * 0.95, hooks.discMat);
   // the discs taken up: from the stone to his mouth, one after another, while he takes them (his `take`)
-  const flyers = discMesh(B.price, hooks.discMat); flyers.frustumCulled = false; scene.add(flyers); own({ dispose: () => { scene.remove(flyers); flyers.geometry.dispose(); } });
+  const flyers = discMesh(B.price, hooks.discMat); flyers.frustumCulled = false; scene.add(flyers); own({ dispose: () => { scene.remove(flyers); flyers.geometry.dispose(); flyers.dispose(); } }); // (flyers.dispose: its instances' buffers, left on the GPU before qa9)
   const glowMap = own(glowTexture()), holdGlow = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: glowMap, color: '#f3c24c', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }))); holdGlow.scale.setScalar(1.4); scene.add(holdGlow); own({ dispose: () => scene.remove(holdGlow) });
   guard.offer?.({ x: plan.x, z: plan.z }); // he knows where his stone is (mason.js: he walks to it when paid)
   const state = { t: 0, seen: false, offer: null, wait: 0, refused: 0, paid: 0, at: -1, kinds: [], taken: false, log: [] };
