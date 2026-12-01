@@ -56,14 +56,16 @@ export function createBasin(scene, world, plan, hooks = {}, { look = true, band 
     if (look) { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(drumGeo, mat); m.position.set(p.x, y0 + i * C.drum, p.z); m.rotation.y = p.yaw + i * 0.7; m.castShadow = m.receiveShadow = true; root.add(m); parts.push({ m, i, home: m.position.clone(), q: m.quaternion.clone() }); }
       const cap = new THREE.Mesh(capGeo, mat); cap.position.set(p.x, y0 + n * C.drum, p.z); cap.rotation.y = p.yaw; cap.castShadow = true; root.add(cap); parts.push({ m: cap, i: n, home: cap.position.clone(), q: cap.quaternion.clone(), cap: true }); }
     const solid = { x: p.x, z: p.z, r: C.r + 0.12, top: y0 + n * C.drum + 0.35, basin: true }; solids.push(solid);
-    return { ...p, n, y0, top: solid.top, solid, parts, standing: true, broken: false, t: 0, away: { x: 0, z: 1 }, lie: [] };
+    const skirt = world.contact?.add([{ x: p.x, z: p.z, r: C.r, top: y0 + n * C.drum }]); // its soft shadow on the bed (contact.js): it goes when the column is broken
+    return { ...p, n, y0, top: solid.top, solid, parts, skirt, standing: true, broken: false, t: 0, away: { x: 0, z: 1 }, lie: [] };
   });
   // ---- the fragments: a fallen lintel block on its side, its painted course showing; they do not break
   const fragments = plan.fragments.map((p) => {
     const y = bed(p.x, p.z) - 0.1, solid = [];
     if (look) { const g = own(block(tones[1] || tones[0], paint, p.len, p.tall, B.fragments.thick)), m = new THREE.Mesh(g, mat); m.position.set(p.x, y, p.z); m.rotation.y = p.yaw; m.castShadow = m.receiveShadow = true; root.add(m); }
     for (const k of [-0.33, 0, 0.33]) { const c = { x: p.x + Math.sin(p.yaw) * p.len * k, z: p.z + Math.cos(p.yaw) * p.len * k, r: B.fragments.thick * 0.62, top: y + p.tall, basin: true }; solids.push(c); solid.push(c); }
-    return { ...p, y, top: y + p.tall, solid };
+    const skirt = world.contact?.add(solid); // (they never break: theirs stays while the basin does)
+    return { ...p, y, top: y + p.tall, solid, skirt };
   });
   const off = { x: 0, z: 0 }, wrap = (d) => d - T * Math.round(d / T);
   // what hides `to` from `from` (both in the fish's copy of the band): the nearest standing column (or fragment, for a part low behind it) that the line
@@ -79,7 +81,7 @@ export function createBasin(scene, world, plan, hooks = {}, { look = true, band 
   const at = (c, near) => ({ x: near.x + wrap(c.x - near.x), z: near.z + wrap(c.z - near.z) });
   // a column broken: its solid lowered to rubble now, its drums brought down over `fall` seconds, outward from `from`
   function smash(c, from) {
-    if (!c || !c.standing) return false; c.standing = false; c.broken = true; c.t = 0;
+    if (!c || !c.standing) return false; c.standing = false; c.broken = true; c.t = 0; c.skirt?.remove(); // (no shadow left behind where it stood; the fallen drums have none)
     const p = from ? at(c, from) : c, ax = from ? p.x - from.x : 0, az = from ? p.z - from.z : 1, l = Math.hypot(ax, az) || 1; c.away = { x: ax / l, z: az / l };
     c.solid.top = c.y0 + B.rubble.top; c.solid.r = B.rubble.r;
     c.lie = c.parts.map((q, k) => { const d = 0.6 + k * 0.78 + (k % 2 ? 0.25 : -0.2), side = (k % 3 - 1) * 0.55; const x = c.x + c.away.x * d + c.away.z * side, z = c.z + c.away.z * d - c.away.x * side;
@@ -96,7 +98,7 @@ export function createBasin(scene, world, plan, hooks = {}, { look = true, band 
         q.m.position.set(lerp(hx, L.x, s), lerp(q.home.y, L.y, s) + Math.sin(e * Math.PI) * 0.25 * (k / c.parts.length), lerp(hz, L.z, s));
         E.set(c.away.z * tilt, q.m.rotation.y, -c.away.x * tilt, 'YXZ'); Q.setFromEuler(E); q.m.quaternion.copy(q.q).premultiply(Q.setFromEuler(E.set(c.away.z * tilt, 0, -c.away.x * tilt))); }); }
   }
-  function dispose() { for (const c of [...columns.map((x) => x.solid), ...fragments.flatMap((f) => f.solid)]) { const i = solids.indexOf(c); if (i >= 0) solids.splice(i, 1); } scene.remove(root); for (const o of owned) o.dispose?.(); }
+  function dispose() { for (const o of [...columns, ...fragments]) o.skirt?.remove(); for (const c of [...columns.map((x) => x.solid), ...fragments.flatMap((f) => f.solid)]) { const i = solids.indexOf(c); if (i >= 0) solids.splice(i, 1); } scene.remove(root); for (const o of owned) o.dispose?.(); }
   const standing = () => columns.filter((c) => c.standing).length;
   return { plan, columns, fragments, hidden, smash, at, update, dispose, root, standing, world };
 }

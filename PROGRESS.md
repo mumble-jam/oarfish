@@ -45,6 +45,48 @@ The owner saw the first batch ('it looks amazing'). This batch: the temple's sha
 - The band 3 Tail-biter (-3.2%).
 - The rim is facet-wide on big facets seen close (flat shading); thin at play distance.
 - Nobody has seen either move or played with them on; not measured on a graphics card.
+# Contact shadows, baked: a trial behind a Workbench switch (branch `light2`, from squid-play at d02f831)
+
+The owner's second batch of light, this item "darkening where things meet". Worked out once when a band is laid, into the colours the game already draws (`game/contact.js`, every number in `CONTACT` and `KIT`). Sheet: /home/claude/light2-sheet.jpg (eleven views, off beside on).
+
+## Done
+- [x] `game/contact.js` (new): the instanced stone's darkened models (`kitOf`, a copy each, cached), the one-of-a-kind stone corner by corner (`aoSteps`: probes into a 0.4 m grid of its own faces and the bed, one up for a roof), the bed's skirt (`boxSource`, `solidSource`, `skirt`), the switch (`contactButton`).
+- [x] `game/world.js`: `bedShade` multiplied in by `rebuildTerrain` per corner (1 exactly when off); `contactSteps` at the end of `buildBandSteps` (yields; skipped with `bake: false`); `world.contact` (`on`, `set(on)` live, `add(solids)` with `remove()`, `at(x, z)`, `ms`); `Scatter.geo0`, and `pieceOf` names by it; the drums darkened whole by their height (instance colours).
+- [x] `game/ride.js`: the judging runs build with `bake: false` (`chooseSteps`; `settleNow` works it out once on the band it keeps).
+- [x] `game/basin.js`: each column's skirt, removed when it is broken; the fragments' skirts. `game/mason.js`: the den's drums on the bed. `game/main.js`: `CONTACT.on` read before any band, the button beside the water light's, `__game.CONTACT`. `game/bench.js`: `dev-contact` under `Water light (a trial)`.
+- [x] Tools: `tools/contact_fn.mjs` (cost, hash, read, live, stain; Node), `tools/contact_check.mjs` (switch, bands, feet, stain, shots; the page), `tools/contact_sheet.py`.
+
+## Off is today's
+- `contact_fn.mjs hash --ref d02f831`: a hash of every colour attribute and instance colour of every mesh (the bed made at the start and at the landmark) in bands 1 to 5 of worlds 1, 7, 4242, here off and at d02f831: all fifteen the same (and all fifteen differ on).
+- `digest.mjs --ref d02f831 1,7,4242 0,1,2,3,4` and the same here: the same fifteen lines. Placement on against off (instance matrices, the bed's corners, solids, sites, pieces): the same in 40 of 40 worlds, every band (`contact_fn.mjs cost`). With it on, digest's line moves only by the bed's colours.
+
+## What it costs: the bake's own time inside the builder, Node, 40 worlds (ms; the machine shared with another builder's runs)
+| band | median | worst (world) | next worst |
+|---|---|---|---|
+| 1 | 26.3 | 71.2 (2) | 67.2 |
+| 2 | 25.0 | 70.5 (8) | 68.0 |
+| 3 | 7.5 | 46.3 (7) | 40.4 |
+| 4 | 14.9 | 51.3 (1) | 50.6 |
+| 5 | 0.5 | 7.2 (9) | 4.0 |
+- In the page (`contact_check.mjs bands`): band 1 45.9 to 59.1 ms, 2 15.6, 3 5.9, 4 14.7, 5 0.5. The same programs, draw calls and triangles on as off, every band. The bed's making (each 3 m the fish crosses) does one multiply more a corner.
+- The 2nd band's choice made in the 1st: the bake is skipped there (`ride_ahead_check.mjs checks` with it on: all pass; slices' longest piece 24.1 ms with currents on, 6.1 off, in one run each on the shared machine: not compared against a run with it off).
+
+## Readability (`contact_fn.mjs read`: each of the six discs and ten shells against the bed under it at the darkest column foot of bands 1 to 4, worlds 1, 7, 4242, CIELAB dE, unlit colours)
+- Worst change: tarnished silver disc -9% (dE 22.2 at least), coral-grown -7%, black glass -4%, copper -3%, jade -3%, the shells -5% to +24% (the pale ones gain). None harder to see by more than a tenth. At a skirt down to 0.72 silver lost up to 25%, at 0.88 10%: that is why the floor is 0.9.
+
+## Broken and moving pieces
+- The basin's columns: their skirt goes with them (`contact_fn.mjs stain`, worlds 1, 7, 4242: after two are broken the bed by them is the same as a band where they never stood, to 1e-6; with the basin gone, exactly as without it; the page: the corner back to 1, 15 skirts to 14). Fallen drums, jars (the Mason's vanish when he takes them), hauled fragments, hermit stalls: no skirt at all. The Mason's den (7 drums on the bed): its skirt, taken away with him.
+
+## Checks
+- `contact_check.mjs`: switch (off as shipped, label `Contact shadows: off / on`, live, kept, a fresh page lays with it on, off again puts its own models back), bands (five, no shader or console error), feet (the bed 1 m from twelve columns 0.90 to 0.98 of off, the open bed untouched, a block's underside 0.67 and foot 0.84, a column's lowest drums 0.93, the temple under its dome 0.92 against its dome 0.99, nothing past the floors), stain: all pass. `contact_fn.mjs live`: switched on in a band laid off gives the colours of one laid on, and off again those laid off, five bands.
+- `monuments_check.mjs`: all pass. `ride_ahead_check.mjs checks` (contact on through `with_switches.mjs`): all pass. `ride_fn.mjs 60 --prove`: a ride in 60, every rule in all 60. test_quick: all 19 pass (switch at its default, off).
+
+## Open
+- It is subtle on purpose and on this renderer (a still changes by 1 to 6 levels in 255 on average; the temple inside the most): whether the owner sees it at all is the question. Strength is `CONTACT.bed`, `CONTACT.ao.strength`, `KIT`.
+- The bed's 3 m cells: the skirt is a smudge under a ruin, not a crease at a column's foot. A finer bed would cost triangles.
+- The drums are darkened whole, the lowest by 6 to 12%: a column reads darker at the bottom in steps at its joints, not a smooth fade.
+- The temple's dome is one shell drawn from both sides: its inside takes the colour of its outside (lit), only what is under it darkens.
+- Nothing measured on a graphics card; nobody has played with it on.
 
 # Check of the rift look and the water light (branch `qa-light`, from squid-play at 88a4235; the last full check was 1b19f34)
 
