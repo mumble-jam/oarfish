@@ -78,15 +78,17 @@ export async function monumentsChecks(ev, check, only = null) {
   if (want('shaft')) { // the temple's shaft of light is switched off (LANDMARKS.shaft.on, the owner, 1 Dec): no light drawn, the break as it was, a way in
     s = await ev(async ({ setup }) => { const g = window.__game, L = eval(setup)(0), W = g.world, V = g.THREE.Vector3, cam = new g.THREE.PerspectiveCamera(), focus = new g.THREE.Vector3(), out = { flag: (await import('/game/landmarks.js')).LANDMARKS.shaft.on };
       out.info = !!L.shaft; out.lit = 0; // nothing of it is made: no info, and no additive mesh anywhere within the temple's reach, from a camera coming in from 90 m to its middle
-      const a = L.yaw + 0.7;
+      const a = L.yaw + 0.7, seen = {};
       for (let d = 90; d >= -30; d -= 5) { cam.position.set(L.x + Math.sin(a) * d, L.floorY + 6, L.z + Math.cos(a) * d); focus.copy(cam.position); W.update(0, focus, focus, cam, null);
-        g.scene.traverse((o) => { if (!o.isMesh || !o.visible || o.material?.blending !== g.THREE.AdditiveBlending) return; const p = o.getWorldPosition(new V()); const dx = W.wrap(p.x - L.x), dz = W.wrap(p.z - L.z); if (Math.hypot(dx, dz) < 20) out.lit++; }); }
+        g.scene.traverse((o) => { if (!o.isMesh || !o.visible || o.material?.blending !== g.THREE.AdditiveBlending) return; const p = o.getWorldPosition(new V()); const dx = W.wrap(p.x - L.x), dz = W.wrap(p.z - L.z); if (Math.hypot(dx, dz) < 20) (seen[o.uuid] ||= []).push(p); }); }
+      // a light that belongs to the temple stays where the temple is while the camera moves (the band's own sun shafts go with the camera, and are not it)
+      for (const [id, ps] of Object.entries(seen)) if (ps.length > 1 && ps.every((p) => p.distanceTo(ps[0]) < 0.01) && g.scene.getObjectByProperty("uuid", id)?.geometry?.type !== "PlaneGeometry") { /* (the band's sun shafts are flat quads standing all over it, the temple's was a shaft of its own) */ out.lit++; const o = g.scene.getObjectByProperty("uuid", id); (out.what ||= []).push([o?.name, o?.parent?.name, o?.geometry?.type, o?.geometry?.attributes?.position?.count, +Math.hypot(W.wrap(ps[0].x - L.x), W.wrap(ps[0].z - L.z)).toFixed(1), +ps[0].y.toFixed(1)]); } out.moving = Object.keys(seen).length - out.lit;
       // the break: the water in it holds nothing out (the dome is open there), at three heights through it
       const b = L.breach, push = (p) => { const p0 = p.clone(); W.pushOut(p, 0.42); return +p.distanceTo(p0).toFixed(2); };
       out.breach = [0.6, 1.3, 2.2].map((h) => push(new V(L.x + b.nx * 12.6, b.y + h, L.z + b.nz * 12.6)));
       out.dome = push(new V(L.x + Math.sin(L.yaw + 1.4) * 12.62, L.baseY + 1.0, L.z + Math.cos(L.yaw + 1.4) * 12.62)); // and the dome away from it still holds
       return out; }, { setup });
-    check('the temple\'s shaft of light is switched off: nothing of it made (no shaft on the landmark, no additive light within 20 m of the temple from 90 m out to its middle); the break in the dome is still open water (a way in) and the dome away from it still holds',
+    check('the temple\'s shaft of light is switched off: nothing of it made (no shaft on the landmark, no additive light standing within 20 m of the temple from 90 m out to its middle: the band\'s own sun shafts, which go with the camera or are flat quads standing all over the band, are not counted); the break in the dome is still open water (a way in) and the dome away from it still holds',
       s.flag === false && !s.info && s.lit === 0 && s.breach.every((m) => m === 0) && s.dome > 0.3, JSON.stringify(s));
   }
   if (want('bench')) {

@@ -1,3 +1,51 @@
+# Water light, second batch; the temple's shaft switched off (branch `light1`, from squid-play at d02f831)
+
+The owner saw the first batch ('it looks amazing'). This batch: the temple's shaft of light taken out (he does not like it), sky and bed light, and a rim light on creatures, both in the water light's one patch behind its switch. Sheet: /home/claude/light1-sheet.jpg.
+
+## Done
+- [x] The temple's shaft: `LANDMARKS.shaft.on` false; nothing of it made or drawn; the break in the dome as it was. monuments_checks' `shaft` now holds: no shaft on the landmark, no additive light within 20 m of the temple from 90 m out to its middle, the water in the break open at three heights, the dome away from it still solid. Library line no longer says the sun comes in through the break.
+- [x] Sky and bed light: `SKYBED` in waterlight.js, `bands[].sky`, `.bed`, dial `Sky and bed light`.
+- [x] Rim light: `RIM` in waterlight.js, `bands[].rim`, `WLIGHT.rim`, dial `Rim light`; marked by npc.js `make()` (`rimOn`), main.js (the fish), npc.js / boss.js (the Sum); props marked 0 (octopus.js, hermit.js, puffer.js).
+- [x] Hunters get their water-light shares from a band's first frame (they waited up to 30 frames).
+- [x] Analytics' switch list: `wls`, `wlr` (ANALYTICS.md; analytics_check extended).
+- [x] Tools: waterlight_check.mjs (three-way readability, `skybed`, `rimset`, `close`, the two dials live; `WL_PARTS`, `WL_TUNE`, `WL_VARIANTS`), waterlight_read.py (three columns, variants, facets), waterlight_sheet2.py.
+
+## A fault in the readability tool, fixed
+- The first still after a band's start (the 'off' one) was taken before the camera had settled: on bands 2 and 4 from 13.9 and 12.5 m instead of 15.7, and on band 1 framed differently (`full.json` `dist`). Every off-against-on number in the first batch's table compared two different framings. Now the camera is settled first and every state is taken from the same place (spread 0.00 m). With it, the fish at 15 m on band 1 reads +7% with the light on and no rim, not -13%: most of that headline was the tool.
+
+## Readability (settled camera, world 4242, adventure camera; dE of the thing against the same still without it)
+| band | thing | at | off | on, no rim | change | on, rim | change |
+|---|---|---|---|---|---|---|---|
+| 1 | fish | 15 / 25 m | 15.6 / 15.2 | 16.8 / 16.8 | +7% / +11% | 17.7 / 18.2 | +13% / +20% |
+| 1 | Tail-biter (young) | 15 / 25 m | 23.1 / 21.5 | 22.9 / 21.2 | -1% / -1% | 22.6 / 21.0 | -2.0% / -2.2% |
+| 2 | fish | 15 / 25 m | 18.8 / 18.3 | 19.3 / 18.6 | +3% / +2% | 21.7 / 21.2 | +16% / +16% |
+| 2 | Tail-biter | 15 / 25 m | 30.0 / 28.0 | 29.8 / 27.6 | -1% / -1% | 29.6 / 27.5 | -1.4% / -1.7% |
+| 3 | fish | 15 / 25 m | 22.2 / 21.7 | 22.6 / 22.0 | +2% / +1% | 25.0 / 24.6 | +13% / +13% |
+| 3 | Tail-biter | 15 / 25 m | 18.9 / 16.3 | 18.3 / 15.8 | -3% / -3% | 18.3 / 15.8 | **-3.2%** / -2.9% |
+| 4 | fish | 15 / 25 m | 52.8 / 42.7 | 52.7 / 42.2 | -0% / -1% | 57.0 / 46.2 | +8% / +8% |
+| 4 | Humboldt | 15 / 25 m | 42.1 / 32.8 | 40.9 / 30.9 | -3% / -6% | 42.7 / 32.5 | +1.5% / -0.9% |
+| 5 | fish | 15 / 25 m | 53.0 / 43.2 | 53.0 / 42.8 | -0% / -1% | 57.3 / 46.9 | +8% / +8% |
+| 5 | Humboldt | 15 / 25 m | 39.3 / 29.9 | 38.3 / 28.3 | -3% / -5% | 40.3 / 30.0 | +2.4% / +0.2% |
+- All within 3% of light off or better but the dark Tail-biter of band 3 at 15 m, -3.2% (-3% already without the rim; a rim tinted by its near-black colour adds almost nothing, and a paler one made it worse: -6.7% with `albedo` 0.8). Tried (WL_VARIANTS): a pale rim (albedo 0.3 to 0.6) greyed the red packs (-5 to -7%); all of the rim before the fog left the 25 m packs at -5%; `hold` 1 (after the fog, thinning slower) and the hunters' share 2 brought them back.
+- The fish gains a lot (+8 to +20%); its share was taken down to 0.5 so it stays light, not an outline (the close-ups on the sheet at 0, 1, 1.5).
+
+## Sky and bed light and the facets (`waterlight_read.py` §5: L* steps of 1.5 or more between neighbouring pixels, which are the facets' edges, on with the dial at 0 and 1)
+- Mean step: band 1 wide 5.53 to 5.77 (+4%), band 1 fish close 5.68 to 5.81 (+2%), band 1 from under 5.56 to 5.44 (-2%), bands 2 to 5 within 1%; steps per 1000 px within 6%; L* spread up a little on band 1 (14.2 to 15.0). The facets keep their steps: what faces sideways takes nothing, each facet its own share by how far it faces up or down, times its baked colour.
+
+## Off is today's (`waterlight_check.mjs off` and `base` with GAME_ROOT = d02f831, `waterlight_read.py`)
+- The 85 programs over the five bands: the same sources byte for byte at d02f831 and on this branch with the switch off; none carries the patch. Each band's two stills off, off again and off after on: the same to the pixel, all ten. Draw calls the same on as off, every band and view (180/180/180/179/179 on band 1).
+
+## Checks
+- `waterlight_check.mjs off`, `base`, `full`: all pass (full: the rim on every lit material of the fish, the hunters and the keepers (the Mason, the Shearer, the Keeper crab, the Warden, the Sum), on no instanced world piece but the garden eels and the Sum; the switch and all five dials live and kept, labels `Caustics`, `Colour loss`, `Fog gradient`, `Sky and bed light`, `Rim light`; the library and the front page with it on: no shader error).
+- The caustics moving (nothing else): largest 4x4 step 0.014 and 0.016 (was 0.019), at most 2 changes a block a second, no area with 4: under the rule as before.
+- `analytics_check.mjs`: all pass (54), with the new check that `wls` and `wlr` each start a run of their own.
+- `monuments_check.mjs`: all pass (its shaft part brought in line twice on the way: the band's own sun shafts, which follow the camera or stand as flat quads all over the band, are not the temple's light). `test_quick.mjs`: all pass (before the merge).
+
+## Open
+- The band 3 Tail-biter (-3.2%).
+- The rim is facet-wide on big facets seen close (flat shading); thin at play distance.
+- Nobody has seen either move or played with them on; not measured on a graphics card.
+
 # Check of the rift look and the water light (branch `qa-light`, from squid-play at 88a4235; the last full check was 1b19f34)
 
 The seven suites once each, switches at their defaults, for 16c0887 (rift look) and 907f59e, bf29e35, 88a4235 (water light, frame time in analytics); then test_quick and test_boss with both switches on, the deep-band hitch, the rift's dark look through a whole dive. One game fault fixed (the water light and the front page's background compile); no check needed bringing in line. No sheet (nothing visible changed).
