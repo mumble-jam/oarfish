@@ -1,3 +1,37 @@
+# The full check of the light's second batch (qa9, branch `qa-light2`, from squid-play at 8180576)
+
+The one full check after the quick-checked landings since d02f831: contact shadows (0602088), the temple's shaft off, sky and bed light and rim light (7f1103c), lures and lamps (8180576). Sheet: /home/claude/qa9-sheet.jpg.
+
+## The suites
+- At the defaults (every look off), one at a time under the lock: test_game 314 pass, test_controls 76, test_leaf 36, test_library 27, test_boss 57, test_teach 12, test_title 61. No failure, no chance failure this time, nothing brought in line: no check was out of date.
+- With every look on (water light and its six dials at 1, contact shadows on, rift look darkness; `tools/with_switches.mjs`): test_quick 19, test_boss 57, test_library 27. No failure, no console or shader error.
+- After the leak fixes (below): test_quick 19, test_boss 57, test_game 313 pass, 1 fail: the idle show's act count at 4 segments (3 acts in 90 s against 4), a known chance failure; alone in a page of its own twice (`tools/qa9_idle_once.mjs`, test_game's lines for it as they stand) it passed both times (5 acts).
+
+## A real leak, fixed (older than the lights)
+`node tools/leak_check.mjs` (new): one page, 15 band entries (bands 2, 3, 4, 5, 1, three times), 6 dives (start, down to band 2, die), 3 passes through the library; every WebGL create and delete counted. Live programs (66 to 90) and textures were flat all along: entering a band builds 28 to 45 programs again (known, three.js and the world disposing materials), but the old ones are deleted. What grew:
+
+| | band 1 at entries 5 / 10 / 15: geometries, buffers, vertex arrays | dives 1 to 6: geometries, buffers, vertex arrays |
+|---|---|---|
+| 1b19f34 (before the lights) | 197 / 204 / 209; 933 / 949 / 959; 428 / 446 / 462 | 133 to 148; 531 to 581; 348 to 383 |
+| 8180576 | 197 / 204 / 209; 933 / 949 / 959; 431 / 449 / 465 | 133 to 148; 531 to 581; 351 to 386 |
+| fixed, looks off | 189 / 190 / 189; 911 / 914 / 911; 411 / 412 / 411 | 109 to 109; 465 to 465; 288 to 288 |
+| fixed, every look on | 197 / 198 / 197; 935 / 938 / 935 | 117 to 117; 489 to 489 |
+
+The lights did not make it worse: 1b19f34 and 8180576 leak the same. The causes (`--who` names them and their makers): `foes.js` `dispose()` never called the `{ dispose }` entries of its own list (the bait threads, a geometry a band, and the rings' circle); the octopus rig's web was not in `a.owned` (one for every Mason or octopus made, so one a dive); the moon crowd's shadow mesh, the price board's rings and discs and the bribe's flying discs were never `mesh.dispose()`d (their instance buffers stayed). Each fix is one call in the dispose that already existed. The JS heap still creeps a little (about 0.13 MB a dive and 0.65 MB a round of five bands, before and after the fixes, and at 1b19f34): not chased.
+
+## The lost context in a long page: not a leak
+The Light 3 builder's 'a dozen bands, then shaders fail on band 4': with every count flat it still happens, and it happens in a fresh page that has swum only band 3 before band 4 (`leak_check.mjs --entries 0 --dives 0 --swim 3,4,5 --swim-first`). Timing every draw (`--slow-draws`, `tools/qa9_grow_probe.mjs swim`): single draws of the fish's skinned body into the sun's shadow map take 6 to 36 s in SwiftShader, on frames that move from run to run (band 3's first frame, after a bite, with nothing changed), the body skinned sanely on the CPU each time (about 2.4 by 1.6 by 3 m, 1473 triangles; a rebuilt fish is posed on its first frame and draws in 1 ms). A GPU command that long is ended by Chrome's GPU watchdog, and the context with it. So it is this software renderer; on a graphics card that draw is nothing. What inside SwiftShader makes that one draw so slow is not known.
+
+## Stills (every look on; on against off where a reading matters)
+- One wide view a band, the Keeper's basin with a column broken, the colonnade's heart (near and from above), the Keeper's fight on band 3 (the great claw's wind-up with its mark on the bed, the stomp's flaring leg, a cracked, a numb and a torn leg), the Mason on band 1 (an arm told, the throw's wind-up, a ram at the jar, the jar broken), the library and the front page.
+- Nothing reads worse with the looks on. The one tell that changes is the Keeper's eyes: their yellow goes toward lime with colour loss (the hue moves, red first); still the brightest thing on him. The stomp's flaring leg, the slam's mark, the cracked (red) and numb (pale) legs, and the Mason's arm and throw read the same.
+- The library is the same picture to the pixel with the looks on and off (three creatures); its programs carry no patch. The front page's own picture carries none either; the 38 patched sources compiled while it is up are the dive warmed behind it (`warmDive`), as intended.
+- Not taken: the Mason's jar cracking stage by stage (`squeezeTo`), and the keeper stills are from the dive's own camera (the tool's free camera is overwritten by the dive's frame).
+
+## Open
+- The heap's small creep. SwiftShader's slow shadow draw of the fish.
+- Nobody has played with the looks on.
+
 # Water light, second batch, last item: lures and lamps light what is near them (branch `light3`, from squid-play at 7f1103c)
 
 What glows on bands 3 to 5 lights its surroundings: an angler's lure (warm), a lanternfish / ghost fish swarm (one cold light at its middle), the lantern flowers and the lamps grown on the old plinths (cold, weak, small), the Keeper crab's eyes (weak). Four point lights as uniforms inside the water light's one patch, the nearest four chosen each frame, each fading over half a second. Dial `Lures and lamps`. Sheet: /home/claude/light3-sheet.jpg.
