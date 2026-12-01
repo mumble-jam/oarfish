@@ -131,7 +131,10 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
   const glowMap = look ? keep(glowTexture()) : null;
   const markMat = look ? keep(new THREE.SpriteMaterial({ map: glowMap, color: '#ffd9a0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })) : null;
   const mark = look ? new THREE.Sprite(markMat) : null; if (mark) { mark.scale.setScalar(1.1); root.add(mark); }
-  let seal = sealOpts && rift ? createSeal(root, world, { floor: sealOpts.floor || 0, look: sealOpts.look || SEAL.looks[0] }) : null;
+  // the seal is the scene's, not his root's: his root is moved to the copy of the band the fish is in, and the seal moves itself there too
+  // (seal.js update), so under his root it was moved twice and drawn a whole band away whenever the fish was not in the band's own copy
+  // (the owner, 1 Dec: no shoal over the 1st band's closed rift, come to it from the sand flat or the reef)
+  let seal = sealOpts && rift ? createSeal(scene, world, { floor: sealOpts.floor || 0, look: sealOpts.look || SEAL.looks[0] }) : null;
 
   // ---- what he is and does
   const S = { kind: 'mason', state: 'sit', t: 0, T: 0, hp: M.hp, done: false, bribed: false, danger: 0, armour: 'jar', squeeze: 0, stage: 0, shields: 0, hurts: 0, runHurt: false, runT: 0,
@@ -353,7 +356,7 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
   };
   // reseal: the Workbench's 'Closed rift: glass / shoal' (as guards.js); a rift already open stays open. bend: the rest of the body is never turned
   // aside by him (only the head, pushOut), so that a coil can lie close round the jar: there is nothing to do, and it is here for the band's keeper's surface
-  const reseal = (to) => { if (!seal) return; seal.dispose(); seal = createSeal(root, world, { floor: sealOpts.floor || 0, look: to || SEAL.looks[0] }); if (S.done || S.bribed) seal.gone(); };
+  const reseal = (to) => { if (!seal) return; seal.dispose(); seal = createSeal(scene, world, { floor: sealOpts.floor || 0, look: to || SEAL.looks[0] }); if (S.done || S.bribed) seal.gone(); };
   const bend = () => {};
   return { update, ram, wrapped, pushOut, bribe, offer, dispose, mouth, reseal, bend, state: S, kind: 'mason', pos, rig, root, plan, world, debug,
     get worldPos() { return pos.clone().add(off); }, get yaw() { return yaw; }, get ring() { return S.wrap; }, get done() { return S.done || S.bribed; }, get beaten() { return S.done; }, get bribed() { return S.bribed; },

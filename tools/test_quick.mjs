@@ -113,6 +113,22 @@ await ev(() => { window.__hold = true; const g = window.__game;
     return { verb: g.interactOffer()?.verb || null, chip: T.chip(), discs: g.discs.count, kind: g.guard.kind, met: !!g.guard.state.near || g.guard.state.state !== 'sit' }; });
   check('at the Mason\'s stone on the first band\'s rift (by the Workbench, with his price) the chip reads "R bribe the Mason", and he has not taken up', s.verb === 'bribe the Mason' && s.chip === 'R' + s.verb && s.discs === 40 && s.kind === 'mason' && !s.met, JSON.stringify(s)); }
 
+// ---- 7b. a closed rift's shoal is there (seal.js), in the band's own copy and in the next one (the owner, 1 Dec: none over the 1st band's rift
+// come to from the sand flat: the Mason's root and the seal both moved to the fish's copy, so the seal was drawn a band away). Bands 1 and 2,
+// after the dives and bands this page has already been through; what the shoal's fish add to the frame, drawn with them and with none
+{ const s = await ev(async () => { const g = window.__game, T = window.T, out = [];
+    const shot = () => { g.renderer.render(g.scene, g.camera); const c = g.renderer.domElement, x = document.createElement('canvas'); x.width = c.width; x.height = c.height; const k = x.getContext('2d', { willReadFrequently: true }); k.drawImage(c, 0, 0); return k.getImageData(0, 0, c.width, c.height).data; };
+    for (const band of [0, 1]) { T.calm(4242, 14); if (band) g.enterFloor(band, false); g.run.safe = 1e9; T.idle(0.3);
+      for (const shift of [0, 1]) { const r = g.world.rift, W = g.world.size, yaw = Math.atan2(r.nx, r.nz), k = -12 + r.mid(0);
+        T.put(r.x + r.nx * k + shift * W, r.ledgeY + 4, r.z + r.nz * k, yaw); g.cam.ease = null; g.cam.yaw = yaw + Math.PI; g.cam.pitch = 0.5; g.snap(); T.idle(0.3); g.cam.yaw = yaw + Math.PI; g.cam.pitch = 0.5; g.snap();
+        const seal = g.guard.seal, f = g.rig.joints[0], at = seal.group.getWorldPosition(new g.THREE.Vector3()), want = W * Math.round((f.x - r.x) / W);
+        let shown = true; for (let o = seal.mesh; o; o = o.parent) if (!o.visible) shown = false;
+        const a = shot(), n0 = seal.mesh.geometry.instanceCount; seal.mesh.geometry.instanceCount = 0; const b = shot(); seal.mesh.geometry.instanceCount = n0;
+        let px = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) px++;
+        out.push({ band: band + 1, shift, kind: g.guard.kind, look: seal.look, shut: seal.state.shut, shown, at: Math.round(at.x), want, px }); } }
+    return out; });
+  check('a closed rift is covered by its shoal, its fish drawn, in the band\'s own copy and in the next one (bands 1 and 2)', s.length === 4 && s.every((b) => b.look === 'shoal' && b.shut && b.shown && Math.abs(b.at - b.want) < 1 && b.px > 1500), JSON.stringify(s)); }
+
 // ---- 8. the rift opens when its keeper falls, and the fish goes down a band
 { const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 1e9; T.idle(0.3); const w = g.world.goal, r = g.world.rift;
     g.guard.debug.fall(); T.put(w.x, r.y + 3, w.z, 0); T.idle(4.5); const open = g.guard.seal.state.gone;
