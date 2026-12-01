@@ -2,6 +2,7 @@
 // contact shadows on, rift look darkness, set before the page loads), and the same view with the water light and contact shadows switched off live
 // where a reading is to be compared. One page at a time, under the lock as every browser run.
 //   node tools/qa9_stills.mjs [--out out/qa9] [part…]    parts: wide basin heart keeper library front (all by default)
+// (The keeper shots are from the dive's own camera: the free camera `aim` is overwritten by the dive's frame before the picture is read.)
 // Writes <out>/<name>-on.png (and -off.png), and <out>/stills.json (a line on each: what state the fight was in, what drew the patch).
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -135,7 +136,7 @@ if (PARTS.includes('front')) { // the front page, on and off (its own renderer: 
 // how far apart two stills are: the mean of |a - b| over every channel (0 to 255), from the PNGs decoded in a page
 const pngs = fs.readdirSync(OUT).filter((f) => /-(on|off)\.png$/.test(f));
 const pairs = [...new Set(pngs.map((f) => f.replace(/-(on|off)\.png$/, '')))].filter((n) => pngs.includes(`${n}-on.png`) && pngs.includes(`${n}-off.png`));
-{ const ctx = await browser.newContext(), page = await ctx.newPage(); await page.goto(url + 'favicon.svg').catch(() => {});
+{ const ctx = await browser.newContext(), page = await ctx.newPage(); await page.setContent('<html><body></body></html>');
   for (const n of pairs) { const [a, b] = [`${n}-on.png`, `${n}-off.png`].map((f) => 'data:image/png;base64,' + fs.readFileSync(path.join(OUT, f)).toString('base64'));
     notes[`diff ${n}`] = await page.evaluate(async ([a, b]) => { const load = (s) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = s; }); const [A, B] = await Promise.all([load(a), load(b)]);
       const c = document.createElement('canvas'); c.width = A.width; c.height = A.height; const x = c.getContext('2d'); x.drawImage(A, 0, 0); const da = x.getImageData(0, 0, c.width, c.height).data; x.drawImage(B, 0, 0); const db = x.getImageData(0, 0, c.width, c.height).data;

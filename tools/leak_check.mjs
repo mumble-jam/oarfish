@@ -10,6 +10,7 @@ import http from 'node:http'; import fs from 'node:fs'; import path from 'node:p
 import { chromium } from 'playwright';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const ENTRIES = +arg('--entries', 15), DIVES = +arg('--dives', 6), LIBS = +arg('--lib', 3);
+const SWIMS = (arg('--swim', '') || '').split(',').filter(Boolean).map(Number), SWIM_FIRST = process.argv.includes('--swim-first'), SWIM_S = +arg('--swim-s', 20); // --swim 3,4,5: a swim of SWIM_S s across each of those bands (1 to 5), at the end (or first, --swim-first), as lamps_check's repro swims
 const ROOT = path.resolve(process.env.GAME_ROOT || path.join(import.meta.dirname, '..'));
 const NM = path.resolve(import.meta.dirname, '..', 'node_modules');
 const OUT = path.resolve(arg('--out', 'out/leak/run.json')); fs.mkdirSync(path.dirname(OUT), { recursive: true });
@@ -68,14 +69,30 @@ async function read(label) {
   const r = await ev(() => { const g = window.__game, R = g.renderer, live = {}; for (const [k, v] of Object.entries(window.__gl)) live[k] = v.made - v.gone;
     let objs = 0; g.scene.traverse(() => objs++);
     return { geo: R.info.memory.geometries, tex: R.info.memory.textures, progs: R.info.programs.length, live, made: { prog: window.__gl.prog.made, buf: window.__gl.buf.made }, objs, kids: g.scene.children.length, lost: R.getContext().isContextLost(), ctx: window.__glctx || 0, looks: `${g.wlight?.on ? 'wl' : '-'}${g.CONTACT?.on ? '+contact' : ''}` }; });
-  const row = { label, ...r, heapMB: +(heap.usedSize / 1048576).toFixed(1) }; rows.push(row);
-  console.log(`${label.padEnd(16)} geo ${String(r.geo).padStart(5)} tex ${String(r.tex).padStart(4)} progs ${String(r.progs).padStart(4)} | live prog ${r.live.prog} shader ${r.live.shader} buf ${r.live.buf} tex ${r.live.tex} vao ${r.live.vao ?? '-'} fbo ${r.live.fbo} rbo ${r.live.rbo} | made prog ${r.made.prog} buf ${r.made.buf} | objs ${r.objs} kids ${r.kids} | heap ${row.heapMB} MB ${r.looks}${r.lost ? ' LOST' : ''}`);
+  const row = { label, ...r, heapMB: +(heap.usedSize / 1048576).toFixed(1), errs: errors.length }; rows.push(row);
+  console.log(`${label.padEnd(16)} geo ${String(r.geo).padStart(5)} tex ${String(r.tex).padStart(4)} progs ${String(r.progs).padStart(4)} | live prog ${r.live.prog} shader ${r.live.shader} buf ${r.live.buf} tex ${r.live.tex} vao ${r.live.vao ?? '-'} fbo ${r.live.fbo} rbo ${r.live.rbo} | made prog ${r.made.prog} buf ${r.made.buf} | objs ${r.objs} kids ${r.kids} | heap ${row.heapMB} MB ${r.looks} | errors ${errors.length}${r.lost ? ' LOST' : ''}`);
 }
 // a band played a little: stepped 2 s in eighths, drawn after each (the ahead judging of the 2nd band runs in the 1st band's frames)
 const phase = (p) => (WHO ? ev((p) => { window.__phase = p; }, p) : null);
 const play = (secs = 2) => ev((secs) => { const g = window.__game, none = { dir: { x: 0.2, y: 0, z: 1 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
   for (let t = 0; t < secs; t += 0.25) { g.sim(0.25, none); g.snap?.(); g.renderer.render(g.scene, g.camera); } }, secs);
+// a swim across band b (1 to 5) as lamps_check's repro swims it: a fresh band, its hunters put away, a slow circle at 30 frames a second, each drawn
+const swim = async (b) => { await ev(([b, S]) => { const g = window.__game, r = g.renderer, none = { dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
+  g.startRun(4242); if (b > 1) g.enterFloor(b - 1, false); for (const list of [g.foes.biters, g.foes.leeches || [], g.foes.mines || []]) for (const h of list) { h.alive = false; const o = h.mesh || h.group || h.actor?.object; if (o) o.visible = false; } for (const h of g.foes.hooks) h.y0 += 500;
+  const gl = r.getContext(), ms = []; let lost = null;
+  // --slow-draws: every draw timed (a sync after each), the ones over 300 ms named: which object, which material, which pass
+  if (window.__slowDraws && !r.__timed) { r.__timed = 1; const rbd = r.renderBufferDirect.bind(r); window.__draws = []; r.renderBufferDirect = function (camera, scene, geometry, material, object, group) { const t = performance.now(); const out = rbd(camera, scene, geometry, material, object, group); gl.getError(); const dt = performance.now() - t;
+    if (dt > 300) { const n = []; for (let o = object; o && n.length < 4; o = o.parent) n.push(o.name || o.type); window.__draws.push({ ms: Math.round(dt), who: n.join(' < '), mat: `${material.type} ${material.name}`, pass: camera.isOrthographicCamera || camera.isDirectionalLightShadow ? 'shadow?' : camera.type, side: material.side, blend: material.blending, transparent: material.transparent, depth: material.depthWrite, prog: r.info.programs.length }); } return out; }; }
+  for (let i = 0; i < S * 30; i++) { const a = i / 300; g.sim(1 / 30, { ...none, dir: { x: Math.sin(a), y: 0, z: Math.cos(a) } }); const p0 = r.info.programs.length, m0 = window.__gl.prog.made, t0 = performance.now(); r.render(g.scene, g.camera); gl.getError(); const dt = Math.round(performance.now() - t0); ms.push(dt);
+    if (dt > 400) (window.__slow ||= []).push({ b, i, ms: dt, made: window.__gl.prog.made - m0, progs: r.info.programs.length - p0, at: [g.rig.snout.x, g.rig.snout.z].map((v) => +v.toFixed(1)), new: r.info.programs.slice(-Math.max(1, window.__gl.prog.made - m0)).map((q) => q.name || q.cacheKey?.slice(0, 60)) });
+    if (!lost && gl.isContextLost()) { const h = g.rig.snout; lost = { frame: i, at: [h.x, h.y, h.z].map((v) => +v.toFixed(1)), before: ms.slice(-6), calls: r.info.render.calls, tris: r.info.render.triangles }; } }
+  const top = [...ms].sort((x, y) => y - x).slice(0, 5); window.__swimLog = (window.__swimLog || []).concat([{ b, lost, top, med: [...ms].sort((x, y) => x - y)[ms.length >> 1] }]); }, [b, SWIM_S]);
+  console.log('  swim', b, JSON.stringify((await ev(() => window.__swimLog)).at(-1)));
+  for (const q of (await ev(() => { const s = window.__draws || []; window.__draws = []; return s; }))) console.log('   draw', JSON.stringify(q));
+  for (const q of (await ev(() => { const s = window.__slow || []; window.__slow = []; return s; }))) console.log('   slow', JSON.stringify(q).slice(0, 600)); await read(`swim b${b}`); };
+if (process.argv.includes('--slow-draws')) await ev(() => { window.__slowDraws = true; });
 await ev(() => window.__game.startRun(4242)); await play(); await read('start');
+if (SWIM_FIRST) for (const b of SWIMS) await swim(b);
 for (let i = 1; i <= ENTRIES; i++) { const b = i % 5; await phase(`entry ${i} b${b + 1}`); await ev((b) => window.__game.enterFloor(b, false), b); await play(); await read(`entry ${i} b${b + 1}`); }
 for (let d = 1; d <= DIVES; d++) { await phase(`dive ${d}`);
   await ev(() => window.__game.startRun(4242)); await play();
@@ -90,11 +107,12 @@ for (let l = 1; l <= LIBS; l++) {
     g.lib.close(); g.setPaused(false); return ids.length; });
   await play(0.5); await read(`library ${l} (${ok})`);
 }
+if (!SWIM_FIRST) for (const b of SWIMS) await swim(b);
+if (WHO) {
 // what was drawn, is not in the scene now, and was never disposed: grouped by who drew it and what it was
 const kept = await ev(() => { const g = window.__game, now = new Set(); g.scene.traverse((o) => { if (o.geometry) now.add(o.geometry); }); const by = new Map();
   for (const [geo, r] of window.__geos) { if (r.gone || now.has(geo) || r.scene !== 'dive') continue; const k = `${r.who} | ${r.geo.replace(/ n\d+$/, '')} | ${r.mat}`; const e = by.get(k) || { k, n: 0, at: [] }; e.n++; if (e.at.length < 4) e.at.push(r.at); by.set(k, e); }
   return [...by.values()].sort((a, b) => b.n - a.n); });
-if (WHO) {
 const up = await ev(() => { const g = window.__game, now = new Set(); g.scene.traverse((o) => { if (o.geometry) now.add(o.geometry); }); const by = new Map();
   for (const [geo, r] of window.__up) { if (now.has(geo)) continue; const k = `${r.type} | ${r.made}`; const e = by.get(k) || { k, n: 0, at: [] }; e.n++; if (e.at.length < 6) e.at.push(r.at); by.set(k, e); }
   return [...by.values()].sort((a, b) => b.n - a.n); });
