@@ -158,10 +158,10 @@ html.front, html.front body { background: ${FRONT.colours.paper}; }
   #front .menu button { min-height: 44px; display: inline-flex; align-items: center; }
   #front { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
+/* …but not side by side (a phone on its side): there the menu must stand beside the fish with Dive at the height of its head, and five items
+   of 44 px do not fit under the head in 390 px, so the items keep the plate's spacing (about 28 px a line), as on a desktop */
 @media (hover: none) and (max-height: 520px) and (min-aspect-ratio: 4/3), (pointer: coarse) and (max-height: 520px) and (min-aspect-ratio: 4/3) {
-  #front .menu { gap: 0; }
-  #front .menu button { padding-top: 0; padding-bottom: 0; }
-  #front .menu button.dive { min-height: 52px; }
+  #front .menu button { min-height: 0; display: inline; }
 }
 /* the game's own screens, opened from this page, are laid over it */
 /* the library draws its specimen on the game's own canvas, which lies under this page (the library's panels are over it, its middle is
