@@ -1,3 +1,12 @@
+# Early access, part 2: the note at the dive's start (branch `early2`, from squid-play at 7f3ad9c)
+
+The owner, 2 Dec 13:51: the agency's site will link to `?title=0`, so the "An early look" note must come after Dive, at the start of the dive, not over the front page.
+- `game/early.js` (new): `EARLY`, every word of the line and the note (the body now says "Leave feedback is in the pause menu"), and `createEarly`: the note as a sheet in `#pause` (`#pause.early`), the dive paused under it, keys caught before the game's.
+- `game/main.js`: makes it (`early.start` at the end of `start()` when there is no front page; a `#library` link when the library closes), the title card held and replayed (`cardHold`), a controller in `devices`. `game/title.js`: the note and its states taken off the front page; `release` starts it as the page lifts. `game/leaf.js`: the leaf is not "open" under it. No `index.html` change.
+- Checks: `early_check.mjs` 57 pass (section C rewritten: front page, `?title=0`, `#` and `#library` links, held, feedback and back, keyboard, mouse, controller, phone, sound from the note's press, a returning visitor). `test_title` 71 pass, 1 fail: "?title=0 turns it off for a player too" expected the dive running at once, and a new player's dive is now held under the note; the check was brought in line (expects the note, then Enter lets the dive go on) and not re-run (budget). `test_quick` 21 pass.
+- Sheet: /home/claude/early2-sheet.jpg.
+- Open: nobody has seen it on a real phone or with a real controller; a controller-only visitor on `?title=0` still has no sound until a key or click (a browser rule).
+
 # Early access: feedback that really sends, and an early-access note (branch `early-access`, from squid-play at be55c5e)
 
 The owner, 2 Dec, before sharing the live link more widely.
