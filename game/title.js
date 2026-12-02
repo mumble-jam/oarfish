@@ -128,10 +128,10 @@ html.front, html.front body { background: ${FRONT.colours.paper}; }
 /* and the note before the first dive: one small sheet of the feedback sheet's paper, laid over the plate as the game's sheets are */
 #front .early-note { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: color-mix(in srgb, #06222e 60%, transparent); user-select: text; -webkit-user-select: text; }
 #front .early-note[hidden] { display: none; }
-#front.noting-early .plate-foot { visibility: hidden; }
+#front.noting-early .menu, #front.noting-early .menu button, #front.noting-early .invite { visibility: hidden; }
 #front .early-note .in { width: min(460px, 100%); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 34px 40px 30px; border-radius: 2px; color: #3b3026; text-align: left;
   background: #f3eedb url(menu/paper.jpg) 0 0 / 212% 100% no-repeat; box-shadow: 0 34px 90px rgba(2, 16, 24, 0.6), 0 3px 10px rgba(2, 16, 24, 0.4); }
-#front .early-note h2 { margin: 0 0 4px; padding-left: 0.18em; font: 700 24px/1.1 "Old Standard TT", "Bodoni 72", Didot, "Times New Roman", serif; letter-spacing: 0.18em; text-transform: uppercase; }
+#front .early-note h2 { margin: 0 0 4px; padding-left: 0.18em; text-align: center; font: 700 24px/1.1 "Old Standard TT", "Bodoni 72", Didot, "Times New Roman", serif; letter-spacing: 0.18em; text-transform: uppercase; }
 #front .early-note p { margin: 0; font: italic 400 16px/1.45 "Old Standard TT", "Bodoni 72", Didot, "Times New Roman", serif; color: #665848; }
 #front .early-note .row { display: flex; gap: 8px; margin-top: 4px; }
 #front .early-note button { all: unset; box-sizing: border-box; flex: 1 1 0; padding: 10px 14px; border: 1px solid #3b3026; border-radius: 2px; text-align: center; cursor: pointer; font: 400 14px/1.2 "IM Fell English SC", "IM Fell English", Georgia, serif; letter-spacing: 0.2em; color: #3b3026; touch-action: manipulation; }

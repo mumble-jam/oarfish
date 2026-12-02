@@ -23,7 +23,7 @@ let failures = 0, consoleErrors = 0;
 const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const outside = []; // any request to the real service: there must be none
-async function open(query, { size = [1440, 820], touch = false, key = null, ctx: given = null } = {}) {
+async function open(query, { size = [1440, 820], touch = false, key = null, stub = key !== null, notDriven = false, ctx: given = null } = {}) {
   const ctx = given || await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url }).catch(() => {});
   const page = await ctx.newPage();
@@ -31,8 +31,9 @@ async function open(query, { size = [1440, 820], touch = false, key = null, ctx:
   page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(m.text())) { consoleErrors++; console.log('[console error]', m.text().slice(0, 300)); } });
   page.on('request', (r) => { if (/web3forms/.test(r.url())) outside.push(r.url()); });
   await page.addInitScript(() => { window.__noNursery = true; try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); if (!f.mode) localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode: 'point' })); } catch {} });
-  if (key) await page.addInitScript((key) => {
-    window.__feedbackKey = key;
+  if (notDriven) await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { configurable: true, get: () => false }); }); // as a player's browser would say
+  if (stub) await page.addInitScript((key) => {
+    if (key !== null) window.__feedbackKey = key;
     // the stand-in for Web3Forms: what was posted is kept, and the answer is whatever the check asks for (window.__fb.mode)
     window.__fb = { mode: 'ok', delay: 300, posts: [] };
     const real = window.fetch.bind(window);
@@ -55,14 +56,15 @@ async function open(query, { size = [1440, 820], touch = false, key = null, ctx:
   await page.goto(url + query, { waitUntil: 'domcontentloaded' });
   return { page, ctx, ev: (fn, arg) => page.evaluate(fn, arg) };
 }
-const padTap = async (ev, i) => { await ev((i) => { window.__pad.on = true; window.__pad.press(i, true); }, i); await sleep(180); await ev((i) => window.__pad.press(i, false), i); await sleep(220); };
+const padTap = async (ev, i) => { await ev((i) => { window.__pad.on = true; window.__pad.press(i, true); }, i); await sleep(450); // held long enough for a frame of the software renderer to read it
+  await ev((i) => window.__pad.press(i, false), i); await sleep(220); };
 const shot = async (page, name, opts = {}) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png'), ...opts }); };
 // the sheet as a player meets it: every element in it, with its words, as the plain form shows it
 const sheetShape = () => { const n = document.querySelector('#pause > .note'); return [...n.querySelectorAll('*')].filter((e) => e.offsetParent !== null || e.id === 'note-facts').map((e) => `${e.tagName}${e.id ? '#' + e.id : ''}${e.className && typeof e.className === 'string' ? '.' + e.className.trim().replace(/\s+/g, '.') : ''}${['P', 'BUTTON', 'H2', 'B'].includes(e.tagName) && e.id !== 'note-msg' ? ':' + e.textContent : ''}`).join('\n'); };
 
-// ---- A. no key: the sheet exactly as today
+// ---- A. no key (the key set empty, '', as a check can): the sheet exactly as today
 let plainShape = null;
-{ const { page, ctx, ev } = await open('');
+{ const { page, ctx, ev } = await open('', { key: '' });
   await page.waitForFunction('window.__ready === true', null, { timeout: 180000 });
   const before = await ev(() => document.querySelector('#pause > .note').innerHTML.replace(/<span id="note-facts-text">[^<]*<\/span>/, ''));
   await ev(() => window.__game.openNote(true)); await sleep(300);
@@ -101,9 +103,9 @@ let plainShape = null;
   await shot(page, 'sheet-key-filled');
   await ev(() => { window.__fb.delay = 1500; });
   await page.click('#note-send'); await sleep(250);
+  await ev(() => document.getElementById('note-send').click()); // a second press while sending: nothing (by script: Playwright would wait for the button to be free)
   const mid = await ev(() => ({ state: document.querySelector('#pause > .note').dataset.state, text: document.getElementById('note-send').textContent, dis: document.getElementById('note-send').getAttribute('aria-disabled'), ro: document.getElementById('note-text').readOnly }));
   await shot(page, 'sheet-key-sending');
-  await page.click('#note-send'); // a second press while sending: nothing
   await sleep(1700);
   const done = await ev(() => ({ state: document.querySelector('#pause > .note').dataset.state, msg: document.getElementById('note-msg').textContent, text: document.getElementById('note-text').value, posts: window.__fb.posts, facts: document.getElementById('note-facts-text').textContent, send: document.getElementById('note-send').textContent }));
   await shot(page, 'sheet-key-sent');
@@ -167,6 +169,19 @@ let plainShape = null;
   await ev(() => { window.__feedbackKey = ''; window.__game.openNote(true); }); await sleep(200);
   { const shape = await ev(sheetShape); check('the key taken away, the sheet is the plain one again, element for element and word for word', shape === plainShape, shape === plainShape ? '' : shape); }
   await ctx.close(); }
+// the shipped key: on in a player's browser (fetch stubbed all the same), never in a page a test drives that was not given one
+{ const { page, ctx, ev } = await open('?title=0', { stub: true, notDriven: true });
+  await page.waitForFunction('window.__ready === true', null, { timeout: 180000 });
+  await ev(() => window.__game.openNote(true)); await sleep(300); await page.fill('#note-text', 'the shipped key'); await page.click('#note-send'); await sleep(1200);
+  const r = await ev(() => ({ key: window.__game.FEEDBACK.key, send: !!document.getElementById('note-send'), posts: window.__fb.posts.map((p) => p.body.access_key), state: document.querySelector('#pause > .note').dataset.state }));
+  check('in a player\'s browser the shipped key turns Send on, and the note carries that key (to the stand-in, not the service)', /^[0-9a-f-]{36}$/.test(r.key) && r.send && r.posts.length === 1 && r.posts[0] === r.key && r.state === 'sent', JSON.stringify({ ...r, key: r.key.slice(0, 8) + '…' }));
+  await ctx.close(); }
+{ const { page, ctx, ev } = await open('');
+  await page.waitForFunction('window.__ready === true', null, { timeout: 180000 });
+  await ev(() => window.__game.openNote(true)); await sleep(300);
+  const shape = await ev(sheetShape);
+  check('a page a test drives, given no key, gets the plain sheet (every older suite sees what it was written for, and cannot post)', shape === plainShape, shape === plainShape ? '' : shape);
+  await ctx.close(); }
 // a phone, with a key: the sheet fits
 { const { page, ctx, ev } = await open('', { key: 'stand-in-key', size: [390, 844], touch: true });
   await page.waitForFunction('window.__ready === true', null, { timeout: 180000 });
@@ -174,7 +189,7 @@ let plainShape = null;
   await page.fill('#note-text', 'On the phone the squid ran from me.');
   const r = await ev(() => { const n = document.querySelector('#pause > .note').getBoundingClientRect(), b = [...document.querySelectorAll('#pause > .note button')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect());
     return { w: n.width, left: n.left, right: n.right, minH: Math.min(...b.map((x) => x.height)), over: b.some((x) => x.right > n.right + 0.5 || x.left < n.left - 0.5) }; });
-  check('on a phone (390x844) the sheet with a key fits the width, its buttons inside it and big enough to tap', r.left >= 0 && r.right <= 390 && !r.over && r.minH >= 24, JSON.stringify(r));
+  check('on a phone (390x844) the sheet with a key fits the width, its buttons inside it and big enough to tap', r.left >= 0 && r.right <= 390 && !r.over && r.minH >= 32, JSON.stringify(r));
   await shot(page, 'sheet-key-phone', { fullPage: false });
   await ctx.close(); }
 

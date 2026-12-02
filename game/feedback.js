@@ -8,7 +8,7 @@
 // and the page's address go to the maker; Copy and Share stay, as a quiet second way. Every word the sheet says when it sends is in
 // FEEDBACK.words. Nothing here runs while the dive does: it only answers the sheet's buttons, and a send never waits on the dive.
 export const FEEDBACK = {
-  key: '', // the Web3Forms access key goes here, between the quotes. Empty: no sending, the sheet copies and shares as before
+  key: '6fcba655-1861-4452-aa16-998ad6ab3aab', // the Web3Forms access key (the owner's, 2 Dec; registered for https://mumble-jam.github.io/oarfish). Empty (''): no sending, the sheet copies and shares as before
   endpoint: 'https://api.web3forms.com/submit',
   subject: 'Oarfish dive: feedback', from: 'Oarfish dive', // the email's subject line and its sender's name
   max: 4000, // characters in a note (the box takes no more)
@@ -30,8 +30,14 @@ export const FEEDBACK = {
   },
 };
 
-// The key in force: FEEDBACK.key; a check may set window.__feedbackKey instead (tools/early_check.mjs), so no page of the site has a key it was not given
-export const feedbackKey = () => FEEDBACK.key || (typeof window !== 'undefined' && window.__feedbackKey) || '';
+// The key in force: FEEDBACK.key. A check may set window.__feedbackKey (a stand-in, or '' for the sheet with no key: tools/early_check.mjs), and
+// a page driven by a test (navigator.webdriver, as the front page and the idle show go by) never uses the real key unless it is given it
+// there: so no check of any suite can post to the owner's inbox, and every older check sees the sheet it was written for.
+export const feedbackKey = () => {
+  if (typeof window !== 'undefined' && typeof window.__feedbackKey === 'string') return window.__feedbackKey;
+  if (typeof navigator !== 'undefined' && navigator.webdriver) return '';
+  return FEEDBACK.key;
+};
 
 // What is sent, as Web3Forms takes it: its own fields (access_key, subject, from_name, email as the address to answer, botcheck), and
 // the note's, named as they will read in the email.

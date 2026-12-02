@@ -1730,7 +1730,7 @@ export async function start(saved = {}) {
   const noteByHand = (text, why) => { const o = $('note-out'); o.hidden = false; o.value = text; o.focus({ preventScroll: true }); o.select(); $('note-msg').textContent = `${why} The whole note is in the box below, selected: copy it from there.`; };
   // Send (feedback.js): what is sent is what the sheet shows: the note, the facts as the box shows them when it is ticked, the build and the address
   const sender = createSender({ $, ready: noteReady, facts: () => ($('note-facts').checked ? $('note-facts-text').textContent : ''),
-    build: () => window.__build || document.querySelector('meta[name="oarfish-build"]')?.content || 'not known', page: () => `${location.origin}${location.pathname}` });
+    build: () => window.__build || document.querySelector('meta[name="oarfish-build"]')?.content || `not named; the page is of ${document.lastModified}`, page: () => `${location.origin}${location.pathname}` });
   $('btn-note').addEventListener('click', () => openNote(true));
   $('btn-note-end').addEventListener('click', () => openNote(true));
   $('note-back').addEventListener('click', () => openNote(false));
@@ -1870,7 +1870,7 @@ export async function start(saved = {}) {
       if (i >= 0) { const w = wait; wait = null; showBinds(setPad(w.a, i)); }
     } else if (P.connected) {
       if (fb.open) { // the feedback sheet, over a pause, the end card or the front page: the D-pad walks it, Cross presses, Circle closes it
-        const sheet = $('pause').querySelector('.note');
+        const sheet = $('pause').querySelector(':scope > .note');
         const go = (pad.pressed(BTN.down) || (P.ly > 0.6 && navY <= 0.6) ? 1 : 0) - (pad.pressed(BTN.up) || (P.ly < -0.6 && navY >= -0.6) ? 1 : 0);
         if (go) { const items = [...sheet.querySelectorAll('button, input, textarea')].filter((el) => !el.disabled && el.offsetParent !== null && el.tabIndex >= 0); const i = items.indexOf(document.activeElement); items[i < 0 ? (go > 0 ? 0 : items.length - 1) : (i + go + items.length) % items.length]?.focus(); }
         const at = sheet.contains(document.activeElement) ? document.activeElement : null;
@@ -2881,7 +2881,7 @@ export async function start(saved = {}) {
     renderer.setAnimationLoop = (fn) => set(fn && ((now) => { const F = window.__front;
       if (!F.holds || lib.isOpen) return fn(now);
       const dt = Math.min((now - last) / 1000, 0.05); last = now;
-      if (F.menus && paused) tick(dt); })); }
+      if (F.menus && paused) tick(dt); else if (F.menus && fb.open) devices(dt); })); } // (the feedback sheet over the page holds no pause: only the controller is read for it)
   // the 2nd band's ancestor settled ahead (ride.js settleAhead): a few milliseconds of this frame while the fish is in the 1st band, past the dive's
   // first seconds, and not while a keeper is fought, the band's title card shows or the idle show runs; entering the band then builds it once
   function rideAhead() {
