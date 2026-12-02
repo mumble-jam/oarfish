@@ -1,3 +1,14 @@
+# The camera lesson: looking around, at the start of the nursery (branch `teach-camera`, from squid-play at 7f3ad9c)
+
+The owner, 2 Dec 14:06: 'camera controls at the beginning of the onboarding … please, do for all currently existing types of controls'.
+
+- `game/main.js` (`LOOK`, `lookChip`, `lookLine`, `lookLesson` beside `LESSONS`; a few lines in `turnView`, `prompt`, `lessons` and `enterFloor`): right after the first hoop, a chip over the fish with the look control of the input in use (keys and mouse on the adventure camera, before and after the mouse is taken; the plate; a controller with the player's own recentre button; touch), switching live; done on a real turn (0.6 rad, or a 0.3 rad tilt), not a twitch; ticked off and learned for good; never holds the hoops up; after 20 s its line (`say('look')`) and the chip gives way. The prompt chip can now carry a second key and verb (`p.more`).
+- `game/analytics.js`: `look` in `LINES` (76 lines; `analytics_catalogue.mjs --write`).
+- No key turns the camera: on the keyboard alone there is only `behind` (unset by default). Nothing invented for it.
+- Checks: `tools/teach_look_check.mjs` (new) 22 pass; `test_teach` 13 pass (the hoop check now goes through the camera lesson; a new check for it); `test_controls` 76 pass; `analytics_check` all pass; `test_quick` (after the merge, see below).
+- Sheet: /home/claude/teachcam-sheet.jpg.
+- Open: nobody has played it; whether 0.6 rad (about 215 px of mouse at the shipped look speed) is the right size for 'really looked'; whether a pad player who moves the mouse without clicking should switch the chip back (it switches on a key or a click, as the movement chip does).
+
 # Early access: feedback that really sends, and an early-access note (branch `early-access`, from squid-play at be55c5e)
 
 The owner, 2 Dec, before sharing the live link more widely.
