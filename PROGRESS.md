@@ -1,3 +1,25 @@
+# The rings' default, and the full check of the shoal fix (qa10, branch `qa-shoal`, from squid-play at 1a08333)
+
+## The rings: drifting motes as the default (the owner, 1 Dec 22:45)
+- `game/rings.js`: `RINGLOOK.default = 'motes'`, read by `readLook` when nothing valid is stored. The looks list and the Workbench switch's order (as today / engraver's line / drifting motes) are unchanged; a browser with a stored choice keeps it.
+- Reduced motion: the motes already had a calm variant (nothing orbits or drifts; too short still ragged and lying out, held; a closed loop only fades, at `closed.calm`). Now checked for a new visitor with reduced motion, in a page of its own (`rings_check.mjs`).
+- Checks brought in line: `rings_check.mjs` (a new visitor gets the motes; a stored choice beats the default, now with 'engraver' stored; the calm motes; `--base` asks for 'today' itself), `rings_checks.mjs` (the default and a stored choice; it still sets 'today' itself first and measures the old line), `test_quick.mjs` (a new visitor's motes drawn; the switch goes motes, today, engraver, motes). Nothing else in the suites measured a ring's pixels or layer mask: the other ring checks read `.visible`, `.material` and colours, which the looks never touch, and the pixel checks that draw the whole scene (the shadow pass, the jellies, the crater) draw by `renderer.render` directly, where the motes stand still. `analytics_check.mjs`'s 'today' is fake data and asserts nothing about the default (left); ANALYTICS.md now gives `set.rings` in the switch's words, as the game records it.
+- `rings_check.mjs`: all pass.
+
+## The suites (at the defaults: the motes)
+- test_game: 313 pass, 0 fail, then the 1800 s limit ran out in its last two Node fingerprint checks (the first run, the night before, was killed with the environment at 224 pass, 0 fail); those two alone (`tools/qa10_tail.mjs`): pass. test_controls 76, test_leaf 36, test_library 27, test_boss 57, test_teach 12: all pass. test_title: 60 and 1 fail, "Dive again on the end card is still one key" (in play, the page gone, but over its 2 s wall clock); 61 in each of the next two runs: a chance failure of timing.
+- test_quick with every look on (water light and its six dials at 1, contact shadows, rift darkness): 21 pass. At the defaults: 21 pass.
+
+## The next copy, swept (the shoal's class of fault)
+`tools/copy_probe.mjs` (new; see CLAUDE.md under the seal): every band on a 34 m grid and at its named places, home copy against the next copy along x and along z, everything drawn within 30 m of the head, at the defaults and with every look on.
+- **One real fault, fixed**: the 2nd band's bonus spring (its ring of stones, the warm beam seen from afar, the glow; `currentsfx.js`) was laid in the band's own copy only, so from the next copy (any way but straight from the start) the spring's eye had no stones, beam or glow; the water itself, the shell and the discs were right. They now hang on a group moved to the fish's copy each frame. A test_quick check holds it in four copies (it fails without the fix: 144 m and 204 m off).
+- Nothing else is drawn differently because of the copy: the keeper and his ground, the Mason's stone and den and seal, the octopus's garden, the market, the cleaning station, the landmarks, the basin, the mural, discs on tables, the rift's glow and darkness (and the water light's rift uniforms), lures and lamps (the lamp list is wrapped to the camera's copy), contact shadows, the rings and their looks.
+- What the sweep prints and is not a fault (the bulk of its several hundred lines): creatures that moved between the snapshots (the Keeper walking, the Shearer and his line, swarm fish, the Sum, the reef's glints, the lamp plants' creatures), the sand flat's puffs and the burrow's heap (they come and go), the player's own fish (a skinned mesh whose root stays at the origin), and rings' looks still fading in the probe's one-frame-a-spot cadence. The sun's shafts and the specks roll round the camera on a 70 m period of their own, not the band's, by design.
+- Sheet: /home/claude/qa10-sheet.jpg (the motes round a swarm on bands 1, 3 and 5, open and closing; the spring from its home copy and the next, before and after).
+
+## Open
+- The stills of the spring are small; the check, not the picture, is what proves it. The motes as default have been seen in stills only, not moving, not by a person.
+
 # The shoal over the 1st band's closed rift was gone (branch `shoal-seal`, from squid-play at a6b4c94)
 
 The owner, 1 Dec 22:41: 'where did our fishes from the closed rift went?' (1st band, at the Mason's stone, glow and darkness alike, live and preview).
