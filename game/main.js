@@ -30,6 +30,7 @@ import { createSpineKill } from './spinekill.js';
 import { createBench } from './bench.js';
 import { createRingLooks, RINGLOOK } from './rings.js';
 import { createShow } from './figures.js';
+import { createEarly } from './early.js'; // the early-access note at the start of a visitor's first dive (every word in EARLY there)
 import { createSender, FEEDBACK } from './feedback.js'; // the feedback sheet's Send, once the owner's Web3Forms key is in FEEDBACK.key
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
@@ -343,6 +344,7 @@ export async function start(saved = {}) {
   // play analytics (analytics.js; ANALYTICS.md): the dive counted for the owner's store on the private preview. With no store (null: GitHub Pages, the checks) it does nothing at all
   const ana = createAnalytics({ build: () => window.__build || document.querySelector('meta[name="oarfish-build"]')?.content, onStatus: (t) => { const el = document.getElementById('dev-record-state'); if (el) el.textContent = t; } });
   let anaCast = null; // (the creatures the band's frame found near, kept for the analytics' look)
+  let early = null; // the early-access note (early.js), made once the game is
   const fb = { open: false, own: false }; // the feedback sheet. own: it opened over the end of a dive, with no pause menu under it
   const run = { seed: 1, floor: 0, segs: START_SEGS, food: 0, charge: 0, toll: 0, spared: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, state: 'play', stateT: 0, safe: 0,
     stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 };
@@ -1246,6 +1248,9 @@ export async function start(saved = {}) {
     specimen.state.avoid = avoid; specimen.state.at = at;
   }
   function card(name, depth) { $('card-name').textContent = name; $('card-depth').textContent = depth; $('card').classList.add('on'); cardT = 3.2; }
+  // the early-access note (early.js) takes the band's title card down while it shows and has it shown again, from its start, once the dive goes on
+  let cardHeld = false;
+  function cardHold(on) { if (!on) { cardHeld = cardHeld || cardT > 0; cardT = 0; $('card').classList.remove('on'); } else if (cardHeld) { cardHeld = false; $('card').classList.add('on'); cardT = 3.2; } }
   function pulse(kind) { stage.classList.remove('hurt', 'grow'); void stage.offsetWidth; stage.classList.add(kind); }
   const goalEl = $('goal'), goalLabel = $('goal-label'), goalArrow = $('goal-arrow'), staminaEl = $('stamina'), staminaArc = $('stamina-arc');
   let nowT = 0, clearT = 0, clearTop = 150;
@@ -1876,9 +1881,17 @@ export async function start(saved = {}) {
         const at = sheet.contains(document.activeElement) ? document.activeElement : null;
         if (pad.pressed(BTN.cross) && at && (at.tagName === 'BUTTON' || at.type === 'checkbox')) at.click();
         if (pad.pressed(BTN.circle)) openNote(false);
+      } else if (early?.open) { // the early-access note (early.js): the D-pad or the stick moves between its two buttons, Cross (or Options) presses, Circle is Dive.
+        // Nothing is read until every button has been let go since it showed, so the press that dived on the front page or closed the feedback sheet is not also a press here
+        if (!early.armed) { let any = false; for (let i = 0; i < 17; i++) if (pad.held(i)) any = true; if (!any) early.armed = true; }
+        else {
+          const go = (pad.pressed(BTN.down) || pad.pressed(BTN.right) || (P.ly > 0.6 && navY <= 0.6) ? 1 : 0) - (pad.pressed(BTN.up) || pad.pressed(BTN.left) || (P.ly < -0.6 && navY >= -0.6) ? 1 : 0);
+          if (go) early.at(early.cur + go);
+          if (pad.pressed(BTN.cross) || pad.pressed(BTN.options)) early.press(); else if (pad.pressed(BTN.circle)) early.dive();
+        }
       } else if (pp('pause') && !ended()) setPaused(!paused);
       else if (ended() && run.stateT > 1 && (pad.pressed(BTN.options) || pp('pause'))) startRun();
-      const menu = fb.open ? null : paused ? $('pause') : ended() && $('end').classList.contains('on') ? $('end') : null;
+      const menu = fb.open || early?.open ? null : paused ? $('pause') : ended() && $('end').classList.contains('on') ? $('end') : null;
       if (menu) { // in a menu the D-pad, Cross and Circle are fixed, whatever they are bound to in the dive
         const go = (pad.pressed(BTN.down) || (P.ly > 0.6 && navY <= 0.6) ? 1 : 0) - (pad.pressed(BTN.up) || (P.ly < -0.6 && navY >= -0.6) ? 1 : 0);
         if (go) moveFocus(menu, go);
@@ -1887,7 +1900,7 @@ export async function start(saved = {}) {
         if (nudge && at?.type === 'range') { at.value = +at.value + nudge * 5; at.dispatchEvent(new Event('input')); }
         if (pad.pressed(BTN.cross)) (at && (at.tagName === 'BUTTON' || at.type === 'checkbox') ? at : menu.querySelector('button')).click();
         if (paused && pad.pressed(BTN.circle)) { if ($('pause').classList.contains('binding')) openBinds(false); else if (!window.__leaf?.back()) setPaused(false); } // from inside a chapter, Circle first goes back to the left page
-      } else if (!fb.open) {
+      } else if (!fb.open && !early?.open) {
         if (pp('hide')) setFull(!ui.full);
         if (pp('shed')) shed();
         if (pp('interact')) interact();
@@ -2866,7 +2879,7 @@ export async function start(saved = {}) {
   world.update(0, focus, rig.pos, camera);
   let last = performance.now();
   // the specimen library borrows the renderer: while it is open the dive is held and its own scene is drawn
-  const lib = createLibrary({ renderer, root: $('library'), onHear: (id) => music.audition(id), onClose(changed) { stage.classList.remove('lib'); if (changed) { paintFish(); kit.refresh(); shellsChanged(); $('pause-msg').textContent = 'The oarfish and the shells have changed already. Everything else shows from the next band or dive.'; } $('btn-library').focus({ preventScroll: true }); } });
+  const lib = createLibrary({ renderer, root: $('library'), onHear: (id) => music.audition(id), onClose(changed) { stage.classList.remove('lib'); if (changed) { paintFish(); kit.refresh(); shellsChanged(); $('pause-msg').textContent = 'The oarfish and the shells have changed already. Everything else shows from the next band or dive.'; } $('btn-library').focus({ preventScroll: true }); if (early?.pending) early.show(); } }); // (a #library link: the early-access note when the library is closed into the dive)
   function openLibrary(id) { if (!paused && !ended()) setPaused(true); stage.classList.add('lib'); lib.open(id); }
   $('btn-library').addEventListener('click', () => openLibrary());
   if (/^#library/.test(location.hash)) openLibrary(location.hash.split('/')[1]);
@@ -2970,6 +2983,12 @@ export async function start(saved = {}) {
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read
   };
+  // ---- the early-access note (early.js): once per browser, at the start of a visitor's first dive. With the front page, title.js shows it as the page
+  // lifts off the dive (its `release`); with no front page (?title=0, a # link) it is shown here, before the dive's first frame is stepped (a
+  // #library link: when the library is closed into the dive). Not for a dive the viewer brings back. Never under automation unless ?early=1.
+  early = createEarly({ setPaused, noting: () => fb.open, feedback: () => openNote(true), card: cardHold, unlock: () => music.unlock(), fullKey: (code) => actionOf(code) === 'full', fullscreen: () => fullscreen() });
+  window.__game.early = early;
+  if (!window.__front && !Number.isFinite(saved.seed)) early.start({ library: lib.isOpen });
   // what a dive makes for itself the first time it is stepped (the sand flat's creatures, the octopus's garden, the Mason's stone, the fry's homes), made
   // now and not then, with nothing advanced: the front page asks for it while it holds the dive, so the release frame does not build them (title.js warmDive)
   Object.defineProperties(window.__game, { prepare: { value: () => { if (!world) return; fryStep(0); sandStep(0); gardenStep(0); bribeStep(0); } } });
