@@ -101,12 +101,12 @@ let plainShape = null;
   const note = 'I liked the squid.\nI got stuck at the rift.';
   await page.fill('#note-text', note); await page.fill('#note-email', 'player@example.org');
   await shot(page, 'sheet-key-filled');
-  await ev(() => { window.__fb.delay = 1500; });
+  await ev(() => { window.__fb.delay = 4000; }); // long enough for the slow renderer's screenshot to catch "Sending"
   await page.click('#note-send'); await sleep(250);
   await ev(() => document.getElementById('note-send').click()); // a second press while sending: nothing (by script: Playwright would wait for the button to be free)
   const mid = await ev(() => ({ state: document.querySelector('#pause > .note').dataset.state, text: document.getElementById('note-send').textContent, dis: document.getElementById('note-send').getAttribute('aria-disabled'), ro: document.getElementById('note-text').readOnly }));
   await shot(page, 'sheet-key-sending');
-  await sleep(1700);
+  await page.waitForFunction('document.querySelector("#pause > .note").dataset.state !== "sending"', null, { timeout: 15000 }).catch(() => {}); await sleep(200);
   const done = await ev(() => ({ state: document.querySelector('#pause > .note').dataset.state, msg: document.getElementById('note-msg').textContent, text: document.getElementById('note-text').value, posts: window.__fb.posts, facts: document.getElementById('note-facts-text').textContent, send: document.getElementById('note-send').textContent }));
   await shot(page, 'sheet-key-sent');
   check('Send holds the button while sending ("Sending…", pressed in, the note not editable), with no spinner', mid.state === 'sending' && mid.text === 'Sending…' && mid.dis === 'true' && mid.ro, JSON.stringify(mid));

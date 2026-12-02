@@ -1,3 +1,24 @@
+# Early access: feedback that really sends, and an early-access note (branch `early-access`, from squid-play at be55c5e)
+
+The owner, 2 Dec, before sharing the live link more widely.
+
+## Feedback by email (Web3Forms)
+- `game/feedback.js` (new): `FEEDBACK` (the key, the address, subject and sender, the limits, every word) and `createSender`. The owner's key is in `FEEDBACK.key` (line 11). With it, the sheet's main button is Send; an optional "Your email, if you would like an answer" (type email, autocomplete off, never filled in); the facts box sends exactly what it shows; build and address go too and the line under the form names them. Sending / sent / failed states, the note never lost on failure, empty refused, 30 s apart and five a visit, 4000 characters. Copy and Share stay, as "Copy instead" and "Share…" in a quiet row.
+- With the key empty the sheet is unchanged, element for element (checked). Under automation the real key is never used unless a check gives one, so no suite can post.
+- `main.js`: wired in `---- feedback`; the controller now works the sheet (D-pad walks it, Cross presses, Circle closes) wherever it is open, including over the front page (before, a controller did nothing in the sheet opened from the front page, and the D-pad over a dive could not reach it). `index.html`: styles for the email field, the quiet row, the held button and the line (CSS only).
+- Not done here: a real send. Nothing was posted to Web3Forms; the owner tests it on the live site.
+
+## Early access on the front page
+- `game/title.js`, every word in `FRONT.early`: the standing line (bottom right, the credit's italic, at every size the page supports) and the note once before the first dive (Dive / Leave feedback; keys, mouse, touch, controller; remembered in `localStorage['oarfish.early']`; `?early=1` to see it under automation).
+
+## Checks
+- `tools/early_check.mjs` (new): 41 pass. `test_title` (with two new checks: the line at all ten sizes, the note once): 72 pass. `test_quick`: 21 pass.
+- Sheet: /home/claude/early-sheet.jpg.
+
+## Open
+- The draft words are the owner's, to edit in `FRONT.early`; the note says "Leave feedback is on the front page", where the front page's item reads "Feedback".
+- Nobody has seen it on a real phone or with a real controller; the real send is untested.
+
 # The rings' default, and the full check of the shoal fix (qa10, branch `qa-shoal`, from squid-play at 1a08333)
 
 ## The rings: drifting motes as the default (the owner, 1 Dec 22:45)
