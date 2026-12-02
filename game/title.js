@@ -45,6 +45,12 @@ export const FRONT = {
   fin: { speed: 2.1, along: 2.4, rise: 0.1, sway: 0 }, // (no sway: along the body is into the paper at the turns, where a sway shows as up and down again)
   bands: [0.3, 0.47, 0.63, 0.8], // where the dorsal fin runs deeper pink, along the body (0 the neck, 1 the tail), as on the plate
   dive: { wash: 0.95, straighten: 0.85, swim: 1.5, release: 1.3, reveal: 0.55, skip: 0.22 }, // seconds: the event of diving in
+  // The dive is let go only once it has been made ready behind the page (warmDive, below; the owner on his iPhone, 2 Dec: 'the last frame of the
+  // transition freezes for like 5 seconds'). A Dive pressed before that is done (on a phone the dive takes seconds to build) no longer releases
+  // a dive that has never been drawn: the fish slows as it nears the release (`ease` seconds before it, to `slowest` of its pace) and swims on
+  // slowly until the dive is ready, at most `most` seconds. The warm draw is made in slices of `per` things a frame, so the paper keeps moving.
+  hold: { ease: 0.5, slowest: 0.08, most: 12 },
+  warm: { per: 48 },
   back: { fade: 0.6 }, // coming back to the page from a dive
   // Early access (the owner, 2 Dec): the small standing line on the page. Its words, and the note's, are in EARLY in early.js, and nowhere else;
   // the note itself now belongs to the dive's start (early.js), shown as this page lifts off the dive (`release`, below).
@@ -142,6 +148,20 @@ html.front, html.front body { background: ${FRONT.colours.paper}; }
   #front .menu button { font-size: 13px; padding: 0.5em 0.2em 0.55em 0; }
   #front .menu button.dive { font-size: 28px; padding-left: 0; }
   #front .caption b { font-size: 12px; } #front .caption i { font-size: 13px; }
+}
+/* a phone or a tablet (the mobile pass, 2 Dec): the sheet's margins keep clear of the notch and the home bar (env(); 0 elsewhere, so a desktop is as
+   it was), and a word of the menu is a target a thumb can hit (44 px high at the least, Apple's 44 pt) */
+@media (hover: none), (pointer: coarse) {
+  #front .sheet { padding-left: max(clamp(14px, 3.4vw, 54px), env(safe-area-inset-left, 0px)); padding-right: max(clamp(14px, 3.4vw, 54px), env(safe-area-inset-right, 0px));
+    padding-top: max(clamp(12px, 2.6vh, 30px), env(safe-area-inset-top, 0px)); padding-bottom: max(clamp(10px, 2vh, 22px), env(safe-area-inset-bottom, 0px)); }
+  #front .early { right: max(clamp(14px, 3.4vw, 54px), calc(env(safe-area-inset-right, 0px) + 8px)); bottom: max(clamp(8px, 1.6vh, 18px), calc(env(safe-area-inset-bottom, 0px) + 4px)); }
+  #front .menu button { min-height: 44px; display: inline-flex; align-items: center; }
+  #front { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+@media (hover: none) and (max-height: 520px) and (min-aspect-ratio: 4/3), (pointer: coarse) and (max-height: 520px) and (min-aspect-ratio: 4/3) {
+  #front .menu { gap: 0; }
+  #front .menu button { padding-top: 0; padding-bottom: 0; }
+  #front .menu button.dive { min-height: 52px; }
 }
 /* the game's own screens, opened from this page, are laid over it */
 /* the library draws its specimen on the game's own canvas, which lies under this page (the library's panels are over it, its middle is
@@ -511,9 +531,15 @@ export async function openFront({ boot }) {
     menu.forEach((b, j) => b.classList.toggle('cur', j === cur));
     if (focus) menu[cur].focus({ preventScroll: true });
   }
+  // Dive on a phone, where the browser allows a page the whole screen (Android's Chrome; not an iPhone's Safari, which has no Fullscreen API for a
+  // page): the press is the gesture the browser asks for, so it goes full screen and asks to stay on its side (touch.js). Not under automation.
+  const phoneFull = () => !navigator.webdriver && matchMedia('(hover: none), (pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 520
+    && (document.fullscreenEnabled || document.webkitFullscreenEnabled) && !(document.fullscreenElement || document.webkitFullscreenElement)
+    && !matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
   async function choose(i) {
     const go = menu[i].dataset.go; setCur(i);
     if (F.state !== 'menu') return;
+    if (go === 'dive' && phoneFull()) { if (game?.fullscreen) game.fullscreen(true); else { const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen; try { Promise.resolve(req?.call(el, { navigationUI: 'hide' })).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch { /* refused */ } } }
     if (!game) { menu[i].classList.add('wait'); await F.gameReady; menu[i].classList.remove('wait'); }
     if (go === 'dive') return dive();
     overGame(go);
@@ -657,21 +683,41 @@ export async function openFront({ boot }) {
   // of the dive built what a dive makes the first time it is stepped (the sand flat's creatures, the octopus's garden, the Keeper's stone: g.prepare). Now it is done once
   // while the page idles: those are made, the shaders are compiled (in the background where the browser can), and then the dive is drawn once where it will open,
   // behind the paper, which is never seen. Done again for the fresh dive made behind the page when it comes back. `F.warmed` says it is done.
+  // Since the mobile pass (2 Dec): (1) it is drawn even once the dive-in has begun (it used to be skipped then, so a Dive pressed before the warming
+  // was done, which on a phone is most of them, released a dive never drawn: every program linked and every geometry and texture sent in the release
+  // frame, 1.2 s here with the CPU four times slower, the owner's 5 s freeze on his iPhone); the page covers the dive until the release, and the
+  // release now waits for `F.warmed` (FRONT.hold). (2) The draw is made in slices (FRONT.warm.per things a frame), and where the browser cannot
+  // compile in the background (no KHR_parallel_shader_compile: compileAsync would only compile it all in one go), the slices compile it too, so the
+  // page keeps moving between them.
+  let warming = 0;
   async function warmDive() {
     const g = game; F.warmed = false; if (!g) return;
-    const R = g.renderer;
+    const R = g.renderer, mine = ++warming, live = () => mine === warming && game === g && F.holds;
+    const frame = () => new Promise((ok) => setTimeout(ok, 0));
     try { g.prepare?.(); } catch { /* made at the release, as before */ }
-    try { g.snap?.(); if (R.compileAsync) await R.compileAsync(g.scene, g.camera); else R.compile(g.scene, g.camera); } catch { /* the draw below compiles what is left */ }
-    await new Promise((ok) => setTimeout(ok, 0));
-    try { if (F.holds && F.state !== 'diving' && game === g) { g.snap?.(); R.render(g.scene, g.camera); } } catch { /* nothing lost: the release draws it as before */ }
-    F.warmed = true;
+    let parallel = false; try { parallel = !!R.extensions?.has?.('KHR_parallel_shader_compile'); } catch { /* no: the slices compile it */ }
+    try { g.snap?.(); if (parallel && R.compileAsync) await R.compileAsync(g.scene, g.camera); } catch { /* the draws below compile what is left */ }
+    await frame();
+    try { // in slices: everything that is drawn, a few dozen at a time, the rest hidden for that one draw and given back straight after
+      const things = []; g.scene.traverse((o) => { if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && o.visible) things.push(o); });
+      const per = Math.max(8, FRONT.warm.per | 0);
+      for (let i = 0; i < things.length && things.length > per; i += per) {
+        if (!live()) break;
+        const keep = new Set(things.slice(i, i + per)), hid = [];
+        for (const o of things) if (!keep.has(o) && o.visible) { o.visible = false; hid.push(o); }
+        try { g.snap?.(); R.render(g.scene, g.camera); } finally { for (const o of hid) o.visible = true; }
+        await frame();
+      }
+      if (live()) { g.snap?.(); R.render(g.scene, g.camera); } // and once whole, as it will open
+    } catch { /* nothing lost: the release draws it as before */ }
+    if (mine === warming) F.warmed = true;
   }
 
   // ---- diving in: the paper takes the colour of water, the fish straightens and swims off the page, and the dive is there
   const T = { t: 0, released: false, shown: 0, skip: false };
   async function dive() {
     if (F.state !== 'menu') return;
-    F.state = 'diving'; T.t = 0; T.released = false; T.shown = 0; T.skip = false;
+    F.state = 'diving'; T.t = 0; T.released = false; T.shown = 0; T.skip = false; T.waited = 0;
     root.classList.remove('awake'); root.classList.add('diving');
     const g = game;
     // the water's colour: the band's own, as the first frame of the dive will be filled with it
@@ -685,13 +731,17 @@ export async function openFront({ boot }) {
   function fadeLettering(to, secs) { const s = root.querySelector('.sheet'); s.style.transition = `opacity ${secs}s`; s.style.opacity = String(to); }
   function tickTransition(dt) {
     if (F.state === 'diving') {
-      const D = FRONT.dive; T.t += dt;
-      if (T.skip && !T.released) T.t = Math.max(T.t, D.release);
+      const D = FRONT.dive, H = FRONT.hold, ready = F.warmed === true || T.waited > H.most;
+      if (!T.released && !ready) { // not ready to be let go: the fish slows as the release nears and swims on slowly (FRONT.hold)
+        T.waited += dt; const left = D.release - T.t; T.t += dt * (left > H.ease ? 1 : Math.max(H.slowest, left / H.ease));
+        T.t = Math.min(T.t, D.release - 1e-3);
+      } else T.t += dt;
+      if (T.skip && !T.released && ready) T.t = Math.max(T.t, D.release);
       const t = T.t;
       press.uniforms.uWash.value = clamp(t / D.wash, 0, 1);
       S.straight = clamp((t - 0.15) / D.straighten, 0, 1);
       const sw = clamp((t - 0.35) / D.swim, 0, 1); S.off = (sw * sw) * (view.W / view.s + rig.length + 1); // it gathers speed as it goes, and is off the page
-      if (!T.released && t >= D.release) release();
+      if (!T.released && t >= D.release && ready) release();
       if (T.released) { // the dive has drawn its first frames under the water's colour: the page lifts off it
         T.rt += dt; const k = clamp((T.rt - 0.06) / (T.skip ? D.skip : D.reveal), 0, 1);
         root.style.opacity = String(1 - ease(k));

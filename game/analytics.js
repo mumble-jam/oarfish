@@ -190,11 +190,12 @@ export function createAnalytics(o = {}) {
     const D = dive, bands = Object.values(D.bands).sort((a, b) => a.b - b.b).map((b) => ({ ft: b.fts.filter((f) => f.n > 0).map(ftDoc), b: b.b, t: round(b.t), at: b.at, n: b.n, out: b.out, places: b.places, swarms: b.swarms, fish: b.fish, shells: b.shells, discs: b.discs, lost: b.lost, cur: { ...b.cur, strong: round(b.cur.strong), water: round(b.cur.water) } }));
     return { v: A.v, id: D.id, build: D.build, seed: D.seed, ms0: D.ms0, t0: iso(D.ms0), t1: iso(D.ms1 || now()), how: D.how || 'open', by: D.by || null, band: D.deep, play: round(D.play), idle: round(D.idle),
       len: D.len, longest: D.longest, discs: D.discs, wb: D.wb ? 1 : 0, bench: D.bench, set: setDoc(D.set), bands, fights: D.fights.map(fightDoc),
-      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, gpu: D.gpu ?? null, trunc: 0 };
+      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, gpu: D.gpu ?? null, lay: D.lay ?? null, trunc: 0 };
   }
   function setDoc(S) { return { input: roundAll(S.input), cam: roundAll(S.cam), water: S.water, rings: S.rings, shed: S.shed, sound: S.sound }; }
   const roundAll = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, round(v)]));
   function ftDoc(f) { return { looks: f.looks, n: f.n, med: round(ftAt(f.h, f.n, 0.5, f.max)), p95: round(ftAt(f.h, f.n, 0.95, f.max)), max: round(f.max), over: round(f.over / f.n, 3), px: f.px, dpr: f.dpr, pr: f.pr }; }
+  function layOf() { try { const l = ctx?.layout?.(); return l ? { o: l.o, app: l.app, safe: l.safe } : null; } catch { return null; } } // a touch screen's layout as the dive began (touch.js): null elsewhere
   function gpuOf() { if (gpuName !== undefined) return gpuName; if (!ctx?.gpu) return undefined; try { const g = ctx.gpu(); gpuName = g ? String(g).slice(0, 120) : null; } catch { gpuName = null; } return gpuName; } // (asked once a page)
   // the look switches and the canvas, read at the quarter-second look (never a frame): a different set of switches starts a new run of frame times
   function ftLooks() {
@@ -228,7 +229,7 @@ export function createAnalytics(o = {}) {
       if (dive) end('quit', null);
       const t = now(); closed = false;
       dive = { id: diveId(t), ms0: t, ms1: 0, seed: seed | 0, build: build(), play: 0, idle: 0, how: null, by: null, deep: 0, len: 0, longest: 0, discs: 0, wb: false, bench: {}, bands: {}, fights: [], shells: [], gone: [], worn: [], firsts: 0, written: false, folded: null,
-        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [] }, gpu: gpuOf() };
+        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [] }, gpu: gpuOf(), lay: layOf() };
       band = null; fight = null; water = null; lastDiscs = null; paidSince = 0; acc = 0; places = null;
       known();
     }),

@@ -49,6 +49,7 @@ import { INTERACT, pick as pickOffer } from './interact.js';
 import { createAnalytics } from './analytics.js';
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
+import { createTouch, TOUCH } from './touch.js';
 const WLIGHT_FISH = WLIGHT.near.fish;
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
 
@@ -144,6 +145,9 @@ export async function start(saved = {}) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   stage.prepend(renderer.domElement);
   const canvas = renderer.domElement;
+  // a phone or a tablet (touch.js): twin thumbs, the buttons' arc, the safe areas, the browser kept out of the way. Nothing here for a mouse, keys or a controller
+  const tc = createTouch({ stage, canvas, on: touch, store, playing: () => { try { return !paused && run.state === 'play' && !lib.isOpen && !cine(); } catch { return false; } }, held: () => paused || !!early?.open,
+    turn: (dx, dy, k) => turnView(dx, dy, k), zoom: (f) => { cam.zoom = clamp(cam.zoom * f, 0.4, 2.6); }, rumble: () => feel.rumble, touched: () => setDev('keys') });
 
   const scene = new THREE.Scene();
   const ringLooks = createRingLooks(THREE, scene, { calm, floor: () => run.floor }); // the rings' look (rings.js; drawn from ringsBefore)
@@ -310,6 +314,7 @@ export async function start(saved = {}) {
   const RUMBLE = { clang: [0.6, 0.5, 160], crack: [0.3, 0.5, 90], shatter: [0.9, 0.7, 260], dash: [0, 0.3, 70], ram: [0.8, 0.6, 140], wake: [0.8, 0.4, 900], open: [1, 0.8, 900], close: [0.3, 0.6, 1200], bite: [0.9, 0.5, 260], snag: [0.7, 0.9, 220], shed: [0.4, 0.7, 160], catch: [0, 0.45, 110], kill: [0.5, 0.7, 180], grow: [0, 0.25, 90], crest: [0.5, 0.5, 320], cache: [0.6, 0.6, 260], surge: [0.5, 0.6, 200], burst: [0.2, 0.5, 120], flit: [0, 0.22, 70], part: [0.15, 0.4, 110], descend: [0.3, 0.2, 500], dead: [1, 0.6, 700], win: [0.2, 0.5, 600] };
   function moment(kind, strength) {
     music.hit(kind, strength);
+    if (tc.on && dev !== 'pad') tc.buzz(kind); // a phone's own buzz, where it has one (touch.js: a bite, a closed ring)
     const r = RUMBLE[kind];
     if (r && kind === 'catch' && strength !== undefined) buzz(0.75 * strength * strength, r[1] * (0.6 + 0.6 * strength), r[2] + 130 * strength); // a bigger catch is a bigger thump
     else if (r) buzz(r[0], r[1], r[2]);
@@ -683,7 +688,7 @@ export async function start(saved = {}) {
     showPreset();
     const F = world.floor;
     const how = dev === 'pad' ? 'pad' : touch ? 'touch' : feel.mode; // name the control the player actually has
-    if (index === 0) say('loop', `${{ pad: `Hold ${pb('wrap')} beside a small swarm to wrap round it.`, touch: 'Hold a finger on a small swarm, or draw a circle round it.', look: `Hold ${kb('wrapL')} or ${kb('wrapR')}, or the left mouse button, beside a small swarm to wrap round it.`, point: `Hold ${kb('wrapL')} or ${kb('wrapR')} beside a small swarm to wrap round it.` }[how]} Go most of the way round and it is yours, whole.`, 9);
+    if (index === 0) say('loop', `${{ pad: `Hold ${pb('wrap')} beside a small swarm to wrap round it.`, touch: 'Hold Wrap beside a small swarm to wrap round it.', look: `Hold ${kb('wrapL')} or ${kb('wrapR')}, or the left mouse button, beside a small swarm to wrap round it.`, point: `Hold ${kb('wrapL')} or ${kb('wrapR')} beside a small swarm to wrap round it.` }[how]} Go most of the way round and it is yours, whole.`, 9);
     if (F.biters && !gradeOf(F).lay) teachBiters(how); // where the biters are laid away from the start (the first band's young ones), when the first is met: see the step
     if (feel.mode === 'look') cam.ease = { yaw: rig.yaw + Math.PI, pitch: cam.pitch, t: 1 }; // start each band from behind the fish
     if (F.anglers && !said.has('lures')) say('lures', 'A cloud of small cold lights is food. A single warm light is a lure.', 9);
@@ -1149,16 +1154,19 @@ export async function start(saved = {}) {
   // ticks it. While its chip is up the next hoop's patience waits. No input turns the camera from the keys alone ('behind' only swings it behind the
   // fish, and is unset on the keys by default), so the keys' lesson is the mouse's. Every word of it is here.
   const LOOK = { turn: 0.6, tilt: 0.3, patience: 20 };
+  // on a touch screen the controls are named as they are on the screen (touch.js): the thumbs (swapped for a left-handed player) and the buttons' own words
+  const thumb = (looking) => ((looking !== tc.lefty) ? 'Right thumb' : 'Left thumb');
+  const TOUCH_BTN = { rise: 'Rise', dive: 'Dive', sprint: 'Dash', wrap: 'Wrap', wrapL: 'Wrap', wrapR: 'Wrap', shed: 'Shed' };
   const lookHow = () => (dev === 'pad' ? 'pad' : touch ? 'touch' : feel.mode !== 'look' ? 'point' : look.locked || look.free ? 'look' : 'grab');
   function lookChip(how = lookHow()) {
     if (how === 'pad') { const b = binds.pad.behind != null ? pb('behind') : ''; return { keys: ['Right stick'], verb: 'look around', more: b ? { keys: [b], verb: 'view behind you' } : null }; }
-    return { touch: { keys: ['Two fingers'], verb: 'drag to look around' }, point: { keys: ['Left mouse'], verb: 'drag to look around' },
+    return { touch: { keys: [thumb(true)], verb: 'drag to look around' }, point: { keys: ['Left mouse'], verb: 'drag to look around' },
       look: { keys: ['Mouse'], verb: 'look around' }, grab: { keys: ['Mouse'], verb: 'click the water, then look around' } }[how];
   }
   function lookLine(how = lookHow()) {
     const behindIt = binds.pad.behind != null ? ` ${pb('behind')} brings the view behind you.` : '';
     return { pad: feel.mode === 'look' ? `The right stick looks around. You swim where you look, up and down too.${behindIt}` : `The right stick looks around, ahead of where you swim.${behindIt}`,
-      touch: 'Drag with two fingers to look around, ahead of where you swim. Pinch to zoom.',
+      touch: `Drag your ${thumb(true).toLowerCase()} on the water to look around, ahead of where you swim. Pinch to zoom.`,
       point: 'Drag with the left mouse button to look around, ahead of where you swim. Scroll zooms.',
       look: 'Move the mouse to look around. You swim where you look, up and down too. Scroll zooms.',
       grab: 'Click the water, then move the mouse to look around. You swim where you look, up and down too.' }[how];
@@ -1199,7 +1207,7 @@ export async function start(saved = {}) {
     if (tut.on) lookLesson(dt);
     if (tut.on && tut.stall > 20 && !tut.told) { tut.told = true; const how = dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys';
       tell({ hoop: ['Swim through the lit hoop.', `The next hoop is higher: ${how === 'pad' ? pb('rise') : how === 'touch' ? 'Rise' : kb('rise')} rises.`, `The last hoop is lower: ${how === 'pad' ? pb('dive') : how === 'touch' ? 'Dive' : kb('dive')} dives.`][tut.step],
-        pen: how === 'pad' ? `Hold ${pb('wrap')} beside the swarm in the pen and swim round it. Close the circle and it is yours.` : how === 'touch' ? 'Hold a finger on the swarm in the pen, or draw a circle round it.' : `Hold ${kb('wrapL')} or ${kb('wrapR')} beside the swarm in the pen and swim round it. Close the circle and it is yours.`,
+        pen: how === 'pad' ? `Hold ${pb('wrap')} beside the swarm in the pen and swim round it. Close the circle and it is yours.` : how === 'touch' ? 'Hold Wrap beside the swarm in the pen and swim round it. Close the circle and it is yours.' : `Hold ${kb('wrapL')} or ${kb('wrapR')} beside the swarm in the pen and swim round it. Close the circle and it is yours.`,
         pens: 'A pale ring means your body is long enough to go round. Take both small swarms.', big: 'Eating made you longer. The ring of the bigger swarm is pale now: take it.',
         jar: `The jar is sealed. ${how === 'pad' ? `Tap ${pb('sprint')}` : how === 'touch' ? 'Tap Dash' : `Tap ${kb('sprint')}`} to dash, and dash straight into it.` }[L], 9, { kind: 'teach' }); }
   }
@@ -1227,14 +1235,15 @@ export async function start(saved = {}) {
     if (io) p = { keys: touch ? [] : [dev === 'pad' ? pb('interact') : kb('interact')], verb: io.verb, at: [io.x, io.y, io.z] };
     else if (garden?.state.notice && run.state === 'play' && !paused) { const n = garden.state.notice; p = { keys: [], verb: n.verb, at: [n.x, n.y, n.z] }; } // the octopus hiding: a line over his thing, not an action (octo3)
     else if (teach.on && tut.on && tut.look === 1 && run.state === 'play' && !paused && cardT <= 0) p = { ...lookChip(), at: [rig.pos.x, rig.pos.y + 1.5, rig.pos.z] }; // the camera lesson, on every input (touch too)
-    else if (teach.on && !touch && run.state === 'play' && !paused && cardT <= 0) { // not across the band's title card
-      const padOn = dev === 'pad', N = world.nursery, L = tut.on ? LESSONS[tut.step] : null, near = (o, d) => Math.hypot(wrapD(o.x - rig.pos.x), wrapD(o.z - rig.pos.z)) < d;
-      if (L === 'hoop' && tut.step === 0) p = { keys: padOn ? ['Left stick'] : [kb('up'), kb('left'), kb('down'), kb('right')], verb: 'swim', at: [rig.pos.x, rig.pos.y + 1.5, rig.pos.z] };
-      else if (L === 'hoop' && near(N.hoops[tut.step], 14)) { const h = N.hoops[tut.step], a = tut.step === 1 ? 'rise' : 'dive'; p = { keys: [padOn ? pb(a) : kb(a)], verb: a, at: [h.x, h.y + h.r + 0.9, h.z] }; }
-      else if (L === 'pen' && near(world.schools[0], 12)) { const c = world.schools[0]; p = { keys: padOn ? [pb('wrap')] : feel.mode === 'look' ? ['Left mouse', 'or', kb('wrapL'), kb('wrapR')] : [kb('wrapL'), kb('wrapR')], verb: 'hold, and go round', at: [c.x, c.y + 1.5, c.z] }; }
-      else if (L === 'jar' && near(N.jar, 13)) p = { keys: [padOn ? pb('sprint') : kb('sprint')], verb: 'dash into it', at: [N.jar.x, N.jar.y + N.jar.size + 0.8, N.jar.z] };
-      else if (!tut.on && !teach.learned.shed && foes.state.stalked > 0 && run.segs - shedN() >= MIN_SEGS) { const tail = rig.joints[rig.joints.length - 1]; p = { keys: [padOn ? pb('shed') : kb('shed')], verb: 'shed your tail', at: [tail.x, tail.y + 1.2, tail.z] }; }
-      else if (!tut.on && !teach.learned.down && world.rift && guard?.done && world.rift.in(rig.pos.x, rig.pos.z) > world.rift.ledge - 1) p = { keys: [padOn ? pb('dive') : kb('dive')], verb: 'dive into the rift', at: [rig.pos.x, rig.pos.y - 1.7, rig.pos.z] }; // over the open rift, the first time
+    else if (teach.on && run.state === 'play' && !paused && cardT <= 0) { // not across the band's title card
+      const padOn = dev === 'pad', fing = touch && !padOn, N = world.nursery, L = tut.on ? LESSONS[tut.step] : null, near = (o, d) => Math.hypot(wrapD(o.x - rig.pos.x), wrapD(o.z - rig.pos.z)) < d;
+      const k1 = (a) => (padOn ? pb(a) : fing ? TOUCH_BTN[a] : kb(a)); // on a touch screen, the button's own word (the mobile pass, 2 Dec: touch had no chip but the look's)
+      if (L === 'hoop' && tut.step === 0) p = { keys: padOn ? ['Left stick'] : fing ? [thumb(false)] : [kb('up'), kb('left'), kb('down'), kb('right')], verb: 'swim', at: [rig.pos.x, rig.pos.y + 1.5, rig.pos.z] };
+      else if (L === 'hoop' && near(N.hoops[tut.step], 14)) { const h = N.hoops[tut.step], a = tut.step === 1 ? 'rise' : 'dive'; p = { keys: [k1(a)], verb: a, at: [h.x, h.y + h.r + 0.9, h.z] }; }
+      else if (L === 'pen' && near(world.schools[0], 12)) { const c = world.schools[0]; p = { keys: padOn ? [pb('wrap')] : fing ? ['Wrap'] : feel.mode === 'look' ? ['Left mouse', 'or', kb('wrapL'), kb('wrapR')] : [kb('wrapL'), kb('wrapR')], verb: 'hold, and go round', at: [c.x, c.y + 1.5, c.z] }; }
+      else if (L === 'jar' && near(N.jar, 13)) p = { keys: [k1('sprint')], verb: 'dash into it', at: [N.jar.x, N.jar.y + N.jar.size + 0.8, N.jar.z] };
+      else if (!tut.on && !teach.learned.shed && foes.state.stalked > 0 && run.segs - shedN() >= MIN_SEGS) { const tail = rig.joints[rig.joints.length - 1]; p = { keys: [k1('shed')], verb: 'shed your tail', at: [tail.x, tail.y + 1.2, tail.z] }; }
+      else if (!tut.on && !teach.learned.down && world.rift && guard?.done && world.rift.in(rig.pos.x, rig.pos.z) > world.rift.ledge - 1) p = { keys: [k1('dive')], verb: 'dive into the rift', at: [rig.pos.x, rig.pos.y - 1.7, rig.pos.z] }; // over the open rift, the first time
     }
     if (!p) { if (promptKey) { promptKey = ''; promptEl.classList.remove('on'); } specimenStep(io, null); return; }
     const pairs = p.more ? [p, p.more] : [p], key = pairs.map((q) => q.keys.join('|') + q.verb).join('/'); // (p.more: a second key and verb in the same chip, the camera lesson's recentre)
@@ -1381,6 +1390,7 @@ export async function start(saved = {}) {
     // the plate's scale bar is the health bar, drawn as shell slots (lengthtrack.js); over an open rift its dark end is what the rift will take
     track.update(dt, { segs: run.segs, food: run.segs >= MAX_SEGS ? 0 : run.food / growCost(run.segs, mods.food), toll: tollHere(), low: run.segs <= MIN_SEGS + 2, shells: run.shells, metres: bodyMetres() });
     $('btn-shed').disabled = run.segs - shedN() < MIN_SEGS;
+    if (tc.on) { const tired = run.dashCool > 0 || (run.hunted > 0 && run.stamina < STAMINA.dash); if (tired !== dashTired) { dashTired = tired; $('btn-dash').classList.toggle('cool', tired); } } // the Dash button reads tired while a dash would not go (touch.js)
     // marker to the rift or the palace, or to whatever the nursery is teaching. No player sees it (George: 'the player should explore everything on their
     // own'): it is a testing tool, 'Show the marker to the rift', for the people building the game
     prompt();
@@ -1425,7 +1435,8 @@ export async function start(saved = {}) {
   // still (run.freeze: a bite, a ram, a catch), still counts as down for one read, so a tap is never eaten. `latch`: the same for what is
   // read by holding (the mouse's dash button, a controller's, the touch Dash) while the dive is held still
   const struck = new Set(), latch = { sprint: false, wrap: false };
-  const held = { rise: false, dive: false, dash: false };
+  const held = { rise: false, dive: false, dash: false, wrap: false };
+  let dashTired = false;
   let wasSprint = false;
   const pointers = new Map(); // pointerId → { x, y, button }
   let steerId = null, mouseId = null, gesture = null;
@@ -1569,7 +1580,7 @@ export async function start(saved = {}) {
   function legend() {
     if (dev === 'pad') return row(K('Left stick'), 'steer', K(pb('sprint')), 'dash, hold to sprint') + row(K(pb('wrap')), 'wrap, or coil', K(pb('sprint')), 'tight') + row(K(pb('rise')), 'rise', K(pb('dive')), 'dive') + row(K(pb('oarL'), pb('oarR')), 'oars: in turn, on the beat') + row(K(pb('shed')), 'shed tail as bait', K(pb('interact')), 'trade or bribe') + row(K(pb('pause')), 'pause', K(pb('hide')), 'hide this')
       + `<li class="note">The right stick looks around; ${pb('behind')} brings the view behind you. ${pb('zoomIn')} and ${pb('zoomOut')} zoom.</li>`;
-    if (touch) return '<li class="note">Hold and drag: the fish swims to your finger. Hold on a swarm to wrap it. Pinch to zoom, drag with two fingers to look around. A button to trade or bribe shows on the right while something is in reach.</li>';
+    if (touch) return `<li class="note">${thumb(false)}: swim, wherever it lands on its half. ${thumb(true)}: drag to look around; pinch to zoom. Wrap held beside a swarm wraps round it. A button to trade or bribe shows by the others while something is in reach.</li>`;
     return row(K(kb('up'), kb('left'), kb('down'), kb('right')), 'steer', K(kb('sprint')), 'dash, hold to sprint') + row(K(kb('wrapL'), kb('wrapR')), 'wrap, or coil', K(kb('sprint')), 'tight') + row(K(kb('rise')), 'rise', K(kb('dive')), 'dive') + row(K(kb('oarL'), kb('oarR')), 'oars: in turn, on the beat') + row(K(kb('shed')), 'shed tail as bait', K(kb('interact')), 'trade or bribe') + row(K(kb('pause')), 'pause', K(kb('full')), 'full screen', K(kb('hide')), 'hide this')
       + (feel.mode === 'look' ? `<li class="note">The mouse turns the view${look.locked || look.free ? '' : ': click the water to take it'}. Tilt the view up or down and the fish swims that way. Left button wraps, right button dashes and sprints, scroll zooms. On a trackpad a click with two fingers down is the right button; ${kb('wrapL')} and ${kb('wrapR')} wrap from the keys. ${kb('view')} goes back to pointing.</li>`
         : `<li class="note">Mouse: drag with the left button to look around. Hold both buttons to swim where you look, up and down too. Hold the right one to swim to the pointer. Scroll zooms. ${kb('view')} switches to the adventure camera.</li>`);
@@ -1629,7 +1640,7 @@ export async function start(saved = {}) {
     stage.classList.toggle('paused', on); $('pause').classList.toggle('on', on);
     $('btn-pause').setAttribute('aria-pressed', String(on)); $('btn-pause').setAttribute('aria-label', on ? 'Resume' : 'Pause');
     music.duck(on ? 0.5 : 1);
-    keys.clear(); struck.clear(); latch.sprint = latch.wrap = false; held.rise = held.dive = held.dash = false; look.buttons = 0; steerId = null; pointers.clear(); gesture = null;
+    keys.clear(); struck.clear(); latch.sprint = latch.wrap = false; held.rise = held.dive = held.dash = held.wrap = false; look.buttons = 0; steerId = null; pointers.clear(); gesture = null; tc.reset();
     newDive(false); $('pause-msg').textContent = ''; openBinds(false); openNote(false);
     if (on) {
       if (look.locked) { look.mine = true; document.exitPointerLock?.(); }
@@ -1640,26 +1651,31 @@ export async function start(saved = {}) {
       if (!ui.full) closeDrawer();
     }
   }
-  const fsOn = () => !!document.fullscreenElement;
+  const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   const note = (text) => { if (paused) $('pause-msg').textContent = text; else tell(text, 5); };
   function fullscreen(real = true) {
-    if (fsOn()) { fsMine = true; document.exitFullscreen?.().catch(() => {}); return; }
+    if (fsOn()) { fsMine = true; (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {}); return; }
     if (!real) return note('The browser only goes full screen from a click or a key: press F.');
-    const no = () => note('Full screen is not available in this view of the page.');
+    const no = () => note(touch && /iPhone|iPod/.test(navigator.userAgent) ? TOUCH.words.iphone : 'Full screen is not available in this view of the page.');
     try {
-      const p = document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-      // with Esc handed to the page, Esc pauses and the dive stays full screen; where that is refused, Esc leaves full screen as usual
-      p.then(() => { navigator.keyboard?.lock?.(['Escape'])?.catch?.(() => {}); }).catch(no);
+      const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen; // (an iPad's Safari before 16.4 has only the webkit name; an iPhone has neither)
+      if (!req) return no();
+      const p = Promise.resolve(req.call(el, { navigationUI: 'hide' }));
+      // with Esc handed to the page, Esc pauses and the dive stays full screen; where that is refused, Esc leaves full screen as usual.
+      // On a touch screen it also asks to stay on its side (Android's Chrome allows it in full screen; refused quietly elsewhere)
+      p.then(() => { navigator.keyboard?.lock?.(['Escape'])?.catch?.(() => {}); if (touch) screen.orientation?.lock?.('landscape')?.catch?.(() => {}); }).catch(no);
     } catch { no(); }
   }
-  document.addEventListener('fullscreenchange', () => {
+  const fsChange = () => {
     const on = fsOn();
     for (const id of ['btn-fs', 'btn-full']) $(id).setAttribute('aria-pressed', String(on));
     $('btn-fs').setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
     if (!on) { try { navigator.keyboard?.unlock?.(); } catch { /* nothing was locked */ } }
     if (!on && !fsMine && !paused && !ended()) setPaused(true); // Esc took the page out of full screen: it usually means pause
     fsMine = false;
-  });
+  };
+  document.addEventListener('fullscreenchange', fsChange);
+  if (!('onfullscreenchange' in document)) document.addEventListener('webkitfullscreenchange', fsChange); // (Chrome sends both: only one is listened to)
   function closeDrawer() { $('drawer').classList.remove('open'); $('music-tab').setAttribute('aria-expanded', 'false'); }
   // Two views. The plain one is the game: the plate, the scale bar, the key prompts, the messages, and a way to pause.
   // The full one adds what is for looking things up and for tuning: the key list, the tuning drawer, the model tools.
@@ -1833,7 +1849,7 @@ export async function start(saved = {}) {
     e.preventDefault();
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
-  window.addEventListener('blur', () => { keys.clear(); struck.clear(); held.rise = held.dive = held.dash = false; look.buttons = 0; });
+  window.addEventListener('blur', () => { keys.clear(); struck.clear(); held.rise = held.dive = held.dash = held.wrap = false; look.buttons = 0; });
   window.addEventListener('pointerdown', () => music.unlock(), true);
   window.addEventListener('click', () => music.unlock(), true);
 
@@ -1841,6 +1857,7 @@ export async function start(saved = {}) {
   const lookMouse = (e) => e.pointerType !== 'touch' && feel.mode === 'look'; // whatever is not a finger: some browsers leave the kind of pointer empty while they hold it
   canvas.addEventListener('pointerdown', (e) => {
     setDev('keys');
+    if (tc.on && e.pointerType === 'touch') return; // a finger on a touch screen is touch.js's: the stick and the look
     if (lookMouse(e)) { look.buttons = e.buttons; return; } // the buttons are wrap and sprint here, read in readInput
     try { canvas.setPointerCapture?.(e.pointerId); } catch { /* not while the pointer is locked */ }
     // On the plate the mouse's left button turns the view, its right button has the fish swim to the pointer, and the two together swim it
@@ -1852,6 +1869,7 @@ export async function start(saved = {}) {
     if (pointers.size === 2) { steerId = null; gesture = null; }
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (tc.on && e.pointerType === 'touch') return;
     if (lookMouse(e)) {
       look.buttons = e.buttons; look.over = true;
       const r = canvas.getBoundingClientRect();
@@ -1875,6 +1893,7 @@ export async function start(saved = {}) {
     }
   });
   const release = (e) => {
+    if (tc.on && e.pointerType === 'touch') return;
     if (lookMouse(e)) look.buttons = e.buttons;
     pointers.delete(e.pointerId);
     if (steerId === e.pointerId) steerId = null;
@@ -1954,10 +1973,10 @@ export async function start(saved = {}) {
     }
   }
 
-  for (const [id, key] of [['btn-rise', 'rise'], ['btn-dive', 'dive'], ['btn-dash', 'dash']]) {
+  for (const [id, key] of [['btn-rise', 'rise'], ['btn-dive', 'dive'], ['btn-dash', 'dash'], ['btn-wrap', 'wrap']]) {
     const b = $(id);
-    b.addEventListener('pointerdown', (e) => { held[key] = true; b.setPointerCapture?.(e.pointerId); e.preventDefault(); });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { held[key] = false; });
+    b.addEventListener('pointerdown', (e) => { held[key] = true; b.classList.add('on'); b.setPointerCapture?.(e.pointerId); e.preventDefault(); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { held[key] = false; b.classList.remove('on'); });
     b.addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'Space') held[key] = true; });
     b.addEventListener('keyup', () => { held[key] = false; });
   }
@@ -2422,7 +2441,7 @@ export async function start(saved = {}) {
     input.sprint = sprintKey; input.dashNow = sprintKey && !wasSprint; input.dash = false; input.winded = false; // pressing the sprint button is the dash; holding it on is the sprint
     wasSprint = sprintKey;
     // the one-button wrap (left mouse button, or whatever is bound to it) picks its own side, once, when it goes down; the left and right ones still choose
-    const wrap = !!(mouse & 1) || kd('wrap') || pd('wrap', 0.35) || latch.wrap;
+    const wrap = !!(mouse & 1) || kd('wrap') || pd('wrap', 0.35) || latch.wrap || held.wrap;
     if (wrap && !wasWrap) side = wrapSide();
     wasWrap = wrap;
     input.coil = (kd('wrapL') || pd('wrapL', 0.35) ? 1 : 0) - (kd('wrapR') || pd('wrapR', 0.35) ? 1 : 0) || (wrap ? side : 0);
@@ -2431,6 +2450,7 @@ export async function start(saved = {}) {
     input.coilR = (bodyMetres() - 0.05) / (wrapRule(feel.assist).sweep + 0.35); // a plain coil is just tight enough to count as a wrap
     input.vertical = clamp((kd('rise') || held.rise || pd('rise') ? 1 : 0) - (kd('dive') || held.dive || pd('dive') ? 1 : 0), -1, 1);
     if (!ix && !iy && (P.lx || P.ly)) { ix = P.lx; iy = -P.ly; amount = Math.min(1, Math.hypot(ix, iy)); } // the stick also says how fast
+    if (!ix && !iy && tc.stick.mag > 0) { ix = tc.stick.x; iy = tc.stick.y; amount = Math.min(1, tc.stick.mag); } // the touch screen's stick (touch.js), read as a controller's
     // the mouse on the plate: which of its buttons are down. Both together is forward, and forward is where the view points.
     let btns = 0; if (feel.mode === 'point') for (const [id, p] of pointers) if (p.mouse) { btns = p.buttons & 3; mouseId = id; }
     const both = btns === 3;
@@ -2722,7 +2742,7 @@ export async function start(saved = {}) {
       const lying = field?.at(rig.snout);
       if (lying) { // a shell under the head
         const d = SHELLS[lying.type];
-        if (giveShell(lying.type)) { field.take(lying); moment('grow'); pulse('grow'); tell(`${d.worn}\nShed the segment it rides on, and ${d.shed}`, 10, { kind: 'shell', kick: 'A shell', title: d.name, tone: d.colour }); }
+        if (giveShell(lying.type)) { field.take(lying); moment('grow'); pulse('grow'); if (tc.on && dev !== 'pad') tc.buzz('shell'); tell(`${d.worn}\nShed the segment it rides on, and ${d.shed}`, 10, { kind: 'shell', kick: 'A shell', title: d.name, tone: d.colour }); }
         else if (run.time - run.noRoom > 6) { run.noRoom = run.time; tell('A shell needs three segments of body to ride on. Grow longer and come back for it.', 5, { kind: 'warn', title: 'No room for it yet' }); }
       }
       for (const p of foes.pieces) if (p.fx === 'pearl' && !p.dead && p.age > 1.5 && p.life > 0.2 && p.pos.distanceTo(rig.snout) < 1.1) { // the Pearl's bait, taken back
@@ -2887,13 +2907,14 @@ export async function start(saved = {}) {
   // one frame: the devices are read even while the dive is held, since the controller also works the menus
   function tick(dt) {
     devices(dt);
-    if (keys.size || pointers.size || look.buttons) touchedAt = performance.now(); // something held down is a hand on it, however long it is held
+    tc.step(dt, !paused && run.state === 'play' && !lib.isOpen && !cine());
+    if (keys.size || pointers.size || look.buttons || tc.active()) touchedAt = performance.now(); // something held down is a hand on it, however long it is held
     adrift.watch({ free: !paused && !lib.isOpen && run.state === 'play' && !cine() && (adrift.on || !(stayPut() || withOctopus())), long: performance.now() - touchedAt > QUIET.away * 1000 }); // started, and stopped: a touch or a hit gives the fish back
     haptics(dt);
     if (run.freeze > 1e-6 && !paused) { // (1e-6: three sixtieths taken off a twentieth leave a crumb of rounding, which is not a fourth frame) a ram lands, a catch closes, a bite takes length: the world holds still for an instant. What is pressed meanwhile is kept for the next read (`struck`, `latch`), never eaten
       const mouse = feel.mode === 'look' && (look.locked || (look.free && look.over)) ? look.buttons : 0;
       if ((mouse & 2) || pd('sprint', 0.3) || held.dash) latch.sprint = true;
-      if ((mouse & 1) || pd('wrap', 0.35)) latch.wrap = true;
+      if ((mouse & 1) || pd('wrap', 0.35) || held.wrap) latch.wrap = true;
       run.freeze -= dt; return; }
     if (!paused) return step(dt);
     nowPlaying(dt);
@@ -2961,6 +2982,7 @@ export async function start(saved = {}) {
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
       looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0 }),
       screen: () => ({ w: canvas.width, h: canvas.height, dpr: window.devicePixelRatio || 1, pr: renderer.getPixelRatio() }),
+      layout: () => tc.layout(),
       gpu: () => { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null; },
       places: () => anaPlaces(),
       keeper: (k) => { const g = guard?.kind === k ? guard : k === 'mason' && mason ? mason : null, p = posOf(g); return g && { beaten: !!g.beaten, bribed: !!g.bribed, d: p ? Math.hypot(wrapD(p.x - rig.pos.x), wrapD(p.z - rig.pos.z)) : 0 }; },
@@ -3007,7 +3029,7 @@ export async function start(saved = {}) {
   }
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
-    rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
+    rig, run, cam, scene, camera, renderer, music, feel, touch: tc, held, TOUCH, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
     get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, castPlaces, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, sender, FEEDBACK, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
     crater, CRATER, interact, interactOffer, INTERACT, track, TRACK, setDev, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get basin() { return basin; }, BASIN, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },

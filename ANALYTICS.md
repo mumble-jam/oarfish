@@ -46,6 +46,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `shells.worn` | the shells on the body at the end (or now), head to tail | list of kinds |
 | `firsts` | how many things were met for the first time ever in this dive (see `meta/seen`) | count |
 | `gpu` | the graphics card as the browser names it (`WEBGL_debug_renderer_info`'s renderer string, asked once a page); `null` where the browser does not give it | string or null |
+| `lay` | on a touch screen, the layout as the dive began (`touch.js` `layout()`): `o` `land` or `port`, `app` 1 opened from the home screen, 2 the browser's full screen, 0 in the browser, `safe` 1 if the screen has a notch or home bar inset in use; `null` with no touch screen | object or null |
 | `trunc` | 1 if the document had to be cut to fit the cap | 0 / 1 |
 
 ### `bands[]`: one entry a band entered
