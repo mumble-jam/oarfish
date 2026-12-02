@@ -52,11 +52,11 @@ export const CREATURES = ['sprat', 'lanternfish', 'ghostfish', 'pilot', 'cleaner
 export const LINES = [
   'biters', 'bolt', 'boxjelly', 'burrow', 'charge', 'circle', 'clean', 'cost', 'crest', 'current', 'disc', 'eels', 'favour', 'fry', 'garden',
   'garden-coat', 'garden-hide', 'garden-kept', 'garden-poor', 'garden-work', 'glow', 'grow', 'guard', 'hooks', 'keeper-column', 'keeper-held',
-  'keeper-knock', 'keeper-leg', 'keeper-rage', 'keeper-shed', 'keeper-shell', 'keeper-stomp', 'lamp-down', 'leech', 'lighter', 'loop', 'low', 'lures',
-  'market', 'market-bought', 'market-poor', 'mason-bounce', 'mason-coil', 'mason-down', 'mason-naked', 'mason-paid', 'mason-poor', 'mason-shields',
-  'mason-short', 'mason-stone', 'mine', 'nettle', 'oars', 'oars2', 'offer', 'pack', 'palace', 'ram', 'reefclean', 'scatter', 'shearer-rage',
-  'shearer-saw', 'shearer-still', 'shed', 'stamina', 'strongwater', 'swallower', 'swarm-h', 'swarm-l', 'swarm-m', 'toll', 'toobig', 'truce', 'twin',
-  'well'
+  'keeper-knock', 'keeper-leg', 'keeper-rage', 'keeper-shed', 'keeper-shell', 'keeper-stomp', 'lamp-down', 'leech', 'lighter', 'look', 'loop', 'low',
+  'lures', 'market', 'market-bought', 'market-poor', 'mason-bounce', 'mason-coil', 'mason-down', 'mason-naked', 'mason-paid', 'mason-poor',
+  'mason-shields', 'mason-short', 'mason-stone', 'mine', 'nettle', 'oars', 'oars2', 'offer', 'pack', 'palace', 'ram', 'reefclean', 'scatter',
+  'shearer-rage', 'shearer-saw', 'shearer-still', 'shed', 'stamina', 'strongwater', 'swallower', 'swarm-h', 'swarm-l', 'swarm-m', 'toll', 'toobig',
+  'truce', 'twin', 'well'
 ];
 // LINES:END
 

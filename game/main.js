@@ -657,7 +657,7 @@ export async function start(saved = {}) {
     kelp?.dispose(); kelp = world.quiet ? createKelpwood(scene, world, kelpHooks) : null;
     { const mk = world.quiet?.sandflat?.tables?.[SANDFLAT.market.table]; // the discs of this band, lying in its ruins: not on the crabs' table, which shows the price
       discs.enter(world, index, run.seed, mk ? (x, z) => Math.hypot(x - mk.x, z - mk.z) < mk.size + 0.6 : undefined); }
-    Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null });
+    Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0 });
     if (tut.on && field.items[0]) { const it = field.items[0]; it.taken = true; it.group.visible = false; tut.prize = it.type; } // the band's first shell waits in the sealed jar
     $('btn-skip').hidden = !tut.on;
     guard?.dispose(); guard = null; basin?.dispose(); basin = null;
@@ -1138,7 +1138,35 @@ export async function start(saved = {}) {
   const saveTeach = () => store.set('oarfish.teach', { on: teach.on, done: teach.done, learned: teach.learned });
   const know = (id) => { if (!teach.learned[id]) { teach.learned[id] = 1; saveTeach(); } };
   const LESSONS = ['hoop', 'hoop', 'hoop', 'pen', 'pens', 'big', 'jar'], COVERED = new Set(['loop', 'grow', 'toobig', 'ram', 'well', 'stamina', 'guard', 'cost', 'charge', 'toll', 'crest', 'oars']); // what the nursery teaches itself, and what can wait until it is over
-  const tut = { on: false, step: 0, stall: 0, told: false, was: 0, prize: null };
+  const tut = { on: false, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0 }; // look: the camera lesson, 0 not yet, 1 its chip up, 2 its line said and the chip given way, 3 done
+  // ---- the camera lesson (George, 2 Dec: 'it teaches only how to use keyboard and movement, but not how to look around'). Right after the first hoop
+  // (the movement lesson), the look control of whatever is in the player's hands, as a chip over the fish, switching live with the input, until the
+  // view has really been turned by the player's own look input (turnView: LOOK.turn of yaw or LOOK.tilt of tilt from where it was, not a twitch);
+  // then ticked off as a lesson is, and learned (`look`) for good. It holds nothing up: the hoops still count while it is up. After LOOK.patience s
+  // without a look, as the movement lesson, the sentence (say 'look'), and the chip gives way to the nursery's own; a look later in the nursery still
+  // ticks it. While its chip is up the next hoop's patience waits. No input turns the camera from the keys alone ('behind' only swings it behind the
+  // fish, and is unset on the keys by default), so the keys' lesson is the mouse's. Every word of it is here.
+  const LOOK = { turn: 0.6, tilt: 0.3, patience: 20 };
+  const lookHow = () => (dev === 'pad' ? 'pad' : touch ? 'touch' : feel.mode !== 'look' ? 'point' : look.locked || look.free ? 'look' : 'grab');
+  function lookChip(how = lookHow()) {
+    if (how === 'pad') { const b = binds.pad.behind != null ? pb('behind') : ''; return { keys: ['Right stick'], verb: 'look around', more: b ? { keys: [b], verb: 'view behind you' } : null }; }
+    return { touch: { keys: ['Two fingers'], verb: 'drag to look around' }, point: { keys: ['Left mouse'], verb: 'drag to look around' },
+      look: { keys: ['Mouse'], verb: 'look around' }, grab: { keys: ['Mouse'], verb: 'click the water, then look around' } }[how];
+  }
+  function lookLine(how = lookHow()) {
+    const behindIt = binds.pad.behind != null ? ` ${pb('behind')} brings the view behind you.` : '';
+    return { pad: feel.mode === 'look' ? `The right stick looks around. You swim where you look, up and down too.${behindIt}` : `The right stick looks around, ahead of where you swim.${behindIt}`,
+      touch: 'Drag with two fingers to look around, ahead of where you swim. Pinch to zoom.',
+      point: 'Drag with the left mouse button to look around, ahead of where you swim. Scroll zooms.',
+      look: 'Move the mouse to look around. You swim where you look, up and down too. Scroll zooms.',
+      grab: 'Click the water, then move the mouse to look around. You swim where you look, up and down too.' }[how];
+  }
+  function lookLesson(dt) {
+    if (tut.look === 3) return;
+    if (tut.look === 0) { if (tut.step < 1 || cardT > 0) return; if (teach.learned.look) { tut.look = 3; return; } Object.assign(tut, { look: 1, lookT: 0, yaw: 0, pitch: 0 }); return; }
+    if (Math.abs(tut.yaw) >= LOOK.turn || Math.abs(tut.pitch) >= LOOK.tilt) { tut.look = 3; know('look'); music.hit('catch', 0.8); buzz(0, 0.5, 120); pulse('grow'); return; }
+    if (tut.look === 1) { tut.lookT += dt; tut.stall = 0; if (tut.lookT > LOOK.patience) { tut.look = 2; say('look', lookLine(), 9); } }
+  }
   // a line of text is the last resort: once ever, never while the nursery is teaching the same thing by other means
   // (review polish) o.while: a line about a passing moment is shown at once and only while it lasts, taken down when it ends, and if it ended before its turn came
   // it is not counted as said; o.first: a line about a place, shown as soon as the place is met and not behind whatever is waiting
@@ -1166,6 +1194,7 @@ export async function start(saved = {}) {
     else if (L === 'pens') { if (world.schools[1].left === 0 && world.schools[2].left === 0) next(); }
     else if (L === 'big') { if (world.schools[5].left === 0) next(); }
     else if (N.jar.broken) { know('dash'); next(); }
+    if (tut.on) lookLesson(dt);
     if (tut.on && tut.stall > 20 && !tut.told) { tut.told = true; const how = dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys';
       tell({ hoop: ['Swim through the lit hoop.', `The next hoop is higher: ${how === 'pad' ? pb('rise') : how === 'touch' ? 'Rise' : kb('rise')} rises.`, `The last hoop is lower: ${how === 'pad' ? pb('dive') : how === 'touch' ? 'Dive' : kb('dive')} dives.`][tut.step],
         pen: how === 'pad' ? `Hold ${pb('wrap')} beside the swarm in the pen and swim round it. Close the circle and it is yours.` : how === 'touch' ? 'Hold a finger on the swarm in the pen, or draw a circle round it.' : `Hold ${kb('wrapL')} or ${kb('wrapR')} beside the swarm in the pen and swim round it. Close the circle and it is yours.`,
@@ -1195,6 +1224,7 @@ export async function start(saved = {}) {
     actBtn.hidden = !io; if (io && actBtn.textContent !== io.word) actBtn.textContent = io.word;
     if (io) p = { keys: touch ? [] : [dev === 'pad' ? pb('interact') : kb('interact')], verb: io.verb, at: [io.x, io.y, io.z] };
     else if (garden?.state.notice && run.state === 'play' && !paused) { const n = garden.state.notice; p = { keys: [], verb: n.verb, at: [n.x, n.y, n.z] }; } // the octopus hiding: a line over his thing, not an action (octo3)
+    else if (teach.on && tut.on && tut.look === 1 && run.state === 'play' && !paused && cardT <= 0) p = { ...lookChip(), at: [rig.pos.x, rig.pos.y + 1.5, rig.pos.z] }; // the camera lesson, on every input (touch too)
     else if (teach.on && !touch && run.state === 'play' && !paused && cardT <= 0) { // not across the band's title card
       const padOn = dev === 'pad', N = world.nursery, L = tut.on ? LESSONS[tut.step] : null, near = (o, d) => Math.hypot(wrapD(o.x - rig.pos.x), wrapD(o.z - rig.pos.z)) < d;
       if (L === 'hoop' && tut.step === 0) p = { keys: padOn ? ['Left stick'] : [kb('up'), kb('left'), kb('down'), kb('right')], verb: 'swim', at: [rig.pos.x, rig.pos.y + 1.5, rig.pos.z] };
@@ -1205,8 +1235,8 @@ export async function start(saved = {}) {
       else if (!tut.on && !teach.learned.down && world.rift && guard?.done && world.rift.in(rig.pos.x, rig.pos.z) > world.rift.ledge - 1) p = { keys: [padOn ? pb('dive') : kb('dive')], verb: 'dive into the rift', at: [rig.pos.x, rig.pos.y - 1.7, rig.pos.z] }; // over the open rift, the first time
     }
     if (!p) { if (promptKey) { promptKey = ''; promptEl.classList.remove('on'); } specimenStep(io, null); return; }
-    const key = p.keys.join('|') + p.verb;
-    if (key !== promptKey) { promptKey = key; promptEl.innerHTML = `<div class="in">${p.keys.map((k) => (k === 'or' ? '<i>or</i>' : `<kbd>${k}</kbd>`)).join('')}<span>${p.verb}</span></div>`; promptEl.classList.add('on'); }
+    const pairs = p.more ? [p, p.more] : [p], key = pairs.map((q) => q.keys.join('|') + q.verb).join('/'); // (p.more: a second key and verb in the same chip, the camera lesson's recentre)
+    if (key !== promptKey) { promptKey = key; promptEl.innerHTML = `<div class="in">${pairs.map((q, i) => `${i ? '<i>·</i>' : ''}${q.keys.map((k) => (k === 'or' ? '<i>or</i>' : `<kbd>${k}</kbd>`)).join('')}<span>${q.verb}</span>`).join('')}</div>`; promptEl.classList.add('on'); }
     proj.set(rig.pos.x + wrapD(p.at[0] - rig.pos.x), p.at[1], rig.pos.z + wrapD(p.at[2] - rig.pos.z)).project(camera);
     const w = stage.clientWidth, h = stage.clientHeight, off = proj.z > 1;
     promptEl.style.opacity = off ? 0 : '';
@@ -1520,9 +1550,11 @@ export async function start(saved = {}) {
   }
   function turnView(dx, dy, kx, ky = kx * 0.85) {
     if (cine()) return; // the endings hold the camera
+    const y0 = cam.yaw, p0 = cam.pitch;
     cam.yaw -= dx * kx * lookK();
     cam.pitch = clamp(cam.pitch + dy * ky * lookK(), VIEW[feel.mode].low, 1.4);
     cam.ease = null;
+    if (tut.look === 1 || tut.look === 2) { tut.yaw += cam.yaw - y0; tut.pitch += cam.pitch - p0; } // the camera lesson: how far the player has turned the view
   }
   const behind = (pitch = cam.pitch) => { cam.ease = { yaw: rig.yaw + Math.PI, pitch, t: 1 }; };
 
