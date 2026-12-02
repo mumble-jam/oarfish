@@ -55,6 +55,7 @@ const CSS = `
   .class { right: max(30px, calc(var(--sar) + 14px)); }
   .top { top: max(14px, calc(var(--sat) + 8px)); right: max(16px, calc(var(--sar) + 10px)); }
   .top .icon { width: 48px; height: 48px; }
+  .top { gap: 8px; }
   .top > button { min-height: 48px; }
   #stage:not(.full):not(.paused) > .top > button { opacity: 0.8; }
   html.fs-able #stage:not(.full):not(.paused) > .top > #btn-fs { display: grid; }
@@ -76,8 +77,8 @@ const CSS = `
   .depth #btn-wrap { --s: 66px; --x: 104px; --y: 0px; font-size: 13.5px; }
   .depth #btn-dive { --s: 60px; --x: 73px; --y: 73px; }
   .depth #btn-rise { --s: 60px; --x: 0px; --y: 106px; }
-  .depth #btn-shed { --s: 54px; --x: 176px; --y: 58px; }
-  .depth #btn-act { --s: 66px; --x: 84px; --y: 172px; font: 600 13px/1 var(--font-body); letter-spacing: 0; text-indent: 0; }
+  .depth #btn-shed { --s: 54px; --x: 150px; --y: 104px; }
+  .depth #btn-act { --s: 66px; --x: 68px; --y: 180px; font: 600 13px/1 var(--font-body); letter-spacing: 0; text-indent: 0; }
   .depth.idle { opacity: 0.55; }
   /* the stick: a ring where the thumb landed and a knob under it, in the plate's lines */
   #stick { display: block; position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 0.2s; will-change: transform; }
@@ -89,7 +90,7 @@ const CSS = `
     border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); will-change: transform; }
   /* the message card at the top, out of the thumbs' way: on the left in landscape, in the middle upright */
   #toast { bottom: auto; top: calc(var(--sat) + 104px); }
-  #turn-line { display: block; position: absolute; z-index: 3; left: 50%; top: calc(var(--sat) + 96px); transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 40px);
+  #turn-line { display: block; position: absolute; z-index: 3; left: 50%; top: max(116px, calc(var(--sat) + 104px)); transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 40px);
     font: italic 400 15px/1.3 var(--font-display); text-align: center; color: color-mix(in srgb, var(--foam) 90%, transparent); text-shadow: 0 1px 8px color-mix(in srgb, var(--ink) 70%, transparent);
     opacity: 0; transition: opacity 0.6s; pointer-events: none; }
   #turn-line.on { opacity: 1; pointer-events: auto; }
@@ -106,18 +107,28 @@ const CSS = `
   html.lefty #toast { left: auto; right: max(16px, calc(var(--sar) + 8px)); top: calc(var(--sat) + 72px); }
   #toast b { font-size: 17px; } #hint { font-size: 13.5px; }
 }
-/* a phone held upright: the arc a little smaller and above the caption */
+/* a small phone on its side (under 700 px wide): the arc a little smaller, so it stays clear of the middle and the caption */
+@media (hover: none) and (max-height: 520px) and (max-width: 700px), (pointer: coarse) and (max-height: 520px) and (max-width: 700px) {
+  .depth #btn-dash { --s: 76px; }
+  .depth #btn-wrap { --s: 60px; --x: 94px; }
+  .depth #btn-dive { --s: 54px; --x: 66px; --y: 66px; }
+  .depth #btn-rise { --s: 54px; --y: 96px; }
+  .depth #btn-shed { --s: 50px; --x: 136px; --y: 96px; }
+  .depth #btn-act { --s: 58px; --x: 62px; --y: 164px; }
+}
+/* a phone held upright: the arc a little smaller, hugging the right edge above the caption */
 @media (hover: none) and (max-width: 520px) and (orientation: portrait), (pointer: coarse) and (max-width: 520px) and (orientation: portrait) {
   .depth { right: calc(var(--sar) + 12px + 38px); bottom: calc(var(--sab) + 120px + 38px); }
+  .where { top: max(72px, calc(var(--sat) + 60px)); }
   html.lefty .depth { left: calc(var(--sal) + 12px + 38px); }
   .foot { bottom: max(18px, calc(var(--sab) + 6px)); }
   .depth #btn-dash { --s: 76px; }
-  .depth #btn-wrap { --s: 60px; --x: 92px; }
+  .depth #btn-wrap { --s: 60px; --x: 88px; }
   .depth #btn-dive { --s: 54px; --x: 64px; --y: 64px; }
-  .depth #btn-rise { --s: 54px; --y: 94px; }
-  .depth #btn-shed { --s: 50px; --x: 152px; --y: 50px; }
-  .depth #btn-act { --s: 60px; --x: 70px; --y: 152px; }
-  #toast { left: 50%; top: calc(var(--sat) + 118px); transform: translate(-50%, -8px); }
+  .depth #btn-rise { --s: 54px; --y: 92px; }
+  .depth #btn-shed { --s: 50px; --x: 0px; --y: 160px; }
+  .depth #btn-act { --s: 58px; --x: 60px; --y: 140px; }
+  #toast { left: 50%; top: max(152px, calc(var(--sat) + 140px)); transform: translate(-50%, -8px); }
   #toast.on { transform: translate(-50%, 0); }
 }
 /* the whole-screen slip: the front page's paper, once */
@@ -278,20 +289,21 @@ export function createTouch(o) {
   const words = iPhone ? TOUCH.words.iphone : iPad ? TOUCH.words.ipad : android ? TOUCH.words.android : fsAble ? TOUCH.words.other : TOUCH.words.iphone;
   hintEl.innerHTML = `<p>${words}</p><button type="button" aria-label="${TOUCH.words.close}">×</button>`;
   doc.body.append(hintEl);
-  let hintT = -1, hintWait = TOUCH.hint.after;
+  let hintT = -1, readyAt = 0, shownAt = 0; const hintWait = TOUCH.hint.after;
   const seen = () => !!pref.hinted;
   const hintClose = () => { hintT = 0; hintEl.classList.remove('on'); };
   hintEl.addEventListener('click', hintClose);
   api.hintWords = words;
   function hintStep(dt) {
-    if (hintT > 0) { hintT -= dt; if (hintT <= 0) hintClose(); return; }
+    if (hintT > 0) { if (performance.now() - shownAt > TOUCH.hint.show * 1000) hintClose(); return; }
     if (hintT === 0 || seen() || standalone() || doc.fullscreenElement || doc.webkitFullscreenElement || (navigator.webdriver && !window.__phoneHint)) return;
     const F = window.__front, frontUp = F && F.state === 'menu' && !F.over, ready = frontUp || (o.playing() && !o.held());
-    if (!ready) return;
-    if ((hintWait -= dt) > 0) return;
-    pref.hinted = 1; save(); hintT = TOUCH.hint.show; hintEl.classList.add('on');
+    if (!ready) { readyAt = 0; return; }
+    const now = performance.now(); if (!readyAt) readyAt = now;
+    if (now - readyAt < hintWait * 1000) return; // (real seconds: a slow phone's frames are clamped, and its dive's clock runs slow)
+    pref.hinted = 1; save(); hintT = 1; shownAt = now; hintEl.classList.add('on');
   }
-  api.hint = () => ({ on: hintEl.classList.contains('on'), words, seen: seen() });
+  api.hint = () => ({ on: hintEl.classList.contains('on'), words, seen: seen(), t: hintT, playing: o.playing(), held: o.held() });
   // the front page runs before the dive is stepped: its own clock for the slip
   let last = performance.now();
   (function frontTick() { if (window.__front && window.__front.state !== 'gone' && window.__front.holds) { const n = performance.now(); hintStep(Math.min(0.1, (n - last) / 1000)); last = n; } else last = performance.now(); setTimeout(frontTick, 250); })();
