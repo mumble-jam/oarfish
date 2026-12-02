@@ -1,7 +1,7 @@
 // tools/title_hitch.mjs: see below
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
-const ROOT = path.resolve(import.meta.dirname, '..');
+const ROOT = path.resolve(process.env.HITCH_ROOT || path.resolve(import.meta.dirname, '..')); // HITCH_ROOT: another checkout (a before), with this tool
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 const server = http.createServer((req, res) => {
   let u = decodeURIComponent(req.url.split('?')[0]); if (u === '/') u = '/index.html';
