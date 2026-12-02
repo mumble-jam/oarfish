@@ -325,24 +325,29 @@ await ctx.close();
   const back = await ev(() => ({ state: window.__front.state, cur: window.__front.cur, vis: getComputedStyle(document.getElementById('front')).visibility }));
   check('and closing it comes back to the page, the library still marked', back.state === 'menu' && back.cur === 'library' && back.vis === 'visible', JSON.stringify(back));
   await ctx.close(); }
-// ---- 9e. the early-access note (FRONT.early), once, before the first dive in this browser. Under automation it shows only when asked (?early=1),
-// so every dive above went straight in. The first key still only inks the menu in; Dive shows the note over the held, warmed dive; Enter on
-// it (Dive, in focus) dives; the same browser opened again dives with no note.
+// ---- 9e. the early-access note (early.js, EARLY), once, at the start of the first dive in this browser. Under automation it shows only when asked
+// (?early=1), so every dive above went straight in. The first key still only inks the menu in; Dive dives in as ever, and as the page lifts the note
+// is over the dive, which is held under it as in a pause; Enter on it (Dive, in focus) lets the dive go on; the same browser opened again dives with no note.
+// (tools/early_check.mjs checks the rest: ?title=0, # links, the feedback sheet and back, a controller, a phone, the sound.)
 { const { page, ctx, ev } = await open('?title=1&early=1');
   await page.waitForFunction('window.__ready === true && window.__front?.ready === true', null, { timeout: 180000 });
   await page.waitForFunction('window.__front.warmed === true', null, { timeout: 60000 }).catch(() => {});
   await page.keyboard.press('KeyQ'); await sleep(1500);
-  const a = await ev(() => ({ cur: window.__front.cur, state: window.__front.state, note: !document.querySelector('#front .early-note').hidden }));
+  const a = await ev(() => ({ cur: window.__front.cur, state: window.__front.state, open: window.__game.early.open }));
+  await page.keyboard.press('Enter'); await sleep(200);
+  const m = await ev(() => ({ state: window.__front.state, open: window.__game.early.open }));
+  await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 30000 }).catch(() => {}); await sleep(300);
+  const b = await ev(() => ({ state: window.__front.state, open: window.__game.early.open, paused: window.__game.paused, focus: document.activeElement?.dataset?.early, title: document.querySelector('#pause .early-note h2').textContent, t: window.__game.run.time }));
+  await sleep(800); const t2 = await ev(() => window.__game.run.time);
   await page.keyboard.press('Enter'); await sleep(500);
-  const b = await ev(() => ({ state: window.__front.state, holds: window.__front.holds, warmed: window.__front.warmed, focus: document.activeElement?.dataset?.early, title: document.querySelector('#front .early-note h2').textContent, t: window.__game.run.time }));
-  await page.keyboard.press('Enter'); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {});
-  const c = await ev(() => ({ state: window.__front.state, run: window.__game.run.state }));
+  const c = await ev(() => ({ open: window.__game.early.open, paused: window.__game.paused, run: window.__game.run.state }));
   await page.goto(url + '?title=1&early=1', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction('window.__ready === true && window.__front?.ready === true', null, { timeout: 180000 });
-  await page.keyboard.press('KeyQ'); await sleep(1500); await page.keyboard.press('Enter'); await sleep(400);
-  const d = await ev(() => ({ state: window.__front.state, note: !document.querySelector('#front .early-note').hidden }));
-  check('the early-access note: the first key only inks the menu in; Dive shows the note over the held, warmed dive, Dive in focus; Enter dives; never again in this browser',
-    a.cur === 'dive' && a.state === 'menu' && !a.note && b.state === 'early' && b.holds && b.warmed && b.focus === 'dive' && b.title === 'An early look' && c.state === 'gone' && c.run === 'play' && d.state !== 'early' && !d.note, JSON.stringify({ a, b, c, d }));
+  await page.keyboard.press('KeyQ'); await sleep(1500); await page.keyboard.press('Enter');
+  await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 30000 }).catch(() => {}); await sleep(400);
+  const d = await ev(() => ({ open: window.__game.early.open, paused: window.__game.paused }));
+  check('the early-access note: the first key only inks the menu in; Dive dives in as before; as the page lifts the note is over the held dive, Dive in focus; Enter lets the dive go on; never again in this browser',
+    a.cur === 'dive' && a.state === 'menu' && !a.open && m.state === 'diving' && !m.open && b.state === 'gone' && b.open && b.paused && b.focus === 'dive' && b.title === 'An early look' && t2 === b.t && !c.open && !c.paused && c.run === 'play' && !d.open && !d.paused, JSON.stringify({ a, m, b, t2, c, d }));
   await ctx.close(); }
 // ---- 10. as a player opens it: the page shows; a link that names a place goes straight in; ?title=0 turns it off
 { const { page, ctx, ev } = await open('', { notDriven: true });
@@ -355,8 +360,9 @@ await ctx.close();
   check('a link that names a place (#library/keeper) goes straight there, with no front page', !s.front && s.lib, JSON.stringify(s)); await ctx.close(); }
 { const { page, ctx, ev } = await open('?title=0', { notDriven: true });
   await page.waitForFunction('window.__ready === true', null, { timeout: 120000 }); await sleep(800);
-  const s = await ev(() => ({ front: !!document.getElementById('front'), t: window.__game.run.time }));
-  check('?title=0 turns it off for a player too', !s.front && s.t > 0, JSON.stringify(s)); await ctx.close(); }
+  const s = await ev(() => ({ front: !!document.getElementById('front'), t: window.__game.run.time, note: window.__game.early.open }));
+  await page.keyboard.press('Enter'); await sleep(800); const t = await ev(() => window.__game.run.time);
+  check('?title=0 turns it off for a player too (a new player\'s dive opens held under the early-access note, and Enter lets it go on)', !s.front && s.note && s.t === 0 && t > 0, JSON.stringify({ ...s, after: t })); await ctx.close(); }
 
 await browser.close(); server.close();
 check('no page asked for a sound file at any point', audioFetched.length === 0, JSON.stringify(audioFetched));

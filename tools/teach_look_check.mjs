@@ -145,6 +145,19 @@ s = await page.evaluate(() => ({ holds: window.__front.holds, look: window.__gam
 check('once the dive is let go, the camera lesson starts', !s.holds && s.look === 1, JSON.stringify(s));
 await page.context().close();
 
+// ---------------------------------------------------------------- the early-access note at the dive's start (early.js) holds it as a pause does: the same
+page = await open({ viewport: { width: 1440, height: 820 } }, '?title=0&early=1', false);
+await page.waitForFunction(() => window.__game?.early?.open, null, { timeout: 60000 }).catch(() => {});
+s = await page.evaluate(() => { const g = window.__game; g.tut.step = Math.max(g.tut.step, 1); return { open: g.early.open, paused: g.paused, on: g.tut.on }; });
+await page.waitForTimeout(3000);
+const noted = await page.evaluate(() => ({ open: window.__game.early.open, look: window.__game.tut.look, chip: document.getElementById('prompt').classList.contains('on') }));
+check('while the early-access note holds the dive the camera lesson does not start, even with the first hoop behind it', s.open && s.paused && s.on && noted.open && noted.look === 0 && !noted.chip, JSON.stringify({ s, noted }));
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => window.__game.tut.look === 1, null, { timeout: 60000 }).catch(() => {});
+s = await page.evaluate(() => ({ open: window.__game.early.open, paused: window.__game.paused, look: window.__game.tut.look }));
+check('Dive on the note: the dive goes on and the camera lesson starts', !s.open && !s.paused && s.look === 1, JSON.stringify(s));
+await page.context().close();
+
 console.log(failures ? `${failures} check(s) failed` : 'all camera lesson checks passed');
 await browser.close(); server.close();
 process.exit(failures ? 1 : 0);

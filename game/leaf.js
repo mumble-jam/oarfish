@@ -116,7 +116,7 @@ export function mountLeaf() {
   if (!leaf || !window.__game) return null;
   const g = window.__game, sfx = makeSfx(g);
   const rows = [...leaf.querySelectorAll('.lf-contents button')];
-  const isOpen = () => pause.classList.contains('on') && !pause.classList.contains('noting');
+  const isOpen = () => pause.classList.contains('on') && !pause.classList.contains('noting') && !pause.classList.contains('early'); // (under the feedback sheet, or the early-access note in its place: early.js, the leaf is not open)
   let want = null, docked = false, drawerWasOpen = false, timer = 0, lastSig = '', hush = false;
 
   // ---- which chapter shows

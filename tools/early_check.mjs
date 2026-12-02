@@ -1,5 +1,5 @@
-// Checks of the early-access work (2 Dec): the feedback sheet's Send (game/feedback.js) and the early-access line and note on the front
-// page (game/title.js, FRONT.early). Nothing is sent to Web3Forms: fetch is stubbed in the page, and the key is a stand-in
+// Checks of the early-access work (2 Dec): the feedback sheet's Send (game/feedback.js), the early-access line on the front page (game/title.js)
+// and the note at the start of a visitor's first dive (game/early.js, EARLY). Nothing is sent to Web3Forms: fetch is stubbed in the page, and the key is a stand-in
 // (window.__feedbackKey). Opens a browser: run it under the lock.
 //   node tools/early_check.mjs [--shots dir]
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
@@ -193,72 +193,144 @@ let plainShape = null;
   await shot(page, 'sheet-key-phone', { fullPage: false });
   await ctx.close(); }
 
-// ---- C. the early-access note
+// ---- C. the early-access note, at the start of a visitor's first dive (early.js; the owner, 2 Dec 13:51): after Dive on the front page, as the
+// page lifts off the dive; with ?title=0; with a # link (a #library link: when the library is closed into the dive). The dive is held under it as
+// a pause holds it. Under automation only with ?early=1.
 const frontReady = async (page) => { await page.waitForFunction('window.__front?.ready === true', null, { timeout: 120000 }); await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); };
+const BODY = 'Oarfish is in early access. Things may break, change between visits, or not explain themselves well. If something goes wrong or feels unclear, tell me: Leave feedback is in the pause menu.';
+const noteNow = () => { const G = window.__game, n = document.querySelector('#pause .early-note'), cs = n && getComputedStyle(n), r = n?.getBoundingClientRect();
+  return { open: !!G.early?.open, shown: !!n && cs.display !== 'none' && r.width > 0, paused: G.paused, t: +G.run.time.toFixed(3), segs: G.run.segs, state: G.run.state, card: document.getElementById('card').classList.contains('on'),
+    toast: document.getElementById('toast').classList.contains('on'), leaf: getComputedStyle(document.querySelector('#pause .leaf')).display, focus: document.activeElement?.dataset?.early || document.activeElement?.id || null,
+    h: n?.querySelector('h2').textContent, p: n?.querySelector('p').textContent, btn: n ? [...n.querySelectorAll('button')].map((x) => x.textContent).join('|') : '', stored: !!localStorage.getItem('oarfish.early'),
+    noting: document.getElementById('pause').classList.contains('noting'), sound: !!G.music.running, front: window.__front?.state ?? null }; };
+// the dive is held under the note: two seconds of the game's own frame (tick, the devices read) step nothing, bite nothing, show no line or card
+const heldFor = async (ev) => ev(() => { const G = window.__game, a = { t: G.run.time, segs: G.run.segs }; G.sim(2); return { t0: a.t, t1: G.run.time, segs0: a.segs, segs1: G.run.segs, toast: document.getElementById('toast').classList.contains('on'), card: document.getElementById('card').classList.contains('on'), paused: G.paused }; });
+const heldOk = (h) => h.t1 === h.t0 && h.segs1 === h.segs0 && !h.toast && !h.card && h.paused;
 { const { page, ctx, ev } = await open('?title=1');
-  await frontReady(page); await page.keyboard.press('KeyQ'); await sleep(1500); await page.keyboard.press('Enter'); await sleep(600);
-  const r = await ev(() => ({ state: window.__front.state, note: !document.querySelector('#front .early-note').hidden }));
-  check('under automation, with nothing asked, Dive dives with no note (the checks\' dives never see it)', r.state !== 'early' && !r.note, JSON.stringify(r)); await ctx.close(); }
+  await frontReady(page); await page.keyboard.press('KeyQ'); await sleep(1500); await page.keyboard.press('Enter');
+  await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 30000 }).catch(() => {}); await sleep(300);
+  const r = await ev(noteNow);
+  check('under automation, with nothing asked, Dive on the front page dives with no note and the dive is not held', r.front === 'gone' && !r.open && !r.shown && !r.paused && r.state === 'play', JSON.stringify(r)); await ctx.close(); }
+{ const { page, ctx, ev } = await open('?title=0');
+  await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); await sleep(800);
+  const r = await ev(noteNow);
+  check('under automation, with nothing asked, ?title=0 opens straight into a running dive: no note, never held', !r.open && !r.shown && !r.paused && r.t > 0, JSON.stringify(r)); await ctx.close(); }
+// from the front page, by keyboard
 { const { page, ctx, ev } = await open('?title=1&early=1');
   await frontReady(page);
   await page.keyboard.press('KeyQ'); await sleep(1500);
-  const a = await ev(() => ({ awake: document.getElementById('front').classList.contains('awake'), cur: window.__front.cur, note: !document.querySelector('#front .early-note').hidden, stored: localStorage.getItem('oarfish.early') }));
-  check('the first key still only inks the menu in (no note yet, nothing remembered)', a.awake && a.cur === 'dive' && !a.note && !a.stored, JSON.stringify(a));
+  const a = await ev(() => ({ awake: document.getElementById('front').classList.contains('awake'), cur: window.__front.cur, stored: localStorage.getItem('oarfish.early'), paused: window.__game.paused }));
+  check('the front page: the first key only inks the menu in (nothing held, nothing remembered)', a.awake && a.cur === 'dive' && !a.stored && !a.paused, JSON.stringify(a));
   await page.waitForFunction('window.__front.warmed === true', null, { timeout: 60000 }).catch(() => {});
-  await page.keyboard.press('Enter'); await sleep(500);
-  const b = await ev(() => ({ state: window.__front.state, holds: window.__front.holds, note: !document.querySelector('#front .early-note').hidden, focus: document.activeElement?.dataset?.early, h: document.querySelector('#front .early-note h2').textContent, p: document.querySelector('#front .early-note p').textContent, btn: [...document.querySelectorAll('#front .early-note button')].map((x) => x.textContent), stored: !!localStorage.getItem('oarfish.early'), warmed: window.__front.warmed, t: window.__game.run.time }));
-  await shot(page, 'note-desktop');
-  check('Dive (Enter) the first time: the note, its words from FRONT.early, Dive in focus, the dive still held and warmed behind it, and it is remembered', b.state === 'early' && b.note && b.holds && b.focus === 'dive' && b.h === 'An early look' && /^Oarfish is in early access\./.test(b.p) && b.btn.join('|') === 'Leave feedback|Dive' && b.stored && b.warmed, JSON.stringify(b));
-  await page.keyboard.press('Enter'); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {}); await sleep(500);
-  const c = await ev(() => ({ state: window.__front.state, run: window.__game.run.state, note: !document.querySelector('#front .early-note').hidden }));
-  check('Enter on the note dives', c.state === 'gone' && c.run === 'play' && !c.note, JSON.stringify(c));
-  // the same browser again: never again
+  await page.keyboard.press('Enter'); await sleep(200);
+  const mid = await ev(() => ({ front: window.__front.state, open: window.__game.early.open }));
+  check('Dive on the front page: the page gives way to the dive as before (no note over the page)', mid.front === 'diving' && !mid.open, JSON.stringify(mid));
+  await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 30000 }).catch(() => {}); await sleep(300);
+  const b = await ev(noteNow);
+  await shot(page, 'note-front-desktop');
+  check('as the page lifts: the note over the dive, its words from EARLY, Dive in focus, the dive paused under it (the leaf not shown), the title card down, remembered',
+    b.front === 'gone' && b.open && b.shown && b.paused && b.leaf === 'none' && b.focus === 'dive' && b.h === 'An early look' && b.p === BODY && b.btn === 'Leave feedback|Dive' && !b.card && !b.toast && b.stored, JSON.stringify(b));
+  const h = await heldFor(ev); await sleep(1200); const h2 = await ev(noteNow);
+  check('held under it: the clock still, nothing bitten, no teaching line, no title card (by the game\'s own frame and in real time)', heldOk(h) && h2.t === b.t && h2.segs === b.segs && !h2.toast && !h2.card, JSON.stringify({ h, t: h2.t }));
+  await page.keyboard.press('Enter'); await sleep(250);
+  const c = await ev(noteNow); await sleep(900); const c2 = await ev(noteNow);
+  await shot(page, 'dive-after-front');
+  check('Enter on the note: the dive goes on, the band\'s title card shown from its start, the clock running', !c.open && !c.shown && !c.paused && c.card && c2.t > c.t && c2.state === 'play', JSON.stringify({ c, t: c2.t }));
   await page.goto(url + '?title=1&early=1', { waitUntil: 'domcontentloaded' }); await frontReady(page);
-  await page.keyboard.press('KeyQ'); await sleep(1500); await page.keyboard.press('Enter'); await sleep(500);
-  const d = await ev(() => ({ state: window.__front.state, note: !document.querySelector('#front .early-note').hidden }));
-  check('opened again in the same browser: Dive dives, no note', d.state !== 'early' && !d.note, JSON.stringify(d));
+  await page.keyboard.press('KeyQ'); await sleep(1500); await page.keyboard.press('Enter');
+  await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 30000 }).catch(() => {}); await sleep(400);
+  const d = await ev(noteNow);
+  check('a returning visitor (the same browser): Dive dives, no note, not held', d.front === 'gone' && !d.open && !d.paused, JSON.stringify(d));
+  await page.goto(url + '?title=0&early=1', { waitUntil: 'domcontentloaded' }); await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); await sleep(600);
+  const e = await ev(noteNow);
+  check('and a returning visitor coming in with ?title=0: no note, the dive running', !e.open && !e.paused && e.t > 0, JSON.stringify(e));
   await ctx.close(); }
-{ const { page, ctx, ev } = await open('?title=1&early=1');
-  await frontReady(page); await page.keyboard.press('KeyQ'); await sleep(1500);
-  await page.keyboard.press('Enter'); await sleep(400); await page.keyboard.press('ArrowLeft'); const f = await ev(() => document.activeElement?.dataset?.early);
-  await page.keyboard.press('Enter'); await sleep(600);
-  const s = await ev(() => ({ noting: document.getElementById('pause').classList.contains('noting'), over: window.__front.over, note: !document.querySelector('#front .early-note').hidden, focus: document.activeElement?.id }));
+// ?title=0, by keyboard: the note before the dive's first step; the note's Enter is the first touch, and the sound starts with it
+{ const { page, ctx, ev } = await open('?title=0&early=1');
+  await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); await sleep(800);
+  const a = await ev(noteNow);
+  await shot(page, 'note-title0-desktop');
+  check('?title=0: the note over the dive at once, before the dive is stepped at all (its clock at 0), Dive in focus, no title card or line under it, no sound yet',
+    a.open && a.shown && a.paused && a.t === 0 && a.leaf === 'none' && a.focus === 'dive' && a.p === BODY && !a.card && !a.toast && a.stored && !a.sound, JSON.stringify(a));
+  const h = await heldFor(ev);
+  check('?title=0: held under it (the game\'s own frame steps nothing)', heldOk(h), JSON.stringify(h));
+  await page.keyboard.press('Enter'); await sleep(700);
+  const b = await ev(noteNow); await sleep(600); const b2 = await ev(noteNow);
+  await shot(page, 'dive-after-title0');
+  check('?title=0: Enter dives, the title card comes now, and that press started the band\'s sound', !b.open && !b.paused && b.card && b.sound && b2.t > b.t, JSON.stringify({ b, t: b2.t }));
+  await ctx.close(); }
+// ?title=0, by mouse: Leave feedback and back, then a click on Dive is the first touch
+{ const { page, ctx, ev } = await open('?title=0&early=1');
+  await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); await sleep(600);
+  await page.click('#pause .early-note button[data-early="feedback"]'); await sleep(500);
+  const s = await ev(noteNow);
+  await page.keyboard.press('Escape'); await sleep(500);
+  const b = await ev(noteNow);
+  check('Leave feedback (a click) opens the feedback sheet over the held dive; Esc closes it and the note is back, Dive in focus, still held', s.noting && !s.shown && s.paused && s.focus === 'note-text' && !b.noting && b.open && b.shown && b.paused && b.focus === 'dive', JSON.stringify({ s, b }));
+  const before = await ev(() => window.__game.music.running);
+  await page.click('#pause .early-note button[data-early="dive"]'); await sleep(700);
+  const c = await ev(noteNow);
+  check('a click on Dive dives and counts as the touch that starts the sound', !c.open && !c.paused && c.sound && c.card, JSON.stringify({ before, c }));
+  await ctx.close(); }
+// ?title=0 by keyboard through Leave feedback; Esc on the note is Dive
+{ const { page, ctx, ev } = await open('?title=0&early=1');
+  await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); await sleep(600);
+  await page.keyboard.press('ArrowLeft'); const f = await ev(() => document.activeElement?.dataset?.early);
+  await page.keyboard.press('Enter'); await sleep(500); const s = await ev(noteNow);
+  await page.keyboard.press('Escape'); await sleep(500); const b = await ev(noteNow);
+  await page.keyboard.press('Escape'); await sleep(500); const c = await ev(noteNow);
+  check('by keyboard: the arrows reach Leave feedback, Enter opens the sheet, Esc comes back to the note (Dive in focus), Esc on the note dives', f === 'feedback' && s.noting && b.open && b.focus === 'dive' && !c.open && !c.paused && c.sound, JSON.stringify({ f, s, b, c }));
+  await ctx.close(); }
+// a # link, and a #library link (the note when the library is closed into the dive)
+{ const { page, ctx, ev } = await open('?early=1#from-the-site');
+  await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); await sleep(600);
+  const a = await ev(noteNow);
+  check('a # link opens straight into the dive with the note over it, held', a.front === null && a.open && a.shown && a.paused && a.t === 0, JSON.stringify(a));
+  await page.keyboard.press(' '); await sleep(500); const b = await ev(noteNow);
+  check('Space on the note (Dive) dives', !b.open && !b.paused, JSON.stringify(b));
+  await ctx.close(); }
+{ const { page, ctx, ev } = await open('?early=1#library/keeper');
+  await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); await sleep(800);
+  const a = await ev(() => ({ lib: window.__game.lib.isOpen, open: window.__game.early.open, pending: window.__game.early.pending }));
   await page.keyboard.press('Escape'); await sleep(600);
-  const b = await ev(() => ({ state: window.__front.state, note: !document.querySelector('#front .early-note').hidden, focus: document.activeElement?.dataset?.early, noting: document.getElementById('pause').classList.contains('noting') }));
-  await page.keyboard.press('Enter'); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {});
-  const c = await ev(() => window.__front.state);
-  check('by keyboard: Leave feedback opens the feedback sheet over the page; Esc comes back to the note with Dive in focus; Enter dives', f === 'feedback' && s.noting && s.over === 'feedback' && !s.note && s.focus === 'note-text' && b.state === 'early' && b.note && b.focus === 'dive' && !b.noting && c === 'gone', JSON.stringify({ f, s, b, c }));
+  const b = await ev(noteNow);
+  check('a #library link: the library first, the note waiting; the library closed into the dive, the note over it, held', a.lib && !a.open && a.pending && b.open && b.shown && b.paused && b.leaf === 'none', JSON.stringify({ a, b }));
+  await page.keyboard.press('Enter'); await sleep(500); const c = await ev(noteNow);
+  check('and Dive from it lets the dive go on (not left in the pause menu)', !c.open && !c.paused, JSON.stringify(c));
   await ctx.close(); }
+// a controller only, from the front page
 { const { page, ctx, ev } = await open('?title=1&early=1');
   await frontReady(page);
   await padTap(ev, 0); await sleep(1400); // the first press inks the menu in
-  await padTap(ev, 0); await sleep(300); // Dive: the note
-  const a = await ev(() => ({ state: window.__front.state, focus: document.activeElement?.dataset?.early }));
+  await padTap(ev, 0); // Dive
+  await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 30000 }).catch(() => {}); await sleep(600);
+  const a = await ev(noteNow);
   await padTap(ev, 15); const f = await ev(() => document.activeElement?.dataset?.early);
-  await padTap(ev, 0); await sleep(600); // Leave feedback
-  const s = await ev(() => ({ noting: document.getElementById('pause').classList.contains('noting'), over: window.__front.over }));
-  await sleep(300); await padTap(ev, 1); await sleep(700); // Circle: the game's sheet closes, back to the note
-  const b = await ev(() => ({ state: window.__front.state, focus: document.activeElement?.dataset?.early }));
-  await padTap(ev, 0); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {});
-  const c = await ev(() => ({ state: window.__front.state, run: window.__game.run.state }));
-  check('with a controller only: Cross inks in, Cross on Dive shows the note, the D-pad reaches Leave feedback, Cross opens the sheet, Circle comes back to the note, Cross dives', a.state === 'early' && a.focus === 'dive' && f === 'feedback' && s.noting && s.over === 'feedback' && b.state === 'early' && b.focus === 'dive' && c.state === 'gone' && c.run === 'play', JSON.stringify({ a, f, s, b, c }));
+  await padTap(ev, 0); await sleep(500); const s = await ev(noteNow); // Leave feedback
+  await padTap(ev, 1); await sleep(600); const b = await ev(noteNow); // Circle: the sheet closes, back to the note
+  await padTap(ev, 0); await sleep(500); const c = await ev(noteNow);
+  check('a controller only: Cross on Dive, the page gives way, the note over the dive with Dive in focus (the press that dived not taken as a press here); the D-pad reaches Leave feedback, Cross opens the sheet, Circle comes back to the note, Cross dives',
+    a.open && a.shown && a.paused && a.focus === 'dive' && f === 'feedback' && s.noting && b.open && !b.noting && b.focus === 'dive' && b.paused && !c.open && !c.paused && c.state === 'play', JSON.stringify({ a, f, s, b, c }));
   await ctx.close(); }
-{ const { page, ctx, ev } = await open('?title=1&early=1');
-  await frontReady(page); await padTap(ev, 0); await sleep(1400); await padTap(ev, 0); await sleep(300); await padTap(ev, 1); await sleep(300);
-  const r = await ev(() => ({ state: window.__front.state, cur: window.__front.cur, note: !document.querySelector('#front .early-note').hidden }));
-  await padTap(ev, 0); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {});
-  const g = await ev(() => window.__front.state);
-  check('Circle on the note goes back to the menu, Dive marked; Dive then dives with no note', r.state === 'menu' && r.cur === 'dive' && !r.note && g === 'gone', JSON.stringify({ r, g }));
+{ const { page, ctx, ev } = await open('?title=0&early=1');
+  await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); await sleep(600);
+  await padTap(ev, 1); await sleep(400); const r = await ev(noteNow);
+  check('a controller\'s Circle on the note is Dive', !r.open && !r.paused, JSON.stringify(r));
   await ctx.close(); }
-{ const { page, ctx, ev } = await open('?title=1&early=1', { size: [390, 844], touch: true });
-  await frontReady(page);
-  await page.tap('#front .pic'); await sleep(1500); await page.tap('#front .menu button.dive'); await sleep(500);
-  const r = await ev(() => { const n = document.querySelector('#front .early-note .in').getBoundingClientRect(), b = [...document.querySelectorAll('#front .early-note button')].map((x) => x.getBoundingClientRect());
-    return { state: window.__front.state, l: n.left, r: n.right, t: n.top, b: n.bottom, btn: b.map((x) => [Math.round(x.width), Math.round(x.height)]) }; });
-  await shot(page, 'note-phone');
-  await page.tap('#front .early-note button[data-early="dive"]'); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {});
-  const g = await ev(() => ({ state: window.__front.state, run: window.__game.run.state }));
-  check('on a phone (390x844): a tap on Dive shows the note whole on the screen, its buttons big enough to tap, and a tap on its Dive dives', r.state === 'early' && r.l >= 0 && r.r <= 390 && r.t >= 0 && r.b <= 844 && r.btn.every(([w, h]) => w >= 100 && h >= 36) && g.state === 'gone', JSON.stringify({ r, g }));
+// a phone: from the front page and with ?title=0, by touch
+for (const q of ['?title=1&early=1', '?title=0&early=1']) {
+  const { page, ctx, ev } = await open(q, { size: [390, 844], touch: true });
+  if (q.includes('title=1')) { await frontReady(page); await page.tap('#front .pic'); await sleep(1500); await page.tap('#front .menu button.dive'); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 30000 }).catch(() => {}); await sleep(600); }
+  else { await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); await sleep(800); }
+  const r = await ev(() => { const n = document.querySelector('#pause .early-note').getBoundingClientRect(), b = [...document.querySelectorAll('#pause .early-note button')].map((x) => x.getBoundingClientRect());
+    return { open: window.__game.early.open, paused: window.__game.paused, l: n.left, r: n.right, t: n.top, b: n.bottom, btn: b.map((x) => [Math.round(x.width), Math.round(x.height)]) }; });
+  const name = q.includes('title=1') ? 'front' : 'title0';
+  await shot(page, `note-${name}-phone`);
+  check(`on a phone (390x844, ${name === 'front' ? 'from the front page' : '?title=0'}): the note over the held dive, inside the screen, its buttons full width and big enough to tap`, r.open && r.paused && r.l >= 0 && r.r <= 390 && r.t >= 0 && r.b <= 844 && r.btn.every(([w, h]) => w > 250 && h >= 38), JSON.stringify(r));
+  await page.tap('#pause .early-note button[data-early="dive"]'); await sleep(700);
+  const g = await ev(noteNow);
+  if (name === 'title0') await shot(page, 'dive-after-title0-phone');
+  check(`on a phone (${name}): a tap on Dive dives${name === 'title0' ? ', and is the touch that starts the sound' : ''}`, !g.open && !g.paused && g.state === 'play' && (name !== 'title0' || g.sound), JSON.stringify(g));
   await ctx.close(); }
 
 // ---- D. the front page's line at its sizes
