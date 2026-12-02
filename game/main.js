@@ -1730,7 +1730,7 @@ export async function start(saved = {}) {
   const noteByHand = (text, why) => { const o = $('note-out'); o.hidden = false; o.value = text; o.focus({ preventScroll: true }); o.select(); $('note-msg').textContent = `${why} The whole note is in the box below, selected: copy it from there.`; };
   // Send (feedback.js): what is sent is what the sheet shows: the note, the facts as the box shows them when it is ticked, the build and the address
   const sender = createSender({ $, ready: noteReady, facts: () => ($('note-facts').checked ? $('note-facts-text').textContent : ''),
-    build: () => window.__build || document.querySelector('meta[name="oarfish-build"]')?.content || `not named; the page is of ${document.lastModified}`, page: () => `${location.origin}${location.pathname}` });
+    build: () => window.__build || document.querySelector('meta[name="oarfish-build"]')?.content || (() => { const d = new Date(document.lastModified); return Number.isNaN(+d) ? 'not named' : `not named; the page is of ${d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`; })(), page: () => `${location.origin}${location.pathname}` });
   $('btn-note').addEventListener('click', () => openNote(true));
   $('btn-note-end').addEventListener('click', () => openNote(true));
   $('note-back').addEventListener('click', () => openNote(false));

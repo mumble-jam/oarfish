@@ -286,6 +286,13 @@ await ctx.close();
         const dy = (G.dive.t + G.dive.b) / 2; if (dy < G.head.t || dy > G.head.b) bad.push(`Dive at ${f1(dy)}, the head from ${f1(G.head.t)} to ${f1(G.head.b)}`);
         G.items.forEach((it, i) => { for (const [n, o] of [['caption', G.capBox], ['credit', G.credit], ['head line', G.name]]) if (meet(it, o)) bad.push(`item ${i} meets the ${n}`); if (it.b > h) bad.push(`item ${i} runs off the page`); });
       }
+      // the early-access line (FRONT.early.line): whole on the page, on the right margin, clear of everything lettered
+      { const L = await ev(() => { const g = document.createRange(); g.selectNodeContents(document.querySelector('#front .early')); const b = g.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, text: g.toString() }; });
+        const lb = [], near = (a, o) => a.l < o.r + 4 && o.l < a.r + 4 && a.t < o.b + 4 && o.t < a.b + 4;
+        if (!L.text || L.l < 0 || L.r > w || L.t < 0 || L.b > h) lb.push(`off the page ${JSON.stringify(L)}`);
+        if (Math.abs((w - L.r) - G.book.l) > 1) lb.push(`right margin ${f1(w - L.r)} against the head's ${f1(G.book.l)}`);
+        for (const [n, o] of [['caption', G.caption], ['credit', G.credit], ['book', G.book], ['class', G.cls], ...G.items.map((it, i) => [`item ${i}`, it])]) if (near(L, o)) lb.push(`meets the ${n}`);
+        check(`the early-access line at ${w}x${h}: whole, on the right margin, clear of the menu and the lettering`, !lb.length, lb.join('; ')); }
       check(`${kind === 'up' ? 'upright' : kind === 'side' ? 'side by side' : 'plate layout'} at ${w}x${h}: the running head on one baseline and equal margins, the credit on the caption's axis under it, ${kind === 'side' ? 'the menu on the left margin at the height of the fish\'s head, nothing overlapping' : 'fish, caption and menu on one centre line'}`, !bad.length, bad.join('; '));
     }
   }
@@ -317,6 +324,25 @@ await ctx.close();
   await page.keyboard.press('Escape'); await sleep(800);
   const back = await ev(() => ({ state: window.__front.state, cur: window.__front.cur, vis: getComputedStyle(document.getElementById('front')).visibility }));
   check('and closing it comes back to the page, the library still marked', back.state === 'menu' && back.cur === 'library' && back.vis === 'visible', JSON.stringify(back));
+  await ctx.close(); }
+// ---- 9e. the early-access note (FRONT.early), once, before the first dive in this browser. Under automation it shows only when asked (?early=1),
+// so every dive above went straight in. The first key still only inks the menu in; Dive shows the note over the held, warmed dive; Enter on
+// it (Dive, in focus) dives; the same browser opened again dives with no note.
+{ const { page, ctx, ev } = await open('?title=1&early=1');
+  await page.waitForFunction('window.__ready === true && window.__front?.ready === true', null, { timeout: 180000 });
+  await page.waitForFunction('window.__front.warmed === true', null, { timeout: 60000 }).catch(() => {});
+  await page.keyboard.press('KeyQ'); await sleep(1500);
+  const a = await ev(() => ({ cur: window.__front.cur, state: window.__front.state, note: !document.querySelector('#front .early-note').hidden }));
+  await page.keyboard.press('Enter'); await sleep(500);
+  const b = await ev(() => ({ state: window.__front.state, holds: window.__front.holds, warmed: window.__front.warmed, focus: document.activeElement?.dataset?.early, title: document.querySelector('#front .early-note h2').textContent, t: window.__game.run.time }));
+  await page.keyboard.press('Enter'); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {});
+  const c = await ev(() => ({ state: window.__front.state, run: window.__game.run.state }));
+  await page.goto(url + '?title=1&early=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction('window.__ready === true && window.__front?.ready === true', null, { timeout: 180000 });
+  await page.keyboard.press('KeyQ'); await sleep(1500); await page.keyboard.press('Enter'); await sleep(400);
+  const d = await ev(() => ({ state: window.__front.state, note: !document.querySelector('#front .early-note').hidden }));
+  check('the early-access note: the first key only inks the menu in; Dive shows the note over the held, warmed dive, Dive in focus; Enter dives; never again in this browser',
+    a.cur === 'dive' && a.state === 'menu' && !a.note && b.state === 'early' && b.holds && b.warmed && b.focus === 'dive' && b.title === 'An early look' && c.state === 'gone' && c.run === 'play' && d.state !== 'early' && !d.note, JSON.stringify({ a, b, c, d }));
   await ctx.close(); }
 // ---- 10. as a player opens it: the page shows; a link that names a place goes straight in; ?title=0 turns it off
 { const { page, ctx, ev } = await open('', { notDriven: true });
