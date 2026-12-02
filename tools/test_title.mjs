@@ -179,6 +179,7 @@ await ev(() => { window.__pad.on = false; });
 { await ev(() => window.__game.die()); await sleep(1300);
   const end = await ev(() => ({ on: document.getElementById('end').classList.contains('on'), focus: document.activeElement?.id, has: !!document.getElementById('btn-front-end') }));
   await page.click('#btn-front-end'); await sleep(1600);
+  await page.waitForFunction('window.__front.warmed === true', null, { timeout: 60000 }).catch(() => {}); // (the fresh dive's warming draws behind the page, in slices since the mobile pass: title.js warmDive; what must not draw is the dive's own loop)
   const s = await ev(() => ({ state: window.__front.state, shown: !document.getElementById('front').hidden, holds: window.__front.holds, run: window.__game.run.state, end: document.getElementById('end').classList.contains('on'), playing: window.__front.music.playing, t: window.__game.run.time, f: window.__game.renderer.info.render.frame }));
   await sleep(1000);
   const s2 = await ev(() => ({ t: window.__game.run.time, f: window.__game.renderer.info.render.frame, band: window.__game.music.state.duck }));
