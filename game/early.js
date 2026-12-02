@@ -48,16 +48,17 @@ export function createEarly(h) {
   btn[0].textContent = EARLY.dive; btn[1].textContent = EARLY.feedback;
   pause.append(el);
   let open = false, at = 0, pending = false;
+  function snapPad() { N.blocked = new Set(); try { for (const g of navigator.getGamepads?.() || []) if (g && g.connected) g.buttons.forEach((b, i) => { if (b?.pressed) N.blocked.add(i); }); } catch { /* no controllers in this view */ } }
   const N = {
     el, EARLY,
-    armed: false, // a controller's buttons are read only once all of them have been let go since the note showed (the press that dived is not also a press here)
+    blocked: new Set(), // a controller's buttons that were already down when the note showed: each is read again only once it has been let go (the press that dived is not also a press here)
     get open() { return open; },
     get pending() { return pending; },
     get cur() { return at; },
     wanted: () => q !== '0' && (q === '1' || !navigator.webdriver) && !seen(),
     show() {
       if (open) return true;
-      pending = false; open = true; N.armed = false;
+      pending = false; open = true; snapPad();
       pause.classList.add('early'); // (before the pause: the leaf never sees itself opened, so it makes no sound and keeps its dials)
       h.setPaused(true); h.card(false);
       try { localStorage.setItem(EARLY.store, new Date().toISOString().slice(0, 10)); } catch { /* storage refused: shown again next time */ }
@@ -82,7 +83,7 @@ export function createEarly(h) {
     b.addEventListener('focus', () => { at = i; });
   });
   // back from the feedback sheet: the note again, Dive one press away (and a controller's Circle that closed the sheet is not also a press here)
-  new MutationObserver(() => { if (open && !h.noting() && !el.contains(document.activeElement)) { N.armed = false; N.at(0); } }).observe(pause, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(() => { if (open && !h.noting() && !el.contains(document.activeElement)) { snapPad(); N.at(0); } }).observe(pause, { attributes: true, attributeFilter: ['class'] });
   // keys: before the game's own (same window, capture), so Esc or P cannot resume the dive under the note
   addEventListener('keydown', (e) => {
     if (!open || h.noting()) return;

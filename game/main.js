@@ -1882,13 +1882,12 @@ export async function start(saved = {}) {
         if (pad.pressed(BTN.cross) && at && (at.tagName === 'BUTTON' || at.type === 'checkbox')) at.click();
         if (pad.pressed(BTN.circle)) openNote(false);
       } else if (early?.open) { // the early-access note (early.js): the D-pad or the stick moves between its two buttons, Cross (or Options) presses, Circle is Dive.
-        // Nothing is read until every button has been let go since it showed, so the press that dived on the front page or closed the feedback sheet is not also a press here
-        if (!early.armed) { let any = false; for (let i = 0; i < 17; i++) if (pad.held(i)) any = true; if (!any) early.armed = true; }
-        else {
-          const go = (pad.pressed(BTN.down) || pad.pressed(BTN.right) || (P.ly > 0.6 && navY <= 0.6) ? 1 : 0) - (pad.pressed(BTN.up) || pad.pressed(BTN.left) || (P.ly < -0.6 && navY >= -0.6) ? 1 : 0);
-          if (go) early.at(early.cur + go);
-          if (pad.pressed(BTN.cross) || pad.pressed(BTN.options)) early.press(); else if (pad.pressed(BTN.circle)) early.dive();
-        }
+        // A button already down as it showed (early.blocked) counts only once it has been let go, so the press that dived on the front page is not also a press here
+        for (const i of early.blocked) if (!pad.held(i)) early.blocked.delete(i);
+        const hit = (i) => pad.pressed(i) && !early.blocked.has(i);
+        const go = (hit(BTN.down) || hit(BTN.right) || (P.ly > 0.6 && navY <= 0.6) ? 1 : 0) - (hit(BTN.up) || hit(BTN.left) || (P.ly < -0.6 && navY >= -0.6) ? 1 : 0);
+        if (go) early.at(early.cur + go);
+        if (hit(BTN.cross) || hit(BTN.options)) early.press(); else if (hit(BTN.circle)) early.dive();
       } else if (pp('pause') && !ended()) setPaused(!paused);
       else if (ended() && run.stateT > 1 && (pad.pressed(BTN.options) || pp('pause'))) startRun();
       const menu = fb.open || early?.open ? null : paused ? $('pause') : ended() && $('end').classList.contains('on') ? $('end') : null;
