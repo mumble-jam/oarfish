@@ -360,8 +360,9 @@ await ctx.close();
   check('a link that names a place (#library/keeper) goes straight there, with no front page', !s.front && s.lib, JSON.stringify(s)); await ctx.close(); }
 { const { page, ctx, ev } = await open('?title=0', { notDriven: true });
   await page.waitForFunction('window.__ready === true', null, { timeout: 120000 }); await sleep(800);
-  const s = await ev(() => ({ front: !!document.getElementById('front'), t: window.__game.run.time }));
-  check('?title=0 turns it off for a player too', !s.front && s.t > 0, JSON.stringify(s)); await ctx.close(); }
+  const s = await ev(() => ({ front: !!document.getElementById('front'), t: window.__game.run.time, note: window.__game.early.open }));
+  await page.keyboard.press('Enter'); await sleep(800); const t = await ev(() => window.__game.run.time);
+  check('?title=0 turns it off for a player too (a new player\'s dive opens held under the early-access note, and Enter lets it go on)', !s.front && s.note && s.t === 0 && t > 0, JSON.stringify({ ...s, after: t })); await ctx.close(); }
 
 await browser.close(); server.close();
 check('no page asked for a sound file at any point', audioFetched.length === 0, JSON.stringify(audioFetched));
