@@ -30,6 +30,7 @@ import { createSpineKill } from './spinekill.js';
 import { createBench } from './bench.js';
 import { createRingLooks, RINGLOOK } from './rings.js';
 import { createShow } from './figures.js';
+import { createSender, FEEDBACK } from './feedback.js'; // the feedback sheet's Send, once the owner's Web3Forms key is in FEEDBACK.key
 import { createDiscs, DISCS, MATERIALS } from './discs.js';
 import { layGarden, createGarden, OCTOGARDEN } from './garden.js';
 import { createBribe, BRIBE } from './bribe.js';
@@ -1700,8 +1701,9 @@ export async function start(saved = {}) {
     showBinds(setKey(w.a, Math.min(w.k, binds.keys[w.a].length), e.code));
   }, true);
   $('btn-binds').addEventListener('click', () => openBinds(true));
-  // ---- feedback. Nothing leaves the page by itself: the note is put on the clipboard, or handed to the device's own share sheet,
-  // and the player sends it to whoever gave them the link. With it goes a few lines on how the dive went, which they can read first and leave out.
+  // ---- feedback. With no key in FEEDBACK.key (feedback.js), nothing leaves the page by itself: the note is put on the clipboard, or handed to
+  // the device's own share sheet, and the player sends it to whoever gave them the link. With the key, Send posts it to the maker by email
+  // (feedback.js), and Copy and Share stay as a quiet second way. With it goes a few lines on how the dive went, which they can read first and leave out.
   function noteFacts() {
     const mins = (s) => (s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`), ua = navigator.userAgent;
     const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'a browser';
@@ -1719,13 +1721,16 @@ export async function start(saved = {}) {
   function openNote(on) {
     if (on === fb.open) return;
     const p = $('pause'); fb.open = on;
-    if (on) { fb.own = !paused; if (fb.own) p.classList.add('on'); $('note-facts-text').textContent = noteFacts(); $('note-msg').textContent = ''; $('note-out').hidden = true; $('note-share').hidden = typeof navigator.share !== 'function'; }
+    if (on) { fb.own = !paused; if (fb.own) p.classList.add('on'); $('note-facts-text').textContent = noteFacts(); $('note-msg').textContent = ''; $('note-out').hidden = true; $('note-share').hidden = typeof navigator.share !== 'function'; sender.open(); }
     else if (fb.own) p.classList.remove('on');
     p.classList.toggle('noting', on); p.scrollTop = 0;
     (on ? $('note-text') : fb.own ? $('btn-again') : $('btn-note')).focus({ preventScroll: true });
   }
   const noteReady = () => { if ($('note-text').value.trim()) return true; $('note-msg').textContent = 'Write a line first, even a short one.'; $('note-text').focus({ preventScroll: true }); return false; };
   const noteByHand = (text, why) => { const o = $('note-out'); o.hidden = false; o.value = text; o.focus({ preventScroll: true }); o.select(); $('note-msg').textContent = `${why} The whole note is in the box below, selected: copy it from there.`; };
+  // Send (feedback.js): what is sent is what the sheet shows: the note, the facts as the box shows them when it is ticked, the build and the address
+  const sender = createSender({ $, ready: noteReady, facts: () => ($('note-facts').checked ? $('note-facts-text').textContent : ''),
+    build: () => window.__build || document.querySelector('meta[name="oarfish-build"]')?.content || 'not known', page: () => `${location.origin}${location.pathname}` });
   $('btn-note').addEventListener('click', () => openNote(true));
   $('btn-note-end').addEventListener('click', () => openNote(true));
   $('note-back').addEventListener('click', () => openNote(false));
@@ -1864,9 +1869,16 @@ export async function start(saved = {}) {
       const i = pad.anyPressed();
       if (i >= 0) { const w = wait; wait = null; showBinds(setPad(w.a, i)); }
     } else if (P.connected) {
-      if (pp('pause') && !ended()) setPaused(!paused);
+      if (fb.open) { // the feedback sheet, over a pause, the end card or the front page: the D-pad walks it, Cross presses, Circle closes it
+        const sheet = $('pause').querySelector('.note');
+        const go = (pad.pressed(BTN.down) || (P.ly > 0.6 && navY <= 0.6) ? 1 : 0) - (pad.pressed(BTN.up) || (P.ly < -0.6 && navY >= -0.6) ? 1 : 0);
+        if (go) { const items = [...sheet.querySelectorAll('button, input, textarea')].filter((el) => !el.disabled && el.offsetParent !== null && el.tabIndex >= 0); const i = items.indexOf(document.activeElement); items[i < 0 ? (go > 0 ? 0 : items.length - 1) : (i + go + items.length) % items.length]?.focus(); }
+        const at = sheet.contains(document.activeElement) ? document.activeElement : null;
+        if (pad.pressed(BTN.cross) && at && (at.tagName === 'BUTTON' || at.type === 'checkbox')) at.click();
+        if (pad.pressed(BTN.circle)) openNote(false);
+      } else if (pp('pause') && !ended()) setPaused(!paused);
       else if (ended() && run.stateT > 1 && (pad.pressed(BTN.options) || pp('pause'))) startRun();
-      const menu = paused ? $('pause') : ended() && $('end').classList.contains('on') ? $('end') : null;
+      const menu = fb.open ? null : paused ? $('pause') : ended() && $('end').classList.contains('on') ? $('end') : null;
       if (menu) { // in a menu the D-pad, Cross and Circle are fixed, whatever they are bound to in the dive
         const go = (pad.pressed(BTN.down) || (P.ly > 0.6 && navY <= 0.6) ? 1 : 0) - (pad.pressed(BTN.up) || (P.ly < -0.6 && navY >= -0.6) ? 1 : 0);
         if (go) moveFocus(menu, go);
@@ -1874,8 +1886,8 @@ export async function start(saved = {}) {
         const nudge = (pad.pressed(BTN.right) ? 1 : 0) - (pad.pressed(BTN.left) ? 1 : 0);
         if (nudge && at?.type === 'range') { at.value = +at.value + nudge * 5; at.dispatchEvent(new Event('input')); }
         if (pad.pressed(BTN.cross)) (at && (at.tagName === 'BUTTON' || at.type === 'checkbox') ? at : menu.querySelector('button')).click();
-        if (paused && pad.pressed(BTN.circle)) { if (fb.open) openNote(false); else if ($('pause').classList.contains('binding')) openBinds(false); else if (!window.__leaf?.back()) setPaused(false); } // from inside a chapter, Circle first goes back to the left page
-      } else {
+        if (paused && pad.pressed(BTN.circle)) { if ($('pause').classList.contains('binding')) openBinds(false); else if (!window.__leaf?.back()) setPaused(false); } // from inside a chapter, Circle first goes back to the left page
+      } else if (!fb.open) {
         if (pp('hide')) setFull(!ui.full);
         if (pp('shed')) shed();
         if (pp('interact')) interact();
@@ -2952,7 +2964,7 @@ export async function start(saved = {}) {
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
     rig, run, cam, scene, camera, renderer, music, feel, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
-    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, castPlaces, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
+    get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, castPlaces, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, sender, FEEDBACK, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
     crater, CRATER, interact, interactOffer, INTERACT, track, TRACK, setDev, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get basin() { return basin; }, BASIN, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
     get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },

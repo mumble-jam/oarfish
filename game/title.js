@@ -45,6 +45,15 @@ export const FRONT = {
   bands: [0.3, 0.47, 0.63, 0.8], // where the dorsal fin runs deeper pink, along the body (0 the neck, 1 the tail), as on the plate
   dive: { wash: 0.95, straighten: 0.85, swim: 1.5, release: 1.3, reveal: 0.55, skip: 0.22 }, // seconds: the event of diving in
   back: { fade: 0.6 }, // coming back to the page from a dive
+  // Early access (the owner, 2 Dec, before sharing the link more widely): a small standing line on the page, and a note shown once,
+  // before a visitor's first dive, with Dive and Leave feedback. Every word of both is here, and nowhere else.
+  early: {
+    line: 'Early access · things may break',
+    title: 'An early look',
+    body: 'Oarfish is in early access. Things may break, change between visits, or not explain themselves well. If something goes wrong or feels unclear, tell me: Leave feedback is on the front page and in the pause menu.',
+    dive: 'Dive', feedback: 'Leave feedback',
+    store: 'oarfish.early', // localStorage: set when the note has been shown, so it never shows again in this browser
+  },
   music: {
     // The Lullaby (titlemusic.js, every number of it in DREAM there). ?music=b and ?music=c play the other two sketches George was
     // offered (the waltz, the band asleep), for him to hear again; a is what a player gets.
@@ -114,6 +123,21 @@ html.front, html.front body { background: ${FRONT.colours.paper}; }
 #front.alt-name .alt { display: block; position: absolute; left: 0; right: 0; top: 30%; text-align: center; font: italic 400 clamp(60px, 9vw, 150px)/1 "Front Fell", serif; letter-spacing: 0.01em; pointer-events: none; }
 #front.alt-name .name { visibility: hidden; }
 #front .veil { position: absolute; inset: 0; pointer-events: none; }
+/* early access: a small line at the plate's foot, on the right, where an old plate carries its printer's imprint */
+#front .early { position: absolute; right: clamp(14px, 3.4vw, 54px); bottom: clamp(8px, 1.6vh, 18px); margin: 0; font: italic 400 clamp(10px, 0.78vw, 12px)/1.2 "Front Fell", serif; letter-spacing: 0.02em; opacity: 0.62; white-space: nowrap; pointer-events: none; }
+/* and the note before the first dive: one small sheet of the feedback sheet's paper, laid over the plate as the game's sheets are */
+#front .early-note { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: color-mix(in srgb, #06222e 60%, transparent); user-select: text; -webkit-user-select: text; }
+#front .early-note[hidden] { display: none; }
+#front.noting-early .plate-foot { visibility: hidden; }
+#front .early-note .in { width: min(460px, 100%); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 34px 40px 30px; border-radius: 2px; color: #3b3026; text-align: left;
+  background: #f3eedb url(menu/paper.jpg) 0 0 / 212% 100% no-repeat; box-shadow: 0 34px 90px rgba(2, 16, 24, 0.6), 0 3px 10px rgba(2, 16, 24, 0.4); }
+#front .early-note h2 { margin: 0 0 4px; padding-left: 0.18em; font: 700 24px/1.1 "Old Standard TT", "Bodoni 72", Didot, "Times New Roman", serif; letter-spacing: 0.18em; text-transform: uppercase; }
+#front .early-note p { margin: 0; font: italic 400 16px/1.45 "Old Standard TT", "Bodoni 72", Didot, "Times New Roman", serif; color: #665848; }
+#front .early-note .row { display: flex; gap: 8px; margin-top: 4px; }
+#front .early-note button { all: unset; box-sizing: border-box; flex: 1 1 0; padding: 10px 14px; border: 1px solid #3b3026; border-radius: 2px; text-align: center; cursor: pointer; font: 400 14px/1.2 "IM Fell English SC", "IM Fell English", Georgia, serif; letter-spacing: 0.2em; color: #3b3026; touch-action: manipulation; }
+#front .early-note button.main { background: #3b3026; color: #f3eedb; }
+#front .early-note button:focus-visible { outline: 2px solid #3b3026; outline-offset: 2px; }
+@media (max-width: 420px) { #front .early-note .in { padding: 26px 24px 22px; } #front .early-note .row { flex-direction: column-reverse; } }
 /* a phone held upright: the S above, the menu as a list */
 @media (max-aspect-ratio: 3/4) {
   #front .sheet { --beat: 16px; }
@@ -160,6 +184,7 @@ const MARKUP = `
   <div class="pic" aria-hidden="true"></div>
   <p class="credit ink">after the plate drawn by Acarie Baron for Cuvier’s Règne animal</p>
   <p class="caption ink"><b>Le Gymnètre épée.</b><i>(Gymnetrus gladius. <span>Cuv. Val.</span>)</i></p>
+  <p class="early ink"></p>
   <div class="plate-foot">
     <p class="invite ink" role="status">Press any key, or touch the page</p>
     <nav class="menu ink" aria-label="Oarfish dive">
@@ -172,6 +197,10 @@ const MARKUP = `
   </div>
 </div>
 <p class="alt ink" aria-hidden="true">Oarfish dive</p>
+<div class="early-note" role="dialog" aria-modal="true" aria-labelledby="early-title" hidden><div class="in">
+  <h2 id="early-title"></h2><p></p>
+  <div class="row"><button type="button" data-early="feedback"></button><button type="button" class="main" data-early="dive"></button></div>
+</div></div>
 <div class="veil"></div>`;
 
 // ---------------------------------------------------------------- the fish, printed
@@ -344,6 +373,9 @@ export async function openFront({ boot }) {
   document.documentElement.classList.add('front');
   const $ = (s) => root.querySelector(s);
   const canvas = $('canvas'), menu = [...root.querySelectorAll('.menu button')];
+  const E = FRONT.early, note = $('.early-note'), noteBtn = [note.querySelector('[data-early="dive"]'), note.querySelector('[data-early="feedback"]')];
+  $('.early').textContent = E.line; note.querySelector('h2').textContent = E.title; note.querySelector('p').textContent = E.body;
+  noteBtn[0].textContent = E.dive; noteBtn[1].textContent = E.feedback;
   if (new URLSearchParams(location.search).get('name') === 'large') { root.classList.add('alt-name'); F.alt = true; } // the placing of the name that was not chosen (for the sheet)
 
   // ---- the renderer, its scene and its two passes
@@ -506,6 +538,7 @@ export async function openFront({ boot }) {
   async function choose(i) {
     const go = menu[i].dataset.go; setCur(i);
     if (F.state !== 'menu') return;
+    if (go === 'dive' && early.wanted()) return early.show(); // the first dive in this browser: the early-access note first
     if (!game) { menu[i].classList.add('wait'); await F.gameReady; menu[i].classList.remove('wait'); }
     if (go === 'dive') return dive();
     overGame(go);
@@ -513,6 +546,38 @@ export async function openFront({ boot }) {
   menu.forEach((b, i) => {
     b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && F.touched) setCur(i, false); });
   });
+  // ---- the early-access note, once, before the first dive in this browser (FRONT.early). It is a step between Dive and the dive: the page
+  // and its dive are as they were behind it (the dive is warmed as the page opens, whatever this does). Dive (the default: Enter, Cross, a tap)
+  // dives; Leave feedback opens the feedback sheet over the page and closing it comes back to the note, Dive one press away; Esc or Circle
+  // goes back to the menu. Never shown under automation (as the front page itself) unless ?early=1; ?early=0 never.
+  const early = (() => {
+    const q = new URLSearchParams(location.search).get('early');
+    const seen = () => { try { return !!localStorage.getItem(E.store); } catch { return false; } };
+    let at = 0, back = false;
+    const N = {
+      wanted: () => q !== '0' && (q === '1' || !navigator.webdriver) && !seen(),
+      get open() { return F.state === 'early'; },
+      show(focus = 0) {
+        F.state = 'early'; note.hidden = false; root.classList.add('noting-early');
+        try { localStorage.setItem(E.store, new Date().toISOString().slice(0, 10)); } catch { /* storage refused: shown again next time */ }
+        N.at(focus); wake();
+      },
+      hide() { note.hidden = true; root.classList.remove('noting-early'); },
+      at(i) { at = (i + 2) % 2; noteBtn[at].focus({ preventScroll: true }); },
+      get cur() { return at; },
+      async press(i) {
+        if (F.state !== 'early') return;
+        if (i === 0) { N.hide(); F.state = 'menu'; setCur(0, false); if (!game) await F.gameReady; return dive(); }
+        if (!game) await F.gameReady;
+        N.hide(); F.state = 'menu'; back = true; overGame('feedback');
+      },
+      close() { if (F.state !== 'early') return; N.hide(); F.state = 'menu'; setCur(0); },
+      returned() { if (!back) return false; back = false; N.show(0); return true; }, // back from the feedback sheet opened here
+    };
+    noteBtn.forEach((b, i) => b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') at = i; }));
+    return N;
+  })();
+  F.early = early;
 
   // Input. While the page is up it has every key, click and touch first: the dive behind it must not see them (the game's own
   // listeners come after these, on the same window). While one of the game's screens is laid over it, they pass to the game.
@@ -530,7 +595,7 @@ export async function openFront({ boot }) {
       if (type === 'pointermove') wake();
       if (type === 'contextmenu') e.preventDefault();
       // a click lands on the page's own buttons and goes no further
-      if (type === 'click' && root.contains(e.target)) { e.stopImmediatePropagation(); const b = e.target.closest('.menu button'); if (b && F.touched && F.state === 'menu') choose(menu.indexOf(b)); return; }
+      if (type === 'click' && root.contains(e.target)) { e.stopImmediatePropagation(); const n = e.target.closest('.early-note button'); if (n && early.open) { early.press(noteBtn.indexOf(n)); return; } const b = e.target.closest('.menu button'); if (b && F.touched && F.state === 'menu') choose(menu.indexOf(b)); return; }
       stop(e);
     }, { capture: true, passive: false });
   }
@@ -541,6 +606,13 @@ export async function openFront({ boot }) {
     if (fullKey(e.code)) { e.preventDefault(); if (!e.repeat) fullScreen(); if (!F.touched) firstTouch(); return; } // F is full screen here as in the dive
     if (F.state === 'diving') { if (!e.repeat) skip(); return; }
     if (!F.touched) { e.preventDefault(); firstTouch(); return; }
+    if (F.state === 'early') { // the note: two buttons, Dive first
+      const k = e.key;
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Tab', 'Home', 'End'].includes(k)) { e.preventDefault(); early.at(k === 'Home' ? 0 : k === 'End' ? 1 : early.cur + 1); }
+      else if ((k === 'Enter' || k === ' ') && !e.repeat) { e.preventDefault(); early.press(early.cur); }
+      else if (k === 'Escape') { e.preventDefault(); early.close(); }
+      return;
+    }
     if (F.state !== 'menu') return;
     const k = e.key;
     if (k === 'ArrowDown' || k === 'ArrowRight' || (k === 'Tab' && !e.shiftKey)) { e.preventDefault(); setCur(cur + 1); }
@@ -568,7 +640,7 @@ export async function openFront({ boot }) {
     const now = new Set();
     if (b(12) || ax[1] < -0.5) now.add('up'); if (b(13) || ax[1] > 0.5) now.add('down');
     if (b(14) || ax[0] < -0.5) now.add('left'); if (b(15) || ax[0] > 0.5) now.add('right');
-    if (b(0)) now.add('ok'); if (b(9)) now.add('start');
+    if (b(0)) now.add('ok'); if (b(9)) now.add('start'); if (b(1) && F.state === 'early') now.add('back');
     if (now.size) { wake(); }
     const fresh = [...now].filter((x) => !pad.held.has(x));
     pad.rep = now.size && !fresh.length ? pad.rep - dt : 0.42;
@@ -577,6 +649,12 @@ export async function openFront({ boot }) {
     const press = (x) => fresh.includes(x) || (repeat && now.has(x) && x !== 'ok' && x !== 'start');
     if (F.state === 'diving') { if (fresh.length) skip(); return; }
     if (!F.touched) { if (fresh.length) firstTouch(); return; }
+    if (F.state === 'early') {
+      if (press('down') || press('right') || press('up') || press('left')) early.at(early.cur + 1);
+      else if (fresh.includes('ok') || fresh.includes('start')) early.press(early.cur);
+      else if (fresh.includes('back')) early.close();
+      return;
+    }
     if (F.state !== 'menu') return;
     if (press('down') || press('right')) setCur(cur + 1);
     else if (press('up') || press('left')) setCur(cur - 1);
@@ -603,10 +681,10 @@ export async function openFront({ boot }) {
   function overDone() {
     if (!F.over) return;
     F.over = false; F.menus = false; html.classList.remove('front-over', 'front-under');
-    pad.held = new Set(['ok', 'start', 'up', 'down', 'left', 'right']); // what closed the game's screen is not also a press here
+    pad.held = new Set(['ok', 'start', 'up', 'down', 'left', 'right', 'back']); // what closed the game's screen is not also a press here
     const resume = document.getElementById('btn-resume'); if (resumeText) resume.textContent = resumeText;
     F.music.duck(1); F.music.level(); game.music.duck(0); // the band may have been started by the library's Hear it: it stays silent here
-    setCur(overFrom); wake();
+    if (!early.returned()) setCur(overFrom); wake();
   }
   const watch = new MutationObserver(() => {
     if (!F.over || !game) return;
