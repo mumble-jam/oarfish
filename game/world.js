@@ -18,6 +18,7 @@ import { settleAncestor, settleAhead } from './ride.js';
 import { drain } from './steps.js';
 import { RIFTLOOK, riftLook } from './riftlooks.js';
 import { CONTACT, kitOf, aoSteps, boxSource, solidSource, skirt } from './contact.js';
+import { BED, slopeOf, planSteps, gridSteps, gridAt, fadeAfter } from './bed.js';
 
 export const BASE = 144; // a band is this far across unless it says otherwise. What a band counts (rocks, kelp, the wave counts of its bed) is counted for a square of this size
 const CELL = 3, GRID = 46;
@@ -634,10 +635,15 @@ function* buildBandSteps(scene, { seed = 1, floor = 0, calm = false, nursery = f
   // Its rolls are whole numbers of waves across the world, so that they meet at the seam. The numbers are those of a BASE square; a wider band has
   // more waves in proportion (`wave`), each as near the same length as a whole number allows. (The longest roll is one wave across whatever the size.)
   const [[b1x, b1z], [b2x, b2z], [b3x, b3z], [b4x, b4z]] = [[1, 1], [2, 1], [3, -2], [5, 4]].map(([a, b]) => [wave(a), wave(b)]);
-  const bed = (x, z) => 1.5 * Math.sin(K * (b1x * x) + ph[0]) * Math.cos(K * (b1z * z) + ph[1])
+  const bed0 = (x, z) => 1.5 * Math.sin(K * (b1x * x) + ph[0]) * Math.cos(K * (b1z * z) + ph[1])
     + 0.9 * Math.sin(K * (b2x * x + b2z * z) + ph[2])
     + 0.55 * Math.cos(K * (b3x * x + b3z * z) + ph[3])
     + 0.3 * Math.sin(K * (b4x * x + b4z * z) + ph[4]); // before anything is cut into it
+  // (bed.js, step A) with the dunes on, the shelf falls toward the rift: lower by up to `drop` m near its edge, easing back over `reach` m. Measured
+  // from the rift's widest outline (its frame is fixed by the way, before any number is drawn for it), so it comes round at the seam as the bed does.
+  const shaped = BED.on, fall = shaped && !last ? slopeOf(floor) : null, gnx = Math.sin(goalAngle), gnz = Math.cos(goalAngle);
+  const riftFar = (x, z) => { const dx = wrapD(x - gx), dz = wrapD(z - gz), a = dx * gnx + dz * gnz, u = dx * gnz - dz * gnx; return Math.hypot(Math.max(0, Math.abs(u) - 38), Math.max(0, Math.abs(a) - 12.5)); };
+  const bed = fall ? (x, z) => bed0(x, z) + fall(riftFar(x, z)) : bed0;
   // The rift. The shelf this band stands on has cracked across the way, and the crack is the way down: long and ragged,
   // closing to nothing at both ends, stepping down to a ledge and then dropping sheer into the dark of the next band.
   // Its middle is the goal. n points along the way from the start to the goal, t runs along the crack; a point is
@@ -660,18 +666,22 @@ function* buildBandSteps(scene, { seed = 1, floor = 0, calm = false, nursery = f
   const riftDrop = (q) => rift.step * smooth(clamp((q - RIM) / rift.lip, 0, 1)) + (rift.deep - rift.step) * smooth(clamp((q - rift.ledge) / (rift.wall - rift.ledge), 0, 1)); // the lip, RIM in from the line; then the ledge; then the wall
   const riftClear = (x, z, pad = 0) => !rift || riftIn(x, z) < -pad;
   let flat = null; // the sand flat (the quiet side): level out to R, eased back into the bed over `blend` metres. Set once it is laid; nothing stands there before
-  function height(x, z) {
-    let h = bed(x, z);
+  let shape = null; // (bed.js, step B) the dunes, drifts and hollows: a table of heights at the bed's corners, added once the stonework stands. Null with the bed flat, and until then
+  function heightOf(x, z, bd, ry) {
+    let h = bd(x, z);
     if (flat) { const d = Math.hypot(wrapD(x - flat.x), wrapD(z - flat.z)); if (d < flat.R + flat.blend) h = lerp(h, flat.level, smooth(clamp((flat.R + flat.blend - d) / flat.blend, 0, 1))); }
     if (rift) {
       const q = riftIn(x, z);
-      if (q > -10) { h = lerp(h, rift.y, smooth(clamp((q + 10) / 8, 0, 1))); if (q > 0) h -= riftDrop(q); }
+      if (q > -10) { h = lerp(h, ry, smooth(clamp((q + 10) / 8, 0, 1))); if (q > 0) h -= riftDrop(q); }
     } else if (hall.y !== undefined) {
       const d = Math.hypot(wrapD(x - hall.x), wrapD(z - hall.z));
       if (d < hall.R + 9) { const k = clamp((hall.R + 9 - d) / 7, 0, 1); h = lerp(h, hall.y, k * k * (3 - 2 * k)); } // the hall has a level floor
     }
     return h;
   }
+  const height = !shaped ? (x, z) => heightOf(x, z, bed, rift ? rift.y : 0) : (x, z) => heightOf(x, z, bed, rift ? rift.y : 0) + (shape ? gridAt(shape.grid, NCELL, CELL, x, z) : 0);
+  // the bed as it lay before any of bed.js: for what chooses a place by how the ground lies (a landmark's relief), so that no choice moves
+  const riftY0 = rift ? bed0(gx, gz) : 0, heightPlan = fall ? (x, z) => heightOf(x, z, bed0, riftY0) : height;
   if (hall) hall.y = height(hall.x, hall.z);
   const [[m1x, m1z], [m2x, m2z], [m3x, m3z]] = [[2, -1], [1, 3], [6, 5]].map(([a, b]) => [wave(a), wave(b)]); // the green patches are counted as the rolls are
   const meadow = (x, z) => Math.sin(K * (m1x * x + m1z * z) + ph[5]) * Math.cos(K * (m2x * x + m2z * z) + ph[6]) + 0.25 * Math.sin(K * (m3x * x + m3z * z) + ph[7]);
@@ -1481,9 +1491,12 @@ float seaLight(vec2 p, float t) {
     if (!LANDMARKS.of[floor] || !rift || !landmarks || ancestor < 0) return null;
     const at = yield* layLandmarkSteps({ pick: LANDMARKS.of[floor] === 'ancestor' ? ancestor : 0, floor, T, spawn: SPAWN, wrap: wrapD, goal, riftIn, keeper: floor === 0 ? keeperW : { x: goal.x, z: goal.z }, sites, nurseSites: nurse ? nurse.sites : 0,
       schools: schools.filter((sc) => sc.n > 0 || sc.hx !== undefined), shells: shellSpots({ spawn: SPAWN, wrap: wrapD, goal, rift: rift && { in: riftIn }, hall }, { seed, floor, count: hall ? 2 : 3 }),
-      stations, bloom, quiet, nurse: floor === 0 ? { dir: goalAngle + NURSE_TURN, len: 53.5 } : null, height }); // (the bed as meant: asking the drawn bed now would fill its store of corners in another order, as the bloom's note says)
+      stations, bloom, quiet, nurse: floor === 0 ? { dir: goalAngle + NURSE_TURN, len: 53.5 } : null, height: heightPlan }); // (the bed as meant: asking the drawn bed now would fill its store of corners in another order, as the bloom's note says)
     if (at && at.pick !== undefined) asked = { pick: at.pick, spots: at.spots, none: !!at.none };
     if (!at || at.none) return null;
+    if (heightPlan !== height) { const R = at.ground[0][2] - 0.5; let a = -99, b = -99; // (bed.js) chosen by the bed as it was; seated by its highest point on the bed as it is (the shelf's fall)
+      for (const k of [0, 0.5, 1]) for (let i = 0; i < (k ? 12 : 1); i++) { const t = (i / 12) * Math.PI * 2, x = at.x + Math.sin(t) * R * k, z = at.z + Math.cos(t) * R * k; a = Math.max(a, heightPlan(x, z)); b = Math.max(b, height(x, z)); }
+      at.y += b - a; }
     const under = (x, z, pad = 0) => at.ground.some(([gx, gz, r]) => !farFrom(x, z, gx, gz, r + pad));
     let left = 0; // what stood under it: left out
     yield;
@@ -1527,11 +1540,60 @@ float seaLight(vec2 p, float t) {
     for (const o of [sc.ring, sc.arc]) { o.frustumCulled = false; o.visible = false; }
   }
 
+  // ------------------------------------------------------------ the bed shaped (bed.js, step B): dunes, drifted sand, hollows and pits
+  // Everything built stands; where every rock lies is known. Work out the plan (or take a saved one, BED.load), make its table, put it under the bed,
+  // and set down again what lies loose on the bed (rubble, sherds, the hauled column tops, where discs lie at a foot) and the swarms' heights over it.
+  const BED_LISTS = () => ({ drums: [drums, G.drum], blocks: [blocks, G.block], coins: [coins, G.coin], hoops: [hoops, G.hoop], coils: [coils, G.coil], shafts: [shafts, G.shaft], shaftEnds: [shaftEnds, G.shaftEnd],
+    stumps: [stumps, G.stump], bases: [bases, G.base], echini: [echini, G.echinus], flags: [flags, G.flag], rubbles: [rubbles, G.rubble], shards: [shards, G.shard], jars: [jars, G.jar], jarsBroken: [jarsBroken, G.jarBroken] });
+  const BED_HOLD = new Set(['flags', 'coins', 'hoops', 'coils', 'jars', 'jarsBroken']), BED_LOOSE = new Set(['rubbles', 'shards']);
+  const bedFeet = function* () { // every piece on the bed: its foot, how tall what stands there is, how far it reaches, and what may happen under it
+    const v = new THREE.Vector3(), all = [], stack = new Map(), key = (x, z) => `${Math.round(x * 2)},${Math.round(z * 2)}`;
+    for (const [name, [list, g]] of Object.entries(BED_LISTS())) { if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox;
+      for (const it of list) { let lo = Infinity, hi = -Infinity, r = 0;
+        for (const X of [bb.min.x, bb.max.x]) for (const Y of [bb.min.y, bb.max.y]) for (const Z of [bb.min.z, bb.max.z]) { v.set(X * it.s.x, Y * it.s.y, Z * it.s.z).applyQuaternion(it.q); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); r = Math.max(r, Math.hypot(v.x, v.z)); }
+        const p = { list: name, it, x: it.x, z: it.z, foot: it.y + lo, top: it.y + hi, r }; all.push(p); const k = key(it.x, it.z); stack.set(k, Math.max(stack.get(k) ?? -1e9, p.top)); }
+      yield; }
+    const out = [];
+    for (const p of all) { const bd = drawnY(p.x, p.z); if (p.foot > bd + BED.contact || p.top < bd - 0.05) continue; const tall = stack.get(key(p.x, p.z)) - bd;
+      out.push({ list: p.list, it: p.it, x: p.x, z: p.z, r: p.r, foot: bd, top: bd + tall, kind: BED_LOOSE.has(p.list) ? 'loose' : BED_HOLD.has(p.list) || tall < BED.hold ? 'hold' : 'bury' }); }
+    return out; };
+  function* shapeBed(bigRocks) {
+    const feet = yield* bedFeet(), rockSet = new Set(rockSolids.map(([, c]) => c));
+    const tall = [], lying = [];
+    for (const c of colliders) { if (rockSet.has(c)) continue; const bd = drawnY(c.x, c.z);
+      if (c.top !== undefined) { if (c.top - bd >= BED.tall && !c.off) tall.push({ x: c.x, z: c.z, r: c.r, top: c.top }); }
+      else if (c.y - c.r < bd + 0.45 && c.y < bd + 1.1) lying.push({ x: c.x, z: c.z, r: c.r }); }
+    const here = sites.map(([x, z, r, tag]) => [x, z, r, tag || null]);
+    if (quiet) { for (const [x, z, r] of quiet.claimed) here.push([x, z, r, 'quiet']); for (const c of quiet.colonnade) here.push([c.x, c.z, 2, 'colonnade']); }
+    if (landmark) for (const [x, z, r] of landmark.ground) here.push([x, z, r, 'landmark']);
+    if (basinClaim) here.push([...basinClaim.slice(0, 3), 'keeper']);
+    const levels = [[SPAWN.x, SPAWN.z, 8]]; // the start and the nest
+    if (keeperW) levels.push([keeperW.x, keeperW.z, (KG.leash || 6) + 2]);
+    if (hall) levels.push([hall.x, hall.z, hall.R + 9]);
+    if (mural) levels.push([mural.x, mural.z, 4]);
+    for (const st of stations) levels.push([st.x, st.z, 4]);
+    yield;
+    const plan = BED.load[floor] || (yield* planSteps({ floor, seed, size: T, cell: CELL, spawn: SPAWN, goal, sites: here, levels, pieces: feet.map(({ list, x, z, r, foot, top, kind }) => ({ list, x, z, r, foot, top, kind })), tall, lying,
+      rocks: bigRocks.map((k) => ({ x: k.x, z: k.z, r: (k.s.x + k.s.z) * 0.25 })) }));
+    const grid = yield* gridSteps(plan, { riftIn });
+    // what is set down again: by how much the bed as drawn moved under it
+    const loose = feet.filter((p) => p.kind === 'loose').map((p) => { const rr0 = p.list === 'rubbles' ? p.it.s.y * 0.45 : 0; return [p.it, rr0, drawnY(p.x, p.z, rr0)]; });
+    const spots = discSpots.filter((d) => typeof d.y === 'number').map((d) => [d, drawnY(d.x, d.z)]), frags = fragments.map((f) => [f, drawnY(f.x, f.z)]), swarms = schools.filter((sc) => typeof sc.hy === 'number').map((sc) => [sc, height(sc.hx, sc.hz)]);
+    shape = { plan, grid, N: NCELL, cell: CELL }; cornerY.fill(NaN); smallY.fill(NaN);
+    for (const [it, rr0, was] of loose) it.y += drawnY(it.x, it.z, rr0) - was;
+    for (const [d, was] of spots) d.y += drawnY(d.x, d.z) - was;
+    for (const [f, was] of frags) f.y += drawnY(f.x, f.z) - was;
+    for (const [sc, was] of swarms) sc.hy += height(sc.hx, sc.hz) - was;
+    shape.feet = feet.length;
+    return shape;
+  }
+
   // ------------------------------------------------------------ rocks
   const rockTones = tonesOf('rock');
   const rocks = [], reefs = [];
   const REEFS = dense(26), ROCKS = dense(F.rocks); // (`dense`: counted for a BASE square, made in proportion to this band's area)
   for (let i = 0; i < REEFS; i++) reefs.push([rand() * T, rand() * T]);
+  const rockSolids = [];
   for (let i = 0; i < ROCKS; i++) {
     if ((i & 7) === 7) yield;
     let x, z;
@@ -1542,10 +1604,14 @@ float seaLight(vec2 p, float t) {
     const base = big ? rr(1.6, 3.4) : rr(0.35, 1.3);
     const s = S(base * rr(0.8, 1.3), base * rr(0.55, 1.0), base * rr(0.8, 1.3)), q = qY(rand() * 6.28, rr(-0.3, 0.3), rr(-0.3, 0.3)), tone = pick(rockTones);
     if (!clearOfSites(x, z, big ? 3 : 0)) continue;
-    const y = drawnY(x, z) + s.y * 0.2;
-    rocks.push({ x, y, z, q, s, color: tone });
-    if (base > 0.9 && (!keepOff || keepOff(x, z))) colliders.push({ x, y, z, r: (s.x + s.z) * 0.47 }); // (one in the bloom is taken out as it is scattered, and stops nothing)
+    const it = { x, y: 0, z, q, s, color: tone, big }; rocks.push(it); // (seated once the bed is shaped, below: where a rock lies does not depend on it)
+    if (base > 0.9 && (!keepOff || keepOff(x, z))) { const c = { x, y: 0, z, r: (s.x + s.z) * 0.47 }; colliders.push(c); rockSolids.push([it, c]); } // (one in the bloom is taken out as it is scattered, and stops nothing)
   }
+  yield;
+  // (bed.js, step B) the dunes, drifts, hollows and pits, now that everything built stands and the rocks' places are known
+  if (shaped) { yield 'bed'; shape = yield* shapeBed(rocks.filter((k) => k.big)); }
+  for (const k of rocks) { k.y = (shape && k.big ? drawnY(k.x, k.z, (k.s.x + k.s.z) * 0.2) : drawnY(k.x, k.z)) + k.s.y * 0.2; delete k.big; } // (a big rock with the bed shaped: by the lowest of its footprint, so a scour pit never leaves it hanging)
+  for (const [it, c] of rockSolids) c.y = it.y;
   yield;
   scatter(G.rock, mat(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true })), rocks);
 
@@ -2069,6 +2135,17 @@ float seaLight(vec2 p, float t) {
   let wrapTimer = 0;
   // what the dressing was last seated for: where the picture was centred, and whether there was a sun to cast by
   const sight = { on: true, sun: null, lit: false, fx: NaN, fy: 0, fz: NaN, light: { ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, half: 0 }, z: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
+  // (bed.js) level the ground under a place built after the band was laid (main.js: the octopus's garden, the bonus spring): the dunes and drifts
+  // fade out within r, back over the skirt; what is scattered there is set down again on the bed as it now lies. Nothing with the bed flat.
+  function levelBed(x, z, r, sk = BED.skirt.level) {
+    if (!shape) return 0;
+    const c = [+x.toFixed(3), +z.toFixed(3), +r.toFixed(3), sk], reach = r + sk + CELL * 1.5, near = [];
+    for (const sc of scatters) sc.items.forEach((it, i) => { if (Math.hypot(wrapD(it.x - x), wrapD(it.z - z)) < reach) near.push([sc, it, i, drawnY(it.x, it.z)]); });
+    (shape.plan.after ||= []).push(c); fadeAfter(shape.grid, shape.plan, c); cornerY.fill(NaN); smallY.fill(NaN);
+    for (const [sc, it, i, was] of near) { const d = drawnY(it.x, it.z) - was; if (d) { it.y += d; sc.base[i * 16 + 13] = it.y; } }
+    tcx = tcz = 1e9; sight.fx = Infinity; // (the bed and the dressing are laid again at the next frame)
+    return near.length;
+  }
   function dress(focus, view = sight.view) { // (review polish) update() calls it with no view: the last one main.js gave stands
     if (!sight.sun) sight.sun = scene.children.find((o) => o.isDirectionalLight) || null;
     const sun = sight.sun && sight.sun.castShadow && sight.sun.visible ? sight.sun : null;
@@ -2598,6 +2675,6 @@ float seaLight(vec2 p, float t) {
     at(x, z) { if (!bedShade.C) return 1; const ix = Math.round(x / CELL), iz = Math.round(z / CELL); return bedShade.C[wrapI(iz, NCELL) * NCELL + wrapI(ix, NCELL)]; }, // (the checks: the darkening at the coarse corner nearest a point)
   };
   if (bake && CONTACT.on) { yield 'contact'; yield* contactSteps(); shadeNow(true); }
-  return { glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
+  return { bed: shape, level: levelBed, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: 15.5, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }
