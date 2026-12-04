@@ -35,7 +35,8 @@ export const BARRACUDA = {
   // ---- the slab: on a column's foot in the ruins (world.discSpots, kind 'column'), `from`..`to` m from the start, clear of the nursery by `nursery`, out of
   // the rift by `rift`, `near` m or less from a seat if one is that near (else the nearest), at least `off` from it; it stands `out` m off the column, on
   // the side toward the start, facing it. seen: the head within this of it, with it in front (dot of the way it faces > `face`)
-  slab: { seed: 50023, from: 24, to: 70, nursery: 24, rift: 10, near: 40, off: 12, out: 1.55, clear: 0.9, seen: 7.5, face: -0.2, scale: 1 },
+  // level: the ground levelled round its foot, m (bed.js: the dunes and drifts faded out there; seatSlab)
+  slab: { level: 1.2, seed: 50023, from: 24, to: 70, nursery: 24, rift: 10, near: 40, off: 12, out: 1.55, clear: 0.9, seen: 7.5, face: -0.2, scale: 1 },
   // ---- how it reads the coat: `unit` the glint of a copper disc (discs.js MATERIALS); none under `none` copper discs' worth of shine, interest at full
   // speed from `sure` up, between them in proportion; `dazzle`: the shine of a coat worn in the dazzle style (none)
   shine: { unit: MATERIALS.copper.glint, none: 12, sure: 30, dazzle: 0 },
@@ -104,9 +105,13 @@ export function slabPlan(n = 30, segs = 14) { const out = [], z = {}; for (let i
 // hooks: { rig, playing(), safe(), quiet() (the nursery is on: it only watches), segs(), coat() (discs.js's coat array), style(), bite(n, joint, from),
 //   say(id, text, while), windup(at) (its instrument's run), event(kind) (analytics: 'notice', 'windup', 'strike', 'miss', 'ram', 'ignore', 'slab'),
 //   knows(), learn() (the slab seen: kept between dives), stone: [tones] }
+// (bed.js) the slab stands on level ground: the dunes and drifts are faded out round its foot (world.level, once a band) and it is seated on the bed
+// as it then lies. Nothing with the bed flat. The checks call it too (tools/bed_check.mjs).
+export function seatSlab(world, slab) { if (!slab) return slab; if (world.level?.(slab.x, slab.z, BARRACUDA.slab.level) !== undefined) slab.y = world.height(slab.x, slab.z); return slab; }
 export function createBarracuda(scene, world, hooks, { seed = 1, plan = null } = {}) {
   const P = plan || layBarracuda(world, seed), B = BARRACUDA, T = world.size, wrap = world.wrap, owned = [];
   if (!P) return null;
+  seatSlab(world, P.slab);
   const V = new THREE.Vector3(), A = new THREE.Vector3(), Q = new THREE.Vector3(), H = new THREE.Vector3();
   const near = (p, f) => { p.x += T * Math.round((f.x - p.x) / T); p.z += T * Math.round((f.z - p.z) / T); };
   const fish = [];

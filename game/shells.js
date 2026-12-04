@@ -173,7 +173,7 @@ export function createShellField(scene, world, kit, { seed = 1, floor = 0, count
   }
   for (let i = 0; i < count; i++) {
     const [x, z] = heartOf(world, i, shellSpot(rand, i, floor, world));
-    const p = new THREE.Vector3(x, world.height(x, z) + 1.2, z); world.pushOut(p, 1.2);
+    const p = new THREE.Vector3(x, (world.built || world.height)(x, z) + 1.2, z); world.pushOut(p, 1.2, true); // (asked as the band was built, bed.js: the dunes move no shell)
     drop(p.x, p.z, pool.splice(Math.floor(rand() * pool.length), 1)[0]);
   }
   return {

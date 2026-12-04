@@ -46,6 +46,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `set.shed` | the Settings dial "Shed: segments given up" values in use | list of 1 to 3 |
 | `set.sound` | `on` / `off` (the sound switch) in use | list |
 | `set.contact` | contact shadows (the Workbench's switch) in use: `on` / `off` (since 4 Dec) | list |
+| `set.bed` | the bed's shape in the bands this dive was laid on (the Workbench's "Bed: dunes / flat", bed.js): `dunes` / `flat` (since 4 Dec, absent before; a switch takes effect on the next band laid, so a dive can hold both) | list |
 | `set.hint` | the Workbench's Hint look in use: `book` / `glass` (since 4 Dec) | list |
 | `set.marks` | the Workbench's Marked words in use: `quiet` / `full` / `off` (since the quiet look, 4 Dec; dives before it wrote `on`, which was the look now called `full`) | list |
 | `set.timer` | the Workbench's Card timer in use: `hidden` / `hairline` (since 4 Dec) | list |
