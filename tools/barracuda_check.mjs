@@ -58,12 +58,13 @@ if (want('page')) {
     const b = BC.run(20), firstLow = b.findIndex((l) => l.i < B.notice), mid = g.rig.joints[Math.floor(g.rig.joints.length / 2)], away = Math.sin(f.yaw) * (mid.x - f.pos.x) + Math.cos(f.yaw) * (mid.z - f.pos.z) < 0;
     // and from the start in the dazzle coat, 7 m in front: never
     BC.setup(40, { style: 'dazzle' }); const c = BC.run(25);
-    return { was, lowAt: firstLow >= 0 ? b[firstLow].t : null, wound: b.some((l) => l.s === 'windup') || c.some((l) => l.s === 'windup'), most: Math.max(...c.map((l) => l.i)), away, ignored: f.ignored, style: g.discs.style }; });
-  check('the dazzle coat ends its interest: from full it drops under the watching mark within 1 s, it turns its back, and no wind-up comes; worn from the start, none at all', dz.was >= 0.99 && dz.lowAt !== null && dz.lowAt <= 1 && !dz.wound && dz.most === 0 && dz.away && dz.ignored >= 1, JSON.stringify(dz));
+    return { limit: +((1 - B.notice) / B.drop + 0.3).toFixed(2), was, lowAt: firstLow >= 0 ? b[firstLow].t : null, wound: b.some((l) => l.s === 'windup') || c.some((l) => l.s === 'windup'), most: Math.max(...c.map((l) => l.i)), away, ignored: f.ignored, style: g.discs.style }; });
+  check('the dazzle coat ends its interest: from full it drops under the watching mark within (1 - notice) / drop s and the coat’s next reading (0.25 s), it turns its back, and no wind-up comes; worn from the start, none at all', dz.was >= 0.99 && dz.lowAt !== null && dz.lowAt <= dz.limit && !dz.wound && dz.most === 0 && dz.away && dz.ignored >= 1, JSON.stringify(dz));
   // ---- a ram in the wind-up stuns it
-  const ram = await ev(() => { const g = window.__game, T = window.T; const f = BC.setup(40); BC.run(10, (x) => x.state === 'windup');
+  const ram = await ev(() => { const g = window.__game, T = window.T; const f = BC.setup(40, { dist: 4 }); BC.run(10, (x) => x.state === 'windup');
     const ok = f.state === 'windup'; const dx = f.pos.x - g.rig.snout.x, dz = f.pos.z - g.rig.snout.z, l = Math.hypot(dx, dz);
-    for (let i = 0; i < 20 && f.state === 'windup'; i++) g.sim(1 / 30, { ...T.none(), dir: { x: dx / l, y: 0, z: dz / l }, dashNow: i === 0, sprint: true });
+    g.rig.yaw = Math.atan2(dx, dz); g.run.dashCool = 0; g.run.stamina = 1; // (turned on it, as a player would, and dashing)
+    for (let i = 0; i < 20 && f.state === 'windup'; i++) g.sim(1 / 30, { ...T.none(), dir: { x: dx / l, y: 0, z: dz / l }, ...(i === 0 ? { dashNow: true, dash: true, dashScale: 1 } : {}), sprint: true });
     return { ok, state: f.state, rams: f.rams }; });
   check('a ram (a dash at it) in its wind-up stuns it', ram.ok && ram.state === 'stun' && ram.rams === 1, JSON.stringify(ram));
   // ---- broken sight: a column between them (a solid put in the way for the check, then taken out)

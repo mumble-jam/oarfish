@@ -1569,24 +1569,27 @@ export function tableStar(pal) {
 // on the upper flank (they come and go with its mood) and scattered black blotches on the lower flank toward the tail. It is a lie-in-wait and stalking
 // hunter: it hangs almost motionless in open water, watching, and then takes its prey in one very fast short rush; divers are told not to wear shiny
 // things near one, because it strikes at a flash that looks like a fish's flank. Here: drawn at BARRA.size of this model (1.52 m nose to tail fork's
-// tips at 1, 1.75 m as drawn); the trait is the jaw and the stillness, and the strike at a glint (barracuda.js). The silhouette is a long thin dart with a
+// tips at 1, 2.05 m as drawn: a big one, so that it reads at play distance; they grow to 2 m); the trait is the jaw and the stillness, and the strike at a glint (barracuda.js). The silhouette is a long thin dart with a
 // big forked tail, unlike the stubby Tail-biters and the stick of the trumpetfish; it is drawn in the first band's light colours, silver and grey-green.
-export const BARRA = { length: 1.52, size: 1.15,
+export const BARRA = { length: 1.52, size: 1.35,
   // the body's sections [z, half-width, up, down, lift], nose first (z +0.66 is the upper jaw's tip; the tail's root at -0.62)
   body: [[0.66, 0.008, 0.008, 0.007, -0.014], [0.6, 0.02, 0.019, 0.012, -0.006], [0.52, 0.032, 0.033, 0.021, -0.002], [0.42, 0.046, 0.05, 0.036, 0], [0.3, 0.056, 0.066, 0.056, 0],
     [0.15, 0.06, 0.074, 0.068, 0], [0, 0.059, 0.074, 0.068, 0], [-0.15, 0.054, 0.068, 0.06, 0], [-0.3, 0.044, 0.056, 0.048, 0], [-0.45, 0.031, 0.04, 0.034, 0], [-0.56, 0.019, 0.026, 0.022, 0], [-0.62, 0.015, 0.022, 0.018, 0]] };
 // the body's section at z (as kfAt for the kitefin): [half-width, up, down, lift]; the rig reads it for the glint that runs down the flank
-export const barraAt = (z) => { const S = BARRA.body; if (z >= S[0][0]) return S[0].slice(1); for (let i = 0; i + 1 < S.length; i++) { const a = S[i], b = S[i + 1]; if (z <= a[0] && z >= b[0]) { const t = (a[0] - z) / (a[0] - b[0]); return [1, 2, 3, 4].map((k) => a[k] + (b[k] - a[k]) * t); } } return S[S.length - 1].slice(1); };
+export const barraAt = (z, out = [0, 0, 0, 0]) => { const S = BARRA.body; let a = S[0], b = S[0], t = 0; if (z < S[0][0]) { a = b = S[S.length - 1]; for (let i = 0; i + 1 < S.length; i++) if (z <= S[i][0] && z >= S[i + 1][0]) { a = S[i]; b = S[i + 1]; t = (a[0] - z) / (a[0] - b[0]); break; } }
+  for (let k = 0; k < 4; k++) out[k] = a[k + 1] + (b[k + 1] - a[k + 1]) * t; return out; }; // (out: an array to fill, so the rig makes nothing a frame)
 export function barracuda(pal) {
   const m = mesher(), { back, flank, belly, bar, blotch, fin, tip, mouth, tooth: fang, gill } = pal, finPale = tint(fin, tip, 0.45);
   // the body: grey-green back, the bars on the upper flank (every other ring from behind the head to the second dorsal), silver flanks, a white belly, the
   // black blotches low on the flank toward the tail
-  m.skin(BARRA.body.map(([z, w, up, dn, y]) => ringZ(z, w, up, dn, y, 8)), (i, k) => {
-    const barred = i >= 3 && i <= 8 && i % 2 === 1, low = k === 2 || k === 5, upper = k === 1 || k === 6;
-    if (k === 0 || k === 7) return barred ? tint(back, bar, 0.5) : back;
-    if (upper) return barred ? bar : [tint(back, flank, 0.55), flank];
-    if (low) return i >= 7 && i <= 9 && (i + k) % 2 === 0 ? blotch : flank;
-    return belly; });
+  m.skin(BARRA.body.map(([z, w, up, dn, y]) => ringZ(z, w, up, dn, y, 8)), (i, k) => (k === 0 || k === 7 ? back : k === 1 || k === 6 ? [tint(back, flank, 0.5), tint(back, flank, 0.5)] : k === 2 || k === 5 ? flank : belly));
+  // the bars: narrow, many, slanting back as they go down, on the upper flank only; the blotches: small and scattered low on the flank toward the tail.
+  // Each a thin face laid just off the skin (skinAt: a point at z, `ang` round from the back, `out` m off it)
+  const skinAt = (z, ang, out = 0.0025) => { const [w, up, dn, y] = barraAt(z), c = Math.cos(ang), r = c >= 0 ? up : dn; return [Math.sin(ang) * (w + out), y + c * (r + out), z]; };
+  both((s) => { for (let i = 0; i < 16; i++) { const z = 0.32 - i * 0.048, a0 = s * 0.36, a1 = s * 1.42, wz = 0.012;
+      m.quad(skinAt(z + wz, a0), skinAt(z - wz, a0), skinAt(z - wz - 0.03, a1), skinAt(z + wz - 0.03, a1), [bar, bar, tint(bar, flank, 0.55), tint(bar, flank, 0.55)]); }
+    for (const [z, a, r] of [[-0.12, 1.95, 0.012], [-0.2, 2.25, 0.01], [-0.27, 1.85, 0.013], [-0.34, 2.1, 0.011], [-0.4, 1.9, 0.009], [-0.46, 2.2, 0.008], [-0.06, 2.2, 0.008]]) {
+      m.quad(skinAt(z + r, s * a), skinAt(z, s * (a - r * 9)), skinAt(z - r, s * a), skinAt(z, s * (a + r * 9)), blotch); } });
   // the lower jaw, jutting past the upper, its own small hull under the head; the mouth's line between them
   hull(m, [[0.705, 0.007, 0.006, 0.006, -0.03], [0.64, 0.02, 0.009, 0.012, -0.033], [0.54, 0.03, 0.01, 0.016, -0.034], [0.44, 0.04, 0.01, 0.02, -0.034], [0.36, 0.046, 0.008, 0.02, -0.032]],
     (i, k, n) => (k === 0 || k === n - 1 ? mouth : k === 3 ? belly : flank), 6);
@@ -1601,9 +1604,10 @@ export function barracuda(pal) {
     m.tri([s * 0.055, -0.03, 0.29], [s * 0.056, -0.044, 0.25], [s * 0.13, -0.07, 0.17], fin).tri([s * 0.056, -0.044, 0.25], [s * 0.1, -0.07, 0.15], [s * 0.13, -0.07, 0.17], [fin, finPale, finPale]);
     m.tri([s * 0.03, -0.062, 0.1], [s * 0.026, -0.06, 0.03], [s * 0.075, -0.1, 0.0], [fin, fin, finPale]); });
   // the first dorsal, five spines, small and triangular, over the pelvics; the second far back, soft, its rear edge hollowed, over the anal fin
-  m.fin([[0, 0.07, 0.12], [0, 0.072, 0.08], [0, 0.073, 0.04], [0, 0.072, 0.0], [0, 0.07, -0.03]], [[0, 0.2, 0.1], [0, 0.18, 0.065], [0, 0.15, 0.03], [0, 0.115, -0.005], [0, 0.078, -0.035]], [fin, finPale]);
-  m.fin([[0, 0.052, -0.3], [0, 0.046, -0.35], [0, 0.04, -0.41]], [[0, 0.135, -0.33], [0, 0.1, -0.385], [0, 0.07, -0.44]], [fin, finPale]);
-  m.fin([[0, -0.044, -0.3], [0, -0.04, -0.35], [0, -0.035, -0.41]], [[0, -0.12, -0.33], [0, -0.092, -0.385], [0, -0.062, -0.44]], [fin, finPale]);
+  const sail = (root, tip) => { for (let k = 0; k + 1 < root.length; k++) m.quad(root[k], root[k + 1], tip[k + 1], tip[k], [fin, fin, finPale, finPale]); }; // a fin dark at its root, paler at its edge
+  sail([[0, 0.07, 0.12], [0, 0.072, 0.08], [0, 0.073, 0.04], [0, 0.072, 0.0], [0, 0.07, -0.03]], [[0, 0.17, 0.1], [0, 0.155, 0.065], [0, 0.13, 0.03], [0, 0.105, -0.005], [0, 0.076, -0.035]]);
+  sail([[0, 0.052, -0.3], [0, 0.046, -0.35], [0, 0.04, -0.41]], [[0, 0.125, -0.33], [0, 0.095, -0.385], [0, 0.066, -0.44]]);
+  sail([[0, -0.044, -0.3], [0, -0.04, -0.35], [0, -0.035, -0.41]], [[0, -0.11, -0.33], [0, -0.088, -0.385], [0, -0.06, -0.44]]);
   // the tail: big and forked, the lobes dark with white tips
   const C = [0, 0, -0.6], T = [[0, 0.024, -0.6], [0, 0.11, -0.73], [0, 0.205, -0.86], [0, 0.17, -0.865], [0, 0.06, -0.76], [0, 0, -0.73], [0, -0.06, -0.76], [0, -0.17, -0.865], [0, -0.205, -0.86], [0, -0.11, -0.73], [0, -0.022, -0.6]];
   const TC = [fin, fin, tip, tip, fin, fin, fin, tip, tip, fin, fin];

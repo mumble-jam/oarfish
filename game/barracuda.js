@@ -42,7 +42,9 @@ export const BARRACUDA = {
   // ---- watching: it sees the fish within `sight` m (its middle joint, from its eye; looked at every `look` s, and anything solid between breaks it);
   // its interest (0 to 1) grows at full shine in `build` s, and falls by `fade` a second when it cannot see or the shine is under `none` (`drop` a second
   // while the coat is dazzle); `notice`: the interest from which it is said to be watching (the card); it turns toward the fish at `turn` rad/s
-  sight: 26, look: 0.2, build: 3, fade: 0.25, drop: 0.7, notice: 0.35, turn: 1.1, wake: 20,
+  // eye: watching, it holds the fish this far off its nose (rad: one eye on it, side on, as a fish watches), and turns to face it only once its interest is
+  // full and the fish within `range` + 2 m: side on is watching, nose on is about to strike
+  sight: 26, look: 0.2, build: 3, fade: 0.25, drop: 0.7, notice: 0.35, turn: 1.1, eye: 0.75, wake: 20,
   // ---- the strike: with interest full, the fish's thickest part (the joint where most discs sit) within `range` m and within `line` rad of where it
   // faces: the wind-up, `windup` s (it stiffens, the glint runs down it once, its piccolo runs up), its lane locked at the start toward where that part will
   // be if the fish holds its course; then the rush at `speed` m/s along the lane, at most `long` m past the aim; it takes the aimed joint, or one either side,
@@ -178,7 +180,10 @@ export function createBarracuda(scene, world, hooks, { seed = 1, plan = null } =
         V.subVectors(f.home, f.pos); f.vel.multiplyScalar(Math.exp(-2 * dt)).addScaledVector(V, 0.6 * dt); if (f.vel.length() > B.back) f.vel.setLength(B.back);
         f.pos.addScaledVector(f.vel, dt);
         if (f.dazzled && sees) turnTo(f, 2 * f.pos.x - mid.x, 2 * f.pos.z - mid.z, f.pos.y, B.turn * 0.6, dt);
-        else if (f.state === 'watch') turnTo(f, mid.x, mid.z, mid.y, B.turn, dt);
+        else if (f.state === 'watch') { // one eye on the fish (side on: it is watching), until its interest is full and the fish in range: then it faces it
+          const facing = f.interest >= 1 && dMid < B.range + 2, to = facing && state.thick > 0 ? J[Math.min(state.thick, N)] : mid, a = Math.atan2(to.x - f.pos.x, to.z - f.pos.z); let off = f.yaw - a; off = Math.atan2(Math.sin(off), Math.cos(off));
+          const want = facing ? 0 : (off >= 0 ? 1 : -1) * B.eye, d = Math.hypot(to.x - f.pos.x, to.z - f.pos.z);
+          turnTo(f, f.pos.x + Math.sin(a + want) * d, f.pos.z + Math.cos(a + want) * d, to.y, facing ? B.turn * 1.6 : B.turn, dt); }
         // the strike's moment: full interest, the thickest part in range and in its line
         if (awake && f.interest >= 1 && state.thick > 0 && !state.dazzle && segs - B.cost >= B.keep && !hooks.safe()) {
           const tj = J[Math.min(state.thick, N)], d = f.pos.distanceTo(tj), a = Math.atan2(tj.x - f.pos.x, tj.z - f.pos.z);
@@ -224,11 +229,12 @@ export function createBarracuda(scene, world, hooks, { seed = 1, plan = null } =
     return false;
   }
   // how it is drawn: where it is, which way it faces, and its mood (the component: npc.js 'barracuda')
+  const MOOD = { state: 'hang', k: 0, speed: 0 };
   function draw(f, dt) {
     const a = f.actor, o = a.object, sway = f.state === 'hang' || f.state === 'watch' ? B.sway * Math.sin(f.ph * 0.7) : 0;
     o.position.set(f.pos.x, f.pos.y + sway * 0.3, f.pos.z); o.rotation.set(-f.pitch, f.yaw, f.state === 'stun' ? 0.5 * Math.sin(f.ph * 9) : 0, 'YXZ');
     const speed = f.state === 'rush' ? B.speed : f.vel.length();
-    a.mood?.(dt, { state: f.state, k: f.state === 'windup' ? f.t / B.windup : f.state === 'watch' ? f.interest : 0, speed });
+    MOOD.state = f.state; MOOD.k = f.state === 'windup' ? f.t / B.windup : f.state === 'watch' ? f.interest : 0; MOOD.speed = speed; a.mood?.(dt, MOOD); // (one object, kept: nothing made a frame)
   }
   // for the music (main.js castNear): its piccolo, louder the nearer, full while it watches or winds up
   function cast(most, nearBy) { for (const f of fish) { const v = nearBy(f.pos, 24); if (v > 0) most('barracuda', v * (f.state === 'windup' || f.state === 'rush' ? 1 : f.state === 'watch' ? 0.6 + 0.4 * f.interest : 0.55), f.pos); } }

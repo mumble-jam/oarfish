@@ -111,7 +111,7 @@ export const NPCS = [
   // is how barracuda.js says what it is doing: hang, watch, windup (k 0 to 1 through it), rush, glide, stun, cool
   { id: 'barracuda', group: 'Hunters', name: 'Barracuda', bands: [0], length: model.BARRA.length,
     role: 'Hangs still in open water and watches. The more discs you wear, the more it wants them: wear a good coat in its sight and it stiffens, a glint runs down it, and it snatches straight at where your discs are thickest. One segment, and discs knocked loose. It does not chase. Break its sight, leave its line as it stiffens, or wear fewer discs; a ram as it stiffens stuns it.',
-    about: 'The great barracuda: a long silver dart of a fish, grey-green above with dark bars, a few black blotches low toward the tail, a big forked tail with white tips. Its lower jaw juts past the upper, and both are set with fangs of uneven size. It hangs almost motionless, then takes its prey in one very fast rush; it goes for a flash, which is why divers do not wear shiny things near one. Drawn a little over 1.7 m long in the dive.',
+    about: 'The great barracuda: a long silver dart of a fish, grey-green above with dark bars, a few black blotches low toward the tail, a big forked tail with white tips. Its lower jaw juts past the upper, and both are set with fangs of uneven size. It hangs almost motionless, then takes its prey in one very fast rush; it goes for a flash, which is why divers do not wear shiny things near one. Drawn about 2 m long in the dive, a big one.',
     palette: { back: '#55707a', flank: '#c9d5d8', belly: '#f1f5f3', bar: '#2f4049', blotch: '#1d252b', fin: '#4f626b', tip: '#f4f6f2', mouth: '#2a1c20', tooth: '#fbf8ec', gill: '#61727a', eye: '#efe3a2', glint: '#f6fbff' },
     build: (pal) => model.barracuda(pal), swim: { amp: 0.045, waves: 1.3, nose: 0.5, length: model.BARRA.length }, beat: [1.6, 3.2], material: { flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.04 },
     assemble(a, pal) {
@@ -123,7 +123,7 @@ export const NPCS = [
       const gm = new THREE.MeshBasicMaterial({ color: pal.glint, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }), glint = new THREE.Mesh(gg, gm);
       glint.visible = false; a.body.add(glint); a.owned.push(gg, gm); a.parts = { glint };
       let stiff = 0, t = Math.random() * 9;
-      const run = (k) => { const z = 0.62 - k * 1.22, [w, up, dn] = model.barraAt(z); glint.position.set(0, (up - dn) / 2, z); glint.scale.set(w * 1.12 + 0.004, (up + dn) / 2 * 1.08 + 0.004, 1); gm.opacity = 0.75 * Math.sin(Math.PI * Math.min(1, k)); glint.visible = gm.opacity > 0.01; };
+      const sec = [0, 0, 0, 0], run = (k) => { const z = 0.62 - k * 1.22, [w, up, dn] = model.barraAt(z, sec); glint.position.set(0, (up - dn) / 2, z); glint.scale.set(w * 1.18 + 0.006, (up + dn) / 2 * 1.14 + 0.006, 2.2); gm.opacity = 0.85 * Math.sin(Math.PI * Math.min(1, k)); glint.visible = gm.opacity > 0.01; };
       a.mood = (dt, { state = 'hang', k = 0, speed = 0 } = {}) => { t += dt;
         const want = state === 'windup' ? 1 : state === 'rush' ? 0.6 : 0; stiff += (want - stiff) * (1 - Math.exp(-(want > stiff ? 14 : 3) * dt));
         if (shape) shape.value.x = amp0 * (1 - 0.85 * stiff);
