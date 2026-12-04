@@ -34,7 +34,7 @@ export function favourSvg(size = FAVOUR.mark.size) {
 
 // root: the gauge (#scale). Its mark, shown while the fish has the favour
 export function createFavourMark(root) {
-  const ruler = root.querySelector('.ruler'), el = document.createElement('i'); el.className = 'favour-mark'; el.hidden = true; el.innerHTML = favourSvg(); el.title = 'The puffer’s favour: the next bite costs you nothing';
+  const ruler = root.querySelector('.ruler'), el = document.createElement('i'); el.className = 'favour-mark'; el.hidden = true; el.innerHTML = favourSvg(); el.setAttribute('aria-label', 'The puffer’s favour: the next bite costs you nothing');
   el.style.cssText = `position: absolute; left: calc(var(--segs) * var(--tick) + ${FAVOUR.mark.gap}px); bottom: -3px; line-height: 0; pointer-events: none; color: ${FAVOUR.ink};`;
   ruler.appendChild(el);
   return { el, set(on) { if (el.hidden === !on) return; el.hidden = !on; } };

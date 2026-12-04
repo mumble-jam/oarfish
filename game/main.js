@@ -846,7 +846,7 @@ export async function start(saved = {}) {
     if (nest.feats[kind]) return false;
     nest.feats[kind] = true; store.set('oarfish.nest', nest); ana.feature(`feat:${kind}`);
     const type = Object.keys(SHELL_FEATS).find((t) => SHELL_FEATS[t] === kind), d = SHELLS[type];
-    if (d) tell(`${d.worn}\nIt can turn up from your next dive on.`, 9, { kind: 'shell', kick: 'A new kind of shell', title: d.name, tone: d.colour });
+    if (d) tell('It can turn up from your next dive on.', 9, { kind: 'shell', kick: 'A new kind of shell', title: d.name, tone: d.colour }); // (small4: no shell's words outside the octopus's garden)
     return true;
   }
   function takeUp(f) { run.haul = f; f.held = true; moment('loop'); buzz(0.4, 0.4, 120); run.kick = Math.max(run.kick, 0.3); }
@@ -981,7 +981,7 @@ export async function start(saved = {}) {
     mods = shellMods(run.shells);
     if (world) lamp.distance = world.floor.lampReach * mods.lamp;
     $('shell-list').innerHTML = run.shells.length
-      ? [...run.shells].sort((a, b) => a.seg - b.seg).map((s) => { const d = SHELLS[s.type]; return `<li><i style="background: ${d.colour}"></i><b>${d.name}</b>, on segment ${s.seg}. ${d.worn} Shed with its segment, ${d.shed}</li>`; }).join('')
+      ? [...run.shells].sort((a, b) => a.seg - b.seg).map((s) => { const d = SHELLS[s.type]; return `<li><i style="background: ${d.colour}"></i><b>${d.name}</b>, on segment ${s.seg}.</li>`; }).join('') // (small4: names only; what a shell does is read at the octopus)
       : '<li>None yet. They lie glowing about each band; swim your head over one to take it.</li>';
   }
   // ---- the rift's toll. What it would take from the fish as it is; nothing if the fish cannot spare it
@@ -1317,7 +1317,7 @@ export async function start(saved = {}) {
       if (S.sel !== null && S.cur[S.sel]) { const to = at ?? S.sel; return { type: S.cur[S.sel], picked: true, n, from: S.sel, at: to, swap: to !== S.sel ? S.cur[to] || null : null, shed: goes(to) }; }
       if (at !== null && S.cur[at]) return { type: S.cur[at], n, at, shed: goes(at) };
     }
-    if (io && io.kind === 'market' && io.type && SHELLS[io.type]) return { type: io.type, price: io.price };
+    // (small4: no label at the hermit crabs' stall; the owner: 'No tooltips near the hermit crabs'. The price stays on their table as rings, the chip says R Buy)
     return null;
   }
   function specimenStep(io, chip) {
@@ -1360,7 +1360,7 @@ export async function start(saved = {}) {
   $('toast').addEventListener('pointerdown', (e) => { if (!showing) return; e.stopPropagation(); e.preventDefault(); dismissCard(); });
   function tell(text, hold = 4, o = {}) {
     const m = card3({ text, hold, kind: 'note', ...o });
-    if (showing && showing.text === text) { if (!showing.while) hintT = hintHold = m.hold; return; }
+    if (showing && showing.text === text && (showing.title || '') === (m.title || '')) { if (!showing.while) hintT = hintHold = m.hold; return; } // (the title too: a shell's card is its name alone)
     if (o.after) { if (!hintQueue.some((q) => q.text === text)) hintQueue.push(m); return; }
     urgent(m);
   }
@@ -2885,7 +2885,7 @@ export async function start(saved = {}) {
       const lying = field?.at(rig.snout);
       if (lying) { // a shell under the head
         const d = SHELLS[lying.type];
-        if (giveShell(lying.type)) { field.take(lying); moment('grow'); pulse('grow'); if (tc.on && dev !== 'pad') tc.buzz('shell'); tell(`${d.worn}\nShed: ${d.shed}`, 10, { kind: 'shell', kick: 'A shell', title: d.name, tone: d.colour }); }
+        if (giveShell(lying.type)) { field.take(lying); moment('grow'); pulse('grow'); if (tc.on && dev !== 'pad') tc.buzz('shell'); tell('', 10, { kind: 'shell', kick: 'A shell', title: d.name, tone: d.colour }); } // (small4: its name and sign only; what it does is read at the octopus)
         else if (run.time - run.noRoom > 6) { run.noRoom = run.time; tell('Grow longer first. Each shell needs 3 segments to ride on.', 5, { kind: 'warn', title: 'No room yet' }); }
       }
       for (const p of foes.pieces) if (p.fx === 'pearl' && !p.dead && p.age > 1.5 && p.life > 0.2 && p.pos.distanceTo(rig.snout) < 1.1) { // the Pearl's bait, taken back

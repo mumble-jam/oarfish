@@ -75,21 +75,16 @@ export function createSpecimen(stage) {
   const el = document.createElement('div'); el.id = 'specimen'; el.hidden = true; el.setAttribute('role', 'note'); stage.appendChild(el);
   const state = { key: '', on: false, side: -1, rect: null, info: null, shown: 0 };
 
+  // (small4; the owner, 4 Dec: 'The only place to read about a shell is at the octopus, and only a few words, readable in 3–5 s'): its sign and
+  // name, then one line for Worn and one for Shed in the shells' own words (shells.js), nothing else. Before, it also said where it lay ("in his
+  // dish", "picked"), the place on the body in ticks and words ("Fifth from the head", the swap, "goes with a shed tail"), and at the crabs' stall the
+  // price: all taken out (the stall shows no label at all now: main.js specimenInfo)
   function html(info) {
     const S = SHELLS[info.type]; if (!S) return '';
-    const kick = info.picked ? 'picked' : info.price != null ? 'on the crabs’ table' : 'in his dish';
-    let h = `<div class="hd">${engraving(info.type)}<div class="nm">${esc(S.name)}<small>${esc(kick)}</small></div>${info.price != null ? `<div class="pr"><b>${info.price}</b>discs</div>` : ''}</div><hr>`;
+    let h = `<div class="hd">${engraving(info.type)}<div class="nm">${esc(S.name)}</div></div><hr>`;
     const seen = new Set(); // (its terms marked, keywords.js: quietly, a term once on the label, its name never)
-    h += `<p><i>Worn.</i> ${mark(S.worn, { seen, label: S.name })}</p>`;
-    if (S.shed) h += `<p><i>Shed</i> with the segment it rides on, ${mark(S.shed, { seen, label: S.name })}</p>`;
-    if (info.n) {
-      h += `<div class="pl"><span>head</span>${ticks(info.n, info.at, info.picked ? info.from : null)}<span>tail</span></div>`;
-      let w = info.picked && info.at !== info.from ? `To the ${placeWords(info.at)} (it lies ${placeWords(info.from)})` : cap(placeWords(info.at));
-      if (info.at === info.n - 1) w += ', the last place';
-      if (info.shed) w += '; goes with a shed tail';
-      if (info.picked && info.swap && SHELLS[info.swap]) w += `; swaps with the ${SHELLS[info.swap].name}`;
-      h += `<div class="wh">${esc(w)}.</div>`;
-    }
+    h += `<p><i>Worn:</i> ${mark(S.worn, { seen, label: S.name })}</p>`;
+    if (S.shed) h += `<p><i>Shed:</i> ${mark(cap(S.shed), { seen, label: S.name })}</p>`;
     return h;
   }
   const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));

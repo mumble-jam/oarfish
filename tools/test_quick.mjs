@@ -210,9 +210,9 @@ await ev(() => { window.__hold = true; const g = window.__game;
 // ---- 9c. at the octopus's dishes the shell's printed label shows beside the chip (game/specimen.js), covering nothing
 await batch2Helpers(ev);
 { const s = await ev(() => { const g = window.__game, B = window.B2; B.fresh(); B.open(); B.over('dish', 6); g.prompt(); const el = document.getElementById('specimen'), S = g.specimen.state;
-    return { shown: !!el && !el.hidden && el.classList.contains('on'), name: el?.querySelector('.nm')?.firstChild?.textContent.trim() || '', wh: el?.querySelector('.wh')?.textContent || '', cost: S.rect?.cost, chip: document.getElementById('prompt').textContent }; });
-  check('at the octopus\'s garden, his dishes holding the shells, the horn\'s dish in reach shows its printed label (its name, "Seventh from the head") beside the chip, covering nothing',
-    s.shown && s.name.toLowerCase() === 'horn' && s.wh.startsWith('Seventh from the head') && s.cost === 0 && /pick this shell/.test(s.chip), JSON.stringify(s)); }
+    return { shown: !!el && !el.hidden && el.classList.contains('on'), name: el?.querySelector('.nm')?.firstChild?.textContent.trim() || '', lines: [...(el?.querySelectorAll('p') || [])].map((p) => p.textContent), more: !!el?.querySelector('.wh, .pl, .pr, small'), cost: S.rect?.cost, chip: document.getElementById('prompt').textContent, worn: g.SHELLS.horn.worn }; });
+  check('at the octopus\'s garden, his dishes holding the shells, the horn\'s dish in reach shows its printed label beside the chip, covering nothing: its name, one Worn line and one Shed line, nothing else (small4)',
+    s.shown && s.name.toLowerCase() === 'horn' && s.lines.length === 2 && s.lines[0] === `Worn: ${s.worn}` && /^Shed: /.test(s.lines[1]) && !s.more && s.cost === 0 && /pick this shell/.test(s.chip), JSON.stringify(s)); }
 
 // ---- 9d. the puffer's favour (game/favour.js): it takes one bite, and the next bite costs as ever
 { const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 0; T.idle(0.2); window.__leaf?.show?.('work'); document.getElementById('dev-favour').click(); g.setPaused(false); T.idle(0.05);
