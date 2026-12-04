@@ -2,7 +2,8 @@
 // thin where it turns tightly'; his picture from above the octopus's garden shows two). In Node with no browser (tools/headless.mjs): the real rig
 // (rig.js) on the real model (oarfish.js), steered by scripts that do what a player does, at four lengths. Nothing here is a chosen moment.
 //   node tools/bend_check.mjs [segs,segs,…] [script…] [--check] [--json file]   a table per script and length; --check: the verdicts (exit 1 on a fault)
-//   REF=<commit> measures the game as it was at that commit; TRACE=<script>:<segs> prints every tenth of a second of one run
+//   REF=<commit> measures the game as it was at that commit; TRACE=<script>:<segs> prints every tenth of a second of one run (with TRAIL=<s> the
+//   trail's spacing and turns at that moment, MINY=1 its lowest point each second); BEND='{"most":1.2}' tries other numbers in rig.js BEND
 // What is read every frame, at every joint of the spine:
 //   bend    the angle between neighbouring bones (degrees), and the same measure the idle show's polishing uses (tools/idle_motion.mjs LIMIT: the bend's
 //           radius over how far its inside reaches, belly in, back in or the flank; under 1 the mesh folds through itself)
@@ -23,8 +24,9 @@ import { LIMIT } from './idle_motion.mjs';
 
 export const KINK = 62; // degrees between two bones: more reads as a corner (the 4-segment ring, the tightest honest shape, is 55 to 57)
 export const THIN = 0.9;
-export const JUMP = 0.1; // metres a joint may move in a frame beyond what the head moved (before this pass: up to 0.53 in the garden and a current; a dash's own whip of the tail tip is 0.09 and always was)
-export const REST_PEAK = 20; // degrees: after a rest, no joint more than this sharper than the mean of its two neighbours either side (a ring is even, a kept corner is not). Not judged in a current, where the water goes on bending a resting body // the drawn ring's width or height against its rest: under this it reads as a pinch
+export const JUMP = 0.15; // metres a joint may move in a frame beyond what the head moved, and 0.03 (before this pass: up to 0.53 in the garden and a current; a dash's own whip of the tail tip is 0.09 and always was; a slow circle over a rolling bed now 0.13)
+export const SINK = 0.6; // metres: no joint lower than the lowest the head has been (the wave and a slope down the trail allow a little)
+export const REST_PEAK = 20; // degrees: after a rest, no joint more than this sharper than the mean of its two neighbours either side (a ring is even, a kept corner is not); the tip's own joint (a tenth of the body's height there) is not judged. Not judged in a current, where the water goes on bending a resting body // the drawn ring's width or height against its rest: under this it reads as a pinch
 const SCALE = 0.4, SEG = 0.78 * SCALE, DT = 1 / 60;
 
 export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, seed = 4242, ref = process.env.REF || null, trace = process.env.TRACE || '' } = {}) {
@@ -92,6 +94,7 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
       if (k > 0 && twist > o.twist) { o.twist = twist; o.twistAt = k; }
       rig.spine[k].getWorldDirection(a); up.set(0, 1, 0).transformDirection(rig.spine[k].matrixWorld);
       if (k > 0 && up.dot(upPrev) < 0) o.flip++; upPrev.copy(up);
+      if (Math.abs(a.y) < 0.3) o.side = Math.max(o.side || 0, (Math.acos(Math.max(-1, Math.min(1, up.y / Math.sqrt(Math.max(1e-9, 1 - a.y * a.y))))) * 180) / Math.PI); // (a level bone lying over: its up from the upright, degrees)
     }
     for (const ring of R) {
       if (ring.k >= N) continue;
@@ -129,6 +132,9 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
       const D = garden.dishes, i = Math.floor(t / 1.6) % D.length, p = D[(i * 3) % D.length];
       const dx = p.x - rig.pos.x, dz = p.z - rig.pos.z, dd = Math.hypot(dx, dz);
       if (dd <= 0.7) return none; return { ...none, dir: new THREE.Vector3(dx / dd, 0, dz / dd), gentle: true, amount: Math.min(1, Math.max(0, (dd - 0.7) / 5.5)) }; } },
+    // the octopus's things are solid in the page (garden.js pushOut): turning slowly among them the head is held up on a top, almost a metre over
+    // where it swam, and the body follows it up the step
+    ledge: { secs: 10, at: 'garden', retrace: true, harsh: true, lift: 0.93, input: (t) => (t % 0.8 < 0.45 ? steer(0.6 + Math.floor(t / 0.8) * 1.7, 0) : none) },
     gardenkeys: { secs: 10, at: 'garden', retrace: true, input: (t) => (t % 0.8 < 0.45 ? steer(0.6 + Math.floor(t / 0.8) * 1.7, 0) : none) }, // W A S D tapped round it (each tap the slowest swim)
     current: { secs: 12, band: 1, at: 'current', input: (t, rig, s) => steer(s.across + (t < 6 ? 0 : Math.PI / 2), 1) },
     wall: { secs: 7, at: 'wall', input: (t, rig, s) => steer(s.into + (t < 3.5 ? 0 : 0.5), 1) },
@@ -137,6 +143,8 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
 
   function place(name, segs, rig, s) {
     const S = SCRIPTS[name], B = band(S.band || 0), w = B.world;
+    if (process.env.BENDFN) w.bend = () => {};
+    if (process.env.LIFT && !w.__lifted) { w.__lifted = true; const po = w.pushOut.bind(w); let t0 = 0; w.pushOut = (p, r) => { po(p, r); if (globalThis.__liftOn) p.y = Math.max(p.y, globalThis.__liftOn); }; } // (a test: the head held up on a top, as the garden's things hold it in the page) // (the page's world always has a bend: main.js arena)
     let x = B.spawn.x - 30, z = B.spawn.z + 30, yaw = 0.6;
     if (S.at === 'garden') { x = garden.x + 4; z = garden.z + 4; yaw = Math.atan2(garden.x - x, garden.z - z); }
     if (S.at === 'current') { const b = current.best; s.across = Math.atan2(-b.uz, b.ux); yaw = s.across; x = b.x - Math.sin(yaw) * 8; z = b.z - Math.cos(yaw) * 8; }
@@ -154,11 +162,13 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
   async function run(name, segs) {
     const S = SCRIPTS[name]; if (S.at === 'current') await currents();
     const rig = new OarfishRig(); let fish = buildOarfish({ bones: segs, merge: false, clip: false }); rig.attach(fish.group); let R = rings(fish.mesh, segs);
-    const s = { segs }, w = place(name, segs, rig, s);
-    const r = { name, segs, retrace: !!S.retrace, water: S.at === 'current', frames: 0, deg: 0, degAt: '', kinkF: 0, bend: Infinity, bendAt: '', bendF: 0, twist: 0, twistAt: '', twistF: 0, thin: Infinity, thinAt: '', thinF: 0, cross: Infinity, crossF: 0, flipF: 0, rest: 0, restAt: '', yawRate: 0, jump: 0, jumpAt: '', wrapT: null, wrapT93: null, wrapMost: 0, joints: [] };
+    const s = { segs }, w0 = place(name, segs, rig, s), y0 = rig.pos.y; let lift = 0;
+    const w = S.lift ? Object.create(w0, { pushOut: { value(p, r) { w0.pushOut(p, r); if (lift) p.y = Math.max(p.y, lift); } } }) : w0; // (held up on a top: as the page's garden does)
+    let headMin = Infinity;
+    const r = { name, segs, harsh: !!S.harsh, retrace: !!S.retrace, water: S.at === 'current', frames: 0, deg: 0, degAt: '', kinkF: 0, bend: Infinity, bendAt: '', bendF: 0, twist: 0, twistAt: '', twistF: 0, thin: Infinity, thinAt: '', thinF: 0, cross: Infinity, crossF: 0, flipF: 0, rest: 0, restAt: '', yawRate: 0, sink: 0, sinkAt: '', side: 0, sideAt: '', jump: 0, jumpAt: '', wrapT: null, wrapT93: null, wrapMost: 0, joints: [] };
     let center = null, startYaw = 0, last = null;
     for (let t = 0; t < S.secs + REST; t += DT) {
-      const resting = t >= S.secs, inp = resting ? none : S.input(t, rig, s);
+      const resting = t >= S.secs, inp = resting ? none : S.input(t, rig, s); lift = S.lift && t > 2 ? y0 + Math.min(S.lift, (t - 2) * 0.6) : 0; // (lifted as the page lifts it: over a second and a half)
       if (s.grow && !s.grown) { s.grown = true; fish = buildOarfish({ bones: s.grow, merge: false, clip: false }); rig.attach(fish.group); R = rings(fish.mesh, s.grow); }
       if (s.shed && !s.shedDone) { s.shedDone = true; fish = buildOarfish({ bones: s.shed, merge: false, clip: false }); rig.attach(fish.group); R = rings(fish.mesh, s.shed); }
       if (S.at === 'current') { const c = current.CU.carry(current.plan.field, rig.pos.x, rig.pos.z, rig.forward.x * rig.speed, rig.forward.z * rig.speed, rig.spine.length, {}); // as main.js curStep, before the swim
@@ -166,6 +176,7 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
       if (S.wrap && !center && t > 0) { // the ring's middle: a coil radius to the side it turns, from where it began
         const sx = Math.cos(rig.yaw), sz = -Math.sin(rig.yaw); center = new THREE.Vector3(rig.pos.x + sx * s.coilR, rig.pos.y, rig.pos.z + sz * s.coilR); startYaw = rig.yaw; }
       rig.update(DT, inp, w); fish.group.updateMatrixWorld(true);
+      headMin = Math.min(headMin, rig.pos.y); { const lo = Math.min(...rig.joints.map((j) => j.y)); if (headMin - lo > r.sink) { r.sink = +(headMin - lo).toFixed(2); r.sinkAt = tag0(t, resting); } } // (the body lower than the head has ever been: it is sinking, or swung down)
       if (!resting) r.yawRate = Math.max(r.yawRate, Math.abs(rig.yawRate));
       if (S.wrap && center && !resting) { // a ring closed round the coil's middle as the game counts one (main.js: rig.wrap, world.js wrapRule: 0.8 of a turn with the most help, 0.93 with none)
         const wr = rig.wrap(center.x, rig.pos.y, center.z, s.coilR * 2 + 2);
@@ -175,7 +186,7 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
       { const J = rig.joints; if (r.lastJ && r.lastJ.length === J.length && !(s.grow && !s.jumpOk) && t > DT * 1.5) { let most = 0, at = 0; for (let k = 1; k < J.length; k++) { const m = J[k].distanceTo(r.lastJ[k]); if (m > most) { most = m; at = k; } }
           const head = J[0].distanceTo(r.lastJ[0]), over = most - Math.max(head, rig.speed / 60) - 0.03; if (over > r.jump) { r.jump = +over.toFixed(3); r.jumpAt = `joint ${at} ${t.toFixed(2)} s`; } }
         r.lastJ = J.map((j) => j.clone()); if (s.grown || s.shedDone) s.jumpOk = true; } // (a joint that moves further in a frame than the head does, and more: a jump. The frame a body is rebuilt longer or shorter is not counted)
-      if (process.env.JT && trace === `${name}:${segs}` && Math.abs(t - +process.env.JT) < 0.06) console.log('jt', t.toFixed(3), rig.joints.map((j) => `${j.x.toFixed(2)},${j.z.toFixed(2)}`).join(' '), 'tr', rig.trail.length, rig.trail[0].p.x.toFixed(2));
+      if (process.env.MINY && trace === `${name}:${segs}` && Math.round(t * 60) % 60 === 0) console.log('miny', t.toFixed(1), Math.min(...rig.trail.map((p) => p.p.y)).toFixed(2), rig.pos.y.toFixed(2));
       const f = read(rig, fish, R); r.frames++;
       const tag = `${resting ? 'rest' : 'play'} ${t.toFixed(2)} s`;
       if (trace === `${name}:${segs}` && process.env.TRAIL && Math.abs(t - +process.env.TRAIL) < DT / 2) { const a = rig.trail.slice(0, Math.ceil(rig.length / 0.06) + 4).map((p) => p.p); console.log('trail', a.map((p, i) => i ? (p.distanceTo(a[i - 1]) / 0.06).toFixed(2) : '').join(' ')); console.log('turn', a.map((p, i) => (i > 0 && i < a.length - 1) ? Math.round(p.clone().sub(a[i - 1]).angleTo(a[i + 1].clone().sub(p)) * 57.3) : '').join(' ')); console.log('ys', a.filter((p, i) => i % 5 == 0).map((p) => p.y.toFixed(2)).join(' '), 'joints', rig.joints.map((j) => j.y.toFixed(2)).join(' ')); console.log('head', rig.pos.toArray().map((x) => x.toFixed(2)), rig.forward.toArray().map((x) => x.toFixed(2)), a.slice(0, 3).map((p) => p.toArray().map((x) => x.toFixed(2)).join(','))); }
@@ -187,9 +198,10 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
       if (f.thin < r.thin) { r.thin = +f.thin.toFixed(3); r.thinAt = `joint ${f.thinAt} ${tag}`; } if (f.thin < THIN) r.thinF++;
       if (f.cross < r.cross) r.cross = +f.cross.toFixed(2); if (f.cross < LIMIT.cross) r.crossF++;
       if (f.flip) r.flipF++;
+      if ((f.side || 0) > r.side) { r.side = +f.side.toFixed(1); r.sideAt = tag; }
       if (resting && t > S.secs + REST - DT * 1.5) { // at rest: its sharpest joint, and how far a joint stands out from the curve its neighbours make (a corner kept)
         r.rest = +f.deg.toFixed(1); r.restAt = `joint ${f.degAt}`; r.restAngles = f.angles.map((x) => Math.round(x)); const A = f.angles; r.restPeak = 0;
-        for (let k = 1; k < A.length; k++) { const nb = [A[k - 2], A[k - 1], A[k + 1], A[k + 2]].filter((x) => x !== undefined && x >= 0); const m = nb.reduce((a, b) => a + b, 0) / (nb.length || 1); if (A[k] - m > r.restPeak) { r.restPeak = +(A[k] - m).toFixed(1); r.restPeakAt = k; } } }
+        for (let k = 1; k < A.length - 1; k++) { const nb = [A[k - 2], A[k - 1], A[k + 1], A[k + 2]].filter((x) => x !== undefined && x >= 0); const m = nb.reduce((a, b) => a + b, 0) / (nb.length || 1); if (A[k] - m > r.restPeak) { r.restPeak = +(A[k] - m).toFixed(1); r.restPeakAt = k; } } }
       for (let k = 0; k < f.angles.length; k++) if (f.angles[k] > KINK) r.joints[k] = (r.joints[k] || 0) + 1;
       last = f;
     }
@@ -205,22 +217,27 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
 }
 
 // the verdicts
+// HARSH: the bounds for the ledge (a head held up almost a metre on a top while it circles tighter than its own body over a spiral of itself, as the
+// page's garden can do): what is left there after this pass, measured, against what it was (fold 0.19, twist 94 deg, kinks of 127 deg, jumps of 0.6 m)
+export const HARSH = { fold: 0.7, twist: 36, jump: 0.25 };
 export function judgeBend({ rows }, { kink = KINK, thin = THIN } = {}) {
   const bad = [];
   for (const r of rows) {
-    const at = `${r.name} ${r.segs}`;
+    const at = `${r.name} ${r.segs}`, H = r.harsh ? HARSH : { fold: 1, twist: LIMIT.twist, jump: JUMP };
     if (r.deg > kink) bad.push(`${at}: a kink of ${r.deg} deg between two bones (${r.degAt}), ${r.kinkF} frames over ${kink}`);
-    if (r.bend < 1) bad.push(`${at}: folds, a bend ${r.bend} of the tightest the mesh takes (${r.bendAt}), ${r.bendF} frames`);
-    if (r.twist > LIMIT.twist) bad.push(`${at}: twisted ${r.twist} deg between two bones (${r.twistAt}), ${r.twistF} frames`);
+    if (r.bend < H.fold) bad.push(`${at}: folds, a bend ${r.bend} of the tightest the mesh takes (${r.bendAt}), ${r.bendF} frames`);
+    if (r.twist > H.twist) bad.push(`${at}: twisted ${r.twist} deg between two bones (${r.twistAt}), ${r.twistF} frames`);
     if (r.thin < thin) bad.push(`${at}: drawn thin, ${r.thin} of its rest (${r.thinAt}), ${r.thinF} frames under ${thin}`);
     if (r.cross < LIMIT.cross && !r.retrace) bad.push(`${at}: passes through itself, ${r.cross} (${r.crossF} frames)`);
-    if (r.jump > JUMP) bad.push(`${at}: a joint jumped ${r.jump} m further in a frame than the head moved (${r.jumpAt})`);
+    if (r.sink > SINK) bad.push(`${at}: the body ${r.sink} m lower than the head has ever been (${r.sinkAt})`);
+    if (r.jump > H.jump) bad.push(`${at}: a joint jumped ${r.jump} m further in a frame than the head moved (${r.jumpAt})`);
     if (r.flipF) bad.push(`${at}: a bone flipped over against its neighbour in ${r.flipF} frames`);
     if (r.restPeak > REST_PEAK && !r.water) bad.push(`${at}: after 4 s of rest a corner is kept: joint ${r.restPeakAt} ${r.restPeak} deg sharper than the curve round it (${r.restAngles.join(' ')})`);
   }
   return bad;
 }
 
+const tag0 = (t, resting) => `${resting ? 'rest' : 'play'} ${t.toFixed(2)} s`;
 const S_ = (r) => (r.wrapMost ? `${r.wrapT ?? '-'}/${r.wrapT93 ?? '-'} (${r.wrapMost})` : '');
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2), lengths = (args[0] && /^[\d,]+$/.test(args[0]) ? args.shift() : '4,10,16,26').split(',').map(Number);

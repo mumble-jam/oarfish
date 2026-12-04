@@ -123,7 +123,7 @@ export class OarfishRig {
     this._dirs = Array.from({ length: N }, () => new THREE.Vector3()); this._bend = new Float32Array(N + 1); this._rise = new Float32Array(N + 1); this._roll = new Float32Array(N);
     // how far each bone may turn across the body's height before its back and fin fold (BEND.back: the radius over the back and the fin on it)
     this._tall = Float32Array.from({ length: N }, (_, k) => { const u = (this.cum[k] + this.cum[k + 1]) / 2 / this.length, H = BODY_H(Math.min(1, u)) * 0.4;
-      return Math.min(1.2, (BEND.lean * this.seg[k]) / (BEND.back * H * (0.5 + 0.56 - 0.1 * u))); }); // (near the tip the body is so low that nothing folds)
+      return Math.min(0.7, (BEND.lean * this.seg[k]) / (BEND.back * H * (0.5 + 0.56 - 0.1 * u))); }); // (near the tip the body is so low that nothing folds)
 
     this.pectoral = [{ bone: bone('pectoral_L'), side: 1 }, { bone: bone('pectoral_R'), side: -1 }];
     // the two long pelvic filaments: rest joints in the frame of the first spine bone
@@ -260,11 +260,13 @@ export class OarfishRig {
     // a head pushed back past the start of its own trail (by the water, a wall) pushes the body back with it, and one shoved sideways far more than
     // it swims forward drags the front of the body along, less and less toward the tail: the trail is moved, not laid over itself or round a corner
     const tr = this.trail, step = _ax;
-    { step.subVectors(this.pos, tr[0].p); const fw = step.dot(this.forward);
-      if (fw < 0) { for (const t of tr) t.p.addScaledVector(this.forward, fw); step.addScaledVector(this.forward, -fw); }
-      const f = Math.max(0, fw), lat = step.addScaledVector(this.forward, -f), l = lat.length(), most = f * BEND.shove;
-      if (l > most + 1e-6) { lat.multiplyScalar(1 - most / l); const n = Math.min(tr.length, Math.ceil(this.length / DS) + 1);
-        for (let i = 0; i < n; i++) tr[i].p.addScaledVector(lat, 1 - i / n); } }
+    // (on the level only: a head lifted or let down, by the bed or a stone, lays its trail as it always did, and the chain takes the step as a slope)
+    { const hw = _sd.set(this.forward.x, 0, this.forward.z), hl = hw.length();
+      if (hl > 1e-3) { hw.multiplyScalar(1 / hl); step.subVectors(this.pos, tr[0].p); step.y = 0; const fw = step.dot(hw);
+        if (fw < 0) { for (const t of tr) t.p.addScaledVector(hw, fw); step.addScaledVector(hw, -fw); }
+        const f = Math.max(0, fw), lat = step.addScaledVector(hw, -f), l = lat.length(), most = f * BEND.shove;
+        if (l > most + 1e-6) { lat.multiplyScalar(1 - most / l); const n = Math.min(tr.length, Math.ceil(this.length / DS) + 1);
+          for (let i = 0; i < n; i++) tr[i].p.addScaledVector(lat, 1 - i / n); } } }
     // lay down trail
     for (let guard = 0; guard < 60; guard++) {
       step.subVectors(this.pos, tr[0].p);
@@ -288,8 +290,8 @@ export class OarfishRig {
     this._pose(dt, world);
   }
 
-  // The trail eases out of its corners (BEND.rest): the way each piece of it points is drawn toward its neighbours', by how much tighter than `calm`
-  // the turn there is; then the trail is laid again from its start, each piece as long as it was. A steady curve's neighbours pull it no way at all,
+  // The trail eases out of its corners (BEND.rest): the way each piece of it points, seen from above, is drawn toward its neighbours', by how much
+  // tighter than `radius` the turn there is (how steeply it climbs is kept: a turn eased up or down swings the whole tail into the bed or up); then the trail is laid again from its start, each piece as long as it was. A steady curve's neighbours pull it no way at all,
   // so a ring stays a ring. Only as far back as the body and a little more; what lies beyond is carried along unchanged.
   _relax(k, passes, radius, cap) {
     const tr = this.trail, T = this._tan, len = this._len, n = Math.min(tr.length - 1, Math.ceil((this.length + 0.6) / DS));
@@ -300,10 +302,15 @@ export class OarfishRig {
     for (let pass = 0; pass < passes; pass++) {
       for (let i = 0; i < n; i++) {
         const a = i === 0 ? head : T[i - 1], b = i === n - 1 ? T[i] : T[i + 1], t = T[i];
-        const c = Math.max(len[i], 0.2 * DS) / radius; // (the turn a curve of that radius makes over this piece as it now is: a squeezed trail is tighter than it looks)
-        const turn = Math.max(Math.acos(clamp(a.dot(t), -1, 1)), Math.acos(clamp(t.dot(b), -1, 1))), w = clamp((turn - c) / c, 0, 1);
+        // on the level only: each piece keeps how steeply it climbs (a step up onto a stone is the chain's to take as a slope); eased toward its
+        // neighbours as seen from above, by how much tighter than a curve of `radius` it turns there (over the piece as it now is: a squeezed
+        // trail is tighter than it looks)
+        const c = Math.max(len[i], 0.2 * DS) / radius, ha = Math.hypot(a.x, a.z), ht = Math.hypot(t.x, t.z), hb = Math.hypot(b.x, b.z);
+        if (ha < 1e-4 || ht < 1e-4 || hb < 1e-4) continue;
+        const turn = Math.max(Math.acos(clamp((a.x * t.x + a.z * t.z) / ha / ht, -1, 1)), Math.acos(clamp((t.x * b.x + t.z * b.z) / ht / hb, -1, 1))), w = clamp((turn - c) / c, 0, 1);
         if (w <= 0) continue;
-        _y.copy(a).add(b).addScaledVector(t, -2); t.addScaledVector(_y, k * w).normalize();
+        const nx = t.x / ht + k * w * (a.x / ha + b.x / hb - (2 * t.x) / ht), nz = t.z / ht + k * w * (a.z / ha + b.z / hb - (2 * t.z) / ht), nl = Math.hypot(nx, nz);
+        if (nl > 1e-6) { t.x = (nx / nl) * ht; t.z = (nz / nl) * ht; }
       }
     }
     const O = this._old; for (let i = 0; i < tr.length; i++) O[i].copy(tr[i].p);
@@ -434,10 +441,15 @@ export class OarfishRig {
       // Read as the mesh feels it, in the plane of the body's height: a rise tipped by a turn sideways counts for more (over the cosine of the turn)
       const tall = Math.min(this._tall[k], this._tall[Math.max(0, k - 1)]), hw = Math.hypot(was.x, was.z), hd = Math.hypot(d.x, d.z);
       const side = hw > 1e-6 && hd > 1e-6 ? Math.acos(clamp((was.x * d.x + was.z * d.z) / hw / hd, -1, 1)) : 0, cs = Math.cos(Math.min(side, 1.4));
-      const e0 = Math.asin(clamp(was.y, -1, 1)), e1 = Math.asin(clamp(d.y, -1, 1)), most = Math.atan(Math.tan(tall) * cs);
-      if (play && Math.abs(e1 - e0) > most && hw > 0.05 && hd > 0.05) { const e = e0 + clamp(e1 - e0, -most, most); d.set((d.x / hd) * Math.cos(e), Math.sin(e), (d.z / hd) * Math.cos(e)); }
-      const c = d.dot(was);
-      if (play && c < cosMost) { // turned too far: brought back onto the cone of BEND.most round the bone before
+      const e0 = Math.asin(clamp(was.y, -1, 1)); let most = Math.atan(Math.tan(tall) * cs);
+      // the two limits, each a turn toward the bone before, taken in turn until both hold (a step down taken in a tight turn needs both)
+      for (let pass = 0; play && pass < 3; pass++) {
+        const e1 = Math.asin(clamp(d.y, -1, 1)), hd2 = Math.hypot(d.x, d.z);
+        if (pass && hd2 > 1e-6 && hw > 1e-6) most = Math.atan(Math.tan(tall) * Math.cos(Math.min(1.4, Math.acos(clamp((was.x * d.x + was.z * d.z) / hw / hd2, -1, 1)))));
+        if (Math.abs(e1 - e0) > most + 1e-4 && hw > 0.05 && hd2 > 0.05) { const e = e0 + clamp(e1 - e0, -most, most); d.set((d.x / hd2) * Math.cos(e), Math.sin(e), (d.z / hd2) * Math.cos(e)); }
+        const c = d.dot(was);
+        if (c >= cosMost - 1e-4) break;
+        // turned too far: brought back onto the cone of BEND.most round the bone before
         _sd.copy(d).addScaledVector(was, -c);
         // (a trail folded straight back says nothing of which side to turn to: there the bone keeps to the side it was on last frame, or it flips)
         const l = _sd.length(); if (l < 0.25) { _x.copy(dirs[k]).addScaledVector(was, -dirs[k].dot(was)); if (_x.lengthSq() > 1e-8) _sd.addScaledVector(_x.normalize(), 0.25 - l); }
@@ -445,7 +457,7 @@ export class OarfishRig {
         _sd.normalize(); d.copy(was).multiplyScalar(cosMost).addScaledVector(_sd, Math.sin(BEND.most));
       }
       if (bent) { const r = fishRadius(this.cum[k + 1] / this.length); one[0].p.copy(at).addScaledVector(d, this.seg[k]); world.bend(one, () => r); d.subVectors(one[0].p, at); if (d.lengthSq() < 1e-10) d.copy(this.forward).negate(); d.normalize(); } // a joint that would land in something solid is turned out of it, and the bone aimed there
-      bend[k] = Math.acos(clamp(d.dot(was), -1, 1)); rise[k] = Math.atan(Math.abs(Math.tan(Math.asin(clamp(d.y, -1, 1)) - e0)) / cs);
+      bend[k] = Math.acos(clamp(d.dot(was), -1, 1)); rise[k] = Math.atan(Math.abs(Math.tan(Math.asin(clamp(d.y, -1, 1)) - e0)) / Math.max(0.17, Math.cos(Math.min(1.4, Math.acos(clamp((was.x * d.x + was.z * d.z) / Math.max(1e-6, hw * Math.hypot(d.x, d.z)), -1, 1))))));
       dirs[k].copy(d); was.copy(d);
       at.addScaledVector(d, this.seg[k]);
       this.joints[k + 1].copy(at);
