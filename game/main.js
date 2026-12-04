@@ -52,6 +52,7 @@ import { createAnalytics } from './analytics.js';
 import { buildName } from './build.js';
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
+import { BED, readBed, bedButton } from './bed.js';
 import { createTouch, TOUCH } from './touch.js';
 const WLIGHT_FISH = WLIGHT.near.fish;
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
@@ -175,6 +176,7 @@ export async function start(saved = {}) {
   const fryCrest = { steps: 0, flash: 0, gold: new THREE.Color('#ffd27a'), pink: new THREE.Color(FRY.phrase.glow), owner: 'charge' };
   const hitView = createShapeView(scene); // the testing tool 'Show hit shapes' (shapes.js)
   const wlight = createWaterLight(scene, store, { renderer, world: () => world, time: () => run.time, hunters: () => foes && [foes.biters, foes.anglers, foes.leeches], fish: () => Object.values(fishMats), lamps: { get foes() { return foes; }, get guard() { return guard; }, get head() { return rig.snout; } } }); // water light, a trial (waterlight.js; the Workbench's "Water light" switch and dials): off, nothing is touched
+  BED.on = readBed(store); // the bed's shape (bed.js; the Workbench's "Bed: dunes / flat"): read before any band is laid, taken by the next band laid
   CONTACT.on = readContact(store); // contact shadows, a trial (contact.js; the Workbench's switch beside the water light): read before any band is laid
   const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js; the shoal since George chose it over the glass, 27 Nov)
   scene.add(hemi, sun, sun.target, lamp);
@@ -3066,6 +3068,7 @@ export async function start(saved = {}) {
   // the Workbench tidied (bench.js): every button made above moved under its heading, a search box, the last few used; a button added later finds its place by itself
   const wlBench = waterLightButton(document, wlight, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(wlBench.button); // water light (waterlight.js): its switch with the others, its dials under it
   $('dev-seal').parentElement.append(contactButton(document, () => world, store, () => stir(), (t) => showDev(t)).button); // contact shadows (contact.js), beside it
+  $('dev-seal').parentElement.append(bedButton(document, store, (t) => showDev(t)).button); // the bed's shape (bed.js): dunes or flat, from the next band laid
   const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
   wlBench.dials();
   // ---- play analytics (analytics.js, ANALYTICS.md): what it reads of the dive, the Workbench's presses, the page going away, and its switch
@@ -3074,7 +3077,7 @@ export async function start(saved = {}) {
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
-        contact: CONTACT.on ? 'on' : 'off', hint: hintLook.name(), marks: marks.on ? 'on' : 'off', timer: cardTimer.name(), tut: tut.on && world?.nursery ? tut.step : null }),
+        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? 'dunes' : 'flat', hint: hintLook.name(), marks: marks.on ? 'on' : 'off', timer: cardTimer.name(), tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
       looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0 }), // (ct: contact shadows, since 4 Dec)
