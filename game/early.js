@@ -45,6 +45,7 @@ const CSS = `
 #pause .early-note .ea-phone { display: none; }
 #pause .early-note.phone .ea-phone { display: block; }
 #pause .early-note.phone button.send { flex-grow: 1.35; }
+#pause .early-note.phone button { min-height: 44px; } /* a thumb's target (Apple: 44 pt) */
 @media (max-height: 520px) and (min-width: 560px) {
   html.phone #pause.early { padding: max(10px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
   #pause .early-note.phone { width: min(620px, 100%); gap: 9px; padding: 20px 30px 18px; }

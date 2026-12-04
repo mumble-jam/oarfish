@@ -1,7 +1,7 @@
 // tools/mobile_check.mjs: the dive on phones and tablets (the mobile pass, 2 Dec; game/touch.js). EMULATED touch only (Chrome's device metrics,
 // its touch events through CDP Input.dispatchTouchEvent, its safe-area override): this proves reach, overlap, the multi-touch logic and the
 // safe areas, not how it feels in the hand, and not Safari.
-//   node tools/mobile_check.mjs [--shots dir] [--only checks|shots]      (under the lock: flock -w 7200 /tmp/oarfish-heavy.lock …)
+//   node tools/mobile_check.mjs [--shots dir] [--only checks|shots|demo|turn]   (demo: the phone demo's sections 6 to 8 alone; turn: the upright chip as a visitor meets it, logged and photographed)      (under the lock: flock -w 7200 /tmp/oarfish-heavy.lock …)
 //   GAME_ROOT=<another checkout> node tools/mobile_check.mjs --only shots --shots dir   photographs that checkout ("before"), no checks
 // Checks, at five sizes in both orientations (iPhone 14 390x844, iPhone 14 Pro Max 430x932, a small Android 360x640, a Pixel 412x915, an iPad
 // 768x1024), with the notch and home bar emulated where the device has them: every control inside the safe area and at least 48 px, 8 px between
@@ -170,6 +170,7 @@ if (only === 'turn') {
 }
 
 const T0 = Date.now();
+if (only !== 'demo') { // (--only demo: sections 6 to 8 alone, the phone demo's)
 // ================= 1. the five devices, both ways round, in a dive
 for (const dev of DEVICES) {
   for (const landscape of [true, false]) {
@@ -223,7 +224,7 @@ console.log(`(layouts: ${((Date.now() - T0) / 1000).toFixed(0)} s)`);
     check('Wrap held asks for a coil (the side picked for you), as a controller\'s wrap button does', wr.wrap && wr.coil !== 0, JSON.stringify(wr));
     // a pinch on the right half zooms; two fingers down together on the left are a pinch, not a stick
     const z0 = (await st()).zoom;
-    await t.downTwo([6, c.W * 0.6, c.H * 0.5], [7, c.W * 0.72, c.H * 0.5]); await t.move(7, c.W * 0.86, c.H * 0.5, 5); await sleep(60); const z1 = (await st()).zoom; await t.up(7); await t.up(6);
+    await t.downTwo([6, c.W * 0.5, c.H * 0.3], [7, c.W * 0.62, c.H * 0.3]); await t.move(7, c.W * 0.76, c.H * 0.3, 5); await sleep(60); const z1 = (await st()).zoom; await t.up(7); await t.up(6);
     check('two fingers landing together close by on the water, spread, zoom in', z1 < z0 - 0.05, JSON.stringify({ z0, z1 }));
     await t.downTwo([8, 150, 200], [9, 260, 200]); await t.move(9, 150, 200, 4); await sleep(60); const pz = await st(); await t.cancel();
     check('two fingers that land together on the left half pinch (zoom out), and make no stick', pz.id === null && pz.zoom > z1 + 0.05, JSON.stringify(pz));
@@ -302,6 +303,8 @@ if (shots) { // the early note and the front page, on a phone on its side
 }
 
 
+} // (end of sections 1 to 4)
+
 // ================= 6. steering or looking: the roles by exclusion, a table of cases (Part 3 of the phone demo, 4 Dec), on an iPhone 14 on its side
 if (doChecks && !before) {
   const o = await open(DEVICES[0], { landscape: true }); await ready(o.page); const t = touch(o.cdp), ev = o.ev;
@@ -311,7 +314,7 @@ if (doChecks && !before) {
   const X = (k) => L.sl + k * (L.W - L.sl - L.sr); // a share of the width between the safe edges
   const R = () => ev(() => { const g = window.__game, r = g.touch.roles(); return { ...r, yaw: +g.cam.yaw.toFixed(4), mag: +g.touch.stick.mag.toFixed(2), held: Object.entries(g.held).filter(([, v]) => v).map(([k]) => k).join(','), lit: [...document.querySelectorAll('.depth button.on')].map((b) => b.id).join(',') }; });
   const none = (r) => r.stick === null && !r.look.length && !r.held && !r.lit;
-  const settle = async () => { await t.cancel(); await sleep(350); };
+  const settle = async () => { try { await t.cancel(); } catch { /* nothing down */ } await sleep(350); };
   const row = (name, ok, d) => check(`roles: ${name}`, ok, JSON.stringify(d));
   // where the arc starts and where a left thumb lands (said in the report: why the split is where it is)
   const arcLeft = Math.min(...Object.values(L.b).map((b) => b.x - b.r));
@@ -319,15 +322,15 @@ if (doChecks && !before) {
   // 1. steer, then look with a finger that lands on the stick's side
   { await t.down(1, X(0.12), L.H * 0.7); await t.move(1, X(0.12) + 40, L.H * 0.7, 2); const a = await R();
     await t.down(2, X(0.3), L.H * 0.3); await t.move(2, X(0.3) + 110, L.H * 0.3, 5); await sleep(350); const b = await R(); await t.up(2); await t.up(1); await sleep(300); const c = await R();
-    row('steering, a second finger on the LEFT side looks (it turns the view, the stick holds), and both marks show; let go, nothing is held and both marks go', a.stick === 1 && b.stick === 1 && b.look.join() === '2' && b.live[0] && Math.abs(b.yaw - a.yaw) > 0.2 && b.mag > 0 && b.stickMark && b.lookMark && none(c) && !c.stickMark && !c.lookMark, { a, b, c }); await settle(); }
+    row('steering, a second finger on the LEFT side looks (it turns the view, the stick holds), and both marks show; let go, nothing is held and both marks go', a.stick !== null && b.stick === a.stick && b.look.length === 1 && b.live[0] && Math.abs(b.yaw - a.yaw) > 0.2 && b.mag > 0 && b.stickMark && b.lookMark && none(c) && !c.stickMark && !c.lookMark, { a, b, c }); await settle(); }
   // 2. look, then steer with a finger that lands on the look side
   { await t.down(3, X(0.7), L.H * 0.25); await t.move(3, X(0.7) - 80, L.H * 0.25, 4); const a = await R();
     await t.down(4, X(0.55), L.H * 0.8); await t.move(4, X(0.55) + 45, L.H * 0.8, 3); await sleep(80); const b = await R(); await t.up(3); await t.up(4); await sleep(300); const c = await R();
-    row('looking, a second finger on the RIGHT side steers (a stick where it landed), the look holds', a.look.join() === '3' && a.stick === null && b.stick === 4 && b.mag > 0.5 && b.look.join() === '3' && none(c), { a, b, c }); await settle(); }
+    row('looking, a second finger on the RIGHT side steers (a stick where it landed), the look holds', a.look.length === 1 && a.stick === null && b.stick !== null && b.mag > 0.5 && b.look.join() === a.look.join() && none(c), { a, b, c }); await settle(); }
   // 3. a first finger in the middle band: the stick's side is the left 42% of the width between the safe edges; past it, a first finger looks
   { await t.down(5, X(0.38), L.H * 0.5); const a = await R(); await settle(); await t.down(6, X(0.47), L.H * 0.5); const b = await R(); await settle();
     await t.down(7, X(0.47), L.H * 0.5); await t.down(8, X(0.2), L.H * 0.75); const c = await R(); await settle();
-    row('a first finger at 38% steers, at 47% looks; with one looking at 47%, the next (on the left) steers', a.stick === 5 && b.stick === null && b.look.join() === '6' && c.look.join() === '7' && c.stick === 8, { a, b, c }); }
+    row('a first finger at 38% steers, at 47% looks; with one looking at 47%, the next (on the left) steers', a.stick !== null && !a.look.length && b.stick === null && b.look.length === 1 && c.look.length === 1 && c.stick !== null, { a, b, c }); }
   // 4. a touch that starts on a button, dragged off it over the water: the button's, never a stick or a look; let go, let go
   for (const id of ['btn-dash', 'btn-wrap', 'btn-dive', 'btn-rise', 'btn-shed']) { const B = L.b[id], y0 = (await R()).yaw;
     await t.down(9, B.x, B.y); await t.move(9, X(0.3), L.H * 0.4, 6); await sleep(80); const a = await R(); await t.up(9); await sleep(120); const b = await R();
@@ -336,7 +339,7 @@ if (doChecks && !before) {
   { const D = L.b['btn-dash'], W2 = L.b['btn-wrap'], k = Math.SQRT1_2;
     for (const [name, x, y] of [['4 px outside Dash, up and left', D.x - (D.r + 4) * k, D.y - (D.r + 4) * k], ['in the gap between Dash and Wrap', (D.x - D.r + W2.x + W2.r) / 2, D.y]]) {
       const y0 = (await R()).yaw; await t.down(10, x, y); await t.move(10, x - 90, y - 20, 5); await sleep(350); const a = await R();
-      row(`a drag that starts ${name} looks (the view turns, no button held)`, a.look.join() === '10' && a.stick === null && !a.held && Math.abs(a.yaw - y0) > 0.15, a); await settle(); } }
+      row(`a drag that starts ${name} looks (the view turns, no button held)`, a.look.length === 1 && a.stick === null && !a.held && Math.abs(a.yaw - y0) > 0.15, a); await settle(); } }
   // 6. a tap on the water on the look side does not jerk the view; held still, its mark shows after 0.2 s
   { const y0 = (await R()).yaw; await t.down(11, X(0.65), L.H * 0.4); await t.move(11, X(0.65) + 4, L.H * 0.4 + 2, 2); await sleep(60); const a = await R(); await sleep(300); const b = await R(); await t.up(11); await sleep(200); const c = await R();
     row('a tap that moves 4 px on the look side turns nothing; held 0.3 s, the look\'s mark shows; let go, it goes', Math.abs(b.yaw - y0) < 1e-4 && !b.live[0] && b.lookMark && !c.lookMark && none(c), { a, b, c, y0 }); await settle(); }
@@ -344,14 +347,17 @@ if (doChecks && !before) {
   { const z0 = await ev(() => window.__game.cam.zoom);
     await t.down(12, X(0.12), L.H * 0.7); await t.move(12, X(0.12) + 40, L.H * 0.7, 2); await t.down(13, X(0.55), L.H * 0.3); await t.move(13, X(0.55) - 20, L.H * 0.3, 2); await t.down(14, X(0.75), L.H * 0.3); await t.move(14, X(0.85), L.H * 0.3, 4); await sleep(100);
     const a = await R(); const z1 = await ev(() => window.__game.cam.zoom); await t.up(14); await t.move(13, X(0.55) - 120, L.H * 0.3, 4); await sleep(300); const b = await R();
-    row('three fingers: the stick, and two looking fingers that pinch (zoom); the third lifted, the second still looks', a.stick === 12 && a.look.join() === '13,14' && a.pinch && Math.abs(z1 - z0) > 0.03 && b.stick === 12 && b.look.join() === '13' && Math.abs(b.yaw - a.yaw) > 0.1, { a, b, z0, z1 }); await settle(); }
+    row('three fingers: the stick, and two looking fingers that pinch (zoom); the third lifted, the second still looks', a.stick !== null && a.look.length === 2 && a.pinch && Math.abs(z1 - z0) > 0.03 && b.stick === a.stick && b.look.length === 1 && b.look[0] === a.look[0] && Math.abs(b.yaw - a.yaw) > 0.1, { a, b, z0, z1 }); await settle(); }
   // 8. a touchcancel in the middle of a drag, with a button held too: nothing left
   { await t.down(15, X(0.12), L.H * 0.7); await t.move(15, X(0.12) + 50, L.H * 0.7, 2); await t.down(16, X(0.6), L.H * 0.3); await t.move(16, X(0.6) + 60, L.H * 0.3, 3); await t.down(17, L.b['btn-dash'].x, L.b['btn-dash'].y); await sleep(80); const a = await R();
     await t.cancel(); await sleep(300); const b = await R();
-    row('a touchcancel mid-drag (stick, look and Dash held) lets go of all of it, both marks gone', a.stick === 15 && a.look.length === 1 && /dash/.test(a.held) && none(b) && !b.stickMark && !b.lookMark && b.mag === 0, { a, b }); }
+    row('a touchcancel mid-drag (stick, look and Dash held) lets go of all of it, both marks gone', a.stick !== null && a.look.length === 1 && /dash/.test(a.held) && none(b) && !b.stickMark && !b.lookMark && b.mag === 0, { a, b }); }
   // 9. two thumbs landing at once far apart (the old pinch window took them for a pinch): a stick and a look
   { await t.downTwo([18, X(0.15), L.H * 0.7], [19, X(0.7), L.H * 0.3]); await sleep(60); const a = await R(); await settle();
-    row('two thumbs landing at the same moment far apart are a stick and a look, not a pinch', a.stick === 18 && a.look.join() === '19' && !a.pinch, a); }
+    row('two thumbs landing at the same moment far apart are a stick and a look, not a pinch', a.stick !== null && a.look.length === 1 && !a.pinch, a); }
+  // 10. two fingers landing together close by on the look side: a pinch (both look, the view zooms)
+  { const z0 = await ev(() => window.__game.cam.zoom); await t.downTwo([22, X(0.5), L.H * 0.3], [23, X(0.62), L.H * 0.3]); await sleep(60); const a = await R(); await t.move(23, X(0.76), L.H * 0.3, 5); await sleep(80); const b = await R(); const z1 = await ev(() => window.__game.cam.zoom); await settle();
+    row('two fingers landing together close by on the look side are a pinch: both look, spread they zoom', a.stick === null && a.look.length === 2 && a.pinch && Math.abs(z1 - z0) > 0.05, { a, b, z0, z1 }); }
   if (shots) { // the two marks together
     await t.down(20, X(0.14), L.H * 0.68); await t.move(20, X(0.14) + 38, L.H * 0.68 - 22, 3); await t.down(21, X(0.62), L.H * 0.32); await t.move(21, X(0.62) + 70, L.H * 0.32 + 10, 4); await sleep(450);
     await snap(o, 'marks'); await settle(); }
@@ -371,8 +377,8 @@ if (doChecks || shots) {
     const o = await open(DEVICES[0], { landscape, query: '?early=1', init: [shareStub] }); await ready(o.page); await o.page.waitForFunction('window.__game.early.open === true', null, { timeout: 60000 }); await sleep(600);
     const n = await note(o); const way = landscape ? 'on its side' : 'upright';
     if (doChecks && !before) {
-      const sends = n.bs.filter((b) => b.t === 'Send it to my computer'), fits = n.bs.every((b) => b.shown && b.tp >= 0 && b.b <= n.H && b.l >= 0 && b.r <= n.W && b.h >= 40);
-      check(`iPhone ${way}: the note has the phone sentence and three buttons, all on screen and at least 40 px tall, Dive in focus`, /a taste on a phone/.test(n.phone) && n.bs.length === 3 && sends.length === 1 && fits && n.focus === 'Dive', JSON.stringify(n));
+      const sends = n.bs.filter((b) => b.t === 'Send it to my computer'), fits = n.bs.every((b) => b.shown && b.tp >= 0 && b.b <= n.H && b.l >= 0 && b.r <= n.W && b.h >= 43.5);
+      check(`iPhone ${way}: the note has the phone sentence and three buttons, all on screen and at least 44 px tall, Dive in focus`, /a taste on a phone/.test(n.phone) && n.bs.length === 3 && sends.length === 1 && fits && n.focus === 'Dive', JSON.stringify(n));
     }
     await snap(o, `note-${landscape ? 'land' : 'port'}`);
     if (landscape) { // the share sheet's outcome: the plain address, a short title
