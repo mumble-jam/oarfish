@@ -66,10 +66,11 @@ export const WLIGHT = {
   // groups: the library's groups (npc.js) whose components are creatures and take it; skip: components of those groups that are not a creature (the
   // fisherman's hook, the puffer's sand circle); bodyNot: components whose body is the bed (the burrow's sand: its goby and shrimp take it)
   rim: { edge: 0.4, white: 0.35, albedo: 1, hold: 1, fish: 0.5, hunters: 2,
-    // dark: a hunter near black, on the bands named (band index), has its own light (the kitefin's `deep` glow, npc.js) lifted by `glow` times while
-    // the water light is on, and given back as it was when it is off. The kitefin on the 3rd band read 3.2% worse with the water light on than off
-    // (waterlight_read.py, the upkeep of 4 Dec; its rim is its own near-black colour times the light, so more rim gives it almost nothing)
-    dark: { look: 'biter', bands: { 2: 1.3 } }, warm: '#ffdcae', groups: ['The oarfish', 'Company', 'Rivals', 'Hunters', 'Keepers of the rifts', 'The Sum', 'Not yet in the dive'], skip: ['hook', 'sandcircle'], bodyNot: ['burrow'] },
+    // dark: a hunter near black, on the bands named (band index), drawn that much darker while the water light is on (its lit colour times the
+    // number, before the fog; nothing changes with the light off). The kitefin on the 3rd band read 3.2% worse with the light on than off
+    // (waterlight_read.py, the upkeep of 4 Dec): it is darker than the water behind it, and the light's fog gradient darkens that water more than
+    // it; its rim is its own near-black colour times the light, so more rim gave it nothing. So it is kept apart by value: a little darker
+    dark: { look: 'biter', bands: { 2: 0.7 } }, warm: '#ffdcae', groups: ['The oarfish', 'Company', 'Rivals', 'Hunters', 'Keepers of the rifts', 'The Sum', 'Not yet in the dive'], skip: ['hook', 'sandcircle'], bodyNot: ['burrow'] },
   caustics: {
     scale: 1.5, // the net's ridges per metre (1.5: a cell about two metres across)
     speed: 0.25, // how fast the warp drifts (radians a second)
@@ -147,6 +148,7 @@ vec3 wlRimL = vec3( 0.0 ); // (the part of the rim that holds through the fog: a
 uniform vec4 uWlRiftA;
 uniform vec4 uWlRiftB;
 uniform vec4 uWlOwn;
+uniform float uWlValue; // (a material's own value under the light: 1 as it is; WLIGHT.rim.dark)
 varying vec3 vWlPos;
 float wlRidge( vec2 p, float t, float a, float s ) { // a warped grid of ridges: 1 on its lines, falling off between them
   vec2 q = mat2( cos( a ), sin( a ), -sin( a ), cos( a ) ) * p;
@@ -189,6 +191,7 @@ const LAMPS = `
   }
 `;
 const RIM = `
+  outgoingLight *= uWlValue;
   if ( uWlOwn.z > 0.0 ) { // water light: the rim, on creatures only (their materials' own share), on the facets seen almost edge on
     float wlE = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
     float wlF = smoothstep( uWlRimK.x, 1.0, wlE ); wlF *= wlF;
@@ -254,7 +257,7 @@ export function takes(m) {
 }
 
 function patch(sh, m, own) {
-  Object.assign(sh.uniforms, U); sh.uniforms.uWlOwn = own;
+  Object.assign(sh.uniforms, U); sh.uniforms.uWlOwn = own; sh.uniforms.uWlValue = m.__wlSaved?.value || { value: 1 };
   let v = sh.vertexShader, f = sh.fragmentShader;
   if (!v.includes('#include <fog_vertex>') || !f.includes('#include <fog_fragment>')) return; // (a shader built otherwise: left as it is)
   v = VERT_PARS + v.replace('#include <fog_vertex>', `#include <fog_vertex>${VERT}`);
@@ -272,7 +275,7 @@ function wrap(m) {
   const baseKey = ownKey ? () => ownKey.call(m) : (() => { const s = before.toString(); return () => s; })();
   const own = { value: new THREE.Vector4(m.userData?.waterLightNear ?? 1, 1, m.userData?.waterLightRim ?? 0, m.userData?.waterLightWarm ?? 0) }; // its own share: colour loss, caustics, rim, warmth
   const obc = function (sh, r) { before.call(this, sh, r); patch(sh, m, own); };
-  m.__wlSaved = { before, ownKey, obc, own };
+  m.__wlSaved = { before, ownKey, obc, own, value: { value: m.userData?.waterLightValue ?? 1 } };
   m.onBeforeCompile = obc; m.customProgramCacheKey = () => `${baseKey()}|waterlight1${lit(m) ? 'L' : 'B'}`;
 }
 function unwrap(m) {
@@ -318,16 +321,13 @@ export function createWaterLight(scene, store, game = {}) {
   function markHunters() { // the hunters' materials (the band's Tail-biters, Anglers, Leeches, packs and brought ones too), every half second or so
     const lists = game.hunters?.(); if (!lists) return;
     const band = game.world?.()?.index;
-    for (const list of lists) for (const h of list || []) { const o = h.mesh || h.group || h.actor?.object; darken(h, band, state.on);
+    for (const list of lists) for (const h of list || []) { const o = h.mesh || h.group || h.actor?.object; darken(h, band);
       o?.traverse?.((x) => { const ms = x.material; if (!ms) return; for (const m of Array.isArray(ms) ? ms : [ms]) { if (m.userData.waterLightNear !== WLIGHT.near.hunters) near([m], WLIGHT.near.hunters); if (m.userData.waterLightRim) share(m, WLIGHT.rim.hunters); } }); }
     for (const m of game.fish?.() || []) if (m.userData.waterLightRim) share(m, WLIGHT.rim.fish);
   }
-  // the dark grade's own light lifted while the water light is on (WLIGHT.rim.dark), and as npc.js set it otherwise
-  const darkOf = new Set();
-  function darken(h, band, on) { const D = WLIGHT.rim.dark, a = h.actor, g = a?.body?.material?.userData?.glow, deep = a?.spec?.deep;
-    if (!D || !g || !deep || (h.grade?.look ?? a.spec.id) !== D.look) return; const base = deep[band] ?? 1, want = base * (on ? D.bands[band] ?? 1 : 1);
-    if (g.value !== want) g.value = want; if (on) darkOf.add(h); }
-  const undark = () => { const band = game.world?.()?.index; for (const h of darkOf) darken(h, band, false); darkOf.clear(); };
+  // the dark grade's value under the light (WLIGHT.rim.dark): its materials' own uWlValue, 1 everywhere else (and on every other band)
+  function darken(h, band) { const D = WLIGHT.rim.dark, a = h.actor; if (!D || (h.grade?.look ?? a?.spec?.id) !== D.look) return; const v = D.bands[band] ?? 1;
+    a?.object?.traverse?.((x) => { const ms = x.material; if (ms) for (const m of Array.isArray(ms) ? ms : [ms]) { m.userData.waterLightValue = v; if (m.__wlSaved) m.__wlSaved.value.value = v; } }); }
   const share = (m, k) => { m.userData.waterLightRim = k; if (m.__wlSaved) m.__wlSaved.own.value.z = k; }; // (a rim share: the fish's and the hunters')
   const lamps = createLamps(game);
   function frame(camera) {
@@ -353,7 +353,7 @@ export function createWaterLight(scene, store, game = {}) {
     else U.uWlRiftB.value.w = 0;
   }
   function set(k, v) {
-    if (k === 'on') { v = !!v; if (v === state.on) return; state.on = v; state.gen++; if (!v) undark(); else markIn = 0; }
+    if (k === 'on') { v = !!v; if (v === state.on) return; state.on = v; state.gen++; if (v) markIn = 0; }
     else if (k in state) state[k] = num(v);
     keep();
   }
