@@ -36,7 +36,7 @@ if (seedList || pairList) {
   if (beside) panels.push(await survey(beside));
   panels.push(await survey(ref));
 }
-const sheet = { compact, cols: colsArg ? +colsArg : seedList ? (bandList || '0,1,2,3,4').split(',').length : panels.length, title: sheetTitle, sub: sheetSub };
+const sheet = { grid: !!(seedList || pairList), compact, cols: colsArg ? +colsArg : seedList ? (bandList || '0,1,2,3,4').split(',').length : panels.length, title: sheetTitle, sub: sheetSub };
 
 // ---- the drawing, done in the page on one canvas
 function draw({ panels, scale, sheet = {} }) {
@@ -81,9 +81,12 @@ function draw({ panels, scale, sheet = {} }) {
     if (p.rowHead) { g.fillStyle = '#ecebe6'; g.fillRect(PAD - 8, p.gy + 4, gridW + 16, ROWH - 6); text(p.rowHead, PAD, p.gy + 4 + (ROWH - 6) / 2, { size: 14, weight: 700 }); }
     const S = p.size, px = S * scale, oy = top + HEAD + (tall - px), X = (x) => ox + x * scale, Y = (z) => oy + (S - z) * scale; // z up the page, so the plan is as seen from above with x to the right
     const hs = compact ? 0.82 : 1; text(p.title, ox, top + 22 * hs, { size: 15 * hs, weight: 600 });
-    if (compact) { text(`${S} m across · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, top + 33, { size: 10.5, color: INK2 }); text(`${p.swarms.length} swarms, ${p.count.fish} fish${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.rides.length} rides` : ''}`, ox, top + 46, { size: 10.5, color: INK2 }); } else {
+    if (compact) { text(`${S} m across · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, top + 33, { size: 10.5, color: INK2 }); text(`${p.swarms.length} swarms, ${p.count.fish} fish${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.rides.length} ride${p.currents.rides.length === 1 ? '' : 's'}` : ''}`, ox, top + 46, { size: 10.5, color: INK2 }); } else {
+    if (sheet.grid) { // a sheet's plans are narrower: the same, in fewer words
+      text(`${S} m across${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.zones.n} zones, ${p.currents.rides.length} ride${p.currents.rides.length === 1 ? '' : 's'}, strong water wants ${p.currents.wants}` : ''}`, ox, top + 40, { size: 12, color: INK2 });
+      text(`${p.count.pieces.toLocaleString('en')} pieces · ${p.swarms.length} swarms, ${p.count.fish} fish · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, top + 55, { size: 11.5, color: INK2 }); } else {
     text(`${S} m across · ${p.from}${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.zones.n} zones, ${p.currents.rides.length} ride${p.currents.rides.length === 1 ? '' : 's'}, the strong water wants ${p.currents.wants} segments` : ''}`, ox, top + 40 * hs, { size: 12 * hs, color: INK2 });
-    text(`${p.count.pieces.toLocaleString('en')} pieces · ${p.count.perKm2} of natural dressing to 1000 m² · ${p.swarms.length} swarms, ${p.count.fish} fish · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, top + 55 * hs, { size: 11.5 * hs, color: INK2 }); }
+    text(`${p.count.pieces.toLocaleString('en')} pieces · ${p.count.perKm2} of natural dressing to 1000 m² · ${p.swarms.length} swarms, ${p.count.fish} fish · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, top + 55 * hs, { size: 11.5 * hs, color: INK2 }); } }
     (p.notes || []).forEach((line, k) => text(line, ox, top + (compact ? 58 : 74) + k * (compact ? 13 : 14.5), { size: compact ? 10.5 : 11.5, color: k ? INK2 : '#7a3fb0', weight: k ? 400 : 600 }));
     g.save(); g.beginPath(); g.rect(ox, oy, px, px); g.clip(); g.fillStyle = SEA; g.fillRect(ox, oy, px, px);
     // everything is drawn on all nine copies of the square and cut to the one, so that what lies across the seam shows where it comes round
@@ -159,15 +162,16 @@ function draw({ panels, scale, sheet = {} }) {
         if (box[0] < ox + 3 || box[2] > ox + px - 3 || box[1] < oy + 3 || box[3] > oy + px - 3) continue;
         if (taken.some(hits) || (shy && !o.onPlace && soft.some(hits))) continue;
         taken.push(box); text(s, cx + dx, cy + dy, { size, weight: o.weight || 500, color: o.color || INK, align, halo: true }); return true; }
+      if (o.must) { const x0 = Math.min(Math.max(cx - w / 2, ox + 4), ox + px - w - 4), y0 = Math.min(Math.max(cy, oy + h), oy + px - h); taken.push([x0 - 2, y0 - h / 2, x0 + w + 2, y0 + h / 2]); text(s, x0, y0, { size, weight: o.weight || 500, color: o.color || INK, align: 'left', halo: true }); return true; } // a name the plan must carry: on its place, if nowhere round it is clear
       return false; };
     label('Start' + (p.nest ? ' and nest' : ''), sx, sz, 11, { weight: 600, size: 12.5 });
     if (p.goal[2] === 'rift') label('Rift', p.goal[0], p.goal[1], 16 * scale * 0.5, { weight: 600, size: 12.5, onPlace: true }); else label('Palace gate', p.goal[0], p.goal[1], 8, { weight: 600, size: 12.5, onPlace: true });
-    if (p.keeper && p.keeper.walks) label('Keeper’s ground', p.keeper.x, p.keeper.z, p.keeper.r * scale, {});
+    if (p.keeper && p.keeper.walks) label('Keeper’s ground', p.keeper.x, p.keeper.z, p.keeper.r * scale, { must: true });
     if (p.nurse) label('Nursery jar', p.nurse.jar[0], p.nurse.jar[1], 8, { weight: 600, size: 12.5, color: '#0a7d8c' });
     if (p.mural) label('Mural', p.mural[0], p.mural[1], 9, {});
     if (p.garden) { label('Octopus’s garden', p.garden.x, p.garden.z, p.garden.R * scale, { weight: 600, size: 12.5, color: '#2f8f5b' }); if (!compact) for (const [d, ks] of p.garden.rings) label(`${d} m: ${ks.join(', ')}`, p.garden.x, p.garden.z - p.garden.R - d, 3, { size: 10, color: '#2f8f5b' }); }
     if (p.bloom) label('Bloom water', p.bloom.x, p.bloom.z, p.bloom.R * scale, { weight: 600, size: 12.5 });
-    if (p.landmark) label(p.landmark.name, p.landmark.x, p.landmark.z, Math.max(...p.landmark.ground.map((q) => Math.hypot(q[0] - p.landmark.x, q[1] - p.landmark.z) + q[2])) * scale, { weight: 700, size: 13.5, color: '#7a3fb0' });
+    if (p.landmark) label(p.landmark.name, p.landmark.x, p.landmark.z, Math.max(...p.landmark.ground.map((q) => Math.hypot(q[0] - p.landmark.x, q[1] - p.landmark.z) + q[2])) * scale, { weight: 700, size: 13.5, color: '#7a3fb0', must: true });
     if (p.quiet) { label('Sand flat', p.quiet.sand[0], p.quiet.sand[1], p.quiet.sand.R * scale, { weight: 600, size: 12.5 }); label('Reef head', p.quiet.reef[0], p.quiet.reef[1], p.quiet.reef.R * scale, { weight: 600, size: 12.5 });
       label('Kelp forest', p.quiet.kelp.mid[0], p.quiet.kelp.mid[1], p.quiet.kelp.R * scale * 0.6, { weight: 600, size: 12.5 }); }
     if (!compact) for (const q of p.puzzles) label(q.kind[0].toUpperCase() + q.kind.slice(1), q.x, q.z, 7, {});
@@ -184,7 +188,7 @@ function draw({ panels, scale, sheet = {} }) {
   // ---- the legend, once, in the order the plan is read: the ground, what is built, what is there to be found and done, what is there to eat
   let legendEnd = 0;
   { const x = PAD + gridW + GAP, row = compact ? 21 : 23; let y = TOP + 8; const p = panels[panels.length - 1], any = (k) => panels.some((q) => (Array.isArray(q[k]) ? q[k].length : q[k]));
-    const head = (s) => { y += 8; text(s, x, y, { size: 11, weight: 600, color: INK2 }); y += row; }, item = (glyph, s, note) => { glyph(x + 14, y); text(s, x + 36, y, { size: 12 }); if (note) { y += 15; text(note, x + 36, y, { size: 10.5, color: MUTED }); } y += row; };
+    const head = (s) => { y += 8; text(s, x, y, { size: 11, weight: 600, color: INK2 }); y += row; }, item = (glyph, s, note) => { glyph(x + 14, y); text(s, x + 36, y, { size: 12 }); if (note) { g.font = `400 10.5px ${FONT}`; const words = note.split(' '), lines = ['']; for (const wd of words) { const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${wd}` : wd; if (g.measureText(t).width > LEGEND - 50 && lines[lines.length - 1]) lines.push(wd); else lines[lines.length - 1] = t; } for (const l of lines) { y += 14; text(l, x + 36, y, { size: 10.5, color: MUTED }); } } y += row; };
     head('THE GROUND');
     item((cx, cy) => { g.strokeStyle = INK; g.lineWidth = 1.6; g.strokeRect(cx - 9, cy - 7, 18, 14); }, 'Edge of the square', 'the band comes round again beyond it');
     item((cx, cy) => mark.start(cx, cy), p.nest ? 'Start, with the nest beside it' : 'Start');
