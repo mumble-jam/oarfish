@@ -795,6 +795,7 @@ float seaLight(vec2 p, float t) {
     if (cx === tcx && cz === tcz) return;
     tcx = cx; tcz = cz;
     const col = new THREE.Color(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
+    const bold = shape && shape.plan.style === 'bold' && shape.plan.faces ? { wind: shape.plan.wind, ...shape.plan.faces } : null;
     let o = 0;
     // one triangle, its corners given in steps of `step` metres: whole cells, or the small ones
     const tri = (ax, az, bx, bz, qx, qz, salt, step = CELL, Y = vertexY) => {
@@ -806,6 +807,10 @@ float seaLight(vec2 p, float t) {
       const h = hash2(ax + bx + qx, az + bz + qz, salt);
       if (meadow(mx, mz) > 0.55) col.copy(grassA).lerp(grassB, h);
       else col.copy(sandA).lerp(sandB, h).lerp(sandHi, clamp((my + 1) / 4, 0, 1) * 0.5);
+      // (bed.js, the bold bed only) the two faces of a dune told apart: a face turned down-current (a lee, a slip face, where the finer sand lies in the
+      // shade of the crest) darker, a face turned up into the water (a windward back, scoured) lighter, by how far it is turned; the rest as it was.
+      // The flat and the gentle beds are drawn as they were.
+      if (bold && n.y > 0.5) { const f = n.x * bold.wind[0] + n.z * bold.wind[1]; col.multiplyScalar(clamp(1 - bold.lee * f, bold.dark, bold.light)); }
       if (flat) { const d = Math.hypot(wrapD(mx - flat.x), wrapD(mz - flat.z)); if (d < flat.R + 3) col.lerp(paleA, smooth(clamp((flat.R + 3 - d) / 4.5, 0, 1))).lerp(paleB, h * 0.5 * smooth(clamp((flat.R + 3 - d) / 4.5, 0, 1))); } // the sand flat: paler, finer sand
       if (rift) {
         const q = riftIn(mx, mz);
@@ -1571,11 +1576,11 @@ float seaLight(vec2 p, float t) {
     yield;
     const plan = BED.load[floor] || (yield* planSteps({ floor, seed, size: T, cell: CELL, spawn: SPAWN, goal, sites: here, levels, rift: rift && { x: rift.x, z: rift.z, nx: rift.nx, nz: rift.nz, half: rift.half, wide: rift.wide }, pieces: feet.filter((p) => riftIn(p.x, p.z) < -12).map(({ list, x, z, r, foot, top, kind }) => ({ list, x, z, r, foot, top, kind })), standing: feet.filter((p) => p.kind !== 'loose').map(({ x, z, r }) => ({ x, z, r })), tall, lying, // (by the rift nothing is shaped: what stands there only goes down with the fall)
       rocks: bigRocks.map((k) => ({ x: k.x, z: k.z, r: (k.s.x + k.s.z) * 0.25 })) }));
-    const made = yield* gridSteps(plan, { riftIn });
+    const made = yield* gridSteps(plan, { riftIn, base: (x, z) => heightOf(x, z, bed, riftY0) }); // (base: the bed as meant at a corner, for the bold bed's slope limit)
     // what is set down again: by how much the bed as drawn moved under it
     const loose = feet.filter((p) => p.kind === 'loose').map((p) => { const rr0 = p.list === 'rubbles' ? p.it.s.y * 0.45 : 0; return [p.it, rr0, drawnY(p.x, p.z, rr0)]; });
     const spots = discSpots.filter((d) => typeof d.y === 'number').map((d) => [d, drawnY(d.x, d.z)]), frags = fragments.map((f) => [f, drawnY(f.x, f.z)]), swarms = schools.filter((sc) => typeof sc.hy === 'number').map((sc) => [sc, height(sc.hx, sc.hz)]);
-    shape = { plan, grid: made.total, lift: made.lift, form: made.form, N: NCELL, cell: CELL, loaded: plan === BED.load[floor] }; cornerY.fill(NaN); smallY.fill(NaN);
+    shape = { plan, grid: made.total, lift: made.lift, form: made.form, pads: made.pads, N: NCELL, cell: CELL, loaded: plan === BED.load[floor] }; cornerY.fill(NaN); smallY.fill(NaN);
     // what stands goes down with the shelf's fall (A), by the table under its own foot (level over every built place, so a ruin goes down whole)
     const liftAt = (x, z) => gridAt(made.lift, NCELL, CELL, x, z), up = (o) => { o.y += liftAt(o.x, o.z); };
     const looseSet = new Set(loose.map(([it]) => it)); yield;

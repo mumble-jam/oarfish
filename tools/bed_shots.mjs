@@ -1,9 +1,11 @@
-// The bed's shape (game/bed.js, "Bed 1"): stills of the same spots and cameras on the flat bed and on the dunes, for the sheet.
-//   node tools/bed_shots.mjs [--out out/bed]       (under the lock, as every browser run; CHROME=/usr/bin/google-chrome here)
-//   python3 tools/bed_sheet.py <out.jpg> [dir]     the sheet: each view flat (left) beside dunes (right)
-// World 4242. The spots are chosen on the dunes (an open stretch where the dunes stand highest, a ruin where its columns stand thickest, a lone
-// column with its scour pit, a fallen column half buried, the fall toward the rift, the nursery's way, the Keeper's basin, one open view on bands
-// 2, 4 and 5) and the same spots and cameras are shot again on the flat bed. One pair with the water light on (its caustics over the dunes).
+// The bed's shape (game/bed.js): stills of the same spots and cameras on the three beds (bold, gentle, flat: the Workbench's "Bed: bold / gentle /
+// flat"), for the sheet.
+//   node tools/bed_shots.mjs [--out out/bed] [--styles bold,gentle,flat]   (under the lock, as every browser run; CHROME=/usr/bin/google-chrome here)
+//   python3 tools/bed_sheet.py <out.jpg> [dir]     the sheet: each view flat, gentle and bold side by side
+// World 4242. The spots are chosen on the bold bed (an open stretch where the dunes stand highest, two low views across open ground with the
+// horizon in them, a ruin where its columns stand thickest, a lone column with its scour bowl, a fallen column half buried (the camera's line
+// clear of every solid), the fall toward the rift, the nursery's way, one open view on bands 2, 4 and 5) and the same spots and cameras are shot
+// again on the gentle and the flat bed; band 1's open stretch in both cameras, and once with the water light on (its caustics over the dunes).
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 const argv = process.argv.slice(2), OUT = (() => { const i = argv.indexOf('--out'); return i < 0 ? 'out/bed' : argv[i + 1]; })();
@@ -49,40 +51,47 @@ const ev = (page, fn, arg) => page.evaluate(fn, arg);
 const frame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 async function shoot(page, name, v, style) { await ev(page, (v) => window.T.view(v), v); await ev(page, () => { document.getElementById('card')?.classList.remove('on'); document.getElementById('toast')?.classList.remove('on'); window.__game.sim(0.02, window.T.none()); window.__game.snap(); }); await frame(page); await frame(page); await sleep(150);
   await page.screenshot({ path: path.join(OUT, `${name}-${style}.png`) }); }
-// where to look, worked out on the dunes (the same numbers are used on the flat bed)
+// where to look, worked out on the bold bed (the same numbers are used on the others)
 const spots = (page, band) => ev(page, (band) => { const g = window.__game, w = g.world, P = w.bed.plan, s = w.spawn, wr = w.wrap, solids = w.solids.filter((c) => !c.off), H = (x, z) => w.height(x, z);
   const clear = (x, z, r) => solids.every((c) => Math.hypot(wr(c.x - x), wr(c.z - z)) > r + (c.r || 0)) && w.sites.every((t) => Math.hypot(wr(t[0] - x), wr(t[1] - z)) > t[2] + 4) && (!w.rift || w.rift.in(x, z) < -20);
+  // the camera's line from a point back along a heading clear of every solid (so the camera is never inside a column)
+  const lineClear = (x, z, yaw, back = 13) => { for (let d = 1; d <= back; d += 1) { const px = x - Math.sin(yaw) * d, pz = z - Math.cos(yaw) * d; if (solids.some((c) => Math.hypot(wr(c.x - px), wr(c.z - pz)) < (c.r || 0) + 1.2 && (c.top === undefined || c.top > H(px, pz) + 0.8))) return false; } return true; };
   let open = null; for (let x = 3; x < w.size; x += 6) for (let z = 3; z < w.size; z += 6) { if (!clear(x, z, 12)) continue; let lo = 1e9, hi = -1e9; for (let a = -10; a <= 10; a += 2.5) for (let b = -10; b <= 10; b += 2.5) { const h = H(x + a, z + b); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (!open || hi - lo > open.relief) open = { x, z, relief: hi - lo }; }
-  const out = {};
-  if (open) { const [wx, wz] = P.wind, yaw = Math.atan2(-wz, -wx) + 0.4, fx = open.x - Math.sin(yaw) * 8, fz = open.z - Math.cos(yaw) * 8; // looking up-current, the steep faces toward us
+  const out = {}, [wx, wz] = P.wind;
+  if (open) { const yaw = Math.atan2(-wx, -wz) + 0.4, fx = open.x - Math.sin(yaw) * 8, fz = open.z - Math.cos(yaw) * 8; // looking up-current, the steep faces toward us
     out.open = { x: fx, y: H(fx, fz) + 2.4, z: fz, yaw, pitch: 0.08, zoom: 1.5 }; out.plate = { mode: 'point', x: open.x, y: H(open.x, open.z) + 3.2, z: open.z, yaw, zoom: 1.3 }; }
+  // two low views over the widest open ground, the camera nearly level so that the horizon shows the crests: one down-current (the backs, then the
+  // lee faces dropping away), one across the wind (the dunes side on: a long back and a steep lee in each silhouette)
+  let wide = null; for (let x = 3; x < w.size; x += 6) for (let z = 3; z < w.size; z += 6) { if (!clear(x, z, 4)) continue; let n = 0; for (let d = 6; d <= 36; d += 6) for (const a of [0, 1.57, 3.14, 4.71]) { const px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; if (clear(px, pz, 2)) n++; } if (!wide || n > wide.n) wide = { x, z, n }; }
+  if (wide) { const down = Math.atan2(wx, wz), across = down + Math.PI / 2;
+    out.horizon1 = { x: wide.x, y: H(wide.x, wide.z) + 2.0, z: wide.z, yaw: down, pitch: -0.02, zoom: 1.25 };
+    out.horizon2 = { x: wide.x, y: H(wide.x, wide.z) + 2.0, z: wide.z, yaw: across, pitch: -0.02, zoom: 1.25 }; }
   if (band !== 0) return out;
   // a ruin where its columns stand thickest
   const cols = w.discSpots.filter((q) => q.k === 'column'); let R = null; for (const a of cols) { const n = cols.filter((b) => Math.hypot(wr(a.x - b.x), wr(a.z - b.z)) < 10).length; if (!R || n > R.n) R = { x: a.x, z: a.z, n }; }
-  if (R) { const [wx, wz] = P.wind, yaw = Math.atan2(wx, wz) + 0.9, fx = R.x - Math.sin(yaw) * 11, fz = R.z - Math.cos(yaw) * 11; out.ruin = { x: fx, y: H(fx, fz) + 3.2, z: fz, yaw, pitch: 0.3, zoom: 1.2 }; }
-  // a lone column with its pit, drift and hollow (a column of the colonnade, if one stands)
+  if (R) { const yaw = Math.atan2(wx, wz) + 0.9, fx = R.x - Math.sin(yaw) * 11, fz = R.z - Math.cos(yaw) * 11; out.ruin = { x: fx, y: H(fx, fz) + 3.2, z: fz, yaw, pitch: 0.3, zoom: 1.2 }; }
+  // a lone column with its bowl, drift and hollow
   const pits = P.features.filter((f) => f.k === 'pit' && f.r < 1.2 && P.features.filter((o) => o.k === 'pit' && Math.hypot(wr(o.x - f.x), wr(o.z - f.z)) < 9).length === 1 && P.level.every(([x, z, r]) => Math.hypot(wr(x - f.x), wr(z - f.z)) > r + 8));
-  const pc = pits[0]; if (pc) { const yaw = Math.atan2(P.wind[0], P.wind[1]) + 1.4, fx = pc.x - Math.sin(yaw) * 7, fz = pc.z - Math.cos(yaw) * 7; out.foot = { x: fx, y: H(fx, fz) + 2.2, z: fz, yaw, pitch: 0.42, zoom: 0.8 }; }
-  // a fallen column half buried
+  const pc = pits[0]; if (pc) { const yaw = Math.atan2(wx, wz) + 1.4, fx = pc.x - Math.sin(yaw) * 7, fz = pc.z - Math.cos(yaw) * 7; out.foot = { x: fx, y: H(fx, fz) + 2.2, z: fz, yaw, pitch: 0.42, zoom: 0.8 }; }
+  // a fallen column half buried: the fish 6 m off it, turned so that the camera's line behind it is clear of every column (the first sheet's camera stood inside one)
   const md = P.features.find((f) => f.k === 'mound' && f.r > 0.6 && P.level.every(([x, z, r]) => Math.hypot(wr(x - f.x), wr(z - f.z)) > r + 4)) || P.features.find((f) => f.k === 'mound');
-  if (md) { const yaw = 0.7, fx = md.x - Math.sin(yaw) * 6, fz = md.z - Math.cos(yaw) * 6; out.buried = { x: fx, y: H(fx, fz) + 1.8, z: fz, yaw, pitch: 0.35, zoom: 0.8 }; }
+  if (md) { let best = null; for (let k = 0; k < 24; k++) { const yaw = 0.7 + (k * Math.PI * 2) / 24, fx = md.x - Math.sin(yaw) * 6, fz = md.z - Math.cos(yaw) * 6; if (lineClear(fx, fz, yaw, 14)) { best = { yaw, fx, fz }; break; } }
+    if (best) out.buried = { x: best.fx, y: H(best.fx, best.fz) + 1.8, z: best.fz, yaw: best.yaw, pitch: 0.35, zoom: 0.8 }; }
   // the fall toward the rift: from 55 m out on the way from the start, looking at the rift, low
-  if (w.rift) { const r = w.rift, dx = wr(r.x - s.x), dz = wr(r.z - s.z), L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, fx = r.x - ux * 55, fz = r.z - uz * 55, yaw = Math.atan2(ux, uz) + 0.25; out.rift = { x: fx, y: H(fx, fz) + 2.0, z: fz, yaw, pitch: 0.03, zoom: 1.7 }; }
+  if (w.rift) { const r = w.rift, dx = wr(r.x - s.x), dz = wr(r.z - s.z), L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, fx = r.x - ux * 55, fz = r.z - uz * 55, yaw = Math.atan2(ux, uz) + 0.25; out.rift = { x: fx, y: H(fx, fz) + 2.0, z: fz, yaw, pitch: 0.03, zoom: 1.7 };
+    const fx2 = r.x - ux * 50 + uz * 14, fz2 = r.z - uz * 50 - ux * 14; out.rift2 = { mode: 'point', x: fx2, y: H(fx2, fz2) + 3, z: fz2, yaw: Math.atan2(ux, uz) - 0.3, zoom: 1.6 }; } // (and from the plate, 50 m out)
   return out; }, band);
+const STYLES = ['bold', 'gentle', 'flat'];
 async function run(style, plans, page) { const want = plans || {};
-  for (const band of [0, 1, 3, 4]) { await ev(page, (b) => window.T.fresh(b), band); const sp = plans ? plans[band] : await spots(page, band); want[band] = sp;
+  for (const band of [0, 1, 2, 3, 4]) { await ev(page, (b) => window.T.fresh(b), band); const sp = plans ? plans[band] : await spots(page, band); want[band] = sp;
     for (const [k, v] of Object.entries(sp)) await shoot(page, `b${band + 1}-${k}`, v, style);
-    if (band === 0 && sp.open) { await ev(page, () => window.__game.wlight.set('on', true)); await shoot(page, 'b1-light', { ...sp.open, pitch: 0.35, zoom: 1.2 }, style); await ev(page, () => window.__game.wlight.set('on', false)); } }
-  // band 3: the Keeper's basin
-  await ev(page, () => window.T.fresh(2));
-  { const b = await ev(page, () => { const g = window.__game, B = g.basin; return B && { x: B.plan.x, z: B.plan.z, cx: B.columns[0].x, cz: B.columns[0].z }; });
-    if (b) { const a = Math.atan2(b.cx - b.x, b.cz - b.z) + 0.5, fx = b.cx + Math.sin(a) * 9, fz = b.cz + Math.cos(a) * 9, yaw = Math.atan2(b.x - fx, b.z - fz); const y = await ev(page, ({ x, z }) => window.__game.world.height(x, z), { x: fx, z: fz });
-      const v = want.basin || { x: fx, y: y + 4.5, z: fz, yaw, pitch: 0.42, zoom: 1.2 }; want.basin = v; await shoot(page, 'b3-basin', v, style); } }
+    if (band === 0 && sp.open) { await ev(page, () => window.__game.wlight.set('on', true)); await shoot(page, 'b1-light', { ...sp.open, pitch: 0.35, zoom: 1.2 }, style); if (sp.horizon2) await shoot(page, 'b1-lighth', sp.horizon2, style); await ev(page, () => window.__game.wlight.set('on', false)); } }
   return want; }
-const dunesPage = await open('dunes'); const plans = await run('dunes', null, dunesPage); await dunesPage.close();
-const flatPage = await open('flat'); await run('flat', plans, flatPage); await flatPage.close();
-// the nursery's paved way, both beds
-for (const style of ['dunes', 'flat']) { const page = await open(style, true); await ev(page, () => window.T.fresh(0, true));
+const firstPage = await open('bold'); const plans = await run('bold', null, firstPage); await firstPage.close();
+const ONLY = (() => { const i = argv.indexOf('--styles'); return i < 0 ? STYLES : argv[i + 1].split(','); })(); // (--styles bold: shoot only those again, the others' stills kept)
+for (const style of ['gentle', 'flat'].filter((k) => ONLY.includes(k))) { const page = await open(style); await run(style, plans, page); await page.close(); }
+// the nursery's paved way, every bed
+for (const style of STYLES.filter((k) => ONLY.includes(k))) { const page = await open(style, true); await ev(page, () => window.T.fresh(0, true));
   const v = await ev(page, () => { const g = window.__game, n = g.world.nursery, h = n.hoops[0], s = g.world.spawn, yaw = Math.atan2(h.x - s.x, h.z - s.z), fx = s.x - Math.sin(yaw) * 3, fz = s.z - Math.cos(yaw) * 3; return { x: fx, y: g.world.height(fx, fz) + 2.6, z: fz, yaw, pitch: 0.2, zoom: 1.4 }; });
   await shoot(page, 'b1-nursery', plans.nursery || (plans.nursery = v), style); await page.close(); }
 fs.writeFileSync(path.join(OUT, 'spots.json'), JSON.stringify(plans, null, 1));

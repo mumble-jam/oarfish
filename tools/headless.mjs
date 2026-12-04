@@ -33,7 +33,8 @@ export async function load({ ref = null } = {}) {
   const mod = (file) => import(pathToFileURL(path.join(dir, file)).href);
   const THREE = await import('three'), W = await mod('world.js');
   // OARFISH_BED=flat lays every band on the bed as it was before bed.js (dunes: the shaped bed, as shipped); a copy without bed.js ignores it
-  if (process.env.OARFISH_BED && fs.existsSync(path.join(dir, 'bed.js'))) (await mod('bed.js')).BED.on = process.env.OARFISH_BED !== 'flat';
+  // (OARFISH_BED=bold|gentle|flat since the job "dome": bold is the default; 'dunes' reads as bold; a copy from before the three-state switch takes flat or not)
+  if (process.env.OARFISH_BED && fs.existsSync(path.join(dir, 'bed.js'))) { const Bd = (await mod('bed.js')).BED, v = process.env.OARFISH_BED; if ('style' in Bd) Bd.style = ['bold', 'gentle', 'flat'].includes(v) ? v : 'bold'; else Bd.on = v !== 'flat'; }
   function build(seed, band, opts = {}) {
     const scene = new THREE.Scene(), world = W.createWorld(scene, { seed, floor: band, nest: null, ...opts });
     const size = world.size ?? W.T, spawn = world.spawn ?? W.SPAWN, wrap = world.wrap ?? W.wrapD;
