@@ -34,13 +34,14 @@ export async function monumentsChecks(ev, check, only = null) {
       s.filter((r) => r.kind).every((r) => r.ok) && s.filter((r) => 'none' in r).every((r) => r.none), JSON.stringify(s.filter((r) => !r.ok && !r.none)));
   }
   if (want('solid')) {
-    s = await ev(({ setup }) => { const g = window.__game, out = {}, V = g.THREE.Vector3; eval(setup);
+    s = await ev(async ({ setup }) => { const g = window.__game, out = {}, V = g.THREE.Vector3, TK = (await import('/game/landmarks.js')).LANDMARKS.temple.K; eval(setup); // (TK: the temple's numbers; it was grown in Dec)
       for (const [band, kind] of [[0, 'temple'], [1, 'ancestor'], [3, 'colonnade']]) { const L = eval(setup)(band), W = g.world, r = { solids: 0, held: 0 };
         for (const c of L.made.solids) { const p = new V(c.x + 0.05, c.top !== undefined ? Math.min(c.top - 0.6, W.height(c.x, c.z) + 2) : c.y, c.z); if ((c.top !== undefined && c.top - W.height(c.x, c.z) < 1) || c.r >= 3) continue; /* (the podium's steps and the dais: below) */ r.solids++; const p0 = p.clone(); W.pushOut(p, 0.42); if (p.distanceTo(p0) > 0.3) r.held++; else (r.not ||= []).push([c.r, c.top ?? null, c.y ?? null, +p.distanceTo(p0).toFixed(2)]); }
         if (kind === 'temple') { const K = L, a = L.yaw + 1.4; // the ring wall, the dome and a seat, at an azimuth away from the break
           const at = (rr, y) => new V(L.x + Math.sin(a) * rr, y, L.z + Math.cos(a) * rr), push = (p) => { const p0 = p.clone(); W.pushOut(p, 0.42); return +p.distanceTo(p0).toFixed(2); };
-          r.wall = push(at(12.6, (L.baseY + L.floorY + 6.5) / 2 + 1.2)); r.dome = push(at(12.62, L.baseY + 1.0)); r.seat = push(at(8.9, L.floorY + 1.0)); r.under = push(at(9, L.floorY + 4.5)); r.podium = push(at(14, L.floorY - 0.6)); r.dais = push(new V(L.x + 1, L.floorY + 0.3, L.z)); void K;
-          const b = L.breach, hb = new V(L.x + b.nx * 12.6, b.y + 1.3, L.z + b.nz * 12.6); r.breach = push(hb); }
+          const k = TK.ring / 12.6, D = TK.dome, top = Math.max(...TK.tiers.map((t) => t[2])); // (k: how much the temple was grown)
+          r.wall = push(at(TK.ring, L.bandY + TK.band / 2)); r.dome = push(at(D.r - D.thick / 2, L.baseY + 1.0)); r.seat = push(at(8.9 * k, L.floorY + 1.0)); r.under = push(at(9 * k, L.floorY + top + 2.5)); r.podium = push(at(TK.podium[0][0] - 1.2, L.floorY - 0.6)); r.dais = push(new V(L.x + 1, L.floorY + 0.3, L.z)); void K;
+          const b = L.breach, hb = new V(L.x + b.nx * TK.ring, b.y + 1.3, L.z + b.nz * TK.ring); r.breach = push(hb); }
         out[kind] = r; } return out; }, { setup });
     check('the landmarks are solid: a head put in any of their columns, the tower, the coil, the lintels and beams, the podium, its steps and the dais is pushed out; the temple\'s ring wall, its dome and its seats hold the head out, and the water under the dome and in the break does not',
       ['temple', 'ancestor', 'colonnade'].every((k) => s[k].solids > 10 && s[k].held === s[k].solids) && s.temple.wall > 0.3 && s.temple.dome > 0.3 && s.temple.seat > 0.3 && s.temple.under === 0 && s.temple.breach === 0 && s.temple.podium > 0.3 && s.temple.dais > 0.3, JSON.stringify(s));
@@ -67,11 +68,12 @@ export async function monumentsChecks(ev, check, only = null) {
       s.reached === s.of && s.clip === 0 && s.taken && s.shellAtHeart < 3.5, JSON.stringify({ ...s, path: undefined }));
   }
   if (want('temple')) {
-    s = await ev(({ setup, swim }) => { const g = window.__game; const L = eval(setup)(0), b = L.breach, pts = [], at = (r, y, a = null) => { const ax = a === null ? b.nx : Math.sin(a), az = a === null ? b.nz : Math.cos(a); return [L.x + ax * r, y, L.z + az * r]; };
+    s = await ev(async ({ setup, swim }) => { const g = window.__game, TK = (await import('/game/landmarks.js')).LANDMARKS.temple.K, k = TK.ring / 12.6, top = Math.max(...TK.tiers.map((t) => t[2])); // (k: how much the temple was grown, Dec)
+      const L = eval(setup)(0), b = L.breach, pts = [], at = (r, y, a = null) => { const ax = a === null ? b.nx : Math.sin(a), az = a === null ? b.nz : Math.cos(a); return [L.x + ax * r, y, L.z + az * r]; };
       const yIn = Math.min(b.y + 1.5, g.world.ceiling - 2.2);
-      for (const r of [22, 18, 15, 13.5, 12, 10, 7]) pts.push(at(r, yIn)); pts.push(at(3, L.floorY + 5.2)); // in through the break, over the seats, above the dais
-      const a = L.yaw + Math.PI + (Math.PI * 2 / 18) * 0.5; for (const r of [6, 9, 11.5, 12.6, 14, 17, 21]) pts.push(at(r, L.floorY + 3.6, a)); // out between two columns, over the seats
-      g.rig.reset(new g.THREE.Vector3(...at(26, yIn)), Math.atan2(-b.nx, -b.nz)); g.snap(); const r = eval(swim)(pts, 1.4, 120); r.yIn = +yIn.toFixed(1); r.breachY = +b.y.toFixed(1); r.floorY = +L.floorY.toFixed(1); return r; }, { setup, swim });
+      for (const r of [22, 18, 15, 13.5, 12, 10, 7]) pts.push(at(r * k, yIn)); pts.push(at(3 * k, L.floorY + 5.2 * Math.sqrt(k))); // in through the break, over the seats, above the dais
+      const a = L.yaw + Math.PI + (Math.PI * 2 / 18) * 0.5; for (const r of [6, 9, 11.5, 12.6, 14, 17, 21]) pts.push(at(r * k, L.floorY + top + 1.6, a)); // out between two columns, over the seats
+      g.rig.reset(new g.THREE.Vector3(...at(26 * k, yIn)), Math.atan2(-b.nx, -b.nz)); g.snap(); const r = eval(swim)(pts, 1.4, 160); r.yIn = +yIn.toFixed(1); r.breachY = +b.y.toFixed(1); r.floorY = +L.floorY.toFixed(1); return r; }, { setup, swim });
     check('a fish of 26 segments swims into the domed temple through the break in its dome, down over the seats to above the dais, and out between two of its columns: every point reached, nothing of the body in the stone',
       s.reached === s.of && s.clip === 0, JSON.stringify({ ...s, path: undefined }));
   }
@@ -85,8 +87,9 @@ export async function monumentsChecks(ev, check, only = null) {
       for (const [id, ps] of Object.entries(seen)) if (ps.length > 1 && ps.every((p) => p.distanceTo(ps[0]) < 0.01) && g.scene.getObjectByProperty("uuid", id)?.geometry?.type !== "PlaneGeometry") { /* (the band's sun shafts are flat quads standing all over it, the temple's was a shaft of its own) */ out.lit++; const o = g.scene.getObjectByProperty("uuid", id); (out.what ||= []).push([o?.name, o?.parent?.name, o?.geometry?.type, o?.geometry?.attributes?.position?.count, +Math.hypot(W.wrap(ps[0].x - L.x), W.wrap(ps[0].z - L.z)).toFixed(1), +ps[0].y.toFixed(1)]); } out.moving = Object.keys(seen).length - out.lit;
       // the break: the water in it holds nothing out (the dome is open there), at three heights through it
       const b = L.breach, push = (p) => { const p0 = p.clone(); W.pushOut(p, 0.42); return +p.distanceTo(p0).toFixed(2); };
-      out.breach = [0.6, 1.3, 2.2].map((h) => push(new V(L.x + b.nx * 12.6, b.y + h, L.z + b.nz * 12.6)));
-      out.dome = push(new V(L.x + Math.sin(L.yaw + 1.4) * 12.62, L.baseY + 1.0, L.z + Math.cos(L.yaw + 1.4) * 12.62)); // and the dome away from it still holds
+      const TK = (await import('/game/landmarks.js')).LANDMARKS.temple.K, rd = TK.dome.r - TK.dome.thick / 2; // (the temple's numbers: grown in Dec)
+      out.breach = [0.6, 1.3, 2.2].map((h) => push(new V(L.x + b.nx * TK.ring, b.y + h, L.z + b.nz * TK.ring)));
+      out.dome = push(new V(L.x + Math.sin(L.yaw + 1.4) * rd, L.baseY + 1.0, L.z + Math.cos(L.yaw + 1.4) * rd)); // and the dome away from it still holds
       return out; }, { setup });
     check('the temple\'s shaft of light is switched off: nothing of it made (no shaft on the landmark, no additive light standing within 20 m of the temple from 90 m out to its middle: the band\'s own sun shafts, which go with the camera or are flat quads standing all over the band, are not counted); the break in the dome is still open water (a way in) and the dome away from it still holds',
       s.flag === false && !s.info && s.lit === 0 && s.breach.every((m) => m === 0) && s.dome > 0.3, JSON.stringify(s));
@@ -94,8 +97,8 @@ export async function monumentsChecks(ev, check, only = null) {
   if (want('bench')) {
     s = await ev(() => { const g = window.__game, out = {}; g.startRun(4242); g.run.hush = 0; g.sim(0.05);
       for (const [id, band] of [['dev-lm-temple', 0], ['dev-lm-ancestor', 1], ['dev-lm-colonnade', 3]]) { const b = document.getElementById(id); window.__leaf?.show?.('work'); b.click(); g.sim(0.2);
-        const L = g.world.landmark; out[id] = { band: g.run.floor === band, d: L ? +Math.hypot(g.rig.pos.x - L.x, g.rig.pos.z - L.z).toFixed(1) : null, text: b.textContent }; } return out; });
+        const L = g.world.landmark; out[id] = { band: g.run.floor === band, d: L ? +Math.hypot(g.rig.pos.x - L.x, g.rig.pos.z - L.z).toFixed(1) : null, far: L ? (L.kind === 'temple' ? L.ring + 22 : 30) : 0, out: L && L.kind === 'temple' ? +(Math.hypot(g.rig.pos.x - L.x, g.rig.pos.z - L.z) - L.ring).toFixed(1) : null, text: b.textContent }; } return out; });
     check('the Workbench\'s three buttons (Go to the domed temple, the coiled ancestor, the spiral colonnade) take the fish to that landmark\'s band and put it before the way in',
-      Object.values(s).every((r) => r.band && r.d !== null && r.d < 30), JSON.stringify(s));
+      Object.values(s).every((r) => r.band && r.d !== null && r.d < r.far && (r.out === null || r.out > 10)), JSON.stringify(s)); // (the temple, grown in Dec: well outside its ring, 15 m, and before its break)
   }
 }

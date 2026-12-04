@@ -8,7 +8,7 @@ import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder } from './npc.js';
 import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap, START_LIFT } from './world.js';
 import { RIDE } from './ride.js';
-import { LANDMARKS } from './landmarks.js';
+import { LANDMARKS, roomPull } from './landmarks.js';
 import { createFoes, gradeOf, BITERS } from './foes.js';
 import { createMusic } from './music.js';
 import { createPad, BTN } from './pad.js';
@@ -2215,8 +2215,10 @@ export async function start(saved = {}) {
     mk('dev-lm-ancestor', 'Go to the coiled ancestor', () => { const L = there('ancestor'); if (!L) return 'No coiled ancestor in this band.'; const g = L.gap; put(g.x - g.tx * 12, g.y, g.z - g.tz * 12, Math.atan2(g.tx, g.tz)); });
     // 8 m before the colonnade's mouth, facing in along the corridor
     mk('dev-lm-colonnade', 'Go to the spiral colonnade', () => { const L = there('colonnade'); if (!L) return 'No spiral colonnade in this band.'; const m = L.mouth, x = m.x - m.dx * 8, z = m.z - m.dz * 8; put(x, world.height(x, z) + 2.4, z, Math.atan2(m.dx, m.dz)); });
-    // outside the break in the dome, level with its lowest part, facing the temple's middle
-    mk('dev-lm-temple', 'Go to the domed temple', () => { const L = there('temple'); if (!L) return 'No domed temple in this band.'; const b = L.breach, x = L.x + b.nx * 24, z = L.z + b.nz * 24; put(x, b.y + 1.6, z, Math.atan2(-b.nx, -b.nz)); });
+    // outside the break (since the temple grew, the bay it makes down to the floor), 15 m past the ring of columns, facing the temple's middle, at a
+    // height to swim straight in by
+    mk('dev-lm-temple', 'Go to the domed temple', () => { const L = there('temple'); if (!L) return 'No domed temple in this band.'; const b = L.breach, r = (L.ring || 12.6) + 15, x = L.x + b.nx * r, z = L.z + b.nz * r;
+      put(x, Math.min(Math.max(L.floorY + 5, world.height(x, z) + 3), world.ceiling - 2.2), z, Math.atan2(-b.nx, -b.nz)); });
     $('dev-msg').before(row);
   }
   { // ---- testing tools for the currents (currents.js; the trial on the 2nd band): the switch, and the fish put by a weak current, a strong one, the bonus spring
@@ -2623,6 +2625,11 @@ export async function start(saved = {}) {
     if (Math.abs(camera.fov - cam.fov) > 0.01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
     const d = cam.dist * cam.zoom * cam.fit * cam.k, cp = Math.cos(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     camPos.set(focus.x + sy * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + cy * cp * d);
+    // inside the domed temple, the camera stays inside with the fish (landmarks.js roomPull): it comes in along its line to the fish, quickly, and
+    // goes back out slowly, so nothing pops (the owner, 4 Dec: the temple was 'blocking camera most time you're in it')
+    const room = world.landmark?.kind === 'temple' ? roomPull(world.landmark, focus, camPos, world.wrap) : 1;
+    cam.room = dt ? damp(cam.room ?? 1, room, room < (cam.room ?? 1) ? 5 : 1.4, dt) : room;
+    if (cam.room < 0.999) camPos.lerpVectors(focus, camPos, cam.room);
     camPos.y = Math.max(camPos.y, world.height(camPos.x, camPos.z) + 1.2); // a low camera skims the seabed
     // ...and if a rise in the seabed still stands between it and the fish, it comes in to the last clear point
     let clear = 1;
@@ -3091,7 +3098,7 @@ export async function start(saved = {}) {
         if (sf) { at('meadow', sf.meadow, sf.meadow?.r); at('market', sf.tables?.[SANDFLAT.market.table], 5); for (const b of sf.burrows || []) at('burrows', b, 4); at('puffer', sf.puffer, 4); }
         if (rf) at('reefstation', rf.station, (rf.station?.r || 3) + 1);
         if (kw) { at('clearing', kw.clearing, kw.clearing?.r); at('nook', kw.nook, (kw.nook?.r || 2) + 1); } }
-      if (world.landmark) at(world.landmark.kind, world.landmark, 18);
+      if (world.landmark) at(world.landmark.kind, world.landmark, world.landmark.kind === 'temple' ? LANDMARKS.temple.K.podium[0][0] + 3 : 18); // (the temple, grown in Dec: its podium and 3 m, as 18 was before)
       if (garden?.plan) at('garden', garden.plan, (garden.plan.extent || 8) + 2);
       if (world.react?.mural) at('mural', world.react.mural, 8);
       if (bribe?.plan) at('stone', bribe.plan, 6);
