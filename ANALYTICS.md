@@ -47,7 +47,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `set.sound` | `on` / `off` (the sound switch) in use | list |
 | `set.contact` | contact shadows (the Workbench's switch) in use: `on` / `off` (since 4 Dec) | list |
 | `set.hint` | the Workbench's Hint look in use: `book` / `glass` (since 4 Dec) | list |
-| `set.marks` | the Workbench's Marked words in use: `on` / `off` (since 4 Dec) | list |
+| `set.marks` | the Workbench's Marked words in use: `quiet` / `full` / `off` (since the quiet look, 4 Dec; dives before it wrote `on`, which was the look now called `full`) | list |
 | `set.timer` | the Workbench's Card timer in use: `hidden` / `hairline` (since 4 Dec) | list |
 | `bands` | one entry for each band entered in this dive, in band order (below) | list, at most 5 |
 | `fights` | each keeper's fight (below) | list, at most 12 |

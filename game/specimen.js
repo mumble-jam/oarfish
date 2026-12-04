@@ -79,8 +79,9 @@ export function createSpecimen(stage) {
     const S = SHELLS[info.type]; if (!S) return '';
     const kick = info.picked ? 'picked' : info.price != null ? 'on the crabs’ table' : 'in his dish';
     let h = `<div class="hd">${engraving(info.type)}<div class="nm">${esc(S.name)}<small>${esc(kick)}</small></div>${info.price != null ? `<div class="pr"><b>${info.price}</b>discs</div>` : ''}</div><hr>`;
-    h += `<p><i>Worn.</i> ${mark(S.worn)}</p>`; // (its terms marked: keywords.js)
-    if (S.shed) h += `<p><i>Shed</i> with the segment it rides on, ${mark(S.shed)}</p>`;
+    const seen = new Set(); // (its terms marked, keywords.js: quietly, a term once on the label, its name never)
+    h += `<p><i>Worn.</i> ${mark(S.worn, { seen, label: S.name })}</p>`;
+    if (S.shed) h += `<p><i>Shed</i> with the segment it rides on, ${mark(S.shed, { seen, label: S.name })}</p>`;
     if (info.n) {
       h += `<div class="pl"><span>head</span>${ticks(info.n, info.at, info.picked ? info.from : null)}<span>tail</span></div>`;
       let w = info.picked && info.at !== info.from ? `To the ${placeWords(info.at)} (it lies ${placeWords(info.from)})` : cap(placeWords(info.at));

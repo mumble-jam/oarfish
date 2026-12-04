@@ -1343,7 +1343,7 @@ export async function start(saved = {}) {
   // a message on the card: its words (their terms marked, keywords.js), title, kicker and kind, and the sign at its head for the book look (hintlook.js)
   function showHint(m) {
     const el = $('toast'), kind = m.kind || 'note';
-    $('hint').innerHTML = mark(m.text); $('toast-title').textContent = m.title || ''; $('toast-kick').textContent = m.kick || '';
+    $('hint').innerHTML = mark(m.text, { once: true, label: `${m.title || ''} ${m.kick || ''}` }); $('toast-title').textContent = m.title || ''; $('toast-kick').textContent = m.kick || ''; // (quiet: one mark on the card, never a word its title says)
     el.className = `on ${kind}${m.title || m.kick ? '' : ' bare'}`; el.querySelector('.mark').innerHTML = cardSign(kind, kind === 'shell' ? shellTypeOf(m.title) : null);
     if (m.tone) el.style.setProperty('--tone', m.tone); else el.style.removeProperty('--tone');
   }
@@ -2138,7 +2138,7 @@ export async function start(saved = {}) {
       const kb2 = document.createElement('button'); kb2.type = 'button'; kb2.id = 'dev-marks'; const kbText = () => `Marked words: ${marks.name()}`; kb2.textContent = kbText(); hb.after(kb2);
       const ct = document.createElement('button'); ct.type = 'button'; ct.id = 'dev-cardtimer'; const ctText = () => `Card timer: ${cardTimer.name()}`; ct.textContent = ctText(); kb2.after(ct); // the old countdown hairline on timed cards, to compare (hintlook.js)
       ct.addEventListener('click', () => { cardTimer.next(); ct.textContent = ctText(); stir(); showDev(cardTimer.look === 'hairline' ? 'Timed message cards show the time they have left as a hairline along the foot, as before.' : 'Message cards show no countdown: they fade when their time is up.'); });
-      kb2.addEventListener('click', () => { marks.next(); kb2.textContent = kbText(); stir(); showDev(marks.on ? 'Dash, stamina, loops, bait, light, segments and hunters are marked in the shell labels, hints and cards: a colour, an icon and heavier type.' : 'Words unmarked, as before.'); }); }
+      kb2.addEventListener('click', () => { marks.next(); kb2.textContent = kbText(); stir(); showDev({ quiet: 'Marked words, quiet: one term a line in the page’s ink, a little heavier, with a small engraving; in a list only the first time.', full: 'Marked words, full: every term in its colour with its glyph, amounts bold (as first built).', off: 'Words unmarked.' }[marks.mode]); }); }
     pb.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.');
       const plain = (sc) => sc.left > 0 && !sc.bloom && !sc.of && !sc.split && sc.kind !== 'glow' && !sc.emptied && !(sc.young > 0) && sc.ring; // (a fry home shows no ring to a short fish: fry.js)
       const near = (a, b) => Math.hypot(a.x - rig.snout.x, a.z - rig.snout.z) - Math.hypot(b.x - rig.snout.x, b.z - rig.snout.z);
@@ -3098,7 +3098,7 @@ export async function start(saved = {}) {
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
-        contact: CONTACT.on ? 'on' : 'off', hint: hintLook.name(), marks: marks.on ? 'on' : 'off', timer: cardTimer.name(), tut: tut.on && world?.nursery ? tut.step : null }),
+        contact: CONTACT.on ? 'on' : 'off', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
       looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0 }), // (ct: contact shadows, since 4 Dec)
