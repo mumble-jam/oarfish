@@ -41,6 +41,7 @@ import { createBribe, BRIBE } from './bribe.js';
 import { createMason, layMasonGround, benchSpot, MASON } from './mason.js';
 import { layBasin, createBasin, BASIN } from './basin.js';
 import { createSpecimen, SPECIMEN } from './specimen.js';
+import { createGardenCards, gardenLabels, GARDENCARDS } from './gardencards.js';
 import { FAVOUR, createFavourMark, createFavourFx } from './favour.js';
 import { createCrater, CRATER } from './crater.js';
 import { createTrack, TRACK } from './lengthtrack.js';
@@ -1316,7 +1317,7 @@ export async function start(saved = {}) {
   installKeywords(); installHintLook(); // (the marked words and the hint look: their styles, and the switches as kept)
   function specimenInfo(io) {
     const S = garden?.state;
-    if (S && S.mode === 'open' && !S.hide.on && run.state === 'play' && !paused) {
+    if (S && S.mode === 'open' && !S.hide.on && run.state === 'play' && !paused && !gardenLabels.all) { // (all at once: the garden's cards show every shell instead, gardencards.js)
       const n = garden.debug.slots(), at = io && io.kind === 'dish' ? io.i : null, goes = (i) => (i + 1) * SLOT_EVERY > run.segs - shedN();
       if (S.sel !== null && S.cur[S.sel]) { const to = at ?? S.sel; return { type: S.cur[S.sel], picked: true, n, from: S.sel, at: to, swap: to !== S.sel ? S.cur[to] || null : null, shed: goes(to) }; }
       if (at !== null && S.cur[at]) return { type: S.cur[at], n, at, shed: goes(at) };
@@ -1340,6 +1341,51 @@ export async function start(saved = {}) {
     }
     specimen.update(info, at, avoid, boxes || []);
     specimen.state.avoid = avoid; specimen.state.at = at;
+    gardenCardsStep(io, chip);
+  }
+  // every shell's label at once at the octopus's garden (gardencards.js; George, 4 Dec 22:39): a card in the world over each shell lying in his dishes, or
+  // the panel where the cards cannot be read; the Workbench's `Garden labels: one at a time` is the single label above, as it was. What it is handed is
+  // filled into its own objects (no new ones a frame): each shell's anchor on the screen and how many px a metre is there; what it must not cover
+  const gcards = createGardenCards(stage), gc = { V: new THREE.Vector3(), F: new THREE.Vector3(), last: 0,
+    view: { on: false, presence: 0, textM: 0, phone: false, avoid: { hard: [], soft: [], boxes: [] }, panelAvoid: [] },
+    pool: Array.from({ length: 40 }, () => [0, 0, 0, 0]), box: Array.from({ length: 14 }, () => ({ l: 0, t: 0, r: 0, b: 0, w: 1 })), used: 0, boxes: 0, chip: null, ids: ['scale', 'toast', 'btn-act', 'btn-shed', 'btn-dash', 'btn-rise', 'btn-dive', 'btn-wrap', 'stamina', 'btn-pause', 'btn-fs', 'btn-skip'] };
+  function gardenCardsStep(io, chip) {
+    const S = garden?.state, v = gc.view, A = v.avoid, dt = gc.dt; gc.dt = 0; // (the dive's own step, from hud(); 0 for a prompt the checks ask for)
+    v.on = !!(gardenLabels.all && S && (S.mode === 'open' || S.mode === 'laying') && !S.hide.on && run.state === 'play' && !paused);
+    if (!v.on) { gcards.input.n = 0; gcards.update(v, dt); return; }
+    const P = garden.plan, o = garden.debug.off, w = stage.clientWidth, h = stage.clientHeight, I = gcards.input.cards;
+    const dist = Math.hypot(rig.snout.x - o.x - P.x, rig.snout.z - o.z - P.z); v.presence = clamp((P.R + OCTOGARDEN.leave - dist) / OCTOGARDEN.leave, 0, 1); // (fades from the edge of his ground to where the shells go back)
+    camera.updateMatrixWorld(); gc.F.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    const tanH = Math.tan((camera.fov * Math.PI) / 360);
+    // px: where (x, y, z) is on the screen, written into gc.V (x, y); the px a metre is there (as a thing facing the camera); null behind it
+    const scr = (x, y, z) => { gc.V.set(rig.pos.x + wrapD(x - rig.pos.x), y, rig.pos.z + wrapD(z - rig.pos.z)); const depth = (gc.V.x - camera.position.x) * gc.F.x + (gc.V.y - camera.position.y) * gc.F.y + (gc.V.z - camera.position.z) * gc.F.z; if (depth <= 0.3) return 0; gc.V.project(camera); gc.V.x = (gc.V.x * 0.5 + 0.5) * w; gc.V.y = (-gc.V.y * 0.5 + 0.5) * h; return h / (2 * depth * tanH); };
+    const circle = (list, x, y, z, r, wgt = 1) => { const ppm = scr(x, y, z); if (!ppm || gc.used >= gc.pool.length) return; const c = gc.pool[gc.used++]; c[0] = gc.V.x; c[1] = gc.V.y; c[2] = Math.max(10, r * ppm); c[3] = wgt; list.push(c); };
+    gc.used = 0; A.hard.length = 0; A.soft.length = 0; A.boxes.length = 0; v.panelAvoid.length = 0;
+    // the shells: in dish order, those lying in a dish, and one in his arms or in the air where it is (its number the dish the plan has for it)
+    const items = garden.debug.items, dishes = garden.debug.dishes; let n = 0, near = io && io.kind === 'dish' ? io.i : -1;
+    if (near < 0) { let bd = 2.5; for (const it of items) { if (it.fly || it.dish < 0) continue; const d = dishes[it.dish], dd = Math.hypot(rig.snout.x - o.x - d.x, rig.snout.z - o.z - d.z); if (dd < bd) { bd = dd; near = it.dish; } } }
+    for (let i = 0; i < dishes.length && n < GARDENCARDS.max; i++) for (const it of items) { if (it.fly || n >= GARDENCARDS.max) continue; const lying = it.dish === i, going = it.dish < 0 && S.cur?.indexOf(it.type) === i; if (!lying && !going) continue;
+      const d = dishes[i], m = it.mesh.position, ppm = lying ? scr(d.x + o.x, d.top + 0.16, d.z + o.z) : scr(m.x + o.x, m.y + 0.2, m.z + o.z); if (!ppm) continue;
+      const c = I[n++]; c.type = it.type; c.no = i + 1; c.picked = S.sel === i && lying; c.near = i === near && lying; c.ax = gc.V.x; c.ay = gc.V.y; c.ppm = ppm; }
+    gcards.input.n = n;
+    // what the cards must not cover: the head; every dish holding a shell, the dish in reach and the one picked from; the chip; the gauge, the card, the buttons
+    circle(A.hard, rig.snout.x, rig.snout.y, rig.snout.z, SPECIMEN.body + 0.12);
+    let held = 0; for (const it of items) if (it.dish >= 0) held |= 1 << it.dish;
+    for (const d of dishes) { const has = !!(held & (1 << d.i)), want = has || d.i === near || d.i === S.sel || (io && io.kind === 'dish' && io.i === d.i); if (want) circle(A.hard, d.x + o.x, d.top, d.z + o.z, SPECIMEN.dish * 0.75); if (has || want) circle(v.panelAvoid, d.x + o.x, d.top, d.z + o.z, SPECIMEN.dish, 2); }
+    for (let j = 1; j < rig.joints.length; j += 2) { const q = rig.joints[j]; circle(A.soft, q.x, q.y, q.z, SPECIMEN.body, 0.3); circle(v.panelAvoid, q.x, q.y, q.z, SPECIMEN.body, 0.2); }
+    circle(v.panelAvoid, rig.snout.x, rig.snout.y, rig.snout.z, SPECIMEN.body + 0.12, 3);
+    { const O = garden.debug.octo; circle(A.soft, O.x + o.x, world.height(O.x, O.z) + 0.45, O.z + o.z, 0.75, 3); }
+    { const sb = stage.getBoundingClientRect(); gc.boxes = 0;
+      const add = (e, pad, wgt = 1) => { if (!e || e.offsetParent === null || gc.boxes >= gc.box.length) return; const cs = getComputedStyle(e); if (cs.opacity === '0' || cs.visibility === 'hidden') return; const r = e.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return; const b = gc.box[gc.boxes++]; b.l = r.left - sb.left - pad; b.t = r.top - sb.top - pad; b.r = r.right - sb.left + pad; b.b = r.bottom - sb.top + pad; b.w = wgt; A.boxes.push(b); };
+      gc.chip = null; if (chip && promptEl.classList.contains('on')) { const k = gc.boxes; add(promptEl.firstElementChild, 4, 3); if (gc.boxes > k) gc.chip = gc.box[k]; }
+      for (const id of gc.ids) add($(id), 6, id === 'toast' ? 1 : id === 'scale' ? 4 : 8); } // (the weights: what the panel weighs covering each, where it cannot help covering something; the cards cover none)
+    v.clear = A.hard.length ? A.hard[0][1] - A.hard[0][2] : null; if (gc.chip) v.clear = Math.min(v.clear ?? Infinity, gc.chip.t); A.chip = gc.chip; // (the top of the head and of the chip: a lift that clears both is tried)
+    // the cards' world size, from the camera's real distance to the garden: the farthest shell's card is made to read at the least size at the zoom
+    // the player has not changed (cam.zoom 1); the player's zoom then grows or shrinks them as things in the world. Eased, so it does not jitter
+    v.phone = !!tc.on && Math.min(w, h) <= GARDENCARDS.phone;
+    let far = Infinity; for (let j = 0; j < n; j++) far = Math.min(far, I[j].ppm);
+    if (n) { const want = ((v.phone ? GARDENCARDS.text.phone : GARDENCARDS.text.desk) * GARDENCARDS.spare) / (far * cam.zoom); v.textM = v.textM && dt ? damp(v.textM, want, 6, dt) : v.textM && !dt ? v.textM : want; }
+    gcards.update(v, dt);
   }
   function card(name, depth) { $('card-name').textContent = name; $('card-depth').textContent = depth; $('card').classList.add('on'); cardT = 3.2; }
   // the early-access note (early.js) takes the band's title card down while it shows and has it shown again, from its start, once the dive goes on
@@ -1469,6 +1515,7 @@ export async function start(saved = {}) {
   let titleAside = false; // (review polish)
   function hud(dt) {
     { // (review polish) the band's title steps aside while a keeper is being fought, so its beads (drawn over its back) never sit on the words
+      gc.dt = dt; // (the garden's cards: their changes between cards and panel wait in the dive's own time)
       const k = guard && !guard.done && world.wrap ? Math.hypot(world.wrap(rig.pos.x - guard.pos.x), world.wrap(rig.pos.z - guard.pos.z)) : 1e9;
       titleAside = k < (titleAside ? 30 : 26); // a little wider to come back than to go, so it does not blink at the edge
       const el = document.querySelector('.lettering.where'); if (el && el.classList.contains('aside') !== titleAside) el.classList.toggle('aside', titleAside);
@@ -2150,6 +2197,8 @@ export async function start(saved = {}) {
       hb.addEventListener('click', () => { hintLook.next(); hb.textContent = hbText(); stir(); showDev(hintLook.book ? 'Hints and message cards printed on paper, as the shell labels are.' : 'Hints and message cards on dark glass, as before.'); });
       const kb2 = document.createElement('button'); kb2.type = 'button'; kb2.id = 'dev-marks'; const kbText = () => `Marked words: ${marks.name()}`; kb2.textContent = kbText(); hb.after(kb2);
       const ct = document.createElement('button'); ct.type = 'button'; ct.id = 'dev-cardtimer'; const ctText = () => `Card timer: ${cardTimer.name()}`; ct.textContent = ctText(); kb2.after(ct); // the old countdown hairline on timed cards, to compare (hintlook.js)
+      const gl = document.createElement('button'); gl.type = 'button'; gl.id = 'dev-gardenlabels'; const glText = () => `Garden labels: ${gardenLabels.name()}`; gl.textContent = glText(); ct.after(gl); // every shell's label at once at the octopus's garden, or one at a time as before (gardencards.js)
+      gl.addEventListener('click', () => { gardenLabels.next(); gl.textContent = glText(); prompt(); });
       ct.addEventListener('click', () => { cardTimer.next(); ct.textContent = ctText(); stir(); showDev(cardTimer.look === 'hairline' ? 'Timed message cards show the time they have left as a hairline along the foot, as before.' : 'Message cards show no countdown: they fade when their time is up.'); });
       kb2.addEventListener('click', () => { marks.next(); kb2.textContent = kbText(); stir(); showDev({ quiet: 'Marked words, quiet: one term a line in the page’s ink, a little heavier, with a small engraving; in a list only the first time.', full: 'Marked words, full: every term in its colour with its glyph, amounts bold (as first built).', off: 'Words unmarked.' }[marks.mode]); }); }
     pb.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.');
@@ -3147,7 +3196,7 @@ export async function start(saved = {}) {
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
-        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? 'dunes' : 'flat', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), straight: feel.straight ? 'on' : 'off', slab: slabLook.look, tut: tut.on && world?.nursery ? tut.step : null }),
+        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? 'dunes' : 'flat', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), garden: gardenLabels.look, straight: feel.straight ? 'on' : 'off', slab: slabLook.look, tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
       looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0, rd: REACH.k }), // (rd: the render distance test, since small4) // (ct: contact shadows, since 4 Dec)
@@ -3220,7 +3269,7 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
   Object.defineProperties(window.__game, { analytics: { value: ana } });
   Object.defineProperties(window.__game, { wlight: { value: wlight }, WLIGHT: { value: WLIGHT }, CONTACT: { value: CONTACT } }); // water light (waterlight.js), for the checks // play analytics (analytics.js), for the checks
-  Object.defineProperties(window.__game, { specimen: { value: specimen }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)
+  Object.defineProperties(window.__game, { specimen: { value: specimen }, gardenCards: { value: gcards }, gardenLabels: { value: gardenLabels }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)
   window.__game.riftLook = riftLook; window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks
   Object.defineProperties(window.__game, { magnet: { get: () => discMagnet() }, magnetTry: { get: () => magnetTry } }); // the disc magnet's multipliers now (discs.js), and the Workbench's try
   Object.defineProperties(window.__game, { fry: { get: () => fry }, FRY: { value: FRY }, owed: { value: debtOwed }, eat: { value: eat }, payToll: { value: payToll }, devFry: { value: devFry }, fryStep: { value: fryStep }, fryCrest: { value: fryCrest }, crest: { value: crest }, phraseStep: { value: () => phraseStep(run.debt) } }); // young fry and the debt (fry.js)
