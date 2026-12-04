@@ -33,7 +33,7 @@ export const BED = {
   skirt: { site: 6, piece: 5, level: 6 }, // m: over how far the dunes fade back in round a claimed ground, round a piece on the bed, round a levelled place
   rift: { from: -22, to: -14 }, // metres inside the rift's line (negative: outside) between which the shaping fades out toward the rift's own shelf
   contact: 0.3, // a piece touches the bed if its foot is less than this over the bed (as it was drawn)
-  hold: 0.35, // ...and if it stands less than this high it is held exactly (paving, kerbs, coins, slabs): nothing of B under it
+  hold: 0.8, // ...and if it stands less than this high it is held exactly (paving, kerbs, pens, coins, slabs): nothing of the shape under it
   capOf: 0.3, // what stands taller may be buried by a drift up to this part of its height...
   capMost: 0.5, // ...and never more than this
   tall: 1.2, // a thing standing at least this high over the bed has a drift, a hollow and a pit round it
@@ -45,7 +45,7 @@ export const BED = {
   bands: [
     { mood: 'the sunlight zone: clean rippled sand waves, a metre or so high', dune: { len: 28, amp: 0.55, skew: 0.38, cross: 0.28, turn: 0.5, field: 0.5, fieldLen: 100 }, swell: { amp: 0.3, len: 70 }, drift: 0.45, hollow: 0.3, pit: 0.32, mound: 0.4, slope: { drop: 2.0, reach: 50 } },
     { mood: 'the edge of light: the currents comb it, tighter, sharper waves', dune: { len: 22, amp: 0.45, skew: 0.5, cross: 0.2, turn: 0.4, field: 0.4, fieldLen: 72 }, swell: { amp: 0.25, len: 48 }, drift: 0.55, hollow: 0.38, pit: 0.38, mound: 0.38, slope: { drop: 2.2, reach: 46 } },
-    { mood: 'the 3rd band: rougher, broken hummocks round the Keeper', dune: { len: 18, amp: 0.42, skew: 0.3, cross: 0.55, turn: 0.9, field: 0.35, fieldLen: 48 }, swell: { amp: 0.45, len: 36 }, drift: 0.4, hollow: 0.35, pit: 0.45, mound: 0.45, slope: { drop: 2.5, reach: 44 } },
+    { mood: 'the 3rd band: rougher, broken hummocks round the Keeper', dune: { len: 20, amp: 0.4, skew: 0.3, cross: 0.45, turn: 0.9, field: 0.35, fieldLen: 48 }, swell: { amp: 0.35, len: 40 }, drift: 0.4, hollow: 0.35, pit: 0.45, mound: 0.45, slope: { drop: 2.5, reach: 44 } },
     { mood: 'deep twilight: a silt plain, long low swells', dune: { len: 40, amp: 0.3, skew: 0.2, cross: 0.2, turn: 0.6, field: 0.5, fieldLen: 72 }, swell: { amp: 0.2, len: 72 }, drift: 0.3, hollow: 0.25, pit: 0.3, mound: 0.3, slope: { drop: 2.5, reach: 50 } },
     { mood: 'the palace: near still, the faintest swell', dune: { len: 48, amp: 0.22, skew: 0.15, cross: 0.15, turn: 0.7, field: 0.5, fieldLen: 72 }, swell: { amp: 0.15, len: 72 }, drift: 0.25, hollow: 0.2, pit: 0.25, mound: 0.3, slope: null },
   ],

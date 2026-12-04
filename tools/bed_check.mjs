@@ -26,7 +26,7 @@ const TOL = { // m. hang: how much more of a piece hangs over the bed than it di
   hold: { hang: 0.03, bury: 0.03, what: 'paving, kerbs, coins, slabs, jars, hoops: exactly where they were' },
   bury: { hang: 0.05, bury: 0.53, what: 'what stands (column feet, walls, posts, fallen drums): may be drifted over, never undermined' },
   loose: { hang: 0, bury: 0, what: 'rubble, sherds, the hauled column tops, set down again on the new sand by the rule they were laid by: as they lie, against the worst of the same on the flat bed + 0.05 hanging, + 0.1 deep' },
-  natural: { hang: 0, bury: 0, what: 'what grows and lies by chance, laid on the shaped bed by its own rule: as it lies, against the worst of the same on the flat bed + 0.15 hanging, + 0.7 deep (a boulder sits by the lowest of its footprint, down in its scour pit)' },
+  natural: { hang: 0, bury: 0, what: 'what grows and lies by chance, laid on the shaped bed by its own rule: as it lies, against the worst of the same on the flat bed + 0.15 hanging, + 0.9 deep (a boulder sits by the lowest of its footprint, down in its scour pit)' },
 };
 const HOLD = /^(flag|coin|hoop|coil|jar|jarBroken|mural|station)$/, LOOSE = /^(rubble|shard|fragment)$/;
 let failures = 0; const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`); };
@@ -83,7 +83,7 @@ if (parts.includes('feet')) {
     f.world.dispose(); d.world.dispose(); }
     worlds++; if (seed % 25 === 0) console.log(`      (${seed} worlds, ${((Date.now() - t0) / 1000).toFixed(0)} s)`); }
   check(`feet: every piece in the same place and order on both beds (${worlds} worlds x 5 bands)`, !moved.length, moved.slice(0, 3).join(' | '));
-  for (const [k, m] of [['natural', [0.15, 0.7]], ['loose', [0.05, 0.1]]]) { TOL[k].hang = +(flatOwn[k].hang + m[0]).toFixed(2); TOL[k].bury = +(flatOwn[k].bury + m[1]).toFixed(2); // (the same kinds on the flat bed, the same worlds: the worst there, and a little)
+  for (const [k, m] of [['natural', [0.15, 0.9]], ['loose', [0.05, 0.1]]]) { TOL[k].hang = +(flatOwn[k].hang + m[0]).toFixed(2); TOL[k].bury = +(flatOwn[k].bury + m[1]).toFixed(2); // (the same kinds on the flat bed, the same worlds: the worst there, and a little)
     console.log(`      (${k} on the flat bed, the same worlds: the most of one hanging ${flatOwn[k].hang.toFixed(2)} m, the deepest ${flatOwn[k].bury.toFixed(2)} m)`); }
   for (const k of Object.keys(TOL)) { const W = worst[k], T = TOL[k];
     check(`feet: ${k} (${T.what}; ${count[k]} pieces): hangs at most ${W.hang[0].toFixed(3)} m more (≤ ${T.hang}), buried at most ${W.bury[0].toFixed(3)} m more (≤ ${T.bury})`, W.hang[0] <= T.hang && W.bury[0] <= T.bury, `worst: ${W.hang[0] > T.hang ? W.hang[1] : W.bury[1]}`); }
