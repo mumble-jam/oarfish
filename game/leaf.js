@@ -114,7 +114,7 @@ function makeSfx(g) {
 
 const SAID_CSS = `
 #pause .leaf .lf-said-cap { margin-top: 22px; flex: none; }
-#pause .leaf #lf-said { list-style: none; margin: 6px 0 0; padding: 0 6px 0 0; flex: 1 1 0; min-height: 64px; overflow-y: auto; border-top: 1px solid var(--pi); }
+#pause .leaf #lf-said { list-style: none; margin: 6px 0 0; padding: 0 6px 0 0; flex: 1 1 0; min-height: 64px; overflow-y: auto; }
 #pause .leaf #lf-said li { padding: 6px 0 7px; border-bottom: 1px solid color-mix(in srgb, var(--pi) 22%, transparent); }
 #pause .leaf #lf-said p { margin: 0; font: 400 14.5px/1.38 var(--os); color: var(--pq); text-wrap: pretty; }
 #pause .leaf #lf-said p b { font-weight: 400; font-variant: small-caps; letter-spacing: 0.05em; color: var(--pi); }
@@ -280,7 +280,7 @@ export function mountLeaf() {
       ? shells.map((s) => { const d = SH[s.type]; return `<li><div class="sh"><div class="hd">${shellSign(s.type, d.colour)}<b>${esc(d.name)}</b><i class="ld"></i></div><p><i>Worn:</i> ${mark(d.worn[0].toLowerCase() + d.worn.slice(1))}<br><i>Shed:</i> ${mark(d.shed)}</p></div><div class="sg">${s.seg}</div></li>`; }).join('')
       : '<li class="none"><p>None yet. They lie glowing about each band; swim your head over one to take it.</p></li>';
     saidList.innerHTML = said.length
-      ? said.map((m) => `<li class="${esc(m.kind)}"><span class="bd">${esc(m.band)}</span><p>${m.title ? `<b>${esc(m.title)}.</b> ` : ''}${mark(String(m.text).replace(/\n/g, ' '))}</p></li>`).join('')
+      ? said.map((m, i) => `<li class="${esc(m.kind)}">${i && said[i - 1].band === m.band ? '' : `<span class="bd">${esc(m.band)}</span>`}<p>${m.title ? `<b>${esc(m.title)}.</b> ` : ''}${mark(String(m.text).replace(/\n/g, ' '))}</p></li>`).join('')
       : '<li class="none"><p>Nothing yet.</p></li>';
   }
 

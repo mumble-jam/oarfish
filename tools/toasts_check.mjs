@@ -182,11 +182,11 @@ for (const [name, size, touch] of SIZES) for (const look of ['book', 'glass']) {
   const before = await ev(() => { const g = window.__game; return { yaw: g.cam.yaw, pitch: g.cam.pitch, x: g.rig.pos.x, z: g.rig.pos.z }; });
   if (touch) await page.touchscreen.tap(box.x, box.y); else await page.mouse.click(box.x, box.y);
   s = await ev((b) => { const g = window.__game; g.sim(0.3); return { on: document.getElementById('toast').classList.contains('on'), showing: g.showing?.text || null, dyaw: Math.abs(g.cam.yaw - b.yaw), dpitch: Math.abs(g.cam.pitch - b.pitch), moved: Math.hypot(g.rig.pos.x - b.x, g.rig.pos.z - b.z), roles: g.touch.roles?.() || null, locked: g.look.locked }; }, before);
-  check(`${at}: the card sits inside the window, and a ${touch ? 'tap' : 'click'} on it puts it away without steering, looking or taking the mouse`, box.w > 0 && box.l >= 0 && box.r <= box.vw && box.t >= 0 && box.b <= box.vh && !s.on && !s.showing && s.dyaw < 1e-3 && s.dpitch < 1e-3 && s.moved < 0.6 && !s.locked && !(s.roles && Object.keys(s.roles).length), JSON.stringify({ box, ...s }));
+  check(`${at}: the card sits inside the window, and a ${touch ? 'tap' : 'click'} on it puts it away without steering, looking or taking the mouse`, box.w > 0 && box.l >= 0 && box.r <= box.vw && box.t >= 0 && box.b <= box.vh && !s.on && !s.showing && s.dyaw < 1e-3 && s.dpitch < 1e-3 && s.moved < 0.6 && !s.locked && !(s.roles && (s.roles.stick || s.roles.look?.length || s.roles.live?.length || s.roles.pinch)), JSON.stringify({ box, ...s }));
   // "Said this dive" on the pause leaf
   s = await ev(() => {
     const g = window.__game; while (g.showing) { g.dismissCard(); g.sim(1 / 60); }
-    const said = ['Your shells are back, in the new order.', 'Dash into the jar to break it: tap Shift.', 'A bite knocks discs loose. Swim back through them before they fade.'];
+    const said = ['Grow longer first. Each shell needs 3 segments to ride on.', 'Dash into the jar to break it: tap Shift.', 'A bite knocks discs loose. Swim back through them before they fade.'];
     g.tell(said[0], 0, { kind: 'note' }); g.sim(2); g.tell(said[1], 0, { kind: 'teach', title: 'The jar' }); g.sim(2); g.tell(said[2], 0, { kind: 'warn' }); g.sim(2);
     g.tell(said[2], 0, { kind: 'warn' }); g.sim(2); // a warning said again is listed once
     g.setPaused(true); window.__leaf.show('dive'); window.__leaf.refresh(true);
