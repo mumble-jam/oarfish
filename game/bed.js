@@ -146,7 +146,7 @@ export function* gridSteps(plan, ctx) {
   yield;
   // the features, each added at the corners near it
   const [wx, wz] = plan.wind;
-  for (let n = 0; n < plan.features.length; n++) { const f = plan.features[n], reach = f.k === 'drift' ? f.len + f.r + 1 : f.k === 'mound' ? f.wide + 1 : (f.at || 0) + f.wide + 1;
+  for (let n = 0; n < plan.features.length; n++) { if ((n & 15) === 15) yield; const f = plan.features[n], reach = f.k === 'drift' ? f.len + f.r + 1 : f.k === 'mound' ? f.wide + 1 : (f.at || 0) + f.wide + 1;
     const i0 = Math.floor((f.x - reach) / C), i1 = Math.ceil((f.x + reach) / C), j0 = Math.floor((f.z - reach) / C), j1 = Math.ceil((f.z + reach) / C);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = wrap(i * C - f.x), dz = wrap(j * C - f.z), d = Math.hypot(dx, dz), u = dx * wx + dz * wz, v = -dx * wz + dz * wx; let h = 0;
       if (f.k === 'drift') { if (u < f.r * 0.5) h = f.h * smooth(1 - Math.max(0, -u - f.r) / f.len) * smooth(1 - Math.abs(v) / f.wide) * smooth((f.r * 0.5 - u) / 1.5); } // against its up-current side, tapering away up-current
@@ -154,21 +154,21 @@ export function* gridSteps(plan, ctx) {
       else if (f.k === 'pit') { const up = Math.max(0, -u / Math.max(d, 1e-6)); h = -f.h * smooth(1 - Math.abs(d - f.at) / f.wide) * (1 - 0.75 * up); } // round its foot, filled on the drift's side
       else if (f.k === 'mound') h = f.h * smooth(1 - Math.max(0, d - f.r * 0.6) / f.wide);
       if (h) local[idx(i, j)] += h; }
-    if ((n & 63) === 63) yield; }
+    }
   const grid = new Float32Array(N * N), lo = -1.4 * Math.max(...plan.features.filter((f) => f.k !== 'drift' && f.k !== 'mound').map((f) => f.h), 0.3), hi = 1.3 * Math.max(...plan.features.filter((f) => f.k === 'drift' || f.k === 'mound').map((f) => f.h), 0.3);
   for (let k = 0; k < N * N; k++) grid[k] = dunes[k] * (1 - fadeD[k]) + Math.min(hi, Math.max(lo, local[k])) * (1 - fadeL[k]);
   yield;
   // A: the fall toward the rift, made level over what is built (each corner takes the level of the place it is most within)
   const lift = new Float32Array(N * N);
   if (plan.fall) { const S = plan.fall, far = outside(S.rift, wrap), most = new Float32Array(N * N), K = S.keep, n = K.length;
-    for (let k = 0; k < N * N; k++) lift[k] = fallAt(S, far((k % N) * C, Math.floor(k / N) * C));
+    for (let k = 0; k < N * N; k++) { lift[k] = fallAt(S, far((k % N) * C, Math.floor(k / N) * C)); if ((k & 1023) === 1023) yield; }
     // built ground that lies close together goes down as one: circles whose ground and skirts would meet are one terrace, at the mean of their falls
     // (so no skirt of one ever reaches into another, and a corner is only ever eased toward one level; a landmark's terrace keeps its height)
     const sk = (c) => (c[3] === 'L' ? S.hold : c[5] ?? S.skirt), ed = (c) => c[4] ?? S.edge, top = K.map((_, i) => i), find = (i) => { while (top[i] !== i) i = top[i] = top[top[i]]; return i; };
     // (what is near enough to join: by a grid of 12 m buckets, so that a band's thousand feet are not each held against every other)
     const most0 = Math.max(0, ...K.map((c) => c[2] + ed(c) + sk(c))), B12 = Math.max(12, most0 * 2), nb = Math.ceil(T / B12), bucket = new Map(), bk = (i, j) => ((j % nb) + nb) % nb * nb + ((i % nb) + nb) % nb;
     K.forEach((c, i) => { const k = bk(Math.floor(c[0] / B12), Math.floor(c[1] / B12)); if (!bucket.has(k)) bucket.set(k, []); bucket.get(k).push(i); });
-    for (let a = 0; a < n; a++) { const A = K[a], bi = Math.floor(A[0] / B12), bj = Math.floor(A[1] / B12);
+    for (let a = 0; a < n; a++) { if ((a & 127) === 127) yield; const A = K[a], bi = Math.floor(A[0] / B12), bj = Math.floor(A[1] / B12);
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) for (const b of bucket.get(bk(bi + di, bj + dj)) || []) { if (b <= a) continue; const Bc = K[b];
         if (Math.hypot(wrap(A[0] - Bc[0]), wrap(A[1] - Bc[1])) < A[2] + Bc[2] + ed(A) + ed(Bc) + sk(A) + sk(Bc)) top[find(a)] = find(b); } }
     const sum = new Map(); for (let i = 0; i < n; i++) { const r0 = find(i), e = sum.get(r0) || { s: 0, n: 0, hold: false, rift: false }; e.s += fallAt(S, far(K[i][0], K[i][1])); e.n++; e.hold ||= K[i][3] === 'L'; e.rift ||= K[i][3] === 'R'; sum.set(r0, e); }
@@ -176,7 +176,7 @@ export function* gridSteps(plan, ctx) {
       for (let j = Math.floor((z - reach) / C); j <= Math.ceil((z + reach) / C); j++) for (let i = Math.floor((x - reach) / C); i <= Math.ceil((x + reach) / C); i++) {
         const d = Math.hypot(wrap(i * C - x), wrap(j * C - z)); if (d >= reach) continue; const w = 1 - smooth((d - rad - edc) / skc), k = idx(i, j);
         if (w > most[k]) { most[k] = w; lift[k] = fallAt(S, far(i * C, j * C)) * (1 - w) + at * w; } }
-      if ((c & 63) === 63) yield; }
+      if ((c & 31) === 31) yield; }
     yield; }
   // the feet: a held foot pins the corners of the triangle under it to nothing of the shape (it goes down with the fall, and is tipped with it:
   // world.js shapeBed); a foot that may be buried (and goes down with the fall by its middle, standing as it stood) is lifted out of any hollow (the corners under it raised together) and let down from more than its cap.
@@ -188,10 +188,10 @@ export function* gridSteps(plan, ctx) {
     else { corners.splice(0, 3, idx(ix, iz + 1), idx(ix + 1, iz), idx(ix + 1, iz + 1)); weights.splice(0, 3, 1 - a, 1 - b, a + b - 1); } };
   const liftAt = (x, z) => gridAt(lift, N, C, x, z);
   for (let k = 0; k < N * N; k++) if (fadeL[k] >= 0.999) pinned[k] = 1; // (what is levelled stays so: a foot there needs nothing, and a foot beside it is not helped at its cost)
-  for (const [x, z, cap] of plan.keeps) if (cap === 0) { under(x, z); for (let c = 0; c < 3; c++) if (weights[c] > 1e-9) { grid[corners[c]] = 0; pinned[corners[c]] = 1; } }
+  let pn = 0; for (const [x, z, cap] of plan.keeps) if (cap === 0) { if ((++pn & 2047) === 0) yield; under(x, z); for (let c = 0; c < 3; c++) if (weights[c] > 1e-9) { grid[corners[c]] = 0; pinned[corners[c]] = 1; } }
   yield;
   for (let pass = 0; pass < plan.passes; pass++) { let moved = 0;
-    for (const [x, z, cap, x0, z0] of plan.keeps) { if (cap === 0) continue; under(x, z); let v = -liftAt(x0, z0), free = 0; for (let c = 0; c < 3; c++) { v += (grid[corners[c]] + lift[corners[c]]) * weights[c]; if (!pinned[corners[c]]) free += weights[c]; }
+    let kn = 0; for (const [x, z, cap, x0, z0] of plan.keeps) { if ((++kn & 1023) === 0) yield; if (cap === 0) continue; under(x, z); let v = -liftAt(x0, z0), free = 0; for (let c = 0; c < 3; c++) { v += (grid[corners[c]] + lift[corners[c]]) * weights[c]; if (!pinned[corners[c]]) free += weights[c]; }
       const want = v < 0 ? -v : v > cap ? cap - v : 0; if (!want || free < 0.05) continue; const add = want / free; for (let c = 0; c < 3; c++) if (!pinned[corners[c]]) grid[corners[c]] += add; moved++; }
     yield; if (!moved) break; }
   const out = { form: grid, lift, total: new Float32Array(N * N) };

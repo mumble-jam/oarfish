@@ -1547,10 +1547,10 @@ float seaLight(vec2 p, float t) {
     for (const [name, [list, g]] of Object.entries(BED_LISTS())) { if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox;
       for (const it of list) { let lo = Infinity, hi = -Infinity, r = 0;
         for (const X of [bb.min.x, bb.max.x]) for (const Y of [bb.min.y, bb.max.y]) for (const Z of [bb.min.z, bb.max.z]) { v.set(X * it.s.x, Y * it.s.y, Z * it.s.z).applyQuaternion(it.q); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); r = Math.max(r, Math.hypot(v.x, v.z)); }
-        const p = { list: name, it, x: it.x, z: it.z, foot: it.y + lo, top: it.y + hi, r }; all.push(p); const k = key(it.x, it.z); stack.set(k, Math.max(stack.get(k) ?? -1e9, p.top)); }
+        const p = { list: name, it, x: it.x, z: it.z, foot: it.y + lo, top: it.y + hi, r }; all.push(p); const k = key(it.x, it.z); stack.set(k, Math.max(stack.get(k) ?? -1e9, p.top)); if ((all.length & 255) === 0) yield; }
       yield; }
     const out = [];
-    for (const p of all) { const bd = drawnY(p.x, p.z); if (p.foot > bd + BED.contact || p.top < bd - 0.05) continue; const tall = stack.get(key(p.x, p.z)) - bd;
+    let nn = 0; for (const p of all) { if ((++nn & 511) === 0) yield; const bd = drawnY(p.x, p.z); if (p.foot > bd + BED.contact || p.top < bd - 0.05) continue; const tall = stack.get(key(p.x, p.z)) - bd;
       out.push({ list: p.list, it: p.it, x: p.x, z: p.z, r: p.r, foot: bd, top: bd + tall, kind: BED_LOOSE.has(p.list) ? 'loose' : BED_HOLD.has(p.list) || tall < BED.hold ? 'hold' : 'bury' }); }
     return out; };
   function* shapeBed(bigRocks) {
@@ -1578,7 +1578,7 @@ float seaLight(vec2 p, float t) {
     shape = { plan, grid: made.total, lift: made.lift, form: made.form, N: NCELL, cell: CELL, loaded: plan === BED.load[floor] }; cornerY.fill(NaN); smallY.fill(NaN);
     // what stands goes down with the shelf's fall (A), by the table under its own foot (level over every built place, so a ruin goes down whole)
     const liftAt = (x, z) => gridAt(made.lift, NCELL, CELL, x, z), up = (o) => { o.y += liftAt(o.x, o.z); };
-    const looseSet = new Set(loose.map(([it]) => it));
+    const looseSet = new Set(loose.map(([it]) => it)); yield;
     for (const [list] of Object.values(BED_LISTS())) for (const it of list) if (!looseSet.has(it)) up(it);
     for (const c of colliders) { if (rockSet.has(c)) continue; const l = liftAt(c.x, c.z); if (c.top !== undefined) c.top += l; if (c.y !== undefined) c.y += l; c.lift = l; }
     for (const d of discSpots) if (typeof d.top === 'number') d.top += liftAt(d.x, d.z);
@@ -1590,6 +1590,7 @@ float seaLight(vec2 p, float t) {
     for (const cs of chimeSets) { const l = liftAt(cs.x, cs.z); cs.y += l; for (const b of cs.bars) b.y += l; }
     for (const g of [...grownFingers, ...grownBulbs, ...quietGrown.heads, ...quietGrown.rods, ...quietGrown.tall]) up(g);
     for (const list of extras.values()) for (const it of list) up(it);
+    yield;
     if (rift) { const l = liftAt(rift.x, rift.z); rift.y += l; if (!last) goal.y = rift.y; }
     for (const [it, rr0, was] of loose) it.y += drawnY(it.x, it.z, rr0) - was;
     // what lies flat on the bed (held and loose) is tipped with the fall where it is not level (outside built ground: a lone flag on the slope)
