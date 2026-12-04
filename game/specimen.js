@@ -16,6 +16,7 @@
 // Its styles are its own (injected once, below), so the module is all of it: the page's stylesheet is not touched.
 import { SHELL_SIGN, shellMarks } from './leaf.js';
 import { SHELLS } from './shells.js';
+import { mark } from './keywords.js';
 
 export const SPECIMEN = {
   w: 252, // px: the card's width (at most 62% of the picture's)
@@ -78,8 +79,8 @@ export function createSpecimen(stage) {
     const S = SHELLS[info.type]; if (!S) return '';
     const kick = info.picked ? 'picked' : info.price != null ? 'on the crabs’ table' : 'in his dish';
     let h = `<div class="hd">${engraving(info.type)}<div class="nm">${esc(S.name)}<small>${esc(kick)}</small></div>${info.price != null ? `<div class="pr"><b>${info.price}</b>discs</div>` : ''}</div><hr>`;
-    h += `<p><i>Worn.</i> ${esc(S.worn)}</p>`;
-    if (S.shed) h += `<p><i>Shed</i> with the segment it rides on, ${esc(S.shed)}</p>`;
+    h += `<p><i>Worn.</i> ${mark(S.worn)}</p>`; // (its terms marked: keywords.js)
+    if (S.shed) h += `<p><i>Shed</i> with the segment it rides on, ${mark(S.shed)}</p>`;
     if (info.n) {
       h += `<div class="pl"><span>head</span>${ticks(info.n, info.at, info.picked ? info.from : null)}<span>tail</span></div>`;
       let w = info.picked && info.at !== info.from ? `To the ${placeWords(info.at)} (it lies ${placeWords(info.from)})` : cap(placeWords(info.at));

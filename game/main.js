@@ -6,7 +6,7 @@ import { buildOarfish, PALETTE, stature } from './oarfish.js';
 import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder } from './npc.js';
-import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap } from './world.js';
+import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap, START_LIFT } from './world.js';
 import { RIDE } from './ride.js';
 import { LANDMARKS } from './landmarks.js';
 import { createFoes, gradeOf, BITERS } from './foes.js';
@@ -45,6 +45,8 @@ import { CURRENTS, currentsOn, layBand, moveHomes, carry } from './currents.js';
 import { createCurrentsFx, CURFX } from './currentsfx.js';
 import { waterLook } from './waterlooks.js';
 import { riftLook } from './riftlooks.js';
+import { hintLook, installHintLook, cardSign, shellTypeOf } from './hintlook.js';
+import { marks, mark, installKeywords } from './keywords.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { createAnalytics } from './analytics.js';
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
@@ -58,7 +60,7 @@ const START_SEGS = 10, MIN_SEGS = 4, MAX_SEGS = 26, SHED_COST = 1, SHED_MOST = 3
 // Length is the dive's money, and these are its prices, all in one place.
 //   cost    fish to grow one segment: the first figure at the starting length and below, the second at one short of the longest, along a curve
 //           bent by `bend` (1 is a straight line; more keeps it cheap for longer). A bitten fish grows back fast; a long one needs the big
-//           swarms. The first four segments must cost 24 or less, or the nursery's three small pens no longer buy its bigger swarm.
+//           swarms. The first four segments must cost 24 or less, or the nursery's two small swarms (NURSERY.small in world.js, 12 fish each) no longer buy its bigger swarm.
 //           (The Pearl takes a fifth off.)
 //   toll    what a rift takes as the fish goes down it: `part` of every segment over `over`, never fewer than `least`. It never leaves a fish
 //           with fewer than `keep`, the least that can still take a small swarm: a fish that cannot spare it is turned back while there is
@@ -664,7 +666,7 @@ export async function start(saved = {}) {
     kelp?.dispose(); kelp = world.quiet ? createKelpwood(scene, world, kelpHooks) : null;
     { const mk = world.quiet?.sandflat?.tables?.[SANDFLAT.market.table]; // the discs of this band, lying in its ruins: not on the crabs' table, which shows the price
       discs.enter(world, index, run.seed, mk ? (x, z) => Math.hypot(x - mk.x, z - mk.z) < mk.size + 0.6 : undefined); }
-    Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0 });
+    Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0, got: 0, ending: 0 });
     if (tut.on && field.items[0]) { const it = field.items[0]; it.taken = true; it.group.visible = false; tut.prize = it.type; } // the band's first shell waits in the sealed jar
     $('btn-skip').hidden = !tut.on;
     guard?.dispose(); guard = null; basin?.dispose(); basin = null;
@@ -676,7 +678,7 @@ export async function start(saved = {}) {
     Object.assign(end, { kind: null, swap: 0, quake: 0, vista: 0, burst: -9 }); cam.shake = 0;
     goalEl.style.display = ''; fade(false);
     applyLook(world.floor);
-    const y = Math.min(world.height(world.spawn.x, world.spawn.z) + (fromAbove ? 9.5 : 3.3), world.ceiling - 1);
+    const y = Math.min(world.height(world.spawn.x, world.spawn.z) + (fromAbove ? 9.5 : START_LIFT), world.ceiling - 1);
     rig.reset(new THREE.Vector3(world.spawn.x, y, world.spawn.z), fromAbove ? rig.yaw : world.nursery ? world.nursery.dir : NEST.yaw, fromAbove ? -0.5 : 0);
     if (world.nursery) { cam.yaw = world.nursery.dir + Math.PI; cam.ease = null; rig.speed = SPEED.idle; } // looking down the paved way at the first hoop, and at rest: the first move is the player's
     focus.copy(rig.joints[0]);
@@ -1144,8 +1146,8 @@ export async function start(saved = {}) {
   const teach = { on: true, done: false, learned: {}, ...store.get('oarfish.teach', {}) };
   const saveTeach = () => store.set('oarfish.teach', { on: teach.on, done: teach.done, learned: teach.learned });
   const know = (id) => { if (!teach.learned[id]) { teach.learned[id] = 1; saveTeach(); } };
-  const LESSONS = ['hoop', 'hoop', 'hoop', 'pen', 'pens', 'big', 'jar'], COVERED = new Set(['loop', 'grow', 'toobig', 'ram', 'well', 'stamina', 'guard', 'cost', 'charge', 'toll', 'crest', 'oars']); // what the nursery teaches itself, and what can wait until it is over
-  const tut = { on: false, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0 }; // look: the camera lesson, 0 not yet, 1 its chip up, 2 its line said and the chip given way, 3 done
+  const LESSONS = ['hoop', 'hoop', 'hoop', 'grow', 'big', 'jar'], COVERED = new Set(['loop', 'grow', 'toobig', 'ram', 'well', 'stamina', 'guard', 'cost', 'charge', 'toll', 'crest', 'oars']); // what the nursery teaches itself, and what can wait until it is over
+  const tut = { on: false, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0, got: 0 }; // look: the camera lesson, 0 not yet, 1 its chip up, 2 its line said and the chip given way, 3 done
   // ---- the camera lesson (George, 2 Dec: 'it teaches only how to use keyboard and movement, but not how to look around'). Right after the first hoop
   // (the movement lesson), the look control of whatever is in the player's hands, as a chip over the fish, switching live with the input, until the
   // view has really been turned by the player's own look input (turnView: LOOK.turn of yaw or LOOK.tilt of tilt from where it was, not a twitch);
@@ -1187,37 +1189,55 @@ export async function start(saved = {}) {
     if (on && !teach.on) { teach.done = false; teach.learned = {}; } // asked for again: from the beginning
     teach.on = on; saveTeach();
     $('f-teach').checked = on;
-    if (!on && tut.on) { tut.on = false; if (!quiet) tell('No more teaching. You can turn it back on in the pause menu.', 7); }
+    if (!on && tut.on) { tut.on = false; if (world?.nursery) world.schools[5].shown = false; if (!quiet) tell('No more teaching. You can turn it back on in the pause menu.', 7); }
     $('btn-skip').hidden = !tut.on;
+  }
+  // the nursery's last line, after the jar: said once the shell that was in it has been taken (its card first), or after 6 s if it is left lying.
+  // It was said the moment the jar broke and the shell's card came over it a tenth of a second later
+  function nurseryEnd(dt) {
+    if (!(tut.ending > 0)) return;
+    tut.ending -= dt; const took = tut.prize && run.shells.some((x) => x.type === tut.prize);
+    if (took || tut.ending <= 0) { tut.ending = 0; tell('The paved way ends here. The rest of this sea is yours to find.', 8, { kind: 'teach', title: 'That was the nursery', after: true }); }
   }
   function lessons(dt) {
     const N = world.nursery; if (!tut.on || !N || run.state !== 'play') return;
     tut.stall += dt;
     const L = LESSONS[tut.step], head = rig.snout, t = world.time.value;
     const next = () => { tut.step++; tut.stall = 0; tut.told = false; tut.was = 0; music.hit('catch', 0.8); buzz(0, 0.5, 120); pulse('grow');
-      if (tut.step >= LESSONS.length) { tut.on = false; teach.done = true; saveTeach(); $('btn-skip').hidden = true; tell('The paved way ends here. The rest of this sea is yours to find.', 8, { kind: 'teach', title: 'That was the nursery', after: true }); } };
+      if (tut.step >= LESSONS.length) { tut.on = false; teach.done = true; saveTeach(); $('btn-skip').hidden = true; tut.ending = 6; } }; // (its last line waits for the shell from the jar to be taken, or 6 s: see nurseryEnd)
     if (L === 'hoop') {
       const h = N.hoops[tut.step], dx = wrapD(head.x - h.x), dz = wrapD(head.z - h.z), along = dx * h.ux + dz * h.uz, off = Math.hypot(dx - along * h.ux, dz - along * h.uz, head.y - h.y);
       h.mesh.material.emissiveIntensity = 0.3 + 0.25 * Math.sin(t * 3.2);
-      if (tut.was < 0 && along >= 0 && tut.was > -3 && off < h.r) { h.mesh.material.emissiveIntensity = 1; know(['move', 'rise', 'dive'][tut.step]); next(); } else tut.was = along;
-    } else if (L === 'pen') { if (world.schools[0].left === 0) { know('wrap'); next(); } }
-    else if (L === 'pens') { if (world.schools[1].left === 0 && world.schools[2].left === 0) next(); }
+      if (tut.was < 0 && along >= 0 && tut.was > -3 && off < h.r) { h.mesh.material.emissiveIntensity = 1; know(['move', 'rise', 'dive'][tut.step]); next(); if (LESSONS[tut.step] === 'grow') { tut.got = smallTaken(); growTask(); } } else tut.was = along;
+    } else if (L === 'grow') { const got = smallTaken(); if (got && !teach.learned.wrap) know('wrap'); if (got !== tut.got) { tut.got = got; if (got < 2) growTask(); } if (got >= 2 && world.schools[5].can) next(); } // (on to the bigger swarm once the body has grown: the fish eaten stream to the mouth first)
     else if (L === 'big') { if (world.schools[5].left === 0) next(); }
     else if (N.jar.broken) { know('dash'); next(); }
+    world.schools[5].shown = tut.on && (LESSONS[tut.step] === 'grow' || LESSONS[tut.step] === 'big'); // the bigger swarm's ring is up from the start of the growth task: too big (coral), then pale
+    if (tut.on && LESSONS[tut.step] === 'big' && tut.told !== 'big') { tut.told = 'big'; tell('Its ring is pale now. Wrap the big swarm.', 30, { kind: 'teach', title: 'Long enough', while: () => tut.on && LESSONS[tut.step] === 'big' }); }
     if (tut.on) lookLesson(dt);
     if (tut.on && tut.stall > 20 && !tut.told) { tut.told = true; const how = dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys';
-      tell({ hoop: ['Swim through the lit hoop.', `The next hoop is higher: ${how === 'pad' ? pb('rise') : how === 'touch' ? 'Rise' : kb('rise')} rises.`, `The last hoop is lower: ${how === 'pad' ? pb('dive') : how === 'touch' ? 'Dive' : kb('dive')} dives.`][tut.step],
-        pen: how === 'pad' ? `Hold ${pb('wrap')} beside the swarm in the pen and swim round it. Close the circle and it is yours.` : how === 'touch' ? 'Hold Wrap beside the swarm in the pen and swim round it. Close the circle and it is yours.' : `Hold ${kb('wrapL')} or ${kb('wrapR')} beside the swarm in the pen and swim round it. Close the circle and it is yours.`,
-        pens: 'A pale ring means your body is long enough to go round. Take both small swarms.', big: 'Eating made you longer. The ring of the bigger swarm is pale now: take it.',
-        jar: `The jar is sealed. ${how === 'pad' ? `Tap ${pb('sprint')}` : how === 'touch' ? 'Tap Dash' : `Tap ${kb('sprint')}`} to dash, and dash straight into it.` }[L], 9, { kind: 'teach' }); }
+      const wrapLine = how === 'pad' ? `Hold ${pb('wrap')} beside a small swarm and swim round it. Close the circle and it is yours.` : how === 'touch' ? 'Hold Wrap beside a small swarm and swim round it. Close the circle and it is yours.' : feel.mode === 'look' ? `Hold the left mouse button, or ${kb('wrapL')} or ${kb('wrapR')}, beside a small swarm and swim round it. Close the circle and it is yours.` : `Hold ${kb('wrapL')} or ${kb('wrapR')} beside a small swarm and swim round it. Close the circle and it is yours.`;
+      const line = { hoop: ['Swim through the lit hoop.', `This hoop is higher: ${how === 'pad' ? pb('rise') : how === 'touch' ? 'Rise' : kb('rise')} rises.`, `This hoop is lower: ${how === 'pad' ? pb('dive') : how === 'touch' ? 'Dive' : kb('dive')} dives.`][tut.step],
+        grow: teach.learned.wrap ? null : wrapLine,
+        jar: `The jar is sealed. ${how === 'pad' ? `Tap ${pb('sprint')}` : how === 'touch' ? 'Tap Dash' : `Tap ${kb('sprint')}`} to dash, and dash straight into it.` }[L];
+      if (line) tell(line, 9, { kind: 'teach', while: ((st) => () => tut.on && tut.step === st)(tut.step) }); }
+  }
+  // the growth task (George, 4 Dec: 'this explainer should come upfront with a small task to the player'): said as the swarms begin, with its count
+  // as the card's kicker ('0 of 2'), kept up while the task lasts and its count changed in place as each small swarm is eaten
+  const smallTaken = () => (world.schools[0].left === 0 ? 1 : 0) + (world.schools[1].left === 0 ? 1 : 0);
+  function growTask() {
+    const kick = `${tut.got} of 2`, text = tut.got ? 'One more small swarm, and you are long enough for the big one.' : 'The big swarm is too big for you yet. Wrap the two small swarms first: each one makes you longer.';
+    const m = { text, hold: 600, kind: 'teach', kick, title: 'Grow to take the big swarm', id: 'grow-task', while: () => tut.on && LESSONS[tut.step] === 'grow' };
+    if (showing?.id === 'grow-task') { Object.assign(showing, m); hintT = hintHold = m.hold; showHint(showing); return; }
+    for (let i = hintQueue.length; i--;) if (hintQueue[i].id === 'grow-task') hintQueue.splice(i, 1);
+    tell(text, m.hold, m);
   }
   // where the marker should point while the nursery is teaching, in place of the rift
   function tutTarget() {
     const N = world.nursery; if (!tut.on || !N) return null;
     const L = LESSONS[tut.step], sc = (i) => { const c = world.schools[i]; return { x: c.x || c.hx, y: (c.y || c.hy) - 1.5, z: c.z || c.hz }; };
     if (L === 'hoop') { const h = N.hoops[tut.step]; return { x: h.x, y: h.y - 1.5, z: h.z, label: 'the hoop' }; }
-    if (L === 'pen') return { ...sc(0), label: 'the pen' };
-    if (L === 'pens') return { ...sc(world.schools[1].left ? 1 : 2), label: 'the small pens' };
+    if (L === 'grow') return { ...sc(world.schools[0].left ? 0 : 1), label: 'the small swarms' };
     if (L === 'big') return { ...sc(5), label: 'the bigger swarm' };
     return { x: N.jar.x, y: N.jar.y + N.jar.size - 1.2, z: N.jar.z, label: 'the jar' };
   }
@@ -1240,7 +1260,7 @@ export async function start(saved = {}) {
       const k1 = (a) => (padOn ? pb(a) : fing ? TOUCH_BTN[a] : kb(a)); // on a touch screen, the button's own word (the mobile pass, 2 Dec: touch had no chip but the look's)
       if (L === 'hoop' && tut.step === 0) p = { keys: padOn ? ['Left stick'] : fing ? [thumb(false)] : [kb('up'), kb('left'), kb('down'), kb('right')], verb: 'swim', at: [rig.pos.x, rig.pos.y + 1.5, rig.pos.z] };
       else if (L === 'hoop' && near(N.hoops[tut.step], 14)) { const h = N.hoops[tut.step], a = tut.step === 1 ? 'rise' : 'dive'; p = { keys: [k1(a)], verb: a, at: [h.x, h.y + h.r + 0.9, h.z] }; }
-      else if (L === 'pen' && near(world.schools[0], 12)) { const c = world.schools[0]; p = { keys: padOn ? [pb('wrap')] : fing ? ['Wrap'] : feel.mode === 'look' ? ['Left mouse', 'or', kb('wrapL'), kb('wrapR')] : [kb('wrapL'), kb('wrapR')], verb: 'hold, and go round', at: [c.x, c.y + 1.5, c.z] }; }
+      else if (L === 'grow' && [0, 1].some((i) => world.schools[i].left > 0 && near(world.schools[i], 12))) { const c = world.schools[[0, 1].find((i) => world.schools[i].left > 0 && near(world.schools[i], 12))]; p = { keys: padOn ? [pb('wrap')] : fing ? ['Wrap'] : feel.mode === 'look' ? ['Left mouse', 'or', kb('wrapL'), kb('wrapR')] : [kb('wrapL'), kb('wrapR')], verb: 'hold, and go round', at: [c.x, c.y + 1.5, c.z] }; }
       else if (L === 'jar' && near(N.jar, 13)) p = { keys: [k1('sprint')], verb: 'dash into it', at: [N.jar.x, N.jar.y + N.jar.size + 0.8, N.jar.z] };
       else if (!tut.on && !teach.learned.shed && foes.state.stalked > 0 && run.segs - shedN() >= MIN_SEGS) { const tail = rig.joints[rig.joints.length - 1]; p = { keys: [k1('shed')], verb: 'shed your tail', at: [tail.x, tail.y + 1.2, tail.z] }; }
       else if (!tut.on && !teach.learned.down && world.rift && guard?.done && world.rift.in(rig.pos.x, rig.pos.z) > world.rift.ledge - 1) p = { keys: [k1('dive')], verb: 'dive into the rift', at: [rig.pos.x, rig.pos.y - 1.7, rig.pos.z] }; // over the open rift, the first time
@@ -1251,7 +1271,8 @@ export async function start(saved = {}) {
     proj.set(rig.pos.x + wrapD(p.at[0] - rig.pos.x), p.at[1], rig.pos.z + wrapD(p.at[2] - rig.pos.z)).project(camera);
     const w = stage.clientWidth, h = stage.clientHeight, off = proj.z > 1;
     promptEl.style.opacity = off ? 0 : '';
-    const chipX = clamp((proj.x * 0.5 + 0.5) * w, 90, w - 90), chipY = clamp((-proj.y * 0.5 + 0.5) * h, 120, h - 170);
+    const half = Math.min(w / 2 - 6, (promptEl.firstElementChild?.offsetWidth || 180) / 2 + 6); // (kept whole inside the picture: a phone upright is narrower than two chips)
+    const chipX = clamp((proj.x * 0.5 + 0.5) * w, half, w - half), chipY = clamp((-proj.y * 0.5 + 0.5) * h, 120, h - 170);
     promptEl.style.transform = `translate(${chipX.toFixed(1)}px, ${chipY.toFixed(1)}px)`;
     specimenStep(io, off ? null : { x: chipX, y: chipY });
   }
@@ -1259,6 +1280,7 @@ export async function start(saved = {}) {
   // dishes while they hold the shells, the shell in the dish in reach, or the one picked (with the dish in reach as where it would go); at the hermit
   // crabs' stall, the shell on offer and its price. Placed clear of the chip, the dishes it is about, the fish's body and the HUD, from either camera
   const specimen = createSpecimen(stage), spV = new THREE.Vector3(), spU = new THREE.Vector3();
+  installKeywords(); installHintLook(); // (the marked words and the hint look: their styles, and the switches as kept)
   function specimenInfo(io) {
     const S = garden?.state;
     if (S && S.mode === 'open' && !S.hide.on && run.state === 'play' && !paused) {
@@ -1275,7 +1297,7 @@ export async function start(saved = {}) {
     const avoid = [];
     if (info) {
       const chipBox = chip && promptEl.firstElementChild?.getBoundingClientRect(), sb = stage.getBoundingClientRect();
-      if (chip) at = { x: chip.x, y: chip.y, w: chipBox?.width || 160, h: chipBox?.height || 26 };
+      if (chip) at = chipBox && chipBox.width ? { x: chipBox.left + chipBox.width / 2 - sb.left, y: chipBox.top + chipBox.height / 2 - sb.top, w: chipBox.width, h: chipBox.height } : { x: chip.x, y: chip.y, w: 160, h: 26 }; // (where the chip is drawn: the book look lifts it off its point, hintlook.js)
       for (const j of rig.joints) { const c = toPx(j.x, j.y, j.z, SPECIMEN.body); if (c) avoid.push(c); }
       { const c = toPx(rig.snout.x, rig.snout.y, rig.snout.z, SPECIMEN.body); if (c) avoid.push(c); }
       if (info.n) for (const i of new Set([info.at, info.from].filter((v) => v != null))) { const d = garden.debug.dishes[i], o = garden.debug.off, c = toPx(d.x + o.x, d.top, d.z + o.z, SPECIMEN.dish); if (c) avoid.push(c); }
@@ -1297,6 +1319,13 @@ export async function start(saved = {}) {
   // say it now, ahead of the queue. What it interrupts is not lost: it comes back afterwards for the time it had left.
   // after: true waits its turn instead
   let showing = null;
+  // a message on the card: its words (their terms marked, keywords.js), title, kicker and kind, and the sign at its head for the book look (hintlook.js)
+  function showHint(m) {
+    const el = $('toast'), kind = m.kind || 'note';
+    $('hint').innerHTML = mark(m.text); $('toast-title').textContent = m.title || ''; $('toast-kick').textContent = m.kick || '';
+    el.className = `on ${kind}${m.title || m.kick ? '' : ' bare'}`; el.querySelector('.mark').innerHTML = cardSign(kind, kind === 'shell' ? shellTypeOf(m.title) : null);
+    if (m.tone) el.style.setProperty('--tone', m.tone); else el.style.removeProperty('--tone');
+  }
   function tell(text, hold = 4, o = {}) {
     const m = { text, hold, kind: 'note', ...o };
     if (showing && showing.text === text) { hintT = hintHold = hold; return; }
@@ -1381,7 +1410,7 @@ export async function start(saved = {}) {
       const next = hintQueue.shift();
       const el = $('toast');
       showing = next || null;
-      if (next) { $('hint').textContent = next.text; $('toast-title').textContent = next.title || ''; $('toast-kick').textContent = next.kick || ''; el.className = `on ${next.kind || 'note'}`; if (next.tone) el.style.setProperty('--tone', next.tone); else el.style.removeProperty('--tone'); hintT = hintHold = next.hold; }
+      if (next) { showHint(next); hintT = hintHold = next.hold; }
       else el.classList.remove('on');
     }
     $('toast').style.setProperty('--left', clamp(hintT / hintHold, 0, 1).toFixed(3));
@@ -1589,7 +1618,7 @@ export async function start(saved = {}) {
   function setDev(d) {
     if (dev === d) return;
     dev = d; stage.dataset.dev = d; renderLegend();
-    if (d === 'pad' && !padGreeted) { padGreeted = true; if (!paused) tell(`${pad.title()} found. Hold ${pb('wrap')} beside a small swarm to wrap round it.`, 6); }
+    if (d === 'pad' && !padGreeted) { padGreeted = true; if (!paused) tell(tut.on ? `${pad.title()} found.` : `${pad.title()} found. Hold ${pb('wrap')} beside a small swarm to wrap round it.`, tut.on ? 3 : 6); } // (in the nursery the wrap is taught at the swarms, not named before it)
   }
 
   // --- the two sets of controls
@@ -2039,6 +2068,11 @@ export async function start(saved = {}) {
     fb.addEventListener('click', () => { riftLook.next(); fb.textContent = fbText(); stir();
       showDev({ glow: 'The rift glows gold under its cloud, as before.', darkness: 'The rift is a darkness over its mouth, breathing very slowly once it is open; on the deep bands its ledges have a thin pale rim.' }[riftLook.look]); });
     const pb = document.createElement('button'); pb.type = 'button'; pb.id = 'dev-ringpair'; pb.textContent = 'Go to a swarm too big for me and one I can loop'; rb.after(pb);
+    { // the teaching hints and message cards in the shell label's look, or as they were (hintlook.js); and the game's terms marked in them and in the shell labels (keywords.js). Both kept in the browser, live
+      const hb = document.createElement('button'); hb.type = 'button'; hb.id = 'dev-hintlook'; const hbText = () => `Hint look: ${hintLook.name()}`; hb.textContent = hbText(); fb.after(hb);
+      hb.addEventListener('click', () => { hintLook.next(); hb.textContent = hbText(); stir(); showDev(hintLook.book ? 'Hints and message cards printed on paper, as the shell labels are.' : 'Hints and message cards on dark glass, as before.'); });
+      const kb2 = document.createElement('button'); kb2.type = 'button'; kb2.id = 'dev-marks'; const kbText = () => `Marked words: ${marks.name()}`; kb2.textContent = kbText(); hb.after(kb2);
+      kb2.addEventListener('click', () => { marks.next(); kb2.textContent = kbText(); stir(); showDev(marks.on ? 'Dash, stamina, loops, bait, light, segments and hunters are marked in the shell labels, hints and cards: a colour, an icon and heavier type.' : 'Words unmarked, as before.'); }); }
     pb.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.');
       const plain = (sc) => sc.left > 0 && !sc.bloom && !sc.of && !sc.split && sc.kind !== 'glow' && !sc.emptied && !(sc.young > 0) && sc.ring; // (a fry home shows no ring to a short fish: fry.js)
       const near = (a, b) => Math.hypot(a.x - rig.snout.x, a.z - rig.snout.z) - Math.hypot(b.x - rig.snout.x, b.z - rig.snout.z);
@@ -2896,7 +2930,7 @@ export async function start(saved = {}) {
       else if (c.what === 'lit') music.chime(2, 0.5);
     }
     if (world.react) for (const c of world.react.rang.splice(0)) { music.chime(c.note, c.v); buzz(0, 0.16 * c.v, 40); } // a chime brushed: the band gives it its note, the hands a tick. (The sea's surface, at the end, is a world with nothing in it to answer.)
-    lessons(dt);
+    lessons(dt); nurseryEnd(dt);
     hud(dt);
     music.update(dt, {
       speed: clamp(rig.speed / SPEED.sprint, 0, 1), coil: Math.max((hap.wrap = wrapBest, rig.coiling * 0.5), wrapBest), danger: Math.max(foes.state.danger, sum ? sum.state.danger : 0, guard ? guard.state.danger : 0), // the roll tightens as the wrap closes
@@ -3029,7 +3063,7 @@ export async function start(saved = {}) {
   }
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
-    rig, run, cam, scene, camera, renderer, music, feel, touch: tc, held, TOUCH, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
+    rig, run, cam, scene, camera, renderer, music, feel, touch: tc, held, TOUCH, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, tell: (t, h, o) => tell(t, h, o), get showing() { return showing; }, hintLook, marks, LESSONS, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
     get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, castPlaces, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, sender, FEEDBACK, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
     crater, CRATER, interact, interactOffer, INTERACT, track, TRACK, setDev, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get basin() { return basin; }, BASIN, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },

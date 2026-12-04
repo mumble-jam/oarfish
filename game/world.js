@@ -555,6 +555,19 @@ class Scatter {
 // from 1.5 on, every piece of it keeps 75 m or more from the Keeper's ground (less and the pens come nearer, the other way lies the kelp forest);
 // of 1.45 to 1.7, tried in ten worlds each, 1.6 had the most swarms in sight of the jar.
 export const NURSE_TURN = 1.6;
+// How high over the bed a dive begins (main.js puts the fish there; the nursery's first hoop is hung where a fish that only steers arrives from it)
+export const START_LIFT = 3.3;
+// The nursery's numbers (onboard2, 4 Dec; George: 'first circle of the nursery isn't (at least for some spawns) within your reach if you are just
+// steering', 'a pot overlapping with the fish swarm', and the growth task told upfront, two small swarms buying the bigger one).
+//   hoops   along the way, side, and the lift over the bed the rise and dive hoops start from. The first is hung where a fish that only steers
+//           arrives (`arrive`: the start's height, pushed up where the bed under the way comes within `clear` of it, as rig.js does); the second
+//           at least `need` higher than where a fish that only steers would come to it (so the rise is needed, on purpose), the third at least
+//           `need` lower than the second (so the dive is)
+//   small   fish in each of the nursery's two small swarms: 12, so two buy exactly the four segments (5 + 6 + 6 + 7 = 24, LENGTH in main.js) that
+//           a 10-segment fish needs to go round the middling swarm (14 segments; 13 is 0.22 m short). Three swarms of 8 did the same before
+//   room    the water a lesson's swarm is looped in, kept clear of anything solid or breakable: its pen, and `room` more round it (a 10-segment fish
+//           coiled round a swarm reaches about 1 m out from the ball; the rest is room to steer)
+export const NURSERY = { hoops: { at: [8, 14, 20], side: [0, 1.8, -1.8], lift: [1.9, 3.9, 2.3], R: 1.7, clear: 1.5, need: 2.6 }, small: 12, room: 2.4 };
 // A band's world. On the 2nd band the coiled ancestor's place is settled by ride.js (the currents laid round him must keep a ride and every rule): it
 // builds the band, judges it, and only where his first spot fails builds it again with his next (`ancestor`: which of his ranked spots; -1 leaves him out).
 export function createWorld(scene, opts = {}) { return settleAncestor(scene, opts, buildBand); }
@@ -1127,17 +1140,33 @@ float seaLight(vec2 p, float t) {
   // The turn was chosen by measuring: every piece of it is at least 75 m from the middle of the Keeper's ground, across the band's edge too (the jar
   // about 94, the nearest pen about 81), it crosses none of the quiet side's places, the bloom water or the rings by the start, and from the jar
   // the player looks out over open home water with swarms about. Turned the other way it would run into the kelp forest.
-  const nurse = nursery && floor === 0 ? { dir: goalAngle + NURSE_TURN, hoops: [], keep: {} } : null;
+  const nurse = nursery && floor === 0 ? { dir: goalAngle + NURSE_TURN, hoops: [], keep: {}, rooms: [], sites: 0 } : null;
   if (nurse) {
-    const A = nurse.dir, ux = Math.sin(A), uz = Math.cos(A), nx = Math.cos(A), nz = -Math.sin(A);
+    const A = nurse.dir, ux = Math.sin(A), uz = Math.cos(A), nx = Math.cos(A), nz = -Math.sin(A), NH = NURSERY.hoops;
     const P = (d, side = 0) => [SPAWN.x + ux * (d + 4.5) + nx * side, SPAWN.z + uz * (d + 4.5) + nz * side]; // measured from where the head is when the dive begins, a body's length out from the start
-    for (let d = 0; d <= 48; d += 6) sites.push([...P(d), 8.5]);
-    for (const [d, side, lift] of [[8, 0, 1.9], [14, 1.8, 3.9], [20, -1.8, 2.3]]) {
-      const [x, z] = P(d, side), y = drawnY(x, z) + lift, R = 1.7;
+    for (let d = 0; d <= 48; d += 6) sites.push([...P(d), 8.5, 'nursery']); // (tagged: no jar of food is set down on the way, world's end)
+    // the hoops' heights: where a fish that only steers comes to each (the bed as meant, `height`, as the fish swims over it; nothing drawn is asked)
+    const reach = (y, [ax, az], [bx, bz]) => { for (let k = 0; k <= 24; k++) { const x = ax + (bx - ax) * (k / 24), z = az + (bz - az) * (k / 24); y = Math.max(y, height(x, z) + NH.clear); } return y; };
+    const spots = NH.at.map((d, i) => P(d, NH.side[i])), beds = spots.map(([x, z]) => drawnY(x, z)); // (drawnY asked at the same places, in the same order, as before)
+    const y0 = Math.max(reach(height(SPAWN.x, SPAWN.z) + START_LIFT, [SPAWN.x, SPAWN.z], spots[0]), beds[0] + NH.lift[0]);
+    let y1 = Math.max(beds[1] + NH.lift[1], reach(y0, spots[0], spots[1]) + NH.need, beds[2] + NH.lift[0] + NH.need);
+    const y2 = Math.max(beds[2] + NH.lift[0], Math.min(beds[2] + NH.lift[2], reach(y1, spots[1], spots[2]) - NH.need));
+    [y0, y1, y2].forEach((y, i) => {
+      const [x, z] = spots[i], R = NH.R;
       for (const sg of [-1, 1]) { const px = x + nx * sg * (R + 0.2), pz = z + nz * sg * (R + 0.2), py = drawnY(px, pz) - 0.2; drums.push({ x: px, y: py, z: pz, q: qY(A), s: S(0.42, y - py, 0.42), color: pick(stoneTones) }); bases.push({ x: px, y: py + 0.15, z: pz, q: qY(A), s: S(0.75, 0.8, 0.75), color: dpick(stoneTones) }); blocks.push({ x: px, y, z: pz, q: qY(A), s: S(0.56, 0.12, 0.56), color: district }); colliders.push({ x: px, z: pz, r: 0.4, top: y + 0.2 }); }
       nurse.hoops.push({ x, y, z, r: R, ux, uz, mesh: null });
-    }
-    nurse.keep[0] = P(26.5); nurse.keep[1] = P(33.5, 5.2); nurse.keep[2] = P(33.5, -5.2); nurse.keep[5] = P(41.5); // one small; then two small and, beyond them, a middling one that is too big to take until all three small ones are eaten
+    });
+    // one small swarm in a pen; a second small one beyond it; and, beyond that, a middling one too big to take until both small ones are eaten
+    nurse.keep[0] = P(26.5); nurse.keep[1] = P(33.5, 5.2); nurse.keep[5] = P(41.5);
+    // the water each is looped in is the lesson's: claimed (nothing laid after it stands there) and kept (the natural dressing gives way, below)
+    for (const [i, [x, z]] of Object.entries(nurse.keep)) { const r = SWARMS[i === '5' ? 'm' : 's'].r * 2.6 + 1.1 + NURSERY.room; nurse.rooms.push({ x, z, r, i: +i }); sites.push([x, z, r, 'nursery']); }
+    nurse.sites = sites.length - 1; // (landmarks.js reads past the nursery's claims by this count)
+    { // what the town laid there before the nursery was claimed (a fallen column across a pen, in about one world in twelve) is taken away: the lesson's things win
+      const inRoom = (x, z, pad) => nurse.rooms.some((o) => !farFrom(x, z, o.x, o.z, o.r + pad));
+      for (const l of [blocks, bases, shafts, shaftEnds, stumps, echini, rubbles, shards, jars, jarsBroken, drums, coins, coils, chimeSets, discSpots]) for (let i = l.length; i--;) if (inRoom(l[i].x, l[i].z, 0.6)) l.splice(i, 1);
+      for (const g of grownFingers) if (inRoom(g.x, g.z, 0.4)) g.gone = true;
+      for (let i = colliders.length; i--;) if (inRoom(colliders[i].x, colliders[i].z, colliders[i].r)) colliders.splice(i, 1); }
+    keeps.push((x, z) => nurse.rooms.every((o) => farFrom(x, z, o.x, o.z, o.r + 2))); // (+2: what stands just outside reaches in)
     { const [x, z] = P(26.5, 3.6), y = drawnY(x, z) - 0.2; blocks.push({ x, y, z, q: qY(A), s: S(1.3, 0.7, 1.3), color: pick(stoneTones) }); coils.push({ x, y: y + 0.86, z, q: qY(A), s: S(0.62), color: district }); } // the lesson, carved: a body closed round a swarm
     nurse.jar = urnAt(...P(49), 2.7, 'shell');
     paveRoad(...P(-3), ...P(47), 1.2, 1.2); // and no further: past the jar nothing leads anywhere, and the rest of the sea is the player's to find
@@ -1325,8 +1354,9 @@ float seaLight(vec2 p, float t) {
     let kind = kept || first || tease ? '' : KIND[(F.kinds || '')[s]] || '';
     if (kind === 'twin' && (penned || !LOWER[tier])) kind = ''; // the halves need room to part, and a size to be
     if (kind === 'glow' && penned) kind = '';
-    const sc = { tier, kind, n: sw.n, ball: sw.r, fit: sw.r, orbit: sw.r + 0.3, can: false, px: 0, pz: 0, pack: 1, progress: 0, arcStart: 0, arcSign: 1, hx, hz, hy: height(hx, hz) + rr(2.6, 4.2), ph: rand() * 6.28, r: kept ? 0.6 : first ? 1.6 : tease ? 1.4 : penned ? 0.7 : rr(4, 9), clock: rand() * 50,
-      threat: 0, x: hx, z: hz, y: 0, left: sw.n, burst: 0, tone: schoolTones[s % schoolTones.length], ring: null, arc: null };
+    const many = kept && tier === 's' ? NURSERY.small : sw.n; // (the nursery's two small swarms: NURSERY.small)
+    const sc = { tier, kind, n: many, ball: sw.r, fit: sw.r, orbit: sw.r + 0.3, can: false, px: 0, pz: 0, pack: 1, progress: 0, arcStart: 0, arcSign: 1, hx, hz, hy: height(hx, hz) + rr(2.6, 4.2), ph: rand() * 6.28, r: kept ? 0.6 : first ? 1.6 : tease ? 1.4 : penned ? 0.7 : rr(4, 9), clock: rand() * 50,
+      threat: 0, x: hx, z: hz, y: 0, left: many, burst: 0, tone: schoolTones[s % schoolTones.length], ring: null, arc: null };
     // what the tempers add: how the loose swarm is shaped (`slack` wider or narrower, `tall` stretched or flattened), and each sort's own state
     if (kind === 'bolt') Object.assign(sc, { hy: sc.hy + TEMPER.bolt.hang, slack: TEMPER.bolt.slack, tall: TEMPER.bolt.tall, by: 0, capped: false, bolted: 0 });
     if (kind === 'twin') Object.assign(sc, { slack: TEMPER.twin.slack, ax: Math.sin(sc.ph), az: Math.cos(sc.ph), gap: sw.r * TEMPER.twin.lobes, whole: { tier, n: sw.n, ball: sw.r }, split: false, part: 0, calm: 0, sx: 0, sz: 0, swell: 1 });
@@ -1449,7 +1479,7 @@ float seaLight(vec2 p, float t) {
   let asked = null; // (what ride.js asked of the ancestor's spots, and how many there are: world.asked)
   const landmark = yield* (function* () {
     if (!LANDMARKS.of[floor] || !rift || !landmarks || ancestor < 0) return null;
-    const at = yield* layLandmarkSteps({ pick: LANDMARKS.of[floor] === 'ancestor' ? ancestor : 0, floor, T, spawn: SPAWN, wrap: wrapD, goal, riftIn, keeper: floor === 0 ? keeperW : { x: goal.x, z: goal.z }, sites, nurseSites: nurse ? 9 : 0,
+    const at = yield* layLandmarkSteps({ pick: LANDMARKS.of[floor] === 'ancestor' ? ancestor : 0, floor, T, spawn: SPAWN, wrap: wrapD, goal, riftIn, keeper: floor === 0 ? keeperW : { x: goal.x, z: goal.z }, sites, nurseSites: nurse ? nurse.sites : 0,
       schools: schools.filter((sc) => sc.n > 0 || sc.hx !== undefined), shells: shellSpots({ spawn: SPAWN, wrap: wrapD, goal, rift: rift && { in: riftIn }, hall }, { seed, floor, count: hall ? 2 : 3 }),
       stations, bloom, quiet, nurse: floor === 0 ? { dir: goalAngle + NURSE_TURN, len: 53.5 } : null, height }); // (the bed as meant: asking the drawn bed now would fill its store of corners in another order, as the bloom's note says)
     if (at && at.pick !== undefined) asked = { pick: at.pick, spots: at.spots, none: !!at.none };
@@ -1648,7 +1678,8 @@ float seaLight(vec2 p, float t) {
 
   // ------------------------------------------------------------ all the stonework, instanced once every builder has added its pieces
   { const places = sites.slice(1).filter(([x, z, r, what]) => r >= 5 && !what && (!hall || farFrom(x, z, hall.x, hall.z, hall.R + 8)) && (!nurse || urns.every((u) => farFrom(x, z, u.x, u.z, 12))));
-    for (let i = 0; i < 5 && places.length; i++) { const [sx, sz, r] = places.splice(Math.floor(drand() * places.length), 1)[0], a = drand() * 6.28, p = new THREE.Vector3(sx + Math.sin(a) * r * 0.45, 0, sz + Math.cos(a) * r * 0.45); p.y = drawnY(p.x, p.z) + 1; pushOut(p, 1.3); urnAt(p.x, p.z, dr(1.9, 2.4), 'food'); } }
+    const roomy = (x, z, r) => !nurse || nurse.rooms.every((o) => farFrom(x, z, o.x, o.z, o.r + r)); // (onboard2: a jar was set down in the swarm George was learning to wrap)
+    for (let i = 0; i < 5 && places.length; i++) { const [sx, sz, r] = places.splice(Math.floor(drand() * places.length), 1)[0], a = drand() * 6.28, p = new THREE.Vector3(sx + Math.sin(a) * r * 0.45, 0, sz + Math.cos(a) * r * 0.45); p.y = drawnY(p.x, p.z) + 1; pushOut(p, 1.3); const size = dr(1.9, 2.4); if (roomy(p.x, p.z, 0.42 * size)) urnAt(p.x, p.z, size, 'food'); } }
   const single = [];
   yield;
   for (const u of urns) { u.mesh = add(new THREE.Mesh(G.jar, mat(new THREE.MeshLambertMaterial({ color: u.color, vertexColors: true, side: THREE.DoubleSide })))); u.mesh.scale.setScalar(u.size); u.mesh.rotation.y = drand() * 6.28; u.mesh.castShadow = true; u.mesh.frustumCulled = false; single.push(u); }
@@ -2155,7 +2186,7 @@ float seaLight(vec2 p, float t) {
       const total = body ? body.total : 0;
       sc.can = canWrap(total, sc.ball);
       sc.orbit = clamp((0.9 * total) / rule.sweep, sc.fit + 0.1, sc.ball * 0.95 + 0.3); // the ring an assisted swim follows
-      const showing = sc.left > 0 && sc.threat > 0.3 && !((sc.emptied || sc.young > 0) && !sc.bloom && body && body.segs < FRY.snap.below); // a fry home (fry.js) shows no ring to a fish short enough to snap its fry: red would say it cannot be had
+      const showing = sc.left > 0 && (sc.threat > 0.3 || sc.shown) && !((sc.emptied || sc.young > 0) && !sc.bloom && body && body.segs < FRY.snap.below); // a fry home (fry.js) shows no ring to a fish short enough to snap its fry: red would say it cannot be had
       sc.ring.visible = showing; sc.arc.visible = showing && sc.progress > 0.02;
       if (showing) {
         const R = sc.ball * sc.pack + 0.26;

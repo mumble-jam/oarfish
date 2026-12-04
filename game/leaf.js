@@ -9,6 +9,7 @@
 // The band's dials live in the Tuning drawer while the dive runs (full view) and are carried onto the right page while it is paused.
 
 const $ = (id) => document.getElementById(id);
+import { mark } from './keywords.js'; // (the shells' terms marked in This dive's table)
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const INK = '#3b3026', QUIET = '#665848';
 export const LEAF = { w: 1280, h: 860, page: 420, margin: 16, tight: 64, single: 0.86 }; // the leaf in CSS px; one page's width when single; below `single` (width over height) one page at a time
@@ -258,7 +259,7 @@ export function mountLeaf() {
     $('lf-ruler').innerHTML = ruler(run.segs, shells, SH);
     leaf.querySelector('.lf-th').classList.toggle('none', !shells.length);
     $('lf-shells').innerHTML = shells.length
-      ? shells.map((s) => { const d = SH[s.type]; return `<li><div class="sh"><div class="hd">${shellSign(s.type, d.colour)}<b>${esc(d.name)}</b><i class="ld"></i></div><p><i>Worn:</i> ${esc(d.worn[0].toLowerCase() + d.worn.slice(1))}<br><i>Shed:</i> ${esc(d.shed)}</p></div><div class="sg">${s.seg}</div></li>`; }).join('')
+      ? shells.map((s) => { const d = SH[s.type]; return `<li><div class="sh"><div class="hd">${shellSign(s.type, d.colour)}<b>${esc(d.name)}</b><i class="ld"></i></div><p><i>Worn:</i> ${mark(d.worn[0].toLowerCase() + d.worn.slice(1))}<br><i>Shed:</i> ${mark(d.shed)}</p></div><div class="sg">${s.seg}</div></li>`; }).join('')
       : '<li class="none"><p>None yet. They lie glowing about each band; swim your head over one to take it.</p></li>';
   }
 
