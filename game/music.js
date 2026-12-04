@@ -51,6 +51,7 @@ export const CAST = {
   // so the library's 'In the band' line and its Hear it find it; `side`: placed to the side it is on, as the keeper is heard from afar (PLACE, below)
   humboldt: { name: 'muted trombones', side: true }, youngbiter: { name: 'cup-muted cornet', side: true }, swallower: { name: 'bassoon', side: true },
   octopus: { name: 'marimba', side: true }, puffer: { name: 'squeezebox', side: true },
+  barracuda: { name: 'piccolo', side: true }, // the first band's barracuda (barracuda.js): a thin high note held while it watches, and a run up it as it winds up (`glint`)
   keeper: { name: 'tuba', lead: true }, mason: { name: 'clay pots', lead: true }, shearer: { name: 'tenor saxophone', lead: true }, lamplighter: { name: 'celesta', lead: true }, warden: { name: 'bowed cello', lead: true }, sum: { name: 'organ', lead: true },
 };
 
@@ -430,6 +431,11 @@ export function createMusic({ context = null } = {}) {
       for (const cents of [-12, 12]) { const o = osc('sawtooth', f, t, t + dur + 0.3); o.detune.value = cents; o.connect(filt); }
       const o2 = osc('square', f * 2, t, t + dur + 0.3), og = ctx.createGain(); og.gain.value = 0.18; o2.connect(og); og.connect(filt); filt.connect(g);
     },
+    piccolo(t, m, dur, v, flutter = 0) { // a piccolo (the barracuda's): a thin sine with a breath on its front, a slow vibrato coming in late; flutter: a fluttered tongue (the wind-up's last note)
+      const f = mtof(m), g = held(t, 0.03, 0.16 * v, dur), o = osc('sine', f, t, t + dur + 0.3), o2 = osc('triangle', f * 2, t, t + dur + 0.3), og = ctx.createGain(); og.gain.value = 0.12;
+      const vib = osc('sine', flutter ? 23 : 5.5, t, t + dur + 0.3), vg = ctx.createGain(); vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(f * (flutter ? 0.02 : 0.006), t + Math.min(dur, flutter ? 0.05 : 0.35)); vib.connect(vg); vg.connect(o.frequency); vg.connect(o2.detune);
+      o.connect(g); o2.connect(og); og.connect(g); noise(t, { bp: 7000, q: 1.2, attack: 0.004, decay: 0.05, gain: 0.03 * v, out: C() });
+    },
     organ(t, midis, dur, v) { // every stop out: the whole chord, swelling
       const g = held(t, 0.35, 0.11 * v, dur);
       for (const m of midis) for (const [k, level] of [[1, 1], [2, 0.5], [3, 0.3], [4, 0.18]]) { const og = ctx.createGain(); og.gain.value = level; osc('sine', mtof(m) * k, t, t + dur + 0.4).connect(og); og.connect(g); }
@@ -499,6 +505,7 @@ export function createMusic({ context = null } = {}) {
     youngbiter: { voice: 'cornet', slot: 2, low: 70, len: 0.3, land: (nx) => 72 + nx.root + nx.q.scale[1] },
     swallower: { voice: 'bassoon', slot: 1, low: 34, len: 0.8, land: (nx) => 36 + nx.root + nx.q.scale[4] },
     octopus: { voice: 'marimba', slot: 3, low: 55, len: 0.5, land: (nx) => voicing(nx, 55)[0] },
+    barracuda: { voice: 'piccolo', slot: 1, low: 79, len: 0.6, land: (nx) => 84 + nx.root + nx.q.scale[4] },
     puffer: { voice: 'accordion', slot: 2, low: 60, len: 0.9, land: (nx) => voicing(nx, 62)[0] },
     boxjelly: { voice: 'vibes', slot: 2, low: 72, len: 0.9, land: (nx) => 72 + nx.root + nx.q.scale[6] }, // the kelp forest's box jelly (kelpwood.js): its glassy pair starts on the seventh of the scale
   };
@@ -572,6 +579,10 @@ export function createMusic({ context = null } = {}) {
     } else if (id === 'swallower') { // the bassoon's gulp every other bar: a long note that swells and falls a fifth as it goes down; and a hiccup in the bar after
       if (bar % 2 === 0 && tick === 3 && may(0.5 + 0.45 * p)) voices.bassoon(t, deg(4, 36), Math.min(beat * 2.2, cap), v, deg(0, 36));
       else if (bar % 2 === 1 && tick === 2 && may(0.25 + 0.4 * p)) voices.bassoon(t, deg(7, 36), 0.14, v * 0.7);
+    } else if (id === 'barracuda') { // the piccolo: hanging, a thin high note held over a bar and more, every other bar, the fifth of the chord (it is watching); watching hard
+      // (0.85 and over), a second note on the bar between, a step up, shorter. Its wind-up is a run of its own, out of the grid's way (`glint`)
+      if (tick === 0 && bar % 2 === 0 && may(0.5 + 0.45 * p)) voices.piccolo(t, deg(4, 84), Math.min(beat * 5, cap), v * 0.7);
+      else if (tick === 6 && bar % 2 === 1 && p > 0.85 && may(0.7)) voices.piccolo(t, deg(5, 84), Math.min(beat * 1.5, cap), v * 0.55);
     } else if (id === 'octopus') { // the marimba: at work (main.js: 0.65 and over) eight notes a bar, one for each arm, up the chord and back down; resting near, two;
       // hiding, nothing (main.js gives him no nearness then)
       const vo = voicing(ch, 55);
@@ -1073,6 +1084,17 @@ export function createMusic({ context = null } = {}) {
     },
     // the live muffle, for the checks: the lowpass's frequency and the level now
     get muffled() { return n ? { hz: n.muffle.frequency.value, dip: n.dip.gain.value } : null; },
+    // A barracuda winds up (barracuda.js): its piccolo runs up the chord's scale, four quick notes, and holds the last with a fluttered tongue: heard as
+    // it stiffens, before the rush. `place`: where it is from the fish ({ d, side, ahead }), as the cast's sides are; v its loudness (by how near it is)
+    glint(v = 1, place = null) {
+      if (!st.started || !n) return null;
+      if (place) { st.place.barracuda = place; placeAll(0.001); }
+      const ch = chordAt(st.bar), t = now() + 0.01, deg = (d) => 84 + ch.root + ch.q.scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7), k = clamp(v, 0, 1) * lerp(0.5, 1, params.react), at = [];
+      const was = castTo; castTo = st.place.barracuda ? placeBus('barracuda') : null;
+      [0, 2, 4, 7].forEach((d, i) => { voices.piccolo(t + i * 0.075, deg(d), i < 3 ? 0.07 : 0.5, k * (0.7 + 0.1 * i), i === 3); at.push(deg(d)); });
+      castTo = was;
+      return (st.fx.glint = { at: t, notes: at });
+    },
     // The puffer's favour took a bite (favour.js, FEEL.favour.sound): a soft puff, a round note gliding up a fifth, a few dry ticks of spines
     favour(f = FEEL.favour.sound) {
       if (!st.started || !n) return null;

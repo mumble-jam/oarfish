@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { FEEL } from './feel.js';
 
 export const FAVOUR = {
-  kinds: ['biter', 'angler', 'swallower', 'leech', 'guard', 'sum', 'bite'],
+  kinds: ['biter', 'angler', 'swallower', 'leech', 'guard', 'sum', 'bite', 'barracuda'],
   tones: { ball: '#f3efe6', spine: '#d6b98a', back: '#b08a5a', spot: '#fffaf0' }, // the puffer's belly, fins, flank and spots (npc.js `puffer`)
   ink: '#06222e', // the gauge's ink (lengthtrack.js TRACK.ink)
   mark: { size: 17, gap: 5 }, // px across, and its gap past the track's last tick

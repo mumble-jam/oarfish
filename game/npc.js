@@ -105,6 +105,36 @@ export const NPCS = [
     palette: { back: '#6e5239', flank: '#9a7a4e', belly: '#dcc98f', fins: '#6d5138', edge: '#c9b48a', collar: '#46332a', lum: '#9fe8c8', mouth: '#1d120e', lip: '#b89b76', eye: '#8fe39a' }, // the collar #46332a (the owner, 29 Nov; it was #241711). Brown above, yellowish below, green eyes, as the animal is (the owner, 29 Nov: it was lilac with pink fins)
     build: (pal) => model.cookiecutter(pal), swim: { amp: 0.035, waves: 2.2, nose: 0.27, length: 0.55 }, beat: [5, 3.5],
     states: [{ id: 'roam', name: 'Roaming', speed: 1 }, { id: 'hunt', name: 'Hunting', speed: 3 }, { id: 'stun', name: 'Stunned', speed: 0, wobble: true }] },
+  // The first band's barracuda (barracuda.js says what it does and where it hangs; critters.js `barracuda` has the model and its sources): the great barracuda.
+  // Its pieces: the body (the swim stiffens in the wind-up: its shader's amplitude, caught as the material compiles) and the glint, a thin band of light that
+  // runs once down its flank from the jaw to the tail in the wind-up (one front, never a flash: CLAUDE.md, Nothing flashes). mood(dt, { state, k, speed })
+  // is how barracuda.js says what it is doing: hang, watch, windup (k 0 to 1 through it), rush, glide, stun, cool
+  { id: 'barracuda', group: 'Hunters', name: 'Barracuda', bands: [0], length: model.BARRA.length,
+    role: 'Hangs still in open water and watches. The more discs you wear, the more it wants them: wear a good coat in its sight and it stiffens, a glint runs down it, and it snatches straight at where your discs are thickest. One segment, and discs knocked loose. It does not chase. Break its sight, leave its line as it stiffens, or wear fewer discs; a ram as it stiffens stuns it.',
+    about: 'The great barracuda: a long silver dart of a fish, grey-green above with dark bars, a few black blotches low toward the tail, a big forked tail with white tips. Its lower jaw juts past the upper, and both are set with fangs of uneven size. It hangs almost motionless, then takes its prey in one very fast rush; it goes for a flash, which is why divers do not wear shiny things near one. Drawn a little over 1.7 m long in the dive.',
+    palette: { back: '#55707a', flank: '#c9d5d8', belly: '#f1f5f3', bar: '#2f4049', blotch: '#1d252b', fin: '#4f626b', tip: '#f4f6f2', mouth: '#2a1c20', tooth: '#fbf8ec', gill: '#61727a', eye: '#efe3a2', glint: '#f6fbff' },
+    build: (pal) => model.barracuda(pal), swim: { amp: 0.045, waves: 1.3, nose: 0.5, length: model.BARRA.length }, beat: [1.6, 3.2], material: { flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.04 },
+    assemble(a, pal) {
+      const mat = a.body.material, before = mat.onBeforeCompile; let shape = null; const amp0 = a.spec.swim.amp; // the swim's shape, caught as it compiles: its x is the amplitude
+      mat.onBeforeCompile = (sh, r) => { before(sh, r); shape = sh.uniforms.uSwimShape; };
+      // the glint: a band round the body, its size read from the model's sections where it is
+      const pos = [], n = 10; for (let k = 0; k < n; k++) { const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2; for (const [aa, zz] of [[a0, -0.035], [a1, -0.035], [a1, 0.035], [a0, -0.035], [a1, 0.035], [a0, 0.035]]) pos.push(Math.sin(aa), Math.cos(aa), zz); }
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const gm = new THREE.MeshBasicMaterial({ color: pal.glint, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }), glint = new THREE.Mesh(gg, gm);
+      glint.visible = false; a.body.add(glint); a.owned.push(gg, gm); a.parts = { glint };
+      let stiff = 0, t = Math.random() * 9;
+      const run = (k) => { const z = 0.62 - k * 1.22, [w, up, dn] = model.barraAt(z); glint.position.set(0, (up - dn) / 2, z); glint.scale.set(w * 1.12 + 0.004, (up + dn) / 2 * 1.08 + 0.004, 1); gm.opacity = 0.75 * Math.sin(Math.PI * Math.min(1, k)); glint.visible = gm.opacity > 0.01; };
+      a.mood = (dt, { state = 'hang', k = 0, speed = 0 } = {}) => { t += dt;
+        const want = state === 'windup' ? 1 : state === 'rush' ? 0.6 : 0; stiff += (want - stiff) * (1 - Math.exp(-(want > stiff ? 14 : 3) * dt));
+        if (shape) shape.value.x = amp0 * (1 - 0.85 * stiff);
+        a.tick(dt * (state === 'windup' ? 0.15 : state === 'stun' ? 0.3 : 1), state === 'rush' ? 4 : state === 'glide' ? 1.2 : state === 'watch' ? 0.25 + 0.4 * k : 0.15 + speed * 0.3);
+        if (state === 'windup') run(k); else if (glint.visible) { gm.opacity = Math.max(0, gm.opacity - dt * 3); glint.visible = gm.opacity > 0.01; } };
+      a.rig = { triangles: a.body.geometry.attributes.position.count / 3,
+        show(dt, state) { const cyc = (t % 3) / 3; // the library: the wind-up shown on a loop (stiff, the glint running down), the rush as a swim
+          a.mood(dt, { state: state.id === 'windup' ? (cyc < 0.45 ? 'windup' : 'watch') : state.id, k: state.id === 'windup' ? cyc / 0.45 : state.id === 'watch' ? 1 : 0, speed: state.speed || 0 });
+          a.object.rotation.z = state.wobble ? 0.4 * Math.sin(t * 9) : 0; } };
+    },
+    states: [{ id: 'hang', name: 'Hanging still', speed: 0 }, { id: 'watch', name: 'Watching a glint', speed: 0 }, { id: 'windup', name: 'The wind-up: stiff, a glint runs down it', speed: 0 }, { id: 'rush', name: 'The snatch', speed: 4 }, { id: 'stun', name: 'Stunned by a ram', speed: 0, wobble: true }] },
   { id: 'angler', group: 'Hunters', name: 'Angler', bands: [2, 3, 4], length: 1.6, role: 'Hangs behind one warm light and lunges at what comes to it. It swallows a bait whole.',
     about: 'A globe of a fish, all mouth, with a rod over its head. It sits on the old lamp plinths, where the lamps used to be.',
     palette: { back: '#221d36', skin: '#322d4b', wart: '#2a2540', belly: '#4d4770', gum: '#2a0f20', fins: '#474066', finTip: '#6a6190', eye: '#c8ecff', lure: '#ffd27a', glow: '#ffc56a' },
