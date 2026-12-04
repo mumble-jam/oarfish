@@ -9,16 +9,16 @@ import { register, resolve } from './npc.js';
 
 // worn: what it does while it rides on the body. shed: what the bait does when this shell goes with it.
 export const SHELLS = {
-  spire: { name: 'Spire', colour: '#f4e3c1', worn: 'Your dash carries half as far again.', shed: 'the bait bursts when a hunter reaches it.' },
-  fan: { name: 'Fan', colour: '#f9cdd6', worn: 'You have half as much stamina again.', shed: 'your stamina refills and you surge away.' },
-  coil: { name: 'Coil', colour: '#c9a877', worn: 'Dashes come back twice as fast and cost a third less.', shed: 'the bait swims off and takes its hunters with it.' },
-  ring: { name: 'Ring', colour: '#e9dfc0', worn: 'A loop closes sooner: you need not go as far round.', shed: 'the bait calls twice as far and lasts twice as long.' },
-  horn: { name: 'Horn', colour: '#ec7090', worn: 'Closing a loop stuns every hunter near you.', shed: 'hunters near the bait are stunned as it drops.' },
-  cap: { name: 'Cap', colour: '#9fb8c4', worn: 'It takes the next bite for you, and breaks.', shed: 'the bait lasts three times as long, and anglers cannot swallow it.' },
-  spine: { name: 'Spine', colour: '#d83c5f', worn: 'A biter that bites you dies of it.', shed: 'whatever reaches the bait dies.' },
-  lamp: { name: 'Lamp', colour: '#ffd27a', worn: 'Your light reaches half as far again.', shed: 'the bait flares and dazzles every angler near it.' },
-  tusk: { name: 'Tusk', colour: '#ffffff', worn: 'A ram breaks anglers too, and every ram feeds you more.', shed: 'each hunter that reaches the bait feeds you.' },
-  pearl: { name: 'Pearl', colour: '#cfe6ff', worn: 'Every new segment costs a fifth less to grow.', shed: 'take the bait back before it fades and regain two segments.' },
+  spire: { name: 'Spire', colour: '#f4e3c1', worn: 'Dash goes 50% farther.', shed: 'bait bursts when a hunter reaches it.' },
+  fan: { name: 'Fan', colour: '#f9cdd6', worn: '50% more stamina.', shed: 'stamina refills; you surge away.' },
+  coil: { name: 'Coil', colour: '#c9a877', worn: 'Dash recharges 2× faster, costs a third less.', shed: 'bait swims off; its hunters follow.' },
+  ring: { name: 'Ring', colour: '#e9dfc0', worn: 'Loops close sooner.', shed: 'bait calls 2× as far, lasts 2× as long.' },
+  horn: { name: 'Horn', colour: '#ec7090', worn: 'Closing a loop stuns nearby hunters.', shed: 'bait stuns nearby hunters as it drops.' },
+  cap: { name: 'Cap', colour: '#9fb8c4', worn: 'Takes one bite for you, then breaks.', shed: 'bait lasts 3× as long; anglers can’t swallow it.' },
+  spine: { name: 'Spine', colour: '#d83c5f', worn: 'A biter that bites you dies.', shed: 'whatever reaches the bait dies.' },
+  lamp: { name: 'Lamp', colour: '#ffd27a', worn: 'Your light reaches 50% farther.', shed: 'bait flares, dazzling nearby anglers.' },
+  tusk: { name: 'Tusk', colour: '#ffffff', worn: 'Rams break anglers too, and feed you more.', shed: 'each hunter at the bait feeds you.' },
+  pearl: { name: 'Pearl', colour: '#cfe6ff', worn: 'New segments cost 20% less.', shed: 'take the bait back in time: +2 segments.' },
 };
 export const SHELL_TYPES = Object.keys(SHELLS);
 // Four kinds are not to be found until a feat has been done once, in any dive: after that they are in the pool for good, from the next dive on.
