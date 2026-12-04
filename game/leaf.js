@@ -278,7 +278,7 @@ export function mountLeaf() {
     leaf.querySelector('.lf-th').classList.toggle('none', !shells.length);
     const seen = new Set(), seenSaid = new Set(); // (marked words, keywords.js: in a list a term is quiet-marked the first time only)
     $('lf-shells').innerHTML = shells.length
-      ? shells.map((s) => { const d = SH[s.type]; return `<li><div class="sh"><div class="hd">${shellSign(s.type, d.colour)}<b>${esc(d.name)}</b><i class="ld"></i></div></div><div class="sg">${s.seg}</div></li>`; }).join('')
+      ? shells.map((s) => { const d = SH[s.type]; return `<li><div class="sh"><div class="hd">${shellSign(s.type, d.colour)}<b>${esc(d.name)}</b><i class="ld"></i></div><p><i>Worn:</i> ${mark(d.worn[0].toLowerCase() + d.worn.slice(1), { seen, label: d.name })}<br><i>Shed:</i> ${mark(d.shed, { seen, label: d.name })}</p></div><div class="sg">${s.seg}</div></li>`; }).join('')
       : '<li class="none"><p>None yet. They lie glowing about each band; swim your head over one to take it.</p></li>';
     saidList.innerHTML = said.length
       ? said.map((m, i) => `<li class="${esc(m.kind)}">${i && said[i - 1].band === m.band ? '' : `<span class="bd">${esc(m.band)}</span>`}<p>${m.title ? `<b>${esc(m.title)}.</b> ` : ''}${mark(String(m.text).replace(/\n/g, ' '), { seen: seenSaid, label: `${m.title || ''} ${m.kick || ''}`, once: true })}</p></li>`).join('')
