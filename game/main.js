@@ -441,7 +441,7 @@ export async function start(saved = {}) {
     // what sends him into his cave (octo3): any hunter chasing the fish within r of (x, z) (foes.js `chasers`), or the band's keeper in a fight there
     threat(x, z, r, count) { const n = foes?.chasers ? foes.chasers(x, z, r).length : 0, kp = guard && !guard.done && guard.state?.danger > 0 && guard.pos && Math.hypot(wrapD(guard.pos.x - x), wrapD(guard.pos.z - z)) < r; count?.(n + (kp ? 1 : 0)); return n > 0 || !!kp; } };
   function gardenStep(dt) { if (garden && garden.world !== world) { garden.dispose(); garden = null; }
-    if (!garden && world && world.spawn && !world.gardenTried) { world.gardenTried = true; const plan = layGarden(world, run.seed, run.floor, shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 })); if (plan) garden = createGarden(scene, world, plan, gardenHooks); }
+    if (!garden && world && world.spawn && !world.gardenTried) { world.gardenTried = true; const plan = layGarden(world, run.seed, run.floor, shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 })); if (plan) { world.level?.(plan.x, plan.z, (plan.extent || 6) + 1); garden = createGarden(scene, world, plan, gardenHooks); } } // (bed.js: the garden on level ground)
     garden?.update(dt, camera); }
   Object.defineProperty(window, '__garden', { get: () => garden, configurable: true }); // for the checks: window.__garden
   // ---- currents (currents.js lays them and says what the water does; currentsfx.js draws them and makes them heard): the owner's brief of 29 Nov,
@@ -464,6 +464,7 @@ export async function start(saved = {}) {
       ...foes.leeches.map((l) => ({ kind: 'leech', home: l.home, who: [l] })), ...foes.anglers.map((a) => ({ kind: 'angler', home: a.home, who: [a] })), ...foes.mines.map((m) => ({ kind: 'drifter', home: m.home, who: [m] }))];
     const moved = moveHomes(plan, world, homes, run.seed);
     for (const m of moved) for (const h of m.who || []) if (h.pos) { h.pos.x = m.to[0]; h.pos.z = m.to[1]; h.wander?.set?.(m.to[0], h.pos.y, m.to[1]); } // (a band's first frame: every hunter is at home)
+    if (plan.spring) world.level?.(plan.spring.x, plan.spring.z, 3); // (bed.js: the bonus spring's ring of stones on level ground)
     const fx = createCurrentsFx(scene, world, plan, { music, dropShell: (x, z, t) => field?.drop(x, z, t, 1.0), burst: (x, y, z, n) => discs.burst(x, y, z, n), shellType: curShell });
     return { world, plan, fx, moved, dt: 1 / 60 };
   }

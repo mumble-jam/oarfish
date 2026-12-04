@@ -2,10 +2,12 @@
 // SHAPE ONLY, and worked out ONCE, when a band is laid: nothing here runs while the dive plays (the bed's height reads one small table more).
 //
 // How it is made, in two steps, so that nothing anyone has placed moves (every placed thing keeps its x and z; only heights change):
-//  A. Before anything is placed: the shelf falls toward the rift (`slope`): the land drops `drop` metres over `reach` metres to the rift's edge, so
-//     the way down reads from the lie of the land. It is part of the bed every builder seats things on (world.js `bed`), so everything stands on it.
-//     What chooses a place by how the ground lies (a landmark's `relief`) is asked the bed as it was before, so no choice changes.
-//  B. Once the stonework stands (world.js, just before the rocks): a table of heights added to the bed at every corner of its 3 m cells (`grid`):
+//  Everything is placed on the bed as it was (so every choice, even one made by how high something stands, is made as before). Then, once the
+//  stonework stands (world.js `shapeBed`, just before the rocks), two tables of heights are added at every corner of the bed's 3 m cells:
+//  A. `lift`: the shelf falls toward the rift (`slope`): the land drops `drop` metres over `reach` metres to the rift's edge, so the way down reads
+//     from the lie of the land. Everything already standing goes down with it, by the table under its own foot, and the table is made level over
+//     every claimed ground and built place (a ruin, a pen, the nest...), so a ruin goes down whole and nothing in it leans or parts.
+//  B. `form`: the shape itself:
 //     - dunes: long low waves across the band (`dune`), their steep side facing down-current (the way from the start to the rift), crossed by a
 //       second wave, coming and going in fields (`field`), and broad swells under them (`swell`);
 //     - round every big thing that stands (a column, a post, a big rock): sand drifted against its up-current side (`drift`), a scour hollow in its
@@ -16,7 +18,7 @@
 //     - and every piece that touches the bed holds its corners: paving and low stone exactly where it was (`hold`), what stands may be buried a
 //       little by a drift but never undermined (`bury`, up to `cap` of how tall it stands), and loose rubble and sherds are set down again on the new
 //       sand (`loose`). The pieces' own feet are found from the bed as it was (`keeps`), corner by corner, the way the bed is drawn.
-// Everything in B is written down as plain numbers in `plan` (world.bed.plan): the band's waves, the features, the levelled circles and the feet
+// Everything in A and B is written down as plain numbers in `plan` (world.bed.plan): the band's waves, the features, the levelled circles and the feet
 // that are held. `gridOf(plan, ctx)` makes the table from that plan alone (the build itself goes through it), so a world frozen to a file keeps its
 // bed by saving `world.bed.plan` (JSON) and handing it back as `BED.load[band]` before the band is laid: the same table, to the byte (tools/bed_check.mjs
 // proves the round trip). Hand-editing it is editing that list: move a drift, delete a pit, add a `level` circle.
@@ -35,7 +37,7 @@ export const BED = {
   capOf: 0.3, // what stands taller may be buried by a drift up to this part of its height...
   capMost: 0.5, // ...and never more than this
   tall: 1.2, // a thing standing at least this high over the bed has a drift, a hollow and a pit round it
-  passes: 8, // how many times the feet are gone round to hold them (bed_check measures what is left)
+  passes: 12, // how many times the feet are gone round to hold them (bed_check measures what is left)
   // Per band (0 the sunlight zone .. 4 the palace). dune: len (m, crest to crest), amp (m, half the height crest to trough), skew (how much steeper
   // the lee is than the back), cross (a second wave turned `turn` rad, as a part of amp), field (how much the dunes fade between fields; 0 never,
   // 1 to nothing), fieldLen (m); swell: broad rises and dips under them (amp m, len m); drift/hollow/pit/mound: heights in m; slope: the fall to the
@@ -70,9 +72,11 @@ const waveOf = (size, dx, dz, len, ph) => { const n = size / len; let kx = Math.
 
 // The fall to the rift (step A): how much lower the bed lies at d metres outside the rift's widest outline. Flat at -drop for the last 6 m (the shelf
 // the rift's own lip levels out to), easing back to 0 at `reach`.
-export function slopeOf(floor) { const S = BED.on && BED.bands[floor] && BED.bands[floor].slope; if (!S) return null; return (d) => -S.drop * (1 - smooth((d - 6) / S.reach)); }
+const fallAt = (S, d) => -S.drop * (1 - smooth((d - 6) / S.reach));
+// metres from (x, z) to the rift's widest outline (o: its middle, across nx nz, half its length, half its widest width)
+const outside = (o, wrap) => (x, z) => { const dx = wrap(x - o.x), dz = wrap(z - o.z), a = dx * o.nx + dz * o.nz, u = dx * o.nz - dz * o.nx; return Math.hypot(Math.max(0, Math.abs(u) - o.half), Math.max(0, Math.abs(a) - o.wide)); };
 
-// The plan of a band's bed (step B), worked out from the band as it stands. ctx: { floor, seed, size, cell, spawn, goal, riftIn, drawnOld(x, z),
+// The plan of a band's bed, worked out from the band as it stands. ctx: { floor, seed, size, cell, spawn, goal, rift ({ x, z, nx, nz, half, wide } or null),
 // sites [[x, z, r, tag]], levels [[x, z, r]] (places built that must stand level), pieces [{ list, x, z, y, foot, top, r, kind }], tall [{ x, z, r, top }]
 // (upright solids), lying [{ x, z, r }] (solids lying on the bed: fallen columns), rocks [{ x, z, r }] }. A generator (yields now and then).
 export function* planSteps(ctx) {
@@ -102,15 +106,26 @@ export function* planSteps(ctx) {
   yield;
   // where the dunes fade out: ground that is claimed (sites), and round everything on the bed; where everything of B fades out: places built level
   const fade = [], level = [];
-  for (const [x, z, rad, tag] of ctx.sites) { fade.push([R2(x), R2(z), R2(rad), BED.skirt.site]); if (tag && tag !== 'colonnade') level.push([R2(x), R2(z), R2(rad), BED.skirt.level]); }
+  for (const [x, z, rad, tag] of ctx.sites) { fade.push([R2(x), R2(z), R2(rad), BED.skirt.site]); if (tag && tag !== 'colonnade' && tag !== 'rift') level.push([R2(x), R2(z), R2(rad), BED.skirt.level]); }
   for (const [x, z, rad] of ctx.levels) level.push([R2(x), R2(z), R2(rad), BED.skirt.level]);
-  // the feet that hold: hold [x, z, 0, 0] (exactly as it was), bury [x, z, 0, cap]; sampled at the middle and four points round the foot
+  // the feet that hold: [x, z, cap, x0, z0]: at (x, z) the bed is to lie, against where it lay, as the piece standing at (x0, z0) goes down with the
+  // fall: no higher and no lower (cap 0: paving, kerbs, what is held exactly), or no lower and at most cap higher (what may be drifted over);
+  // sampled at the middle and eight points round the foot
   const keeps = [];
   for (const p of ctx.pieces) { if (p.kind === 'loose') continue; fade.push([R2(p.x), R2(p.z), R2(p.r + 0.5), BED.skirt.piece]);
     const rs = Math.min(p.r, 2.5), cap = p.kind === 'hold' ? 0 : R2(Math.min(BED.capMost, BED.capOf * (p.top - p.foot)));
-    for (const [a, b] of [[0, 0], [rs, 0], [-rs, 0], [0, rs], [0, -rs]]) keeps.push([R2(p.x + a), R2(p.z + b), cap]); }
-  return { v: 1, band: ctx.floor, size: T, cell: ctx.cell, wind: [R2(wx), R2(wz)], waves, features, fade, level, keeps,
-    rift: BED.rift, passes: BED.passes, slope: B.slope, mood: B.mood };
+    for (const [a, b] of [[0, 0], [rs, 0], [-rs, 0], [0, rs], [0, -rs], [0.7 * rs, 0.7 * rs], [-0.7 * rs, 0.7 * rs], [0.7 * rs, -0.7 * rs], [-0.7 * rs, -0.7 * rs]]) keeps.push([R2(p.x + a), R2(p.z + b), cap, R2(p.x), R2(p.z)]); }
+  // the ground a fall toward the rift keeps level: every claimed ground and built place (a ruin goes down whole)
+  // (a terrace that holds the rift is at the rift's full fall: the rift and its shelf go down as one, by `drop`. A landmark keeps its height whatever the fall round it: what of it is solid, and the temple's dome over the fish's ceiling, are reckoned from
+  // the water's surface, which does not move; its ground stands as a low terrace, eased into the fallen land over `hold` m)
+  const keepLevel = [...ctx.sites.filter((st) => st[3] !== 'rift').map(([x, z, rad, tag]) => (tag === 'landmark' ? [R2(x), R2(z), R2(rad + 4), 'L'] : [R2(x), R2(z), R2(rad)])), ...ctx.levels.map(([x, z, rad]) => [R2(x), R2(z), R2(rad)])];
+  // the rift itself: circles along it, at the full fall (whatever is built against it goes down to its shelf with it)
+  if (ctx.rift) for (let u = -36; u <= 36; u += 9) keepLevel.push([R2(ctx.rift.x + ctx.rift.nz * u), R2(ctx.rift.z - ctx.rift.nx * u), 13, 'R']);
+  // and every piece on the bed outside them, on a small terrace of its own (pieces close together share one): nothing standing is ever on the slope
+  for (const p of ctx.standing || ctx.pieces.filter((q) => q.kind !== 'loose')) keepLevel.push([R2(p.x), R2(p.z), R2(Math.min(p.r, 3)), 0, 1.5, 3]);
+  const fall = B.slope && ctx.rift ? { ...B.slope, rift: { x: R2(ctx.rift.x), z: R2(ctx.rift.z), nx: +ctx.rift.nx.toFixed(6), nz: +ctx.rift.nz.toFixed(6), half: ctx.rift.half, wide: ctx.rift.wide }, keep: keepLevel, edge: 4.5, skirt: 10, hold: 14 } : null;
+  return { v: 1, band: ctx.floor, size: T, cell: ctx.cell, wind: [R2(wx), R2(wz)], waves, features, fade, level, keeps, fall,
+    rift: BED.rift, passes: BED.passes, mood: B.mood };
 }
 
 // The table of heights the plan makes: one number at every corner of the bed's cells, added to the bed. ctx: { riftIn(x, z) } (the rift is the
@@ -127,7 +142,7 @@ export function* gridSteps(plan, ctx) {
   const stamp = (into, [x, z, r, sk]) => { const reach = r + sk, i0 = Math.floor((x - reach) / C), i1 = Math.ceil((x + reach) / C), j0 = Math.floor((z - reach) / C), j1 = Math.ceil((z + reach) / C);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(wrap(i * C - x), wrap(j * C - z)); if (d >= reach) continue; const w = 1 - smooth((d - r) / sk), k = idx(i, j); if (w > into[k]) into[k] = w; } };
   for (let n = 0; n < plan.fade.length; n++) { stamp(fadeD, plan.fade[n]); if ((n & 255) === 255) yield; }
-  for (const c of plan.level) { stamp(fadeD, c); stamp(fadeL, c); }
+  for (const [x, z, r, sk] of plan.level) { stamp(fadeD, [x, z, r + C * 1.5, sk]); stamp(fadeL, [x, z, r + C * 1.5, sk]); } // (full to a cell and a half past the edge: every triangle under the place is level)
   yield;
   // the features, each added at the corners near it
   const [wx, wz] = plan.wind;
@@ -143,28 +158,56 @@ export function* gridSteps(plan, ctx) {
   const grid = new Float32Array(N * N), lo = -1.4 * Math.max(...plan.features.filter((f) => f.k !== 'drift' && f.k !== 'mound').map((f) => f.h), 0.3), hi = 1.3 * Math.max(...plan.features.filter((f) => f.k === 'drift' || f.k === 'mound').map((f) => f.h), 0.3);
   for (let k = 0; k < N * N; k++) grid[k] = dunes[k] * (1 - fadeD[k]) + Math.min(hi, Math.max(lo, local[k])) * (1 - fadeL[k]);
   yield;
-  // the feet: a held foot pins the corners of the triangle under it to nothing; a foot that may be buried is lifted out of any hollow (the corners
-  // under it raised together) and let down from more than its cap. The triangle under a point is the drawn bed's own (world.js cutY).
+  // A: the fall toward the rift, made level over what is built (each corner takes the level of the place it is most within)
+  const lift = new Float32Array(N * N);
+  if (plan.fall) { const S = plan.fall, far = outside(S.rift, wrap), most = new Float32Array(N * N), K = S.keep, n = K.length;
+    for (let k = 0; k < N * N; k++) lift[k] = fallAt(S, far((k % N) * C, Math.floor(k / N) * C));
+    // built ground that lies close together goes down as one: circles whose ground and skirts would meet are one terrace, at the mean of their falls
+    // (so no skirt of one ever reaches into another, and a corner is only ever eased toward one level; a landmark's terrace keeps its height)
+    const sk = (c) => (c[3] === 'L' ? S.hold : c[5] ?? S.skirt), ed = (c) => c[4] ?? S.edge, top = K.map((_, i) => i), find = (i) => { while (top[i] !== i) i = top[i] = top[top[i]]; return i; };
+    // (what is near enough to join: by a grid of 12 m buckets, so that a band's thousand feet are not each held against every other)
+    const most0 = Math.max(0, ...K.map((c) => c[2] + ed(c) + sk(c))), B12 = Math.max(12, most0 * 2), nb = Math.ceil(T / B12), bucket = new Map(), bk = (i, j) => ((j % nb) + nb) % nb * nb + ((i % nb) + nb) % nb;
+    K.forEach((c, i) => { const k = bk(Math.floor(c[0] / B12), Math.floor(c[1] / B12)); if (!bucket.has(k)) bucket.set(k, []); bucket.get(k).push(i); });
+    for (let a = 0; a < n; a++) { const A = K[a], bi = Math.floor(A[0] / B12), bj = Math.floor(A[1] / B12);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) for (const b of bucket.get(bk(bi + di, bj + dj)) || []) { if (b <= a) continue; const Bc = K[b];
+        if (Math.hypot(wrap(A[0] - Bc[0]), wrap(A[1] - Bc[1])) < A[2] + Bc[2] + ed(A) + ed(Bc) + sk(A) + sk(Bc)) top[find(a)] = find(b); } }
+    const sum = new Map(); for (let i = 0; i < n; i++) { const r0 = find(i), e = sum.get(r0) || { s: 0, n: 0, hold: false, rift: false }; e.s += fallAt(S, far(K[i][0], K[i][1])); e.n++; e.hold ||= K[i][3] === 'L'; e.rift ||= K[i][3] === 'R'; sum.set(r0, e); }
+    for (let c = 0; c < n; c++) { const [x, z, rad] = K[c], e = sum.get(find(c)), at = e.hold ? 0 : e.rift ? -S.drop : e.s / e.n, skc = e.hold ? S.hold : sk(K[c]), edc = ed(K[c]), reach = rad + edc + skc;
+      for (let j = Math.floor((z - reach) / C); j <= Math.ceil((z + reach) / C); j++) for (let i = Math.floor((x - reach) / C); i <= Math.ceil((x + reach) / C); i++) {
+        const d = Math.hypot(wrap(i * C - x), wrap(j * C - z)); if (d >= reach) continue; const w = 1 - smooth((d - rad - edc) / skc), k = idx(i, j);
+        if (w > most[k]) { most[k] = w; lift[k] = fallAt(S, far(i * C, j * C)) * (1 - w) + at * w; } }
+      if ((c & 63) === 63) yield; }
+    yield; }
+  // the feet: a held foot pins the corners of the triangle under it to nothing of the shape (it goes down with the fall, and is tipped with it:
+  // world.js shapeBed); a foot that may be buried (and goes down with the fall by its middle, standing as it stood) is lifted out of any hollow (the corners under it raised together) and let down from more than its cap.
+  // The triangle under a point is the drawn bed's own (world.js cutY).
   const pinned = new Uint8Array(N * N), corners = [], weights = [];
   const under = (x, z) => { const fx = x / C, fz = z / C, ix = Math.floor(fx), iz = Math.floor(fz), a = fx - ix, b = fz - iz;
     if ((ix + iz) & 1) { if (b >= a) { corners.splice(0, 3, idx(ix, iz), idx(ix, iz + 1), idx(ix + 1, iz + 1)); weights.splice(0, 3, 1 - b, b - a, a); } else { corners.splice(0, 3, idx(ix, iz), idx(ix + 1, iz), idx(ix + 1, iz + 1)); weights.splice(0, 3, 1 - a, a - b, b); } }
     else if (a + b <= 1) { corners.splice(0, 3, idx(ix, iz), idx(ix + 1, iz), idx(ix, iz + 1)); weights.splice(0, 3, 1 - a - b, a, b); }
     else { corners.splice(0, 3, idx(ix, iz + 1), idx(ix + 1, iz), idx(ix + 1, iz + 1)); weights.splice(0, 3, 1 - a, 1 - b, a + b - 1); } };
+  const liftAt = (x, z) => gridAt(lift, N, C, x, z);
+  for (let k = 0; k < N * N; k++) if (fadeL[k] >= 0.999) pinned[k] = 1; // (what is levelled stays so: a foot there needs nothing, and a foot beside it is not helped at its cost)
   for (const [x, z, cap] of plan.keeps) if (cap === 0) { under(x, z); for (let c = 0; c < 3; c++) if (weights[c] > 1e-9) { grid[corners[c]] = 0; pinned[corners[c]] = 1; } }
   yield;
   for (let pass = 0; pass < plan.passes; pass++) { let moved = 0;
-    for (const [x, z, cap] of plan.keeps) { if (cap === 0) continue; under(x, z); let v = 0, free = 0; for (let c = 0; c < 3; c++) { v += grid[corners[c]] * weights[c]; if (!pinned[corners[c]]) free += weights[c]; }
+    for (const [x, z, cap, x0, z0] of plan.keeps) { if (cap === 0) continue; under(x, z); let v = -liftAt(x0, z0), free = 0; for (let c = 0; c < 3; c++) { v += (grid[corners[c]] + lift[corners[c]]) * weights[c]; if (!pinned[corners[c]]) free += weights[c]; }
       const want = v < 0 ? -v : v > cap ? cap - v : 0; if (!want || free < 0.05) continue; const add = want / free; for (let c = 0; c < 3; c++) if (!pinned[corners[c]]) grid[corners[c]] += add; moved++; }
     yield; if (!moved) break; }
-  for (const c of plan.after || []) fadeAfter(grid, plan, c);
-  return grid;
+  const out = { form: grid, lift, total: new Float32Array(N * N) };
+  for (let k = 0; k < N * N; k++) out.total[k] = out.lift[k] + out.form[k];
+  return out;
 }
-// A place built after the band was laid (the octopus's garden, the 2nd band's bonus spring) levels its ground: the table faded to nothing within r,
-// back over the skirt. Kept in the plan as `after`, in the order it happened, so a saved plan gives the same table. Returns the corners it touched.
-export function fadeAfter(grid, plan, [x, z, r, sk]) {
-  const T = plan.size, C = plan.cell, N = Math.round(T / C), wrap = (d) => d - T * Math.round(d / T), reach = r + sk; let n = 0;
+// A place laid after the shaping (a food jar, the octopus's garden, the 2nd band's bonus spring) levels its ground: the shape faded to nothing within
+// r (and a cell and a half past it), back over the skirt, and the fall made level there. It is done where the place is laid (world.level), at that
+// moment of the build or the dive, and written down in the plan as `after`, in order: a band laid again from a saved plan lays those places at the
+// same moments and levels them the same (world.js levelCore does not write them twice), so the table and every piece come out the same.
+// (To level more ground by hand in a saved plan, add a `level` circle: `after` is the record of what the game did.)
+export function fadeAfter(g, plan, [x, z, r, sk]) {
+  const T = plan.size, C = plan.cell, N = Math.round(T / C), wrap = (d) => d - T * Math.round(d / T), reach = r + C * 1.5 + sk, at = gridAt(g.lift, N, C, x, z); let n = 0; // (full to a cell and a half past r: every triangle under the place is level)
   for (let j = Math.floor((z - reach) / C); j <= Math.ceil((z + reach) / C); j++) for (let i = Math.floor((x - reach) / C); i <= Math.ceil((x + reach) / C); i++) {
-    const d = Math.hypot(wrap(i * C - x), wrap(j * C - z)); if (d >= reach) continue; const k = (((j % N) + N) % N) * N + (((i % N) + N) % N); grid[k] *= smooth((d - r) / sk); n++; }
+    const d = Math.hypot(wrap(i * C - x), wrap(j * C - z)); if (d >= reach) continue; const k = (((j % N) + N) % N) * N + (((i % N) + N) % N), keep = smooth((d - r - C * 1.5) / sk);
+    g.form[k] *= keep; g.lift[k] = g.lift[k] * keep + at * (1 - keep); const tot = g.total || g.grid; if (tot) tot[k] = g.lift[k] + g.form[k]; n++; }
   return n;
 }
 // the height the table adds at (x, z): on the triangle under it, as the bed is drawn
