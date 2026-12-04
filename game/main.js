@@ -8,7 +8,7 @@ import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder } from './npc.js';
 import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap, START_LIFT } from './world.js';
 import { RIDE } from './ride.js';
-import { LANDMARKS } from './landmarks.js';
+import { LANDMARKS, roomPull } from './landmarks.js';
 import { createFoes, gradeOf, BITERS } from './foes.js';
 import { createMusic } from './music.js';
 import { createPad, BTN } from './pad.js';
@@ -2616,6 +2616,11 @@ export async function start(saved = {}) {
     if (Math.abs(camera.fov - cam.fov) > 0.01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
     const d = cam.dist * cam.zoom * cam.fit * cam.k, cp = Math.cos(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     camPos.set(focus.x + sy * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + cy * cp * d);
+    // inside the domed temple, the camera stays inside with the fish (landmarks.js roomPull): it comes in along its line to the fish, quickly, and
+    // goes back out slowly, so nothing pops (the owner, 4 Dec: the temple was 'blocking camera most time you're in it')
+    const room = world.landmark?.kind === 'temple' ? roomPull(world.landmark, focus, camPos, world.wrap) : 1;
+    cam.room = dt ? damp(cam.room ?? 1, room, room < (cam.room ?? 1) ? 5 : 1.4, dt) : room;
+    if (cam.room < 0.999) camPos.lerpVectors(focus, camPos, cam.room);
     camPos.y = Math.max(camPos.y, world.height(camPos.x, camPos.z) + 1.2); // a low camera skims the seabed
     // ...and if a rise in the seabed still stands between it and the fish, it comes in to the last clear point
     let clear = 1;

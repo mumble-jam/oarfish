@@ -1,5 +1,5 @@
 // The landmarks (game/landmarks.js) over many worlds, in Node: where each stands, what it keeps clear of, what it costs to lay and to draw.
-//   node tools/landmarks_fn.mjs [worlds] [--each] [--time n] [--json file]
+//   node tools/landmarks_fn.mjs [worlds] [--each] [--time n] [--json file] [--bands 0,1,3]
 // For each world (1 .. worlds, and 4242) and each band with a landmark (bands 1, 2 and 4: 0, 1 and 3 here), it checks:
 //   there is one, its ground taken at the first step of `ease` or noted which step (and how much of the band's stonework was left out under it);
 //   clear of: the start, the straight way from the start to the rift (so it never cuts them apart), the rift, the keeper's ground, the octopus's garden
@@ -11,12 +11,12 @@
 import fs from 'node:fs';
 import { load } from './headless.mjs';
 const args = process.argv.slice(2), opt = (f) => { const i = args.indexOf(f); return i < 0 ? null : args.splice(i, 2)[1]; };
-const each = args.includes('--each'), timeN = +(opt('--time') || 0), jsonOut = opt('--json');
+const each = args.includes('--each'), timeN = +(opt('--time') || 0), jsonOut = opt('--json'), BANDS = (opt('--bands') || '0,1,3').split(',').map(Number); // --bands 0: the temple's alone
 const N = +(args.find((a) => /^\d+$/.test(a)) || 10), seeds = [...Array.from({ length: N }, (_, i) => i + 1), 4242].filter((v, i, a) => a.indexOf(v) === i);
 const game = await load(), [GD, Sh, Fo, CU, LMm] = await Promise.all(['garden.js', 'shells.js', 'foes.js', 'currents.js', 'landmarks.js'].map(game.mod));
 const fails = [], rows = [];
 const near = (ground, x, z, wrap) => Math.min(...ground.map(([gx, gz, r]) => Math.hypot(wrap(x - gx), wrap(z - gz)) - r)); // metres past its ground (negative: on it)
-for (const band of [0, 1, 3]) for (const seed of seeds) {
+for (const band of BANDS) for (const seed of seeds) {
   const b = game.build(seed, band), w = b.world, L = w.landmark, wrap = b.wrap, S = b.spawn, out = { band: band + 1, seed };
   const fail = (what) => { fails.push(`band ${band + 1} world ${seed}: ${what}`); (out.fail ||= []).push(what); };
   if (!L || !L.made) { fail('no landmark'); rows.push(out); w.dispose(); continue; }

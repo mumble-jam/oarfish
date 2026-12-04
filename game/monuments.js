@@ -20,6 +20,10 @@ export const TEMPLE = {
   hole: { az: 0.35, el: 0.82, size: 0.6 }, oculus: 1.8,
   tiers: [[5.4, 6.8, 0.5], [6.8, 8.2, 1.0], [8.2, 9.6, 1.5], [9.6, 11.0, 2.0]], aisles: 4, dais: [3.1, 0.6], seed: 907,
   footing: 0, // metres the podium's lowest step reaches below the bed (the game's: landmarks.js)
+  // (the game's, none of which the artifact had: k, how much bigger the small things are drawn (the fallen drums' spacing, the chunks of dome and the
+  // rubble under the break, the carved coil); bandW, half the band's thickness; bay, where the break comes down through the drum and the band to the
+  // floor, radians either side of the break's middle (0: no bay, as built); and seats, how many segments a ring of seats has)
+  k: 1, bandW: 0.75, bay: 0,
 };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -143,9 +147,10 @@ export function domedTemple(K = TEMPLE) {
   K.podium.forEach(([r, h], i) => { const f = i === 0 ? K.footing || 0 : 0; m.add(new THREE.CylinderGeometry(r, r * 1.01, h + f, 28), new THREE.Matrix4().makeTranslation(0, y + (h - f) / 2, 0), grey(0.84)); y += h; });
   const floorY = y;
   // the colonnade round it, two columns gone (their drums lie outside), and the band they carry
+  const dr = K.drums || [3, 1.6]; // (where a fallen column's drums lie past the ring: the first, and the step between them; the game's)
   for (let i = 0; i < K.columns; i++) {
     const a = (i / K.columns) * Math.PI * 2, x = Math.sin(a) * K.ring, z = Math.cos(a) * K.ring;
-    if (K.missing.includes(i)) { column(m, x, z, floorY, K.colH, K.colR, { broken: 0.18, yaw: a, rand }); for (let d = 0; d < 3; d++) fallenDrum(m, Math.sin(a) * (K.ring + 3 + d * 1.6), Math.cos(a) * (K.ring + 3 + d * 1.6) + (rand() - 0.5), K.colR, 1.5, a + Math.PI / 2 + (rand() - 0.5) * 0.6, rand); continue; }
+    if (K.missing.includes(i)) { column(m, x, z, floorY, K.colH, K.colR, { broken: 0.18, yaw: a, rand }); for (let d = 0; d < 3; d++) fallenDrum(m, Math.sin(a) * (K.ring + dr[0] + d * dr[1]), Math.cos(a) * (K.ring + dr[0] + d * dr[1]) + (rand() - 0.5), K.colR, 1.5 * Math.sqrt(K.k || 1), a + Math.PI / 2 + (rand() - 0.5) * 0.6, rand); continue; }
     column(m, x, z, floorY, K.colH, K.colR, { yaw: a, rand });
   }
   const bandY = floorY + K.colH + 0.2;
@@ -155,8 +160,31 @@ export function domedTemple(K = TEMPLE) {
     m.skin([o0, o1], toneOut); m.skin([o0, i0], grey(0.7)); m.skin([o1, i1], grey(0.92));
     for (let k = 0; k < n; k++) { const a = i0[k], b = i0[(k + 1) % n], c = i1[(k + 1) % n], d = i1[k]; m.tri(a, b, c, toneIn).tri(a, c, d, toneIn); }
   };
-  shell(bandY, bandY + K.band, K.ring + 0.75, K.ring - 0.75, 28, (i, k) => grey(k % 2 ? 0.92 : 1), grey(0.72));
-  shell(bandY + K.band, bandY + K.band + K.drum, K.dome.r, K.dome.r - K.dome.thick, 28, (i, k) => grey(k % 4 === 0 ? 0.82 : 0.95), grey(0.7));
+  // ...or, where the break comes down to the floor (K.bay), the same rings in segments with the bay left out and its two ends closed: the drum is
+  // broken back further than the band, so the edge steps
+  const bayOff = (az, w) => Math.abs(Math.atan2(Math.sin(az - K.hole.az), Math.cos(az - K.hole.az))) < w;
+  const broken = (y0, y1, rOut, rIn, n, toneOut, toneIn, w) => {
+    const P = (a, r, yy) => [Math.sin(a) * r, yy, Math.cos(a) * r], axis = [0, (y0 + y1) / 2, 0];
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2; if (bayOff((a0 + a1) / 2, w)) continue;
+      const t = typeof toneOut === 'function' ? toneOut(0, k) : toneOut;
+      m.out(P(a0, rOut, y0), P(a1, rOut, y0), P(a1, rOut, y1), axis, t).out(P(a0, rOut, y0), P(a1, rOut, y1), P(a0, rOut, y1), axis, t); // outside
+      const far = (a) => [Math.sin(a) * rOut * 3, (y0 + y1) / 2, Math.cos(a) * rOut * 3], fm = far((a0 + a1) / 2);
+      m.out(P(a0, rIn, y0), P(a1, rIn, y0), P(a1, rIn, y1), fm, toneIn).out(P(a0, rIn, y0), P(a1, rIn, y1), P(a0, rIn, y1), fm, toneIn); // inside
+      const below = [Math.sin((a0 + a1) / 2) * (rIn + rOut) / 2, y0 + 99, Math.cos((a0 + a1) / 2) * (rIn + rOut) / 2], above = [below[0], y0 - 99, below[2]];
+      m.out(P(a0, rIn, y0), P(a1, rIn, y0), P(a1, rOut, y0), below, grey(0.7)).out(P(a0, rIn, y0), P(a1, rOut, y0), P(a0, rOut, y0), below, grey(0.7)); // under
+      m.out(P(a0, rIn, y1), P(a1, rIn, y1), P(a1, rOut, y1), above, grey(0.92)).out(P(a0, rIn, y1), P(a1, rOut, y1), P(a0, rOut, y1), above, grey(0.92)); // top
+      for (const [a, nb] of [[a0, (a0 * 2 - a1)], [a1, (a1 * 2 - a0)]]) { if (!bayOff(nb, w)) continue; // a broken end, facing the bay
+        const inward = P((a0 + a1) / 2, (rIn + rOut) / 2, (y0 + y1) / 2); m.out(P(a, rIn, y0), P(a, rOut, y0), P(a, rOut, y1), inward, grey(0.62)).out(P(a, rIn, y0), P(a, rOut, y1), P(a, rIn, y1), inward, grey(0.62)); }
+    }
+  };
+  if (K.bay) {
+    broken(bandY, bandY + K.band, K.ring + K.bandW, K.ring - K.bandW, 72, (i, k) => grey(k % 2 ? 0.92 : 1), grey(0.72), K.bay);
+    broken(bandY + K.band, bandY + K.band + K.drum, K.dome.r, K.dome.r - K.dome.thick, 72, (i, k) => grey(k % 4 === 0 ? 0.82 : 0.95), grey(0.7), K.bay * 1.3);
+  } else {
+    shell(bandY, bandY + K.band, K.ring + (K.bandW ?? 0.75), K.ring - (K.bandW ?? 0.75), 28, (i, k) => grey(k % 2 ? 0.92 : 1), grey(0.72));
+    shell(bandY + K.band, bandY + K.band + K.drum, K.dome.r, K.dome.r - K.dome.thick, 28, (i, k) => grey(k % 4 === 0 ? 0.82 : 0.95), grey(0.7));
+  }
   // the dome: a grid of faces over a squashed half sphere, with a broken hole on one side and the oculus at the top;
   // the rim of every break is given its thickness
   const D = K.dome, baseY = bandY + K.band + K.drum, S = D.seg, R = D.rows;
@@ -165,6 +193,7 @@ export function domedTemple(K = TEMPLE) {
   const gone = (i, j) => {
     if (j >= R - 1) return true; // the oculus
     const az = ((i + 0.5) / S) * Math.PI * 2, el = ((j + 0.5) / R) * (Math.PI / 2);
+    if (K.bay && el < 0.45 && bayOff(az, K.bay * (1.3 + jagOf(i, j) * 0.3))) return true; // the foot of the dome over the bay, gone with the drum under it
     const d = Math.acos(Math.min(1, Math.cos(el) * Math.cos(K.hole.el) * Math.cos(az - K.hole.az) + Math.sin(el) * Math.sin(K.hole.el)));
     return d < K.hole.size * (0.62 + jagOf(i, j) * 0.7);
   };
@@ -207,16 +236,16 @@ export function domedTemple(K = TEMPLE) {
   }
   m.add(new THREE.CylinderGeometry(K.dais[0], K.dais[0] + 0.2, K.dais[1], 16), new THREE.Matrix4().makeTranslation(0, floorY + K.dais[1] / 2, 0), grey(0.9));
   const top = floorY + K.dais[1];
-  m.add(new THREE.TorusGeometry(1.4, 0.36, 6, 18, Math.PI * 1.75), new THREE.Matrix4().compose(V(0, top + 1.6, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.6, 0.15)), V(1, 1, 1)), grey(0.97));
+  const kk = K.k || 1, ks = Math.sqrt(kk); m.add(new THREE.TorusGeometry(1.4 * ks, 0.36 * ks, 6, 18, Math.PI * 1.75), new THREE.Matrix4().compose(V(0, top + 1.6 * ks, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.6, 0.15)), V(1, 1, 1)), grey(0.97));
   // what fell from the break: curved chunks of the dome and rubble, under the hole
   const hx = Math.sin(K.hole.az) * Math.cos(K.hole.el) * D.r * 0.8, hz = Math.cos(K.hole.az) * Math.cos(K.hole.el) * D.r * 0.8;
   for (let i = 0; i < 6; i++) {
-    const x = hx * (0.3 + rand() * 0.8) + (rand() - 0.5) * 5, z = hz * (0.3 + rand() * 0.8) + (rand() - 0.5) * 5, s = 1 + rand() * 1.4;
+    const x = hx * (0.3 + rand() * 0.8) + (rand() - 0.5) * 5 * kk, z = hz * (0.3 + rand() * 0.8) + (rand() - 0.5) * 5 * kk, s = (1 + rand() * 1.4) * ks; // (the things on the floor: spread as far as the temple is grown, but grown only by its root)
     const g = new THREE.SphereGeometry(s * 2.2, 4, 2, 0, 0.9, 0, 0.6);
-    m.add(g, new THREE.Matrix4().compose(V(x, floorY + 1.2 + rand() * 1.5, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 3, rand() * 6, rand() * 3)), V(1, 1, 1)), grey(0.82));
+    m.add(g, new THREE.Matrix4().compose(V(x, floorY + (1.2 + rand() * 1.5) * ks, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 3, rand() * 6, rand() * 3)), V(1, 1, 1)), grey(0.82));
   }
-  for (let i = 0; i < 12; i++) rubble(m, hx * rand() + (rand() - 0.5) * 7, hz * rand() + (rand() - 0.5) * 7, 0.3 + rand() * 0.5, rand);
-  const geo = grounded(m.geometry(), 20);
+  for (let i = 0; i < 12; i++) rubble(m, hx * rand() + (rand() - 0.5) * 7 * kk, hz * rand() + (rand() - 0.5) * 7 * kk, (0.3 + rand() * 0.5) * Math.sqrt(kk), rand);
+  const geo = grounded(m.geometry(), 20 * kk);
   geo.userData.triangles = m.triangles; geo.userData.double = true;
   // where the light comes in, and where it lands
   const hp = pt(((K.hole.az / (Math.PI * 2)) * S), (K.hole.el / (Math.PI / 2)) * R, D.r);
