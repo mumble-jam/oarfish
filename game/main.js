@@ -45,7 +45,7 @@ import { CURRENTS, currentsOn, layBand, moveHomes, carry } from './currents.js';
 import { createCurrentsFx, CURFX } from './currentsfx.js';
 import { waterLook } from './waterlooks.js';
 import { riftLook } from './riftlooks.js';
-import { hintLook, installHintLook, cardSign, shellTypeOf } from './hintlook.js';
+import { hintLook, installHintLook, cardSign, shellTypeOf, HINTLOOK } from './hintlook.js';
 import { marks, mark, installKeywords } from './keywords.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { createAnalytics } from './analytics.js';
@@ -1272,7 +1272,12 @@ export async function start(saved = {}) {
     const w = stage.clientWidth, h = stage.clientHeight, off = proj.z > 1;
     promptEl.style.opacity = off ? 0 : '';
     const half = Math.min(w / 2 - 6, (promptEl.firstElementChild?.offsetWidth || 180) / 2 + 6); // (kept whole inside the picture: a phone upright is narrower than two chips)
-    const chipX = clamp((proj.x * 0.5 + 0.5) * w, half, w - half), chipY = clamp((-proj.y * 0.5 + 0.5) * h, 120, h - 170);
+    const chipX = clamp((proj.x * 0.5 + 0.5) * w, half, w - half); let chipY = clamp((-proj.y * 0.5 + 0.5) * h, 120, h - 170);
+    { // (onboard2, the book look) never under the message card: on a phone upright the card stands where the chip would; then the chip goes just below the card (the glass look is left as it was)
+      const tEl = $('toast'), inn = promptEl.firstElementChild;
+      if (hintLook.book && tEl.classList.contains('on') && inn) { const sb = stage.getBoundingClientRect(), tr = tEl.getBoundingClientRect(), cw = inn.offsetWidth, ch = inn.offsetHeight, up = hintLook.book ? ch / 2 + HINTLOOK.lift : 0;
+        const top = chipY - up - ch / 2, bot = chipY - up + ch / 2, l = chipX - cw / 2, r = chipX + cw / 2, T = tr.top - sb.top - 12, B = tr.bottom - sb.top + 16, L = tr.left - sb.left - 6, R = tr.right - sb.left + 6; // (12: the card slides 8 px as it comes)
+        if (l < R && r > L && top < B && bot > T) chipY = Math.min(h - 40, B + up + ch / 2); } }
     promptEl.style.transform = `translate(${chipX.toFixed(1)}px, ${chipY.toFixed(1)}px)`;
     specimenStep(io, off ? null : { x: chipX, y: chipY });
   }

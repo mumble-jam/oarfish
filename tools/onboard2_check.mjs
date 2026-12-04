@@ -198,10 +198,10 @@ for (const [name, opts] of SIZES) {
       const v = new g.THREE.Vector3(), fish = [g.rig.snout, ...g.rig.joints].map((p) => { v.copy(p).project(g.camera); return { x: (v.x * 0.5 + 0.5) * st.width + st.left, y: (-v.y * 0.5 + 0.5) * st.height + st.top }; });
       const hit = (a, b) => a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b, inside = (a) => !a || (a.l >= 0 && a.t >= 0 && a.r <= innerWidth && a.b <= innerHeight);
       const onFish = (a) => a && fish.some((p) => p.x > a.l - 6 && p.x < a.r + 6 && p.y > a.t - 6 && p.y < a.b + 6);
-      return { toast, chip, inside: inside(toast) && inside(chip), buttons: btns.some((b) => hit(b, toast) || hit(b, chip)), fishToast: onFish(toast), fishChip: onFish(chip), card: O.card(), chipText: O.chip(), bg: getComputedStyle(document.getElementById('toast')).backgroundColor };
+      return { toast, chip, under: hit(toast, chip), inside: inside(toast) && inside(chip), buttons: btns.some((b) => hit(b, toast) || hit(b, chip)), fishToast: onFish(toast), fishChip: onFish(chip), card: O.card(), chipText: O.chip(), bg: getComputedStyle(document.getElementById('toast')).backgroundColor };
     }, { where, look });
     console.log(`      (${name} ${where} ${look}: ${JSON.stringify(m)})`);
-    check(`5. ${name}, ${where}, ${look}: the card${m.chip ? ' and the chip' : ''} inside the picture, off the touch buttons and off the fish`, m.toast && m.inside && !m.buttons && !m.fishToast && !m.fishChip, JSON.stringify(m));
+    check(`5. ${name}, ${where}, ${look}: the card${m.chip ? ' and the chip' : ''} inside the picture, off the touch buttons and the fish${look === 'book' ? ', and the chip off the card' : ''}`, m.toast && m.inside && (look === 'glass' || !m.under) && !m.buttons && !m.fishToast && !m.fishChip, JSON.stringify(m));
     if (shotDir) await page.screenshot({ path: path.join(shotDir, `${name}-${where}-${look}.png`) });
   }
   if (shotDir && name !== 'phone') { // for the contact sheet: the growth task with its count, the first hoop from the start, the pens with the big swarm, a shell label's words
