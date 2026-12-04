@@ -20,7 +20,7 @@ export const BENCH = {
       ['The Mason', ['dev-mason-go', 'dev-mason-stone']],
       ['Landmarks', ['dev-lm-temple', 'dev-lm-ancestor', 'dev-lm-colonnade']],
       ['The 2nd band’s currents (a trial)', ['dev-cur-weak', 'dev-cur-strong', 'dev-cur-bonus', 'dev-cur-ride', 'dev-cur-cross', 'dev-currents', 'dev-water']],
-      ['Hunters', ['dev-youngbiter']],
+      ['Hunters', ['dev-youngbiter', 'dev-barracuda', 'dev-dazzleslab']],
       ['Swarms', ['dev-ringpair']]] },
     { id: 'bring', name: 'Bring a creature', subs: [
       ['Keepers', ['dev-mason', 'dev-mason-half', 'dev-mason-naked', 'dev-mason-two', 'dev-lamplighter']],

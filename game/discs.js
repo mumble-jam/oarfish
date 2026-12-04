@@ -91,7 +91,20 @@ export const KINDS = Object.keys(MATERIALS);
 // the pattern begins, in segments behind the head; row: how far apart its rings are (segments); per: at least this many discs a side in a ring
 // (more when the body is too short for the coat); spread: the rings are stretched to cover the whole body, however few the discs. stripes: rings of one kind at a time, by turns; collar: packed close behind the head; sorted: the
 // rarest at the head, down to copper at the tail; rows: neat rings in the order they were found.
-export const STYLES = { stripes: { from: 0.4, row: 0.45, per: 5, spread: true }, collar: { from: 0.15, row: 0.34, per: 7 }, sorted: { from: 0.4, row: 0.42, per: 5, spread: true }, rows: { from: 0.4, row: 0.48, per: 4, spread: true } };
+export const STYLES = { stripes: { from: 0.4, row: 0.45, per: 5, spread: true }, collar: { from: 0.15, row: 0.34, per: 7 }, sorted: { from: 0.4, row: 0.42, per: 5, spread: true }, rows: { from: 0.4, row: 0.48, per: 4, spread: true }, dazzle: { from: 0.3 } };
+// dazzle (the barracuda job, 4 Dec; barracuda.js): the coat in blocks that change flank down the body, each block two slanting rows across the flank,
+// bare skin between, every disc tilted hard one way or the other so no two catch the light together. The one style with a rule on it: worn, it does
+// not read as a glint (BARRACUDA.shine.dazzle). Shown, without words, on a carved slab in the first band's ruins; the octopus lays it only for a fish
+// that has seen the slab (garden.js). block: segments a block runs along the body; per: at least this many discs to a block; tilt: how hard each leans (rad)
+export const DAZZLE = { from: 0.3, block: 1.6, per: 6, tilt: 0.8 };
+// the i-th of n discs of the dazzle coat on a body of `segs` segments: { u (segments behind the head), side (+1 the left flank, -1 the right), k (0 up
+// by the fin to 1 down at the belly), lean (+1 or -1), layer }. The slab carves the same (barracuda.js), so what is seen there is what is worn
+export function dazzleAt(i, n, segs, out = {}) {
+  const D = DAZZLE, top = Math.max(D.from + 0.5, segs - 0.6), blocks = Math.max(2, Math.floor((top - D.from) / D.block)), span = (top - D.from) / blocks;
+  const per = Math.max(D.per, Math.ceil(n / blocks)), b = Math.floor(i / per) % blocks, j = i % per, half = Math.ceil(per / 2), q = Math.floor(j / 2) / Math.max(1, half - 1 || 1), row = j % 2;
+  out.u = D.from + b * span + span * (0.12 + 0.62 * q + 0.14 * row); out.side = b % 2 ? -1 : 1; out.k = Math.min(1, 0.08 + 0.7 * q + 0.22 * row); out.lean = (i % 2) ? 1 : -1; out.layer = Math.floor(i / (per * blocks));
+  return out;
+}
 const RANK = ['gold', 'pearl', 'coral', 'jade', 'silver', 'glass', 'copper']; // rarest first, for 'sorted' and the order of the stripes
 
 const SEG = 0.78 * 0.4; // a spine bone's length as the fish is drawn (oarfish.js: SEG times its scale)
@@ -233,7 +246,10 @@ export function createDiscs(scene, hooks) {
   function relay() { if (style === 'scattered') { for (const d of coat) scatterOn(d, hooks.segs()); return; } order(); coat.forEach((d, i) => laidAt(d, i, coat.length, hooks.segs())); }
   // the i-th of n discs in a neat pattern: rows round the body, `per` a side, from `from` segments behind the head on; each style says where its
   // rows begin and how tight they are (STYLES)
+  const DZ = {};
   function laidAt(d, i, n, segs) {
+    if (style === 'dazzle') { const C = DISCS.coat, z = dazzleAt(i, n, segs, DZ), seg = Math.min(segs - 1, Math.floor(z.u)), t = Math.min(z.u - Math.floor(z.u), seg >= segs - 1 ? 0.75 : 0.999);
+      Object.assign(d, { seg, t, ang: z.side * lerp(C.fin + 0.12, Math.PI - 0.4, z.k), roll: (i * 0.37) % TAU, tilt: z.lean * DAZZLE.tilt, lift: C.lift + z.layer * C.pile * 1.5, seed: d.seed ?? lay() }); return d; }
     const C = DISCS.coat, S = STYLES[style] || STYLES.rows, top = Math.max(S.from + 0.5, segs - 0.6), most = Math.max(1, Math.floor((top - S.from) / S.row));
     const per = Math.max(S.per, Math.ceil(n / (2 * most))), row = Math.floor(i / (2 * per)), k = i % (2 * per), side = k < per ? 1 : -1, j = k % per;
     const rows = Math.max(1, Math.ceil(n / (2 * per))), step = S.spread ? Math.max(S.row, (top - S.from) / rows) : S.row; // spread: the rings stretched over the whole body

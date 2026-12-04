@@ -8,7 +8,14 @@
 // 4.5:1 against what it sits on in the worst case. A term has one hue in two tones: `ink` on paper (the labels and the book-look cards: paper
 // #f3eedb, its darkest patch about #e2d8bb) and `pale` on the old glass card (the game's ink at 68% over the water: #516770 over the brightest
 // water, darker over dark water). The numbers are printed by tools/onboard2_check.mjs. Amounts (50%, 2×, +2, a third) get weight, no colour.
-// Its own switch: `Marked words: on / off` on the Workbench (localStorage 'oarfish.marks'), on by default.
+// Its own switch: `Marked words: quiet / full / off` on the Workbench (localStorage 'oarfish.marks'), quiet by default (a stored true or 'on'
+// from before is quiet). FULL is the look above: every term in its hue with its flat glyph, amounts bold. QUIET (the owner, 4 Dec, of the pause
+// page's Shells worn list: 'i think it's overloaded and i don't like the symbols (i'd prefer something closer to the shells icons)'): no hue,
+// the marked word in the page's own ink a weight heavier (on the glass card its light ink), with a small engraving of the thing in that ink,
+// drawn as the shell signs are (leaf.js SHELL_SIGN: an outline and a few engraved lines, no fill); at most ONE mark a line, the term the line is
+// about (the first in it not yet marked); in a list (Shells worn, the octopus's dishes, the crabs' stall, Said this dive) a term only the first
+// time it is marked in that list; never a word the line's own label says (a card's title); on a card one mark in all; amounts plain, as the words round them.
+// Both looks come from the same markup (the quiet pick carries .kw-q and the engraving), so the switch stays live.
 
 const I = (d) => `<svg class="kw-i" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
 export const KEYWORDS = {
@@ -34,13 +41,39 @@ const ICON = {
 };
 const iconOf = (term, word) => (term === 'dash' && /^ram/i.test(word) ? ICON.ram : ICON[term]);
 
-const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* a convenience only */ } } };
-export const marks = {
-  on: store.get('oarfish.marks', true) !== false,
-  set(v) { this.on = !!v; store.set('oarfish.marks', this.on); document.documentElement.classList.toggle('kw-off', !this.on); return this.on; },
-  next() { return this.set(!this.on); },
-  name() { return this.on ? 'on' : 'off'; },
+// QUIET's engravings: each a small thing of the game, drawn in a 16-unit box as the shell signs are drawn in their 22 (an outline 1.1 wide,
+// engraved lines 0.75 at 85%, round ends; no fill), shown about 1.1em, so at the list's 15 px they stand at the signs' own line weight.
+function coilBody() { // an oarfish curled into a loop: the body from its thin tail round and across itself to the head, the long fin along its top
+  return ['M1 14.6C4 12.4 9.6 12.8 12.6 10.2C15.4 7.6 13.6 2 9 2C4.6 2 3.2 7.2 6 10.2C6.9 11.2 8 11.9 9.2 12.3M9.2 11.3Q13 10.9 15.4 13.1Q13 15.4 9.2 14.4', 'M1 14.6L.5 12.9M1 14.6L.3 15.8M10.6 11.6Q11.3 12.9 10.6 14.2', '<circle cx="12.9" cy="12.7" r=".7"/>'];
+}
+// [outline, engraved lines, extra (dots of ink: an eye)]
+export const ENGRAVING = {
+  dash: ['M5.4 4.2C9.8 4 13.4 5.6 15.4 8C13.4 10.4 9.8 12 5.4 11.8Q6.8 8 5.4 4.2Z', 'M8.6 4.5Q9.8 8 8.6 11.5M.8 6.2H3.6M.8 9.8H3.6', '<circle cx="12" cy="7.2" r=".85"/>'], // a fish's head darting, two lines of water streaming off it
+  stamina: ['M11.6 9.6A4.6 4.6 0 1 1 2.4 9.6A4.6 4.6 0 1 1 11.6 9.6ZM15.3 4.2A1.7 1.7 0 1 1 11.9 4.2A1.7 1.7 0 1 1 15.3 4.2ZM11.7 1.4A.95 .95 0 1 1 9.8 1.4A.95 .95 0 1 1 11.7 1.4Z', 'M4.4 8.6Q4.8 6.4 7 5.8M7.4 13.6L10.4 10.6'], // a breath: a bubble and two rising, the big one lit, one stroke of shade
+  loop: coilBody(),
+  bait: ['M2.6 5.4L9.4 6.9L14.6 3.2L13.2 8L14.6 12.8L9.4 9.1L2.6 10.6Z', 'M2.6 5.4Q1.2 8 2.6 10.6M10.4 8L13.6 4.6M10.4 8L13.6 11.4M5.6 7.1V8.9'], // the cut tail: its fin spread, the cut face at the left
+  light: ['M1.8 15.2Q2.2 3.6 9.4 3Q11.8 2.9 11.6 7M14 9.4A2.4 2.4 0 1 1 9.2 9.4A2.4 2.4 0 1 1 14 9.4Z', 'M14.1 11.9L14.9 12.7M11.6 12.9V14.3M9.1 11.9L8.3 12.7M10.6 8.6Q10.8 7.9 11.5 7.8'], // the lure on its stalk, shining
+  segment: ['M2.2 9.6Q8 8.6 13.8 9.6Q14.9 11.9 13.8 14.2Q8 15.2 2.2 14.2Q1.1 11.9 2.2 9.6ZM3.2 9.3L4.6 4.6Q9.6 4.2 13.2 9.3', 'M6 9L6.9 4.5M8.6 8.8L9.6 4.8M11 9L11.9 7M12 9.6Q12.9 11.9 12 14.4M4 12.6H10'], // one segment of the body, its fin raised and swept back
+  hunter: ['M1.2 7.4Q2 2.6 7 2.4Q11.6 2.4 15.2 4.6L13.6 6.4Q9.4 5.4 6.4 8.2L14.4 12.6L13.2 14.4Q7 14.8 3.4 12.4Q1 10.6 1.2 7.4Z', 'M8.6 6.6L9.2 8.4L9.8 6.2M11.4 6.1L11.8 7.6L12.4 6.2M9.1 10.1L9.7 8.7L10.4 10.5M11.6 11.4L12.2 10.1L12.8 11.8M4.6 8.6Q5.2 11 4.2 12.8', '<circle cx="4.3" cy="5.6" r=".85"/>'], // a hunter's head, its jaws open on their fangs
 };
+const E = (term) => { const [o, l, x] = ENGRAVING[term]; return `<svg class="kw-i kw-e" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="${o}" fill="none" fill-rule="evenodd" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="${l}" fill="none" stroke="currentColor" stroke-width=".75" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>${x ? `<g fill="currentColor">${x}</g>` : ''}</svg>`; };
+
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* a convenience only */ } } };
+const MODES = ['quiet', 'full', 'off'];
+const readMode = () => { const v = store.get('oarfish.marks', 'quiet'); return v === false || v === 'off' ? 'off' : v === 'full' ? 'full' : 'quiet'; }; // (true or 'on' from before: quiet)
+export const marks = {
+  mode: readMode(),
+  get on() { return this.mode !== 'off'; },
+  set(v) { if (v === true) v = 'quiet'; if (v === false) v = 'off'; if (!MODES.includes(v)) return this.mode; this.mode = v; store.set('oarfish.marks', v); classes(); return v; },
+  next() { return this.set(MODES[(MODES.indexOf(this.mode) + 1) % MODES.length]); },
+  name() { return this.mode; },
+};
+// QUIET's two open choices, tried on the sheet (tools/marks_sheet.mjs): the marked word heavier ('bold') or in small caps ('caps'); and whether
+// the hunters' word keeps the warning red. Decided on the sheet (4 Dec): bold, no red. Small caps read as a title (the leaf sets its titles, 'Full
+// length.', in small caps) and set off a word more than bold does; one red word was the loudest thing on the Shells worn list, louder than the shell signs, and on a warning card it would double the card's own red title.
+export const MARKS = { face: 'bold', red: false };
+function classes() { if (typeof document === 'undefined') return; const h = document.documentElement.classList; h.toggle('kw-off', marks.mode === 'off'); h.toggle('kw-quiet', marks.mode === 'quiet'); h.toggle('kw-caps', MARKS.face === 'caps'); h.toggle('kw-red', !!MARKS.red); }
+export const setMarksTry = (o) => { Object.assign(MARKS, o); classes(); }; // (for the sheet)
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const FORMS = new Map(); for (const [term, k] of Object.entries(KEYWORDS)) for (const f of k.forms) FORMS.set(f.toLowerCase(), term);
@@ -48,14 +81,22 @@ const WORD = new RegExp(`(?<![\\p{L}\\p{N}'’-])(${[...FORMS.keys()].sort((a, b
 const AMOUNT = /(?<![\p{L}\p{N}])([+−-]?\d+(?:\.\d+)?(?:%|×)?|a third|a half|twice)(?![\p{L}\p{N}])/giu;
 
 // a plain sentence to markup. Text only: escaped before anything is added, so a term table entry or a sentence holding < or & stays text.
-// The marks are always made; `Marked words: off` hides them by a class on the page (html.kw-off), so the switch is live. `force` false: the escaped sentence only.
-export function mark(text, force) {
-  const on = force ?? true, plain = String(text ?? '');
+// The marks are always made; the switch shows them full, quiet or not at all by a class on the page (html.kw-quiet, html.kw-off), so it is live.
+// `o`: false gives the escaped sentence only (as `force` did); or { seen, label, once }:
+//   seen   a Set kept across a list (Shells worn, the dishes, the stall, Said this dive): a term quiet-marked once in the list is not again
+//   label  the line's own label (a card's title, a shell's name): a term it says is not marked
+//   once   one quiet mark in the whole text (a card), not one a line
+export const termsIn = (s) => new Set([...String(s ?? '').matchAll(WORD)].map((m) => FORMS.get(m[1].toLowerCase())));
+export function mark(text, o) {
+  const on = o !== false, plain = String(text ?? ''), opt = o && typeof o === 'object' ? o : {};
   if (!on) return esc(plain);
+  const used = opt.seen || new Set(), said = termsIn(opt.label); let picked = 0;
   return plain.split('\n').map((line) => {
-    const seen = new Set(), out = []; let last = 0;
+    const seen = new Set(), out = []; let last = 0, q = false;
     const hits = [];
-    for (const m of line.matchAll(WORD)) { const term = FORMS.get(m[1].toLowerCase()); if (seen.has(term)) continue; seen.add(term); hits.push({ at: m.index, len: m[1].length, html: (w) => `<span class="kw kw-${term}">${iconOf(term, w)}${esc(w)}</span>` }); }
+    for (const m of line.matchAll(WORD)) { const term = FORMS.get(m[1].toLowerCase()); if (seen.has(term)) continue; seen.add(term);
+      const pick = !q && !(opt.once && picked) && !used.has(term) && !said.has(term); if (pick) { q = true; picked++; used.add(term); }
+      hits.push({ at: m.index, len: m[1].length, html: (w) => `<span class="kw kw-${term}${pick ? ' kw-q' : ''}">${iconOf(term, w)}${pick ? E(term) : ''}${esc(w)}</span>` }); }
     for (const m of line.matchAll(AMOUNT)) if (!hits.some((h) => m.index < h.at + h.len && h.at < m.index + m[1].length)) hits.push({ at: m.index, len: m[1].length, html: (w) => `<span class="kw-n">${esc(w)}</span>` });
     hits.sort((a, b) => a.at - b.at);
     for (const h of hits) { out.push(esc(line.slice(last, h.at)), h.html(line.slice(h.at, h.at + h.len))); last = h.at + h.len; }
@@ -67,15 +108,28 @@ export function mark(text, force) {
 export const unmark = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
 
 // the styles: on paper the ink tone, on the old glass card the pale one; the icon sits on the baseline, about 0.9em, in the term's colour
+const INK = '#3b3026', RED = '#a3233d', PALE_RED = '#ffd6dd';
 const CSS = `
+@font-face { font-family: "Marks Fell SC"; src: url(title/fonts/fell-sc.woff2) format("woff2"); font-display: swap; }
 .kw { font-weight: 700; white-space: nowrap; color: var(--kw); } /* (spans, not b: the cards style their own b and em) */
 .kw .kw-i { display: inline-block; width: .9em; height: .9em; margin: 0 .18em 0 .04em; vertical-align: -.08em; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linejoin: round; stroke-linecap: round; }
 .kw-n { font-weight: 700; }
+.kw .kw-i.kw-e { display: none; } /* (the engraving is QUIET's only) */
 ${Object.entries(KEYWORDS).map(([t, k]) => `.kw-${t} { --kw: ${k.ink}; } .kw-pale .kw-${t}, #stage:not(.hb) #toast .kw-${t} { --kw: ${k.pale}; }`).join('\n')}
 html.kw-off .kw { color: inherit; font-weight: inherit; } html.kw-off .kw .kw-i { display: none; } html.kw-off .kw-n { font-weight: inherit; }
+/* QUIET: no hue; the one mark a line in the page's ink (on paper: the leaf, the shell label, the book card), a weight heavier, its engraving
+   before it; on the glass card the card's own light ink. Everything else plain; amounts in ink at the text's weight */
+html.kw-quiet .kw { color: inherit; font-weight: inherit; white-space: normal; }
+html.kw-quiet .kw .kw-i { display: none; }
+html.kw-quiet .kw-n { font-weight: inherit; } /* (amounts plain: on the sheet the ink-dark amounts were one more thing catching the eye) */
+html.kw-quiet .kw.kw-q { color: var(--kw-ink, inherit); font-weight: 700; white-space: nowrap; }
+html.kw-quiet.kw-caps .kw.kw-q { font-weight: 400; font-family: "IM Fell English SC", "Marks Fell SC", serif; font-size: 1.06em; letter-spacing: .03em; line-height: 1; }
+html.kw-quiet .kw.kw-q .kw-i.kw-e { display: inline-block; width: 1.12em; height: 1.12em; margin: -.12em .2em -.12em .02em; vertical-align: -.2em; } /* (the negative margins keep the line's height: the card no longer grows by the engraving) */
+html.kw-quiet.kw-red .kw.kw-q.kw-hunter { --kw-ink: ${RED}; } html.kw-quiet.kw-red #stage:not(.hb) #toast .kw.kw-q.kw-hunter { --kw-ink: ${PALE_RED}; }
+#pause .leaf, #specimen, #stage.hb #toast, .kw-paper { --kw-ink: ${INK}; }
 `;
 export function installKeywords() {
   if (typeof document === 'undefined' || document.getElementById('kw-style')) return;
   const st = document.createElement('style'); st.id = 'kw-style'; st.textContent = CSS; document.head.appendChild(st);
-  document.documentElement.classList.toggle('kw-off', !marks.on);
+  classes();
 }

@@ -44,14 +44,14 @@ export function ftAt(h, n, q, max) {
 // every place the plans name, in the order a reader would list them
 export const PLACES = ['nest', 'nursery', 'bloom', 'sandflat', 'meadow', 'market', 'burrows', 'puffer', 'reef', 'reefstation', 'kelpwood', 'clearing', 'nook', 'temple', 'ancestor', 'colonnade', 'garden', 'mural', 'stone', 'keeper', 'spring', 'station', 'rift', 'palace'];
 // what the dive can do once that counts as a feature (and the shells worn, each its own: shell:<kind>)
-export const FEATURES = ['feat:swarm', 'feat:cache', 'feat:guard', 'feat:mural', 'band:1', 'band:2', 'band:3', 'band:4', 'end:won', 'ride', 'crossing', 'strong', 'shed', 'bribe', 'beat:mason', 'beat:shearer', 'beat:keeper', 'beat:warden', 'beat:sum', 'fight:mason', 'fight:shearer', 'fight:keeper', 'fight:warden', 'column', 'swarm:s', 'swarm:m', 'swarm:l', 'swarm:h', 'disc', 'workbench'];
+export const FEATURES = ['feat:swarm', 'feat:cache', 'feat:guard', 'feat:mural', 'band:1', 'band:2', 'band:3', 'band:4', 'end:won', 'ride', 'crossing', 'strong', 'shed', 'bribe', 'beat:mason', 'beat:shearer', 'beat:keeper', 'beat:warden', 'beat:sum', 'fight:mason', 'fight:shearer', 'fight:keeper', 'fight:warden', 'column', 'swarm:s', 'swarm:m', 'swarm:l', 'swarm:h', 'disc', 'workbench', 'sign:dazzle', 'coat:dazzle'];
 // the creatures a player can meet (npc.js's groups Swarms, Company, Rivals, Hunters, Keepers of the rifts, The Sum; `tools/analytics_catalogue.mjs` checks it)
-export const CREATURES = ['sprat', 'lanternfish', 'ghostfish', 'pilot', 'cleaner', 'moonjelly', 'octopus', 'hermit', 'burrow', 'gardeneel', 'puffer', 'squid', 'trumpet', 'biter', 'youngbiter', 'angler', 'drifter', 'leech', 'swallower', 'hook', 'humboldt', 'nettle', 'boxjelly', 'keeper', 'shearer', 'lamplighter', 'warden', 'masonkeeper', 'sum'];
+export const CREATURES = ['sprat', 'lanternfish', 'ghostfish', 'pilot', 'cleaner', 'moonjelly', 'octopus', 'hermit', 'burrow', 'gardeneel', 'puffer', 'squid', 'trumpet', 'biter', 'youngbiter', 'angler', 'drifter', 'leech', 'swallower', 'hook', 'humboldt', 'barracuda', 'nettle', 'boxjelly', 'keeper', 'shearer', 'lamplighter', 'warden', 'masonkeeper', 'sum'];
 // the teaching lines (say ids), as `tools/analytics_catalogue.mjs` finds them in game/*.js; run it after adding a line
 // LINES:BEGIN
 export const LINES = [
-  'biters', 'bolt', 'boxjelly', 'burrow', 'charge', 'circle', 'clean', 'cost', 'crest', 'current', 'disc', 'eels', 'favour', 'fry', 'garden',
-  'garden-coat', 'garden-hide', 'garden-kept', 'garden-poor', 'garden-work', 'glow', 'grow', 'guard', 'hooks', 'keeper-column', 'keeper-held',
+  'barracuda', 'biters', 'bolt', 'boxjelly', 'burrow', 'charge', 'circle', 'clean', 'cost', 'crest', 'current', 'disc', 'eels', 'favour', 'fry',
+  'garden', 'garden-coat', 'garden-hide', 'garden-kept', 'garden-poor', 'garden-work', 'glow', 'grow', 'guard', 'hooks', 'keeper-column', 'keeper-held',
   'keeper-knock', 'keeper-leg', 'keeper-rage', 'keeper-shed', 'keeper-shell', 'keeper-stomp', 'lamp-down', 'leech', 'lighter', 'look', 'loop', 'low',
   'lures', 'market', 'market-bought', 'market-poor', 'mason-bounce', 'mason-coil', 'mason-down', 'mason-naked', 'mason-paid', 'mason-poor',
   'mason-shields', 'mason-short', 'mason-stone', 'mine', 'nettle', 'oars', 'oars2', 'offer', 'pack', 'palace', 'ram', 'reefclean', 'scatter',
@@ -199,7 +199,7 @@ export function createAnalytics(o = {}) {
     const D = dive, bands = Object.values(D.bands).sort((a, b) => a.b - b.b).map((b) => ({ ft: b.fts.filter((f) => f.n > 0).map(ftDoc), b: b.b, t: round(b.t), at: b.at, n: b.n, out: b.out, places: b.places, swarms: b.swarms, fish: b.fish, shells: b.shells, discs: b.discs, lost: b.lost, cur: { ...b.cur, strong: round(b.cur.strong), water: round(b.cur.water) } }));
     return { v: A.v, id: D.id, build: D.build, seed: D.seed, ms0: D.ms0, t0: iso(D.ms0), t1: iso(D.ms1 || now()), how: D.how || 'open', by: D.by || null, band: D.deep, play: round(D.play), idle: round(D.idle),
       len: D.len, longest: D.longest, discs: D.discs, wb: D.wb ? 1 : 0, bench: D.bench, set: setDoc(D.set), bands, fights: D.fights.map(fightDoc),
-      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, gpu: D.gpu ?? null, lay: D.lay ?? null, ended: D.ended || null, nursery: D.nursery, back: D.back, from: D.from, trunc: 0 };
+      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, gpu: D.gpu ?? null, lay: D.lay ?? null, ended: D.ended || null, nursery: D.nursery, back: D.back, from: D.from, barra: D.barra || null, trunc: 0 };
   }
   function setDoc(S) { return { input: roundAll(S.input), cam: roundAll(S.cam), water: S.water, rings: S.rings, shed: S.shed, sound: S.sound, contact: S.contact, bed: S.bed, hint: S.hint, marks: S.marks, timer: S.timer }; }
   const roundAll = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, round(v)]));
@@ -239,7 +239,7 @@ export function createAnalytics(o = {}) {
     dive: guard((seed) => {
       if (dive) { end('quit', null, 'new'); keep(); }
       const t = now(); closed = false;
-      dive = { id: diveId(t), ms0: t, ms1: 0, seed: seed | 0, build: build(), play: 0, idle: 0, how: null, ended: null, by: null, deep: 0, len: 0, longest: 0, discs: 0, wb: false, bench: {}, bands: {}, fights: [], shells: [], gone: [], worn: [], firsts: 0, written: false, folded: null,
+      dive = { id: diveId(t), ms0: t, ms1: 0, seed: seed | 0, build: build(), play: 0, idle: 0, how: null, ended: null, by: null, deep: 0, len: 0, longest: 0, discs: 0, wb: false, bench: {}, bands: {}, fights: [], barra: null, shells: [], gone: [], worn: [], firsts: 0, written: false, folded: null,
         set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [], contact: [], bed: [], hint: [], marks: [], timer: [] }, gpu: gpuOf(), lay: layOf(), nursery: null, back: 0, from: null };
       band = null; fight = null; water = null; lastDiscs = null; paidSince = 0; acc = 0; places = null; settled.clear();
       known();
@@ -296,6 +296,11 @@ export function createAnalytics(o = {}) {
       if (kind === 'down') { settle(who); closeFight('beaten'); met('feature', `beat:${who}`); met('feature', 'feat:guard'); } else if (kind === 'bribed') { settle(who); closeFight('bribed'); met('feature', 'bribe'); }
     }),
     column: guard(() => { met('feature', 'column'); if (fight) fight.cols++; }),
+    // the first band's barracuda (barracuda.js): kind 'notice' (it began watching), 'windup', 'strike' (it took its segment), 'miss', 'ram' (stunned in its
+    // wind-up), 'ignore' (it lost interest because the coat was dazzle), 'slab' (the carved slab seen); dazzle: the coat was in the dazzle style. Counted
+    // in the dive's `barra` { notice, windup, strike, miss, ram, ignore, slab, dz: { windup, strike } (those with the dazzle coat on) }
+    barracuda: guard((kind, dazzle) => { if (!dive || !kind) return; const B = (dive.barra ??= { notice: 0, windup: 0, strike: 0, miss: 0, ram: 0, ignore: 0, slab: 0, dz: { windup: 0, strike: 0 } });
+      if (kind in B && typeof B[kind] === 'number') B[kind]++; if (dazzle && kind in B.dz) B.dz[kind]++; changed(); met('creature', 'barracuda'); }),
     line: guard((id) => met('line', id)),
     feature: guard((id) => met('feature', id)),
     place: guard((name) => visit(name)),

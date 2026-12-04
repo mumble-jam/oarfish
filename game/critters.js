@@ -1559,3 +1559,93 @@ export function tableStar(pal) {
   for (let i = 0; i < 6; i++) { const a = 1.9 + i * 0.5, d = 0.62 + 0.15 * sh(i, 21), x = Math.sin(a) * d, z = Math.cos(a) * d; m.add(new THREE.TetrahedronGeometry(0.04 + 0.02 * sh(i, 22), 0), new THREE.Matrix4().compose(new THREE.Vector3(x, 0.02, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(sh(i, 23), sh(i, 24) * 6, 0)), new THREE.Vector3(1, 0.5, 1)), i % 2 ? bitA : bitB); }
   return m.geometry();
 }
+
+// ---------------------------------------------------------------- the barracuda: the great barracuda (Sphyraena barracuda), a hunter of the first band
+// True of the great barracuda (FishBase, "Sphyraena barracuda"; the Florida Museum's "Great barracuda" page; read from what is known of the animal, not
+// fetched again for this job): a long, slender, nearly round body, 1 to 1.5 m in most grown ones; a long pointed head with a big mouth, the LOWER JAW
+// JUTTING past the upper, and big fang-like teeth of uneven size in both jaws, the longest at the front; large eyes; two dorsal fins set far apart (the
+// first of five spines, small and triangular, over the pelvic fins; the second, soft, far back, opposite the anal fin, its rear edge concave); short
+// pectorals set low; a large forked tail, its lobes dark with white tips; grey to green-grey above, silver on the flanks, white below; 18 to 23 dark bars
+// on the upper flank (they come and go with its mood) and scattered black blotches on the lower flank toward the tail. It is a lie-in-wait and stalking
+// hunter: it hangs almost motionless in open water, watching, and then takes its prey in one very fast short rush; divers are told not to wear shiny
+// things near one, because it strikes at a flash that looks like a fish's flank. Here: drawn at BARRA.size of this model (1.52 m nose to tail fork's
+// tips at 1, 2.05 m as drawn: a big one, so that it reads at play distance; they grow to 2 m); the trait is the jaw and the stillness, and the strike at a glint (barracuda.js). The silhouette is a long thin dart with a
+// big forked tail, unlike the stubby Tail-biters and the stick of the trumpetfish; it is drawn in the first band's light colours, silver and grey-green.
+export const BARRA = { length: 1.52, size: 1.35,
+  // the body's sections [z, half-width, up, down, lift], nose first (z +0.66 is the upper jaw's tip; the tail's root at -0.62)
+  body: [[0.66, 0.008, 0.008, 0.007, -0.014], [0.6, 0.02, 0.019, 0.012, -0.006], [0.52, 0.032, 0.033, 0.021, -0.002], [0.42, 0.046, 0.05, 0.036, 0], [0.3, 0.056, 0.066, 0.056, 0],
+    [0.15, 0.06, 0.074, 0.068, 0], [0, 0.059, 0.074, 0.068, 0], [-0.15, 0.054, 0.068, 0.06, 0], [-0.3, 0.044, 0.056, 0.048, 0], [-0.45, 0.031, 0.04, 0.034, 0], [-0.56, 0.019, 0.026, 0.022, 0], [-0.62, 0.015, 0.022, 0.018, 0]] };
+// the body's section at z (as kfAt for the kitefin): [half-width, up, down, lift]; the rig reads it for the glint that runs down the flank
+export const barraAt = (z, out = [0, 0, 0, 0]) => { const S = BARRA.body; let a = S[0], b = S[0], t = 0; if (z < S[0][0]) { a = b = S[S.length - 1]; for (let i = 0; i + 1 < S.length; i++) if (z <= S[i][0] && z >= S[i + 1][0]) { a = S[i]; b = S[i + 1]; t = (a[0] - z) / (a[0] - b[0]); break; } }
+  for (let k = 0; k < 4; k++) out[k] = a[k + 1] + (b[k + 1] - a[k + 1]) * t; return out; }; // (out: an array to fill, so the rig makes nothing a frame)
+export function barracuda(pal) {
+  const m = mesher(), { back, flank, belly, bar, blotch, fin, tip, mouth, tooth: fang, gill } = pal, finPale = tint(fin, tip, 0.45);
+  // the body: grey-green back, the bars on the upper flank (every other ring from behind the head to the second dorsal), silver flanks, a white belly, the
+  // black blotches low on the flank toward the tail
+  m.skin(BARRA.body.map(([z, w, up, dn, y]) => ringZ(z, w, up, dn, y, 8)), (i, k) => (k === 0 || k === 7 ? back : k === 1 || k === 6 ? [tint(back, flank, 0.5), tint(back, flank, 0.5)] : k === 2 || k === 5 ? flank : belly));
+  // the bars: narrow, many, slanting back as they go down, on the upper flank only; the blotches: small and scattered low on the flank toward the tail.
+  // Each a thin face laid just off the skin (skinAt: a point at z, `ang` round from the back, `out` m off it)
+  const skinAt = (z, ang, out = 0.0025) => { const [w, up, dn, y] = barraAt(z), c = Math.cos(ang), r = c >= 0 ? up : dn; return [Math.sin(ang) * (w + out), y + c * (r + out), z]; };
+  both((s) => { for (let i = 0; i < 16; i++) { const z = 0.32 - i * 0.048, a0 = s * 0.36, a1 = s * 1.42, wz = 0.012;
+      m.quad(skinAt(z + wz, a0), skinAt(z - wz, a0), skinAt(z - wz - 0.03, a1), skinAt(z + wz - 0.03, a1), [bar, bar, tint(bar, flank, 0.55), tint(bar, flank, 0.55)]); }
+    for (const [z, a, r] of [[-0.12, 1.95, 0.012], [-0.2, 2.25, 0.01], [-0.27, 1.85, 0.013], [-0.34, 2.1, 0.011], [-0.4, 1.9, 0.009], [-0.46, 2.2, 0.008], [-0.06, 2.2, 0.008]]) {
+      m.quad(skinAt(z + r, s * a), skinAt(z, s * (a - r * 9)), skinAt(z - r, s * a), skinAt(z, s * (a + r * 9)), blotch); } });
+  // the lower jaw, jutting past the upper, its own small hull under the head; the mouth's line between them
+  hull(m, [[0.705, 0.007, 0.006, 0.006, -0.03], [0.64, 0.02, 0.009, 0.012, -0.033], [0.54, 0.03, 0.01, 0.016, -0.034], [0.44, 0.04, 0.01, 0.02, -0.034], [0.36, 0.046, 0.008, 0.02, -0.032]],
+    (i, k, n) => (k === 0 || k === n - 1 ? mouth : k === 3 ? belly : flank), 6);
+  both((s) => {
+    m.quad([s * 0.018, -0.02, 0.62], [s * 0.04, -0.024, 0.45], [s * 0.044, -0.03, 0.4], [s * 0.022, -0.026, 0.62], mouth); // the gape's dark line along the side
+    // fangs: the longest at the front of each jaw, standing out of the gape, uneven
+    for (const [z, l] of [[0.66, 0.03], [0.6, 0.022], [0.53, 0.016], [0.47, 0.012]]) tooth(m, [s * (0.006 + (0.68 - z) * 0.1), -0.024, z], [s * (0.006 + (0.68 - z) * 0.1), -0.024 + l, z + 0.004], 0.0055, fang);
+    for (const [z, l] of [[0.6, 0.022], [0.55, 0.014], [0.5, 0.017], [0.44, 0.011]]) tooth(m, [s * (0.012 + (0.66 - z) * 0.12), -0.016, z], [s * (0.012 + (0.66 - z) * 0.12), -0.016 - l, z - 0.003], 0.005, fang);
+    m.eye([s * 0.043, 0.014, 0.445], [s, 0.18, 0.22], 0.021, { iris: pal.eye }); // big eyes, far forward on the long head
+    m.quad([s * 0.057, 0.04, 0.33], [s * 0.059, 0.04, 0.315], [s * 0.054, -0.04, 0.3], [s * 0.052, -0.04, 0.32], gill); // the gill cover's edge
+    // the pectorals, short and low; the pelvics under the first dorsal
+    m.tri([s * 0.055, -0.03, 0.29], [s * 0.056, -0.044, 0.25], [s * 0.13, -0.07, 0.17], fin).tri([s * 0.056, -0.044, 0.25], [s * 0.1, -0.07, 0.15], [s * 0.13, -0.07, 0.17], [fin, finPale, finPale]);
+    m.tri([s * 0.03, -0.062, 0.1], [s * 0.026, -0.06, 0.03], [s * 0.075, -0.1, 0.0], [fin, fin, finPale]); });
+  // the first dorsal, five spines, small and triangular, over the pelvics; the second far back, soft, its rear edge hollowed, over the anal fin
+  const sail = (root, tip) => { for (let k = 0; k + 1 < root.length; k++) m.quad(root[k], root[k + 1], tip[k + 1], tip[k], [fin, fin, finPale, finPale]); }; // a fin dark at its root, paler at its edge
+  sail([[0, 0.07, 0.12], [0, 0.072, 0.08], [0, 0.073, 0.04], [0, 0.072, 0.0], [0, 0.07, -0.03]], [[0, 0.17, 0.1], [0, 0.155, 0.065], [0, 0.13, 0.03], [0, 0.105, -0.005], [0, 0.076, -0.035]]);
+  sail([[0, 0.052, -0.3], [0, 0.046, -0.35], [0, 0.04, -0.41]], [[0, 0.125, -0.33], [0, 0.095, -0.385], [0, 0.066, -0.44]]);
+  sail([[0, -0.044, -0.3], [0, -0.04, -0.35], [0, -0.035, -0.41]], [[0, -0.11, -0.33], [0, -0.088, -0.385], [0, -0.06, -0.44]]);
+  // the tail: big and forked, the lobes dark with white tips
+  const C = [0, 0, -0.6], T = [[0, 0.024, -0.6], [0, 0.11, -0.73], [0, 0.205, -0.86], [0, 0.17, -0.865], [0, 0.06, -0.76], [0, 0, -0.73], [0, -0.06, -0.76], [0, -0.17, -0.865], [0, -0.205, -0.86], [0, -0.11, -0.73], [0, -0.022, -0.6]];
+  const TC = [fin, fin, tip, tip, fin, fin, fin, tip, tip, fin, fin];
+  for (let i = 0; i + 1 < T.length; i++) m.tri(C, T[i], T[i + 1], [fin, TC[i], TC[i + 1]]);
+  return m.geometry();
+}
+// The carved slab that shows the coat no barracuda sees (barracuda.js lays it in the first band's ruins: one a world). A pale slab leaning back on a
+// low foot, and on its face, raised in relief: the oarfish as an S, with a coat of discs on it in blocks that change sides down the body (inlaid in the
+// discs' copper); over it a barracuda turned away, its tail to the fish. No words. `stone`, `dark`: the band's stone; `disc`: the discs' copper; `ink`:
+// the carving's shadows. Modelled at its own size: 1.5 m across, 1.15 m tall.
+export function dazzleSlab(pal, plan) {
+  const m = mesher(), { stone, dark, disc, ink, fish } = pal;
+  const W = 0.75, H = 1.15, D = 0.09, lean = 0.12; // half-width, height, half-thickness, how far its top leans back (m)
+  const at = (u, v, out = 0) => [u, v, -lean * (v / H) + D + out]; // a point on its face: u across, v up from its foot
+  const box = (x0, x1, y0, y1, z0, z1, c) => { const P = (x, y, z) => [x, y, z];
+    m.quad(P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1), c).quad(P(x1, y0, z0), P(x0, y0, z0), P(x0, y1, z0), P(x1, y1, z0), c)
+      .quad(P(x0, y1, z0), P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), c).quad(P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0), c).quad(P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), c); };
+  box(-W - 0.08, W + 0.08, -0.2, 0.12, -0.2, 0.2, dark); // the foot, half in the sand
+  // the slab, leaning back: its face, back, edges and top
+  const f = [at(-W, 0), at(W, 0), at(W, H), at(-W, H)], b = f.map(([x, y, z]) => [x, y, z - 2 * D]);
+  m.quad(f[0], f[1], f[2], f[3], stone).quad(b[1], b[0], b[3], b[2], dark).quad(f[3], f[2], b[2], b[3], stone).quad(f[0], f[3], b[3], b[0], dark).quad(f[1], b[1], b[2], f[2], dark);
+  // a border cut round the face
+  for (const [u0, v0, u1, v1] of [[-W + 0.04, 0.06, W - 0.04, 0.09], [-W + 0.04, H - 0.09, W - 0.04, H - 0.06], [-W + 0.04, 0.06, -W + 0.07, H - 0.06], [W - 0.07, 0.06, W - 0.04, H - 0.06]]) m.quad(at(u0, v0, 0.002), at(u1, v0, 0.002), at(u1, v1, 0.002), at(u0, v1, 0.002), ink);
+  // the oarfish in relief: an S across the lower two thirds, its back raised, the coat laid on it in the arrangement (plan: [[t along the body 0..1, side +1 up / -1 down], ...])
+  const S = (t) => [-W + 0.14 + t * (2 * W - 0.34), 0.42 + 0.17 * Math.sin(t * Math.PI * 2.1)], width = (t) => 0.055 * (t < 0.08 ? t / 0.08 : 1 - 0.55 * t);
+  const N = 22; for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, [x0, y0] = S(t0), [x1, y1] = S(t1), w0 = width(t0), w1 = width(t1);
+    m.quad(at(x0, y0 - w0, 0.012), at(x1, y1 - w1, 0.012), at(x1, y1 + w1, 0.012), at(x0, y0 + w0, 0.012), fish);
+    m.quad(at(x0, y0 - w0 - 0.012, 0.004), at(x1, y1 - w1 - 0.012, 0.004), at(x1, y1 - w1, 0.012), at(x0, y0 - w0, 0.012), ink); } // its shadow under it
+  { const [hx, hy] = S(0); m.tri(at(hx - 0.04, hy, 0.012), at(hx + 0.01, hy + 0.05, 0.012), at(hx + 0.01, hy - 0.05, 0.012), fish); } // the head
+  for (let i = 0; i < 9; i++) { const t = 0.08 + i * 0.1, [x, y] = S(t); m.tri(at(x, y + width(t), 0.012), at(x + 0.03, y + width(t) + 0.06, 0.013), at(x + 0.05, y + width(t), 0.012), ink); } // the crest along its back
+  // the discs, inlaid: each a small octagon standing proud, in the arrangement worn
+  for (const [t, side, k] of plan) { const [x, y] = S(t), w = width(t), cy = y + side * w * (0.15 + 0.55 * k), r = 0.019;
+    for (let j = 0; j < 8; j++) { const a0 = (j / 8) * Math.PI * 2, a1 = ((j + 1) / 8) * Math.PI * 2; m.tri(at(x, cy, 0.02), at(x + Math.cos(a0) * r, cy + Math.sin(a0) * r, 0.018), at(x + Math.cos(a1) * r, cy + Math.sin(a1) * r, 0.018), disc); } }
+  // over it, a barracuda turned away: a long dart with a forked tail, its tail toward the fish's coat, its head away up and to the right
+  const bx = 0.18, by = 0.9, bl = 0.42, bh = 0.035;
+  m.quad(at(bx - bl / 2, by - bh * 0.5, 0.012), at(bx + bl / 2, by - 0.004, 0.012), at(bx + bl / 2, by + 0.004, 0.012), at(bx - bl / 2, by + bh * 0.5, 0.012), fish);
+  m.quad(at(bx - bl / 2 + 0.06, by - bh, 0.012), at(bx + bl / 2 - 0.08, by - bh * 0.8, 0.012), at(bx + bl / 2 - 0.08, by + bh * 0.8, 0.012), at(bx - bl / 2 + 0.06, by + bh, 0.012), fish);
+  m.tri(at(bx - bl / 2, by, 0.012), at(bx - bl / 2 - 0.08, by + 0.07, 0.012), at(bx - bl / 2 - 0.05, by, 0.012), fish).tri(at(bx - bl / 2, by, 0.012), at(bx - bl / 2 - 0.05, by, 0.012), at(bx - bl / 2 - 0.08, by - 0.07, 0.012), fish);
+  m.tri(at(bx + bl / 2 - 0.05, by + 0.01, 0.016), at(bx + bl / 2 - 0.035, by + 0.012, 0.016), at(bx + bl / 2 - 0.042, by + 0.0, 0.016), ink); // its eye
+  return m.geometry();
+}

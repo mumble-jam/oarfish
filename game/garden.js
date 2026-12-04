@@ -120,7 +120,9 @@ export const OCTOGARDEN = {
   // and size, m; drawn in the fog, so it is gone where the water is: found from about 20 m from the adventure camera in the dark bands, never a beacon)
   lamp: { glow: [0.3, 0.35, 0.6, 0.8, 0.9], halo: [[0, 0], [0.12, 1.4], [0.3, 1.8], [0.38, 2], [0.42, 2.1]] },
   // ---- the coat of discs (discs.js STYLES), in the order he cycles through them; how long between two restyles
-  coat: { styles: ['stripes', 'collar', 'sorted', 'rows', 'scattered'], every: 2.2 },
+  // ('dazzle', the barracuda's blind spot, barracuda.js: only for a fish that has seen the carved slab, hooks.knows('dazzle'), kept between dives;
+  // the first restyle after it is seen lays it at once, as he would lay what he was shown; then it is one of the turns)
+  coat: { styles: ['stripes', 'collar', 'sorted', 'rows', 'dazzle', 'scattered'], every: 2.2 },
   // ---- the shells' size in the dishes and in his arms (as kit.mesh's scale)
   shell: 0.44,
 };
@@ -530,9 +532,10 @@ export function createGarden(scene, world, plan, hooks) {
     return true;
   }
   function restyle() {
-    const S = G.coat.styles, cur = S.indexOf(hooks.style()); state.styleI = (cur + 1) % S.length;
+    const known = !!hooks.knows?.('dazzle'), S = known ? G.coat.styles : G.coat.styles.filter((x) => x !== 'dazzle'), cur = S.indexOf(hooks.style()); state.styleI = (cur + 1) % S.length;
+    if (known && !state.dazzled && hooks.style() !== 'dazzle') state.styleI = S.indexOf('dazzle'); // the slab seen: the next restyle is that one
     if (!hooks.purse()) { note('coat-none'); O.lookT = 1.5; return; }
-    hooks.restyle(S[state.styleI]); state.restyles++; O.skin = 'clouds'; O.skinT = 1.8; hooks.gulp(3, 5, 0.4); hooks.say('garden-coat', WORDS.coat); note('coat', { style: S[state.styleI] });
+    hooks.restyle(S[state.styleI]); state.restyles++; if (S[state.styleI] === 'dazzle') state.dazzled = true; O.skin = 'clouds'; O.skinT = 1.8; hooks.gulp(3, 5, 0.4); hooks.say('garden-coat', WORDS.coat); note('coat', { style: S[state.styleI] });
   }
 
   // ---------------------------------------------------------------- his work: one job at a time, a move (and its swap)
@@ -683,6 +686,7 @@ export function createGarden(scene, world, plan, hooks) {
   // for the checks, the pictures and the testing tools
   const debug = { root, plantMeshes, eyeGlints, frighten: (secs = 6) => { state.hide.forced = secs; }, octo: O, rig: R, items, ring, dishes, board, slots, solids, get cur() { return state.cur; }, orderChanged, plan: P, ringOpen,
     // the head put over one of his things, as the checks' fish would be (they move the fish there and let it go; this only says where)
+    restyle: () => restyle(), // (the hoard's 'restyle my coat', for the checks: tools/barracuda_check.mjs)
     where: (kind, i = 0) => (kind === 'den' ? { x: DN.x, z: DN.z } : kind === 'hoard' ? { x: H.x, z: H.z } : { x: dishes[i].x, z: dishes[i].z }), off };
   // the hideout's walls, the column, the jar and its ledge stand solid (main.js asks, as it asks the keeper): a part of the body is pushed out, or lifted over
   function pushOut(p, radius) { const x = p.x - off.x, z = p.z - off.z; if (Math.abs(x - P.x) > P.extent + 2 || Math.abs(z - P.z) > P.extent + 2) return; const by = world.height(x, z);

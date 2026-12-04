@@ -53,6 +53,7 @@ then open http://localhost:8080. Any static server pointed at this folder does t
 | `game/lengthtrack.js` | The length gauge under the caption, as shell slots: ticks, a cell for each place a shell rides, each shell's sign, the food, the rift's dark end, and a bite breaking the end off. Every number in `TRACK`. |
 | `game/sandflat.js` | The sand flat's life, in the first band: garden eels that sink ahead of a fast body, hermit crabs that trade shells down a line at a market table, a goby and its shrimp that dig up shell fragments while it is quiet, and a puffer's circle that grows from dive to dive. Every number is in `SANDFLAT`. |
 | `game/reef.js` | The reef head's life, in the first band: a cleaning station that mends what the dive has lost, trumpetfish that ride the oarfish and take from a swarm, and coral that grows from dive to dive for every mural goal won. Every number is in `REEF`. |
+| `game/barracuda.js` | The first band's barracuda: one or two hang in open water, watch a fish that wears a shining coat of discs and snatch at it (one segment, discs knocked loose); the dazzle coat it cannot see, and the carved slab in the ruins that shows it. Where they hang (`layBarracuda`, pure) and every number in `BARRACUDA`. |
 | `game/kelpwood.js` | The kelp forest's life, in the first band: a box jelly that patrols the clearing and can be herded, the shell it guards, and a fragment in the nook. Every number is in `KELPWOOD`. |
 | `game/boss.js` | The Sum, and the palace hall. |
 | `game/shells.js` | The ten shells: what each does, and its model. |

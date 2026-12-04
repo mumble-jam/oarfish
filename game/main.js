@@ -5,7 +5,7 @@ import { aim as aimSight, SEE, SIGHT } from './sight.js'; // (review polish)
 import { buildOarfish, PALETTE, stature, fullSkin } from './oarfish.js';
 import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
-import { resolve, make, NPC, inOrder } from './npc.js';
+import { resolve, make, NPC, inOrder, stoneOf } from './npc.js';
 import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap, START_LIFT } from './world.js';
 import { RIDE } from './ride.js';
 import { LANDMARKS, roomPull } from './landmarks.js';
@@ -24,6 +24,7 @@ import { createKelpwood, KELPWOOD } from './kelpwood.js';
 import { createShapeView } from './shapes.js';
 import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
+import { createBarracuda, BARRACUDA, layBarracuda } from './barracuda.js';
 import { createTail, TAIL } from './tail.js';
 import { FEEL } from './feel.js';
 import { createSpineKill } from './spinekill.js';
@@ -425,6 +426,16 @@ export async function start(saved = {}) {
   let reef = null; const reefHooks = { rig, playing: () => run.state === 'play', safe: () => game.safe(), lost: () => Math.max(0, run.longest - run.segs), say: (id, text) => say(id, text, 8), moment: (k, v) => moment(k, v), gulp: (i, n, v) => music.gulp(i, n, v), get nest() { return nest; }, keep: () => store.set('oarfish.nest', nest),
     mend() { run.cleaned++; run.segs = Math.min(MAX_SEGS, run.segs + 1); buildFish(run.segs); remember(); growPulse(1, false); music.gulp(6, 7, 0.8); pulse('grow'); moment('grow', 0.7); } };
 
+  // ---- the first band's barracuda (barracuda.js): it hangs in open water, grows interested by the shine of the coat, and snatches at it; the dazzle coat it
+  // cannot see, shown on a carved slab in the ruins (seen once, remembered in the nest: `nest.dazzle`, and the octopus lays it from then on, garden.js)
+  let barra = null;
+  const barraHooks = { rig, playing: () => run.state === 'play', safe: () => game.safe(), quiet: () => !!tut.on, segs: () => run.segs, coat: () => discs.debug.coat, style: () => discs.style,
+    dashing: () => rig.dashT > 0, bite: (n, joint, from) => game.bite(n, joint, from, 'barracuda'), stone: stoneOf(0),
+    say: (id, text, w) => say(id, text, 10, 'warn', { while: () => run.state === 'play' && w() }),
+    windup(at) { const p = earOf(at), d = p.d; music.glint?.(clamp(1.1 - d / 26, 0.25, 1), p); buzz(0.15, 0.2, 80); },
+    rammed() { moment('ram'); music.crunch?.(); },
+    knows: () => !!nest.dazzle, learn() { if (!nest.dazzle) { nest.dazzle = true; store.set('oarfish.nest', nest); } ana.feature('sign:dazzle'); },
+    event: (kind) => ana.barracuda?.(kind, discs.style === 'dazzle') };
   // ---- the sand flat (sandflat.js): its four creatures, made the first time the band's world is seen with it and thrown away with that world. It pays in
   // shells (the hermit crabs' trade), fragments for the circle, and records kept under nest.sandflat; `fresh` moves the puffer's circle on a step each dive
   let sand = null, sandDive = -1;
@@ -438,7 +449,7 @@ export async function start(saved = {}) {
     arrange(list) { run.shells = list.map((s) => ({ type: s.type, seg: s.seg })); shellsChanged(); buildFish(run.segs); remember(); },
     hide(set) { shellHidden = new Set(set); for (const [seg, m] of bodyShells) m.visible = !shellHidden.has(seg); },
     shellAt(seg, out) { const bone = rig.spine[seg - 1]; if (!bone) return out.copy(rig.snout); bone.updateMatrixWorld(true); return bone.localToWorld(out.set(0, 0.11, -0.12)); },
-    purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), pay: (n, to) => discs.take(n, to), restyle: (name) => discs.restyle(name), style: () => discs.style,
+    purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), pay: (n, to) => discs.take(n, to), restyle: (name) => { const ok = discs.restyle(name); if (ok && name === 'dazzle') ana.feature('coat:dazzle'); return ok; }, style: () => discs.style, knows: (k) => k === 'dazzle' && !!nest.dazzle,
     say: (id, text) => say(id, text, 9), tell: (t, h, o) => tell(t, h, o), moment: (k, v) => moment(k, v), gulp: (i, n, v) => music.gulp(i, n, v),
     // what sends him into his cave (octo3): any hunter chasing the fish within r of (x, z) (foes.js `chasers`), or the band's keeper in a fight there
     threat(x, z, r, count) { const n = foes?.chasers ? foes.chasers(x, z, r).length : 0, kp = guard && !guard.done && guard.state?.danger > 0 && guard.pos && Math.hypot(wrapD(guard.pos.x - x), wrapD(guard.pos.z - z)) < r; count?.(n + (kp ? 1 : 0)); return n > 0 || !!kp; } };
@@ -670,6 +681,7 @@ export async function start(saved = {}) {
     foes = createFoes(scene, foesWorld(world), { seed: run.seed }, game);
     bloom?.dispose(); bloom = world.bloom ? createBloom(scene, world, bloomHooks) : null;
     reef = createReef(scene, world, reefHooks); // (it goes when the world does)
+    barra?.dispose(); barra = index === 0 ? createBarracuda(scene, world, barraHooks, { seed: run.seed }) : null; // the first band's barracuda and its slab
     field?.dispose(); field = createShellField(scene, world, kit, { seed: run.seed, floor: index, count: world.hall ? 2 : 3, types: run.pool || SHELL_TYPES });
     kelp?.dispose(); kelp = world.quiet ? createKelpwood(scene, world, kelpHooks) : null;
     { const mk = world.quiet?.sandflat?.tables?.[SANDFLAT.market.table]; // the discs of this band, lying in its ruins: not on the crabs' table, which shows the price
@@ -1334,7 +1346,7 @@ export async function start(saved = {}) {
   // a message on the card: its words (their terms marked, keywords.js), title, kicker and kind, and the sign at its head for the book look (hintlook.js)
   function showHint(m) {
     const el = $('toast'), kind = m.kind || 'note';
-    $('hint').innerHTML = mark(m.text); $('toast-title').textContent = m.title || ''; $('toast-kick').textContent = m.kick || '';
+    $('hint').innerHTML = mark(m.text, { once: true, label: `${m.title || ''} ${m.kick || ''}` }); $('toast-title').textContent = m.title || ''; $('toast-kick').textContent = m.kick || ''; // (quiet: one mark on the card, never a word its title says)
     el.className = `on ${kind}${m.title || m.kick ? '' : ' bare'}`; el.querySelector('.mark').innerHTML = cardSign(kind, kind === 'shell' ? shellTypeOf(m.title) : null);
     if (m.tone) el.style.setProperty('--tone', m.tone); else el.style.removeProperty('--tone');
   }
@@ -1416,6 +1428,7 @@ export async function start(saved = {}) {
     if (sum) most('sum', sum.state.awake ? 1 : 0.35 * nearBy(world.hall, 40));
     bloom?.cast(most, nearBy);
     kelp?.cast(most, nearBy);
+    barra?.cast(most, nearBy);
     return c;
   }
   // Where this band's keeper is, for the band to carry it from afar and place it left or right (FAR in music.js): its nearest copy across
@@ -2128,7 +2141,7 @@ export async function start(saved = {}) {
       const kb2 = document.createElement('button'); kb2.type = 'button'; kb2.id = 'dev-marks'; const kbText = () => `Marked words: ${marks.name()}`; kb2.textContent = kbText(); hb.after(kb2);
       const ct = document.createElement('button'); ct.type = 'button'; ct.id = 'dev-cardtimer'; const ctText = () => `Card timer: ${cardTimer.name()}`; ct.textContent = ctText(); kb2.after(ct); // the old countdown hairline on timed cards, to compare (hintlook.js)
       ct.addEventListener('click', () => { cardTimer.next(); ct.textContent = ctText(); stir(); showDev(cardTimer.look === 'hairline' ? 'Timed message cards show the time they have left as a hairline along the foot, as before.' : 'Message cards show no countdown: they fade when their time is up.'); });
-      kb2.addEventListener('click', () => { marks.next(); kb2.textContent = kbText(); stir(); showDev(marks.on ? 'Dash, stamina, loops, bait, light, segments and hunters are marked in the shell labels, hints and cards: a colour, an icon and heavier type.' : 'Words unmarked, as before.'); }); }
+      kb2.addEventListener('click', () => { marks.next(); kb2.textContent = kbText(); stir(); showDev({ quiet: 'Marked words, quiet: one term a line in the page’s ink, a little heavier, with a small engraving; in a list only the first time.', full: 'Marked words, full: every term in its colour with its glyph, amounts bold (as first built).', off: 'Words unmarked.' }[marks.mode]); }); }
     pb.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.');
       const plain = (sc) => sc.left > 0 && !sc.bloom && !sc.of && !sc.split && sc.kind !== 'glow' && !sc.emptied && !(sc.young > 0) && sc.ring; // (a fry home shows no ring to a short fish: fry.js)
       const near = (a, b) => Math.hypot(a.x - rig.snout.x, a.z - rig.snout.z) - Math.hypot(b.x - rig.snout.x, b.z - rig.snout.z);
@@ -2298,6 +2311,17 @@ export async function start(saved = {}) {
       const G = gradeOf(world.floor), f = rig.forward, n = Math.hypot(f.x, f.z) || 1, x = rig.snout.x + (f.x / n) * 12, z = rig.snout.z + (f.z / n) * 12;
       if (G.pack) foes.bringPack(x, z); else foes.bring(x, z, G); run.safe = 1.5; stir(); setPaused(false); if (e.isTrusted) grab(true); });
     row.append(b, k, h, sp); $('dev-msg').before(row);
+  }
+  { // ---- the first band's barracuda (barracuda.js): go to one (14 m off it, facing it, in its sight; it is woken), or to the carved slab (7 m off its face)
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-barra';
+    const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
+    const put = (x, z, yaw, up = 3) => { rig.reset(new THREE.Vector3(x, world.height(x, z) + up, z), yaw); focus.copy(rig.joints[0]); run.safe = 1.5; };
+    mk('dev-barracuda', 'Go to a barracuda', () => { if (!barra || !barra.fish.length) return 'Only the first band has barracuda.';
+      const f = barra.fish.reduce((m, b) => (Math.hypot(wrapD(b.pos.x - rig.pos.x), wrapD(b.pos.z - rig.pos.z)) < Math.hypot(wrapD(m.pos.x - rig.pos.x), wrapD(m.pos.z - rig.pos.z)) ? b : m));
+      const a = f.yaw, x = f.pos.x + Math.sin(a) * 14, z = f.pos.z + Math.cos(a) * 14; put(x, z, a + Math.PI); barra.state.t = Math.max(barra.state.t, BARRACUDA.wake); f.seen = false; f.lookT = 0; });
+    mk('dev-dazzleslab', 'Go to the carved slab', () => { const sl = barra?.slab; if (!sl) return 'Only the first band has the slab.';
+      const p = sl.mesh.position, a = sl.plan.yaw, x = p.x + Math.sin(a) * 7, z = p.z + Math.cos(a) * 7; put(x, z, a + Math.PI, 2); });
+    $('dev-msg').before(row);
   }
   { // ---- the Leech's second grade (foes.js, LEECHES.swallower): a black swallower brought into this band, 8 m ahead and hunting; or put straight on the tail tip
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-swallower';
@@ -2922,6 +2946,7 @@ export async function start(saved = {}) {
     bloom?.update(dt, camera);
     fryStep(dt);
     reef?.update(dt);
+    barra?.update(dt);
     sandStep(dt);
     gardenStep(dt);
     favourStep(dt);
@@ -3077,7 +3102,7 @@ export async function start(saved = {}) {
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
-        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? 'dunes' : 'flat', hint: hintLook.name(), marks: marks.on ? 'on' : 'off', timer: cardTimer.name(), tut: tut.on && world?.nursery ? tut.step : null }),
+        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? 'dunes' : 'flat', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
       looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0 }), // (ct: contact shadows, since 4 Dec)
@@ -3133,7 +3158,7 @@ export async function start(saved = {}) {
     get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, castPlaces, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, sender, FEEDBACK, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
     crater, CRATER, interact, interactOffer, INTERACT, track, TRACK, setDev, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get basin() { return basin; }, BASIN, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },
-    get world() { return world; }, get foes() { return foes; }, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
+    get world() { return world; }, get foes() { return foes; }, get barra() { return barra; }, BARRACUDA, layBarracuda, get sum() { return sum; }, end, get paused() { return paused; }, get dev() { return dev; },
     sim(seconds, forced) { for (let t = 0; t < seconds; t += 1 / 60) { if (forced) step(1 / 60, forced); else tick(1 / 60); } }, // with no forced input, the real devices are read
   };
   // ---- the early-access note (early.js): once per browser, at the start of a visitor's first dive. With the front page, title.js shows it as the page

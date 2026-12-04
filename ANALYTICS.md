@@ -37,6 +37,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `back` | 1 if the dive was brought back by the page (the viewer's reload on a new version of the page: the same seed, band and length as the page before): its band is entered at second 0 with no Workbench button, and that is neither a jump nor swum. Since 4 Dec; before, such a dive shows only as a band entered at 0 s with the seed of the dive before it (30 Nov 21:46, `qaj`) | 0 / 1 |
 | `from` | with `back`, the id of the dive it was brought back from (when the page before handed it over), else null | string or null |
 | `nursery` | the tutorial's nursery in this dive: `{ out, step, at, t }`, `out` `finished` (its last lesson done), `skipped` (Skip tutorial, or teaching switched off in it) or `open` (begun, not ended); `step` the lesson it was at (0 the first hoop), `at` the second of play it began, `t` the second it ended. null: no nursery in this dive (teaching done before) | object or null |
+| `barra` | the first band's barracuda (barracuda.js) in this dive, or null if nothing of it happened: `{ notice, windup, strike, miss, ram, ignore, slab, dz: { windup, strike } }`, counts: `notice` it began watching the fish, `windup` it wound up, `strike` it took its segment, `miss` its rush missed, `ram` it was stunned by a ram in its wind-up, `ignore` it lost interest because the coat was worn in the dazzle style, `slab` the carved slab was seen; `dz` the wind-ups and strikes that came while the dazzle coat was worn (by the rule, none). Its segments are also in `bands[].lost.barracuda`. The features `sign:dazzle` (the slab seen) and `coat:dazzle` (the octopus laid the dazzle coat) are in `meta/seen` | object or null |
 | `bench` | every Workbench button pressed: its id and how many times. A band's buttons are `band:<n>` (n from 0), a creature's under "Bring one to look at" `bring:<id>` | `{ id: count }`, at most 60 ids |
 | `set.input` | seconds played on each kind of control: `keys` (keyboard and mouse: not told apart), `pad` (a controller), `touch` | `{ kind: s }` |
 | `set.cam` | seconds with each camera: `look` (the adventure camera), `point` (the plate's) | `{ kind: s }` |
@@ -47,7 +48,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `set.contact` | contact shadows (the Workbench's switch) in use: `on` / `off` (since 4 Dec) | list |
 | `set.bed` | the bed's shape in the bands this dive was laid on (the Workbench's "Bed: dunes / flat", bed.js): `dunes` / `flat` (since 4 Dec, absent before; a switch takes effect on the next band laid, so a dive can hold both) | list |
 | `set.hint` | the Workbench's Hint look in use: `book` / `glass` (since 4 Dec) | list |
-| `set.marks` | the Workbench's Marked words in use: `on` / `off` (since 4 Dec) | list |
+| `set.marks` | the Workbench's Marked words in use: `quiet` / `full` / `off` (since the quiet look, 4 Dec; dives before it wrote `on`, which was the look now called `full`) | list |
 | `set.timer` | the Workbench's Card timer in use: `hidden` / `hairline` (since 4 Dec) | list |
 | `bands` | one entry for each band entered in this dive, in band order (below) | list, at most 5 |
 | `fights` | each keeper's fight (below) | list, at most 12 |
