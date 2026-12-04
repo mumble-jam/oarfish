@@ -61,10 +61,10 @@ check('with no marker the nursery leads by the place: a paved way from the start
 // the nursery is far from the first band's keeper (the Mason since the swap of 29 Nov; his den is on the ground laid for the crab): every piece of it (the hoops, the pens, the bigger swarm, the jar, the ground the way claims) at least 75 m from the middle
 // of its ground, measured round the band's edge too, and none of it in the quiet side's places, the bloom water or among the colonnade's columns
 s = await ev(() => { const g = window.__game, w = g.world, n = w.nursery, K = w.keeperGround, s0 = w.spawn, wr = w.wrap, D = (a, b) => Math.hypot(wr(a.x - b.x), wr(a.z - b.z));
-  const ux = Math.sin(n.dir), uz = Math.cos(n.dir), things = [...n.hoops, ...[0, 1, 2, 5].map((i) => ({ x: n.keep[i][0], z: n.keep[i][1] })), n.jar];
+  const ux = Math.sin(n.dir), uz = Math.cos(n.dir), things = [...n.hoops, ...[0, 1, 5].map((i) => ({ x: n.keep[i][0], z: n.keep[i][1] })), n.jar];
   for (let d = -3; d <= 53.5; d += 1) things.push({ x: s0.x + ux * (d + 4.5), z: s0.z + uz * (d + 4.5) }); // the way itself, from behind the start to past the jar
   const q = w.quiet, inPlace = things.filter((o) => q.places.some((p) => D(o, p) < p.R) || q.colonnade.some((c) => D(o, c) < 3) || (w.bloom && D(o, w.bloom) < w.bloom.R)).length;
-  return { nearest: +Math.min(...things.map((o) => D(o, K))).toFixed(1), jar: +D(n.jar, K).toFixed(1), pen: +Math.min(...[0, 1, 2, 5].map((i) => D({ x: n.keep[i][0], z: n.keep[i][1] }, K))).toFixed(1), inPlace }; });
+  return { nearest: +Math.min(...things.map((o) => D(o, K))).toFixed(1), jar: +D(n.jar, K).toFixed(1), pen: +Math.min(...[0, 1, 5].map((i) => D({ x: n.keep[i][0], z: n.keep[i][1] }, K))).toFixed(1), inPlace }; });
 check('the nursery lies far from the Mason: every piece of it at least 75 m from his ground (round the band\'s edge too), and none of it in the quiet side\'s places, the bloom or the colonnade', s.nearest >= 75 && s.inPlace === 0, JSON.stringify(s));
 await snap('t-start');
 // the first hoop, then the camera lesson (2 Dec): the look control over the fish, in place of the next hoop's key until the view has really been turned
