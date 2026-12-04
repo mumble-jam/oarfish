@@ -48,7 +48,7 @@ async function open(size, { root = url, labels = null } = {}) {
     window.GC = {
       setup(k, cam, over = null, turn = 0) { const B = window.B2, kinds = ['spire', 'fan', 'coil', 'ring', 'horn', 'cap', 'lamp', 'tusk'].slice(0, k), segs = Math.min(24, Math.max(12, 3 * k + 3));
         g.setMode(cam, true); B.fresh(segs, kinds, 40); B.open(); const shellDishes = window.__garden.debug.items.filter((it) => it.dish >= 0).map((it) => it.dish).sort((a, b) => a - b);
-        B.over('dish', over ?? shellDishes[Math.floor(shellDishes.length / 2)]); g.cam.yaw = g.rig.yaw + Math.PI + turn; g.cam.zoom = 1; g.snap(); g.sim(1.2, window.T.none()); g.prompt(); return shellDishes; },
+        B.over('dish', over ?? shellDishes[Math.floor(shellDishes.length / 2)]); g.cam.ease = null; g.cam.yaw = g.rig.yaw + Math.PI + turn; g.cam.pitch = g.feel.mode === 'look' ? 0.34 : 0.56; g.cam.zoom = 1; /* (the tilt each camera settles at: LOOK_LEVEL, PLATE_LEVEL; a touch screen is always the plate) */ g.snap(); g.sim(1.2, window.T.none()); g.prompt(); return shellDishes; },
       read() { const st = document.getElementById('stage').getBoundingClientRect(), W = st.width, H = st.height, C = g.gardenCards, S = C.state;
         const cards = [...document.querySelectorAll('#gcards .gcard')].filter((e) => !e.hidden && getComputedStyle(e).display !== 'none').map((e) => { const r = e.getBoundingClientRect(), p = e.querySelector('p'), s = r.width / e.offsetWidth;
           return { l: r.left - st.left, t: r.top - st.top, r: r.right - st.left, b: r.bottom - st.top, text: +(parseFloat(getComputedStyle(p).fontSize) * s).toFixed(2), name: e.querySelector('.nm')?.firstChild?.textContent.trim(), no: e.querySelector('.no')?.textContent, near: e.classList.contains('near'), words: e.textContent }; });
@@ -76,9 +76,13 @@ if (want('measure') || want('shots') || want('checks')) {
       const row = { size, cam, k, ...r }; table.push(row);
       if (want('shots')) await shot(page, `${size}-${cam}-${k}`);
     }
+    if (size === 'desk') for (const [cam, k, turn] of [['point', 5, 0.7], ['point', 8, -0.7], ['look', 5, -0.7], ['look', 8, 0.7]]) { // the view turned off the line, both ways
+      const r = await ev(([k, cam, turn]) => { window.GC.setup(k, cam, null, turn); return window.GC.read(); }, [k, cam, turn]); table.push({ size, cam: `${cam}${turn > 0 ? '+' : '-'}`, k, ...r });
+      if (want('shots')) await shot(page, `${size}-${cam}-${k}-turn${turn > 0 ? 'R' : 'L'}`); }
     if (want('shots') && size === 'desk') { // the single label (one at a time), the pick-and-place moment, book and glass, and the forced panel at the desk
       await ev(() => { const g = window.__game; g.gardenLabels.set('one'); window.GC.setup(5, 'point'); }); await shot(page, 'desk-one');
       await ev(() => { const g = window.__game, B = window.B2; g.gardenLabels.set('all'); window.GC.setup(5, 'point'); B.press('dish', 5); B.over('dish', 2); g.sim(0.3, window.T.none()); g.prompt(); }); await shot(page, 'desk-pick');
+      await ev(() => { const g = window.__game; window.GC.setup(8, 'point'); g.cam.zoom = 1.7; g.sim(1.2, window.T.none()); g.prompt(); }); await shot(page, 'desk-zoomed');
       await ev(() => { const g = window.__game; g.hintLook.set('glass'); window.GC.setup(5, 'look'); g.tell('The octopus’s garden. For discs he reorders your shells, at his den.', 6, { title: 'The garden' }); g.sim(0.3, window.T.none()); g.prompt(); }); await shot(page, 'desk-glass');
       await ev(() => { const g = window.__game; g.hintLook.set('book'); window.GC.setup(5, 'look'); g.tell('The octopus’s garden. For discs he reorders your shells, at his den.', 6, { title: 'The garden' }); g.sim(0.3, window.T.none()); g.prompt(); }); await shot(page, 'desk-book');
     }

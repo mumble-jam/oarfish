@@ -36,7 +36,7 @@ const page = await open(url);
 const ev = (fn, arg) => page.evaluate(fn, arg); await batch2Helpers(ev);
 if (want('page')) {
   const touchRun = async () => { const tp = await open(url, { touch: true }); await batch2Helpers((fn, arg) => tp.evaluate(fn, arg));
-    const r = await tp.evaluate(() => { const g = window.__game, B = window.B2, el = () => document.getElementById('specimen'), btn = () => !document.getElementById('btn-act').hidden;
+    const r = await tp.evaluate(() => { const g = window.__game, B = window.B2, el = () => document.getElementById('specimen'), btn = () => !document.getElementById('btn-act').hidden; g.gardenLabels?.set('one'); // (the single label: "Garden labels: one at a time", gardencards.js)
       const G = B.fresh(); B.open(); B.over('dish', 4); g.prompt(); const dish = { shown: !el().hidden && el().classList.contains('on'), btn: btn(), cost: g.specimen.state.rect?.cost, chip: document.getElementById('prompt').textContent };
       B.fresh(16, ['horn'], 60); const tb = window.__sand.debug.table, a = 0.4, px = tb.x + Math.sin(a) * (tb.size + 1.2), pz = tb.z + Math.cos(a) * (tb.size + 1.2); g.rig.reset(g.rig.pos.clone().set(px, g.world.height(px, pz) + 1.8, pz), a + Math.PI); g.snap(); g.sim(0.05, window.T.none());
       const h = g.rig.snout; g.rig.reset(g.rig.pos.clone().set(g.rig.pos.x + px - h.x, g.rig.pos.y, g.rig.pos.z + pz - h.z), a + Math.PI); g.snap(); g.sim(0.3, window.T.none()); g.prompt();
