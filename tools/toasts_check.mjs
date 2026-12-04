@@ -150,7 +150,7 @@ for (const [name, size, touch] of SIZES) for (const look of ['book', 'glass']) {
     g.run.hunted = 0; g.sim(0.5); const after = g.hintT;
     return { note, noteWant, warn, teach, teachWant, kept, t0: +t0.toFixed(2), t1: +t1.toFixed(2), paused: +paused.toFixed(2), pausedRead, hidden: +hidden.toFixed(2), hunted: +hunted.toFixed(2), after: +after.toFixed(2) };
   });
-  check(`${at}: holds follow the rule (a notice clamp(2.5 + 0.3 a word, 4, 10), a teaching line the code cannot see done more generous, a hand hold only as keep)`, Math.abs(s.note - s.noteWant) < 1e-6 && s.warn === 4 && Math.abs(s.teach - s.teachWant) < 1e-6 && s.teach > s.note && s.kept === 20, JSON.stringify(s));
+  check(`${at}: holds follow the rule (a notice clamp(5 + 0.6 a word, 8, 20), a teaching line the code cannot see done more generous, a hand hold only as keep)`, Math.abs(s.note - s.noteWant) < 1e-6 && s.warn === 4 && Math.abs(s.teach - s.teachWant) < 1e-6 && s.teach > s.note && s.kept === 20, JSON.stringify(s));
   check(`${at}: a notice's clock runs, stops while paused, while the tab is hidden and while something hunts the fish, then runs again`, s.t0 - s.t1 > 0.9 && s.paused === s.t1 && s.pausedRead && s.hidden === s.paused && s.hunted === s.hidden && s.hunted - s.after > 0.4, JSON.stringify(s));
   // a lesson, a warning, and waiting 1.5 s
   s = await ev(() => {

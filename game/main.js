@@ -1350,7 +1350,7 @@ export async function start(saved = {}) {
   //           hold is kept only as `o.keep` (a stated reason). Its clock stops while the player cannot read (`cannotRead`).
   // A new card never cuts one that has been up under `least` s, unless it is a warning: it waits that long, then cuts. Each card leaves with a
   // `fade` s fade (hintlook.js). A tap or a click on the card puts it away (no new key). What was said is kept for the pause leaf (`saidLog`).
-  const CARD = { base: 2.5, per: 0.3, min: 4, max: 10, teach: { base: 4, per: 0.4, min: 6, max: 14 }, least: 1.5, yieldAfter: 20, fade: 0.4, log: 12 };
+  const CARD = { base: 5, per: 0.6, min: 8, max: 20, teach: { base: 8, per: 0.8, min: 12, max: 28 }, /* doubled on the owner's word, 4 Dec: 'i'd double all your timings' */ least: 1.5, yieldAfter: 20, fade: 0.4, log: 12 };
   const cardWords = (m) => `${m.title || ''} ${m.kick || ''} ${m.text || ''}`.split(/\s+/).filter(Boolean).length;
   const holdFor = (m) => { const r = m.kind === 'teach' ? CARD.teach : CARD; return clamp(r.base + r.per * cardWords(m), r.min, r.max); };
   function card3(m) { m.how = m.while ? (m.kind === 'warn' ? 'warning' : 'lesson') : 'notice'; m.hold = m.while ? Infinity : m.keep || holdFor(m); return m; }
