@@ -118,7 +118,7 @@ export const SANDFLAT = {
   words: {
     eels: 'Cross the meadow slowly and smoothly to keep the garden eels up. Height does not help.',
     market: 'Hermit crabs sell shells: 1 disc for each ring on their table.',
-    poor: 'Not enough discs. Each empty ring is 1 more; the ruins hold more.',
+    poor: 'Not enough discs: 1 for each empty ring. The ruins hold more.',
     full: 'Grow longer first. Each shell needs 3 segments to ride on.',
     bought: 'Paid. Take the smallest crab’s old shell with your head.',
     burrow: 'Hold still near the goby, and its shrimp digs again.',

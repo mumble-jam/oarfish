@@ -45,7 +45,7 @@ import { CURRENTS, currentsOn, layBand, moveHomes, carry } from './currents.js';
 import { createCurrentsFx, CURFX } from './currentsfx.js';
 import { waterLook } from './waterlooks.js';
 import { riftLook } from './riftlooks.js';
-import { hintLook, installHintLook, cardSign, shellTypeOf, HINTLOOK } from './hintlook.js';
+import { hintLook, cardTimer, installHintLook, cardSign, shellTypeOf, HINTLOOK } from './hintlook.js';
 import { marks, mark, installKeywords } from './keywords.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { createAnalytics } from './analytics.js';
@@ -257,8 +257,8 @@ export async function start(saved = {}) {
   function discMagnet() { const m = MAGNET_TRY[magnetTry] || MAGNET_TRY[0]; return { range: m.range, pull: m.pull }; }
   const discs = createDiscs(scene, { rig, segs: () => run.segs, whole: () => Math.round((rig.taper || 1) * rig.spine.length), wrap: (d) => wrapD(d), magnet: () => discMagnet(),
     chime: (k) => { music.coin(k); buzz(0, 0.08, 25); },
-    said: (what) => { if (what === 'first') say('disc', 'Discs stick to you as you swim over them. Traders take them as pay.', 9);
-      else if (what === 'scatter') say('scatter', 'A bite knocks discs loose. Swim back through them before they fade.', 8, 'warn'); } });
+    said: (what) => { if (what === 'first') say('disc', 'Discs stick to you as you swim over them. Traders take them.', 9);
+      else if (what === 'scatter') say('scatter', 'A bite knocks discs loose. Swim back through them before they fade.', 8, 'warn', { while: () => discs.debug.drifting() > 0 }); } });
   const roomForShell = () => { for (let s = SLOT_EVERY; s <= run.segs; s += SLOT_EVERY) if (!run.shells.some((x) => x.seg === s)) return true; return false; };
 
   // ---------------------------------------------------------------- effects: caught things fly to the mouth, a closed loop flashes
@@ -376,12 +376,12 @@ export async function start(saved = {}) {
     fed: (pos, food) => mote(pos, food), // something died on the body
     leech(joint, from) { // a leech eats what the fish has eaten; with nothing there, it eats the fish
       if (run.food > 0) { run.food--; pulse('hurt'); } else game.bite(1, joint, from, 'leech');
-      say('leech', `A leech is on you. ${dev === 'pad' ? `Tap ${pb('sprint')}` : touch ? 'Tap Dash' : `Tap ${kb('sprint')}`} to throw it off, or coil tight to crush it.`, 8);
+      say('leech', `A leech is on you. ${dev === 'pad' ? `Tap ${pb('sprint')}` : touch ? 'Tap Dash' : `Tap ${kb('sprint')}`} to throw it off, or coil tight to crush it.`, 8, 'warn', { while: () => foes.leeches.some((x) => x.alive !== false && x.state === 'on' && x.grade?.where !== 'tip') });
     },
     // the black swallower (foes.js, LEECHES.swallower): 'on' it has fastened on the tail tip, 'rasp' the tail is scraping it (k: how far, 0 to 1), 'off' scraped off,
     // 'gulp' a segment swallowed (the bite itself went through bite() as any bite), 'shed' it went with a shed tail
     swallower(what, l, k = 0) {
-      if (what === 'on') say('swallower', `A black swallower is eating your tail. Shed it (${dev === 'pad' ? pb('shed') : touch ? 'Shed' : kb('shed')}), or scrape it off on stone.`, 10, 'warn');
+      if (what === 'on') say('swallower', `A black swallower is eating your tail. Shed it (${dev === 'pad' ? pb('shed') : touch ? 'Shed' : kb('shed')}), or scrape it off on stone.`, 10, 'warn', { while: () => l.alive !== false && l.state === 'on' });
       else if (what === 'rasp') { if (run.time - (game.rasped || -9) > 0.11) { game.rasped = run.time; music.crunch({ grains: 3, span: 0.06, low: 2400, high: 6500, thump: 0, gain: 0.12 + 0.22 * k }); buzz(0.1 + 0.3 * k, 0.15, 60); } }
       else if (what === 'off') { moment('ram'); music.crunch(); }
     },
@@ -476,7 +476,7 @@ export async function start(saved = {}) {
       if (c.k > 0.002) { rig.pos.x += c.x * dt; rig.pos.z += c.z * dt; }
       ana.water(dt, c.k, c.tier, c.c, rig.pos.x, rig.pos.z, c.x, c.z); // (analytics: rides, crossings, time in strong water)
       for (const t of rig.trail) { const w = f.at(t.p.x, t.p.z, curW); if (w.k > 0.002) { t.p.x += w.x * dt; t.p.z += w.z * dt; } } // the whole body is carried, each part by the water it is in
-      if (c.k > 0.4) say('current', 'Currents run toward the rift. Ride them, or row against them with the oars.', 9, 'teach', { first: true });
+      if (c.k > 0.4) say('current', 'Currents run toward the rift. Ride them, or row against them.', 9, 'teach', { first: true });
     }
     cur.fx.update(dt, { camera, head: rig.joints[0], on: true });
     const nr = cur.fx.near, strongNear = nr.tier === 'strong' && nr.level > 0.12 && cur.plan.wants;
@@ -598,7 +598,7 @@ export async function start(saved = {}) {
   // The homes are made for each band's world the first time it is stepped. Under FRY.snap.below segments the head snaps single fish (`snapping`)
   let fry = null;
   function fryStep(dt) {
-    if (!fry || fry.world !== world) fry = createFryHomes(world, { owed: debtOwed, head: () => rig.snout, say: () => say('fry', 'Young fish gather where you ate. They regrow only what was bitten off.', 5) });
+    if (!fry || fry.world !== world) fry = createFryHomes(world, { owed: debtOwed, head: () => rig.snout, say: () => say('fry', 'Young fish gather where you ate. They regrow only what was bitten.', 5) });
     debtLevel(run.debt, run.segs); // length come by without food (a station, the Pearl's bait, a testing tool) is never owed
     if (run.state === 'play') fry.update(dt);
   }
@@ -698,7 +698,7 @@ export async function start(saved = {}) {
   }
   // the three lines about biters, shedding and ramming; each said once
   function teachBiters(how = dev === 'pad' ? 'pad' : touch ? 'touch' : feel.mode) {
-    if (!said.has('biters')) { say('biters', 'Biters go for your tail. Face them, coil up, or loop them.', 9); say('shed', `${{ pad: pb('shed'), touch: 'Shed', look: kb('shed'), point: kb('shed') }[how]} drops ${shedN()} tail ${shedN() === 1 ? 'segment' : 'segments'} as bait. Ram or wrap the hunters it draws.`, 9); }
+    if (!said.has('biters')) { say('biters', 'Biters go for your tail. Face them, coil up, or loop them.', 9); say('shed', `${{ pad: pb('shed'), touch: 'Shed', look: kb('shed'), point: kb('shed') }[how]} drops ${shedN()} tail ${shedN() === 1 ? 'segment' : 'segments'} as bait. Ram or wrap hunters there.`, 9); }
     if (!said.has('ram')) say('ram', `${{ pad: `Tap ${pb('sprint')}`, touch: 'Tap Dash', look: `Tap ${kb('sprint')}`, point: `Tap ${kb('sprint')}` }[how]} to dash. Dash head-first into a biter to break it.`, 8);
   }
   // the length gauge (lengthtrack.js): the plate's scale bar, as shell slots
@@ -711,7 +711,7 @@ export async function start(saved = {}) {
     run.favour = false; run.favoured = 0; // the puffer's favour is the dive's (favour.js): none carried into the next
     run.pool = shellPool(nest.feats); // the kinds of shell this dive can turn up: what has been unlocked by now, and no more until the next
     shellsChanged();
-    said.clear(); hintQueue.length = 0; hintT = 0;
+    said.clear(); hintQueue.length = 0; hintT = 0; saidLog.length = 0; cutIn = false;
     motes.length = 0; // a catch still on its way to the mouth belongs to the dive that made it
     $('end').classList.remove('on'); $('fade').classList.remove('on');
     tail.dive(); // whole again
@@ -842,7 +842,7 @@ export async function start(saved = {}) {
     const r = world.rift, there = r ? r.in(rig.pos.x, rig.pos.z) > r.ledge + 0.4 : Math.hypot(wrapD(rig.pos.x - world.goal.x), wrapD(rig.pos.z - world.goal.z)) < 5;
     if (there) { discs.offering(f.x, f.y + 0.6, f.z, DISCS.pay.haul); // thrown up over the rift, to be swept up before they sink into it (DISCS.offering)
       run.haul = null; f.held = false; f.gone = true; run.hauled++; nest.fragments++; store.set('oarfish.nest', nest); moment('cache'); run.kick = Math.max(run.kick, 0.5); flash.material.opacity = Math.max(flash.material.opacity, 0.25);
-      if (r && world.react?.earn('offer')) say('offer', 'Offering taken. It is carved on the mural, and the toll is lighter.', 8, 'teach', { while: () => true }); } // (at once: what it interrupts comes back after it) // an offering to the rift: the mural's third carving
+      if (r && world.react?.earn('offer')) say('offer', 'Offering taken: it is carved on the mural. The toll is lighter.', 8, 'teach', { now: true }); } // (at once: what it interrupts comes back after it) // an offering to the rift: the mural's third carving
   }
   // A cache has been opened by one of the body puzzles in the ruins (world.js, PUZZLE): what was put by in it comes to the mouth, as a
   // catch does, and from some a shell is left lying by it. What is opened is counted, band by band, for whatever keeps score later.
@@ -865,7 +865,7 @@ export async function start(saved = {}) {
     if (run.segs >= MAX_SEGS && run.food > 0) { // full grown: what it eats goes to its crest
       const was = run.charge; run.charge = Math.min(1, run.charge + run.food / LENGTH.charge.full); run.food = 0;
       if (run.charge >= 1 && was < 1) { moment('grow'); pulse('grow'); }
-      say('charge', 'At full length, eating charges your crest: dash farther, next ram 2× as hard.', 9);
+      say('charge', 'Full length: eating charges your crest. Dash farther, next ram 2× harder.', 9);
     }
     if (grew) {
       const up = stature(run.segs) > stature(before), by = run.segs - before;
@@ -875,7 +875,7 @@ export async function start(saved = {}) {
       say('grow', 'Eat to grow longer. Your length is your health.', 7);
       if (up) say('crest', 'Long enough now for a bigger swarm. Your crest stands taller.', 8);
     }
-    if (grew && growCost(run.segs, 1) >= LENGTH.cost[0] + 3) say('cost', 'Each new segment costs more as you grow. Long bodies need bigger swarms.', 8);
+    if (grew && growCost(run.segs, 1) >= LENGTH.cost[0] + 3) say('cost', 'New segments cost more as you grow. Long bodies need bigger swarms.', 8);
     if (run.segs >= 12 && run.floor === 0) say('well', 'Long enough to go down. Find the rift, a crack in the seabed, and dive in.', 9);
   }
   // a catch: the young fry's share of it pays only what is owed (fry.js); the rest is food like any other
@@ -903,7 +903,7 @@ export async function start(saved = {}) {
     moment(kind === 'hook' ? 'snag' : 'bite');
     biteFeel(joint);
     if (kind === 'hook') say('hooks', 'Keep your whole body clear of the hooks hanging from above.', 8);
-    if (run.segs <= MIN_SEGS + 2) say('low', 'Feed now. You are almost too short to survive a bite.', 7, 'warn');
+    if (run.segs <= MIN_SEGS + 2) say('low', 'Feed now. You are almost too short to survive a bite.', 7, 'warn', { while: () => run.state === 'play' && run.segs <= MIN_SEGS + 2 });
   }
   // ---- how a bite that took length feels (feel.js, FEEL.bite; the owner's brief of 27 Nov). Only from lose(), so only a bite that took
   // length: one the Cap took, one on a dashing head, one while the fish cannot be hurt, a sting that took nothing, and the bite that ends
@@ -1016,9 +1016,9 @@ export async function start(saved = {}) {
       if (kind === 'clang') moment('burst');
       else if (kind === 'windup') music.flourish(guard?.kind, 'fill'); // the wind-up of its biggest blow: its instrument plays a fill (seldom: music.js sees to that)
       else if (kind === 'laststand') music.flourish(guard?.kind, 'solo');
-      else if (kind === 'turned') say('keeper-shell', 'Ram a leg after it strikes and misses. Its shell turns a ram.', 7);
+      else if (kind === 'turned') say('keeper-shell', 'Ram a leg after it strikes and misses. Its shell turns rams.', 7);
       else if (kind === 'slam') { if (pos.distanceTo(rig.pos) < 16) { cam.shake = Math.max(cam.shake, 0.4); moment('burst'); } } // the great claw, or the Keeper itself, coming down on the bed
-      else if (kind === 'numb') say('keeper-leg', 'That leg is numb. Ram it again, or wrap it, to take it off.', 7, 'teach', { while: lasts((S) => S.leg.includes(1)) });
+      else if (kind === 'numb') say('keeper-leg', 'Numb leg: ram it again, or wrap it, to take it off.', 7, 'teach', { while: lasts((S) => S.leg.includes(1)) });
       else if (kind === 'crack') { moment('ram'); pulse('grow'); cam.shake = Math.max(cam.shake, 0.25); }
       else if (kind === 'knock') { moment('burst'); pulse('grow'); cam.shake = Math.max(cam.shake, 0.5); say('keeper-knock', 'Ram a raised leg to knock it away. It stumbles.', 6, 'teach', { while: lasts((S) => S.stun > 0 || S.open) }); }
       else if (kind === 'stomp') { cam.shake = Math.max(cam.shake, 0.45); moment('burst'); say('keeper-stomp', 'Ram that leg: its spike is stuck in the bed.', 6, 'teach', { while: lasts((S) => S.stomp && S.stomp.stuck > 0) }); }
@@ -1181,7 +1181,7 @@ export async function start(saved = {}) {
   // a line of text is the last resort: once ever, never while the nursery is teaching the same thing by other means
   // (review polish) o.while: a line about a passing moment is shown at once and only while it lasts, taken down when it ends, and if it ended before its turn came
   // it is not counted as said; o.first: a line about a place, shown as soon as the place is met and not behind whatever is waiting
-  function say(id, text, hold = 7, kind = 'teach', o = {}) { if (!teach.on || said.has(id) || teach.learned[`say:${id}`] || (tut.on && COVERED.has(id))) return; said.add(id); know(`say:${id}`); ana.line(id); const m = { text, hold, kind, id, while: o.while }; if (o.while) { if (showing && hintT > 1.2 && showing.kind !== 'note' && hintQueue.length < 4) hintQueue.unshift({ ...showing, hold: Math.max(3, hintT) }); hintQueue.unshift(m); hintT = 0; } else if (o.first) hintQueue.unshift(m); else hintQueue.push(m); } // (a line about a moment goes up at once, and what it interrupts comes back after it, as tell() does; a line about a place goes next, after what is showing)
+  function say(id, text, hold = 7, kind = 'teach', o = {}) { if (!teach.on || said.has(id) || teach.learned[`say:${id}`] || (tut.on && COVERED.has(id))) return; said.add(id); know(`say:${id}`); ana.line(id); const m = card3({ text, hold, kind, id, while: o.while }); if (o.while || o.now) urgent(m); else if (o.first) hintQueue.unshift(m); else hintQueue.push(m); } // (a line about a moment goes up at once, and what it interrupts comes back after it, as tell() does; a line about a place goes next, after what is showing)
   const unsay = (id) => { said.delete(id); if (teach.learned[`say:${id}`]) { delete teach.learned[`say:${id}`]; saveTeach(); } }; // (review polish)
   const lasts = (test) => () => { try { return !!guard && !guard.done && !!test(guard.state); } catch { return false; } }; // (review polish) a moment of the keeper's fight
   function setTeach(on, quiet) {
@@ -1215,7 +1215,7 @@ export async function start(saved = {}) {
     if (tut.on && LESSONS[tut.step] === 'big' && tut.told !== 'big') { tut.told = 'big'; tell('Wrap the big swarm. Its ring is pale now.', 30, { kind: 'teach', title: 'Long enough', while: () => tut.on && LESSONS[tut.step] === 'big' }); }
     if (tut.on) lookLesson(dt);
     if (tut.on && tut.stall > 20 && !tut.told) { tut.told = true; const how = dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys';
-      const wrapLine = how === 'pad' ? `Hold ${pb('wrap')} and swim round a small swarm. Close the loop to take it.` : how === 'touch' ? 'Hold Wrap and swim round a small swarm. Close the loop to take it.' : feel.mode === 'look' ? `Hold the left mouse button (or ${kb('wrapL')} or ${kb('wrapR')}) and swim round a small swarm. Close the loop to take it.` : `Hold ${kb('wrapL')} or ${kb('wrapR')} and swim round a small swarm. Close the loop to take it.`;
+      const wrapLine = how === 'pad' ? `Hold ${pb('wrap')} and swim round a small swarm. Close the loop.` : how === 'touch' ? 'Hold Wrap and swim round a small swarm. Close the loop.' : feel.mode === 'look' ? `Hold the left mouse button (or ${kb('wrapL')} or ${kb('wrapR')}) and swim round a small swarm. Close the loop.` : `Hold ${kb('wrapL')} or ${kb('wrapR')} and swim round a small swarm. Close the loop.`;
       const line = { hoop: ['Swim through the lit hoop.', `Higher hoop: ${how === 'pad' ? pb('rise') : how === 'touch' ? 'Rise' : kb('rise')} rises.`, `Lower hoop: ${how === 'pad' ? pb('dive') : how === 'touch' ? 'Dive' : kb('dive')} dives.`][tut.step],
         grow: teach.learned.wrap ? null : wrapLine,
         jar: `Dash into the jar to break it: ${how === 'pad' ? `tap ${pb('sprint')}` : how === 'touch' ? 'tap Dash' : `tap ${kb('sprint')}`}.` }[L];
@@ -1330,12 +1330,49 @@ export async function start(saved = {}) {
     el.className = `on ${kind}${m.title || m.kick ? '' : ' bare'}`; el.querySelector('.mark').innerHTML = cardSign(kind, kind === 'shell' ? shellTypeOf(m.title) : null);
     if (m.tone) el.style.setProperty('--tone', m.tone); else el.style.removeProperty('--tone');
   }
+  // a tap on the card, or a click on it with the pointer free, puts it away (no key of its own; with the pointer held for the adventure camera a
+  // click goes to the water, not the card). The card is not the canvas, so neither the stick, the look nor the mouse's swim sees it
+  $('toast').addEventListener('pointerdown', (e) => { if (!showing) return; e.stopPropagation(); e.preventDefault(); dismissCard(); });
   function tell(text, hold = 4, o = {}) {
-    const m = { text, hold, kind: 'note', ...o };
-    if (showing && showing.text === text) { hintT = hintHold = hold; return; }
+    const m = card3({ text, hold, kind: 'note', ...o });
+    if (showing && showing.text === text) { if (!showing.while) hintT = hintHold = m.hold; return; }
     if (o.after) { if (!hintQueue.some((q) => q.text === text)) hintQueue.push(m); return; }
-    if (showing && hintT > 1.2 && showing.kind !== 'note' && hintQueue.length < 4) hintQueue.unshift({ ...showing, hold: Math.max(3, hintT) });
-    hintQueue.unshift(m); hintT = 0;
+    urgent(m);
+  }
+  // ---- how long a card stays, and how it goes (the toasts pass, 4 Dec; the owner: 'right now it feels like a ticking bomb with this timer
+  // progress bar pattern'). Three behaviours, decided per message from what the code knows, and no countdown shown (the Workbench's `Card timer`
+  // brings the old hairline back to compare):
+  //   lesson  (a `while`: the code can tell when it is done): stays until it is done; no clock. One that has been up `yieldAfter` s while others
+  //           wait steps behind them and comes back if it is still true.
+  //   warning (a `while` on a `warn`: a danger still true): stays while it is true, leaves when it is not.
+  //   notice  (everything else: something happened, or a lesson the code cannot see done): timed by its words, title and kicker counted,
+  //           hold = clamp(base + per × words, min, max); a teaching line the code cannot see done gets the more generous `teach` rule. A hand-set
+  //           hold is kept only as `o.keep` (a stated reason). Its clock stops while the player cannot read (`cannotRead`).
+  // A new card never cuts one that has been up under `least` s, unless it is a warning: it waits that long, then cuts. Each card leaves with a
+  // `fade` s fade (hintlook.js). A tap or a click on the card puts it away (no new key). What was said is kept for the pause leaf (`saidLog`).
+  const CARD = { base: 2.5, per: 0.3, min: 4, max: 10, teach: { base: 4, per: 0.4, min: 6, max: 14 }, least: 1.5, yieldAfter: 20, fade: 0.4, log: 12 };
+  const cardWords = (m) => `${m.title || ''} ${m.kick || ''} ${m.text || ''}`.split(/\s+/).filter(Boolean).length;
+  const holdFor = (m) => { const r = m.kind === 'teach' ? CARD.teach : CARD; return clamp(r.base + r.per * cardWords(m), r.min, r.max); };
+  function card3(m) { m.how = m.while ? (m.kind === 'warn' ? 'warning' : 'lesson') : 'notice'; m.hold = m.while ? Infinity : m.keep || holdFor(m); return m; }
+  // the player cannot read the card: the dive paused (the leaf, the early note, the feedback sheet), the tab hidden, or something hunting the fish
+  // (`run.hunted`: a hunter's danger, a keeper's blow winding up or a fight's danger at 0.5 or more, the Sum awake; it lingers STAMINA.linger s)
+  const cannotRead = () => paused || document.hidden || run.hunted > 0;
+  let upT = 0, cutIn = false; const saidLog = [];
+  function urgent(m) { // up at once, or as soon as what shows has had `least` s; what it cuts comes back after it for the time it had left
+    if (showing && upT < CARD.least && m.kind !== 'warn') { hintQueue.unshift(m); cutIn = true; return; }
+    cut(m);
+  }
+  function cut(m) {
+    if (showing && m !== showing && showing.kind !== 'note' && hintQueue.length < 4 && (showing.while ? showing.while() : hintT > 1.2)) hintQueue.splice(m ? 0 : 1, 0, { ...showing, hold: showing.while ? Infinity : Math.max(3, hintT), back: true });
+    if (m) hintQueue.unshift(m); hintT = 0;
+  }
+  function dismissCard() { if (!showing) return false; const was = showing; showing = null; hintT = 0; cutIn = false; $('toast').classList.remove('on'); return !!was; }
+  // the dive's record of what the cards said, newest first: lessons and notices, a warning once
+  function logSaid(m) {
+    if (m.back) return;
+    const i = saidLog.findIndex((x) => x.text === m.text && x.title === (m.title || '')); if (i >= 0) { if (m.how === 'warning') return; saidLog.splice(i, 1); }
+    saidLog.unshift({ text: m.text, title: m.title || '', kick: m.kick || '', kind: m.kind || 'note', band: world?.floor?.name || '', floor: run.floor, at: run.time });
+    saidLog.length = Math.min(saidLog.length, CARD.log);
   }
   // How much is going on round the fish, 0 to 1: the swarms and hunters near it, whatever keeps this band, and the chase
   // itself. The band's Energy follows it (music.js), so the slider is only where the band rests when the water is empty.
@@ -1407,17 +1444,20 @@ export async function start(saved = {}) {
       const el = document.querySelector('.lettering.where'); if (el && el.classList.contains('aside') !== titleAside) el.classList.toggle('aside', titleAside);
     }
     // hints, one at a time
-    hintT -= dt;
+    if (showing) upT += dt;
+    if (showing && !showing.while && !cannotRead()) hintT -= dt; // a notice's clock, stopped while the player cannot read
     if (showing?.while && !showing.while()) hintT = Math.min(hintT, 0); // (review polish) its moment is over: take it down
-    while (hintT <= 0 && hintQueue[0]?.while && !hintQueue[0].while()) unsay(hintQueue.shift().id); // (review polish) its moment ended before its turn: not said
+    if (cutIn && upT >= CARD.least) { cutIn = false; cut(null); } // a card that waited for this one's `least` s cuts in now
+    if (showing?.how === 'lesson' && upT >= CARD.yieldAfter && hintQueue.some((q) => !q.back)) { hintQueue.push({ ...showing, back: true }); hintT = 0; } // a lesson long up steps behind what waits
+    while (hintT <= 0 && hintQueue[0]?.while && !hintQueue[0].while()) { const q = hintQueue.shift(); if (!q.back) unsay(q.id); } // (review polish) its moment ended before its turn: not said
     if (hintT <= 0) {
       const next = hintQueue.shift();
       const el = $('toast');
-      showing = next || null;
-      if (next) { showHint(next); hintT = hintHold = next.hold; }
-      else el.classList.remove('on');
+      if (next) { showing = next; showHint(next); hintT = hintHold = next.hold; upT = 0; logSaid(next); }
+      else if (showing) { showing = null; el.classList.remove('on'); }
     }
-    $('toast').style.setProperty('--left', clamp(hintT / hintHold, 0, 1).toFixed(3));
+    $('toast').style.setProperty('--left', (showing?.while ? 1 : clamp(hintT / hintHold, 0, 1)).toFixed(3));
+    $('toast').classList.toggle('held', !!showing?.while);
     if (cardT > 0) { cardT -= dt; if (cardT <= 0) $('card').classList.remove('on'); }
     nowPlaying(dt);
     // the plate's scale bar is the health bar, drawn as shell slots (lengthtrack.js); over an open rift its dark end is what the rift will take
@@ -2076,6 +2116,8 @@ export async function start(saved = {}) {
       const hb = document.createElement('button'); hb.type = 'button'; hb.id = 'dev-hintlook'; const hbText = () => `Hint look: ${hintLook.name()}`; hb.textContent = hbText(); fb.after(hb);
       hb.addEventListener('click', () => { hintLook.next(); hb.textContent = hbText(); stir(); showDev(hintLook.book ? 'Hints and message cards printed on paper, as the shell labels are.' : 'Hints and message cards on dark glass, as before.'); });
       const kb2 = document.createElement('button'); kb2.type = 'button'; kb2.id = 'dev-marks'; const kbText = () => `Marked words: ${marks.name()}`; kb2.textContent = kbText(); hb.after(kb2);
+      const ct = document.createElement('button'); ct.type = 'button'; ct.id = 'dev-cardtimer'; const ctText = () => `Card timer: ${cardTimer.name()}`; ct.textContent = ctText(); kb2.after(ct); // the old countdown hairline on timed cards, to compare (hintlook.js)
+      ct.addEventListener('click', () => { cardTimer.next(); ct.textContent = ctText(); stir(); showDev(cardTimer.look === 'hairline' ? 'Timed message cards show the time they have left as a hairline along the foot, as before.' : 'Message cards show no countdown: they fade when their time is up.'); });
       kb2.addEventListener('click', () => { marks.next(); kb2.textContent = kbText(); stir(); showDev(marks.on ? 'Dash, stamina, loops, bait, light, segments and hunters are marked in the shell labels, hints and cards: a colour, an icon and heavier type.' : 'Words unmarked, as before.'); }); }
     pb.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.');
       const plain = (sc) => sc.left > 0 && !sc.bloom && !sc.of && !sc.split && sc.kind !== 'glow' && !sc.emptied && !(sc.young > 0) && sc.ring; // (a fry home shows no ring to a short fish: fry.js)
@@ -3067,7 +3109,7 @@ export async function start(saved = {}) {
   }
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
-    rig, run, cam, scene, camera, renderer, music, feel, touch: tc, held, TOUCH, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, tell: (t, h, o) => tell(t, h, o), get showing() { return showing; }, hintLook, marks, LESSONS, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
+    rig, run, cam, scene, camera, renderer, music, feel, touch: tc, held, TOUCH, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, tell: (t, h, o) => tell(t, h, o), get showing() { return showing; }, get saidLog() { return saidLog; }, CARD, cannotRead: () => cannotRead(), dismissCard: () => dismissCard(), get upT() { return upT; }, get hintT() { return hintT; }, cardTimer, hintLook, marks, LESSONS, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
     get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, castPlaces, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, sender, FEEDBACK, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
     crater, CRATER, interact, interactOffer, INTERACT, track, TRACK, setDev, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get basin() { return basin; }, BASIN, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },

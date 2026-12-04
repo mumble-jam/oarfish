@@ -40,7 +40,7 @@ export const BRIBE = {
   refuse: 2.5,
   seen: 18, // metres from the stone at which the head first sees it (the teaching line)
   words: {
-    seen: 'The Mason’s stone: 1 disc for each ring, and he lets you by.',
+    seen: 'The Mason’s stone: 1 disc per ring, and he lets you by.',
     poor: 'Not enough discs. Find more in the ruins, or fight him.',
     paid: 'The rift is open. He takes the bribe back to his den.',
     bench: 'He takes the bribe back to his den.', // the Workbench's spare Mason, who keeps no rift

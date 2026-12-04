@@ -112,6 +112,17 @@ function makeSfx(g) {
   return { play, get heard() { return heard; } };
 }
 
+const SAID_CSS = `
+#pause .leaf .lf-said-cap { margin-top: 22px; flex: none; }
+#pause .leaf #lf-said { list-style: none; margin: 6px 0 0; padding: 0 6px 0 0; flex: 1 1 0; min-height: 64px; overflow-y: auto; border-top: 1px solid var(--pi); }
+#pause .leaf #lf-said li { padding: 6px 0 7px; border-bottom: 1px solid color-mix(in srgb, var(--pi) 22%, transparent); }
+#pause .leaf #lf-said p { margin: 0; font: 400 14.5px/1.38 var(--os); color: var(--pq); text-wrap: pretty; }
+#pause .leaf #lf-said p b { font-weight: 400; font-variant: small-caps; letter-spacing: 0.05em; color: var(--pi); }
+#pause .leaf #lf-said li.warn p b { color: #a3233d; }
+#pause .leaf #lf-said .bd { float: right; margin: 1px 0 0 12px; font: italic 400 12.5px/1.4 var(--os); color: var(--pq); opacity: 0.8; }
+#pause .leaf #lf-said li.none p { font-style: italic; }
+#pause.single .leaf #lf-said { flex: none; overflow: visible; min-height: 0; margin-bottom: 24px; }
+`;
 export function mountLeaf() {
   const pause = $('pause'), stage = $('stage'), leaf = pause.querySelector('.leaf'), drawer = $('drawer'), bandHost = $('lf-band');
   if (!leaf || !window.__game) return null;
@@ -119,6 +130,12 @@ export function mountLeaf() {
   const rows = [...leaf.querySelectorAll('.lf-contents button')];
   const isOpen = () => pause.classList.contains('on') && !pause.classList.contains('noting') && !pause.classList.contains('early'); // (under the feedback sheet, or the early-access note in its place: early.js, the leaf is not open)
   let want = null, docked = false, drawerWasOpen = false, timer = 0, lastSig = '', hush = false;
+  // ---- "Said this dive" (the toasts pass, 4 Dec): the last cards of this dive, newest first, with the band each came in (main.js `saidLog`),
+  // their terms marked. Made here, last on This dive's page; it takes the room left and scrolls in it (one page at a time: the page scrolls)
+  const saidCap = document.createElement('div'); saidCap.className = 'grp lf-said-cap'; saidCap.textContent = 'Said this dive';
+  const saidList = document.createElement('ul'); saidList.id = 'lf-said';
+  { const ch = leaf.querySelector('.ch[data-ch="dive"]'), after = $('shell-list') || $('lf-shells'); if (ch) { after.after(saidCap, saidList); } }
+  if (!document.getElementById('lf-said-style')) { const st = document.createElement('style'); st.id = 'lf-said-style'; st.textContent = SAID_CSS; document.head.appendChild(st); }
 
   // ---- which chapter shows
   function apply(ch) {
@@ -240,7 +257,8 @@ export function mountLeaf() {
     const run = g.run, SH = g.SHELLS, shells = [...(run.shells || [])].sort((a, b) => a.seg - b.seg);
     const dev = stage.dataset.dev, hasPad = [...(navigator.getGamepads?.() || [])].some(Boolean);
     const muted = $('music-mute').getAttribute('aria-pressed') !== 'true';
-    const sig = [run.segs, run.caught, g.discs?.count, run.longest, Math.floor(run.time / 60), shells.map((s) => s.type + s.seg).join(), dev, hasPad, muted, $('btn-resume').textContent, pause.dataset.ch].join('|');
+    const said = g.saidLog || [];
+    const sig = [said.length, said[0]?.at, said[0]?.text, run.segs, run.caught, g.discs?.count, run.longest, Math.floor(run.time / 60), shells.map((s) => s.type + s.seg).join(), dev, hasPad, muted, $('btn-resume').textContent, pause.dataset.ch].join('|');
     if (!force && sig === lastSig) return;
     lastSig = sig;
     pause.classList.toggle('has-pad', hasPad);
@@ -261,6 +279,9 @@ export function mountLeaf() {
     $('lf-shells').innerHTML = shells.length
       ? shells.map((s) => { const d = SH[s.type]; return `<li><div class="sh"><div class="hd">${shellSign(s.type, d.colour)}<b>${esc(d.name)}</b><i class="ld"></i></div><p><i>Worn:</i> ${mark(d.worn[0].toLowerCase() + d.worn.slice(1))}<br><i>Shed:</i> ${mark(d.shed)}</p></div><div class="sg">${s.seg}</div></li>`; }).join('')
       : '<li class="none"><p>None yet. They lie glowing about each band; swim your head over one to take it.</p></li>';
+    saidList.innerHTML = said.length
+      ? said.map((m) => `<li class="${esc(m.kind)}"><span class="bd">${esc(m.band)}</span><p>${m.title ? `<b>${esc(m.title)}.</b> ` : ''}${mark(String(m.text).replace(/\n/g, ' '))}</p></li>`).join('')
+      : '<li class="none"><p>Nothing yet.</p></li>';
   }
 
   // ---- the leaf in the window: whole if it fits, smaller if not, one page at a time when the window is narrow or upright

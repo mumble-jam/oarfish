@@ -695,10 +695,10 @@ const KINDS_PILE = ['copper', 'copper', 'copper', 'pearl', 'gold', 'coral'];
 // what is said, once each, in the game's voice
 export const WORDS = {
   seen: 'The octopus’s garden. For discs he reorders your shells, at his den.',
-  work: 'Pick a shell, then its new dish. The stone head’s end is your head.',
+  work: 'Pick a shell, then its new dish, counted from the stone head.',
   kept: 'Your shells are back, in the new order.',
   poor: `Not enough discs: he wants ${OCTOGARDEN.fee}. Each empty ring is 1 more.`,
-  coat: 'At his hoard stone he lays out your discs anew, free, each time.',
-  hide: 'The octopus hides while you are hunted. No trades until it is gone.',
+  coat: 'At his hoard stone he lays out your discs anew, free.',
+  hide: 'The octopus hides while you are hunted. No trades until then.',
   hiding: 'he is hiding in his cave',
 };
