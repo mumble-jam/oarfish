@@ -115,7 +115,7 @@ A fight begins at the first event of a keeper's fight (a wind-up, a ram that cla
 Once a keeper is beaten or bribed, nothing more it does in that band is a fight (stepping aside, taking the discs). Before 4 Dec one bribe of the Mason could read as three fights of no length, all `bribed` (30 Nov 20:19, at 377.3, 377.4 and 393.9 s): a reader should count fights of a keeper after its first beaten or bribed in the same band, themselves beaten or bribed, as that one again (unless the dive pressed a `dev-mason…` button: the Workbench's spare Mason is a new one).
 | `lost` | segments lost during it (to anything) | count |
 | `bait` | tails shed during it | count |
-| `cols` | columns broken during it (the Keeper's basin) | count |
+| `cols` | columns broken during it (the Keeper's basin; the basin has no columns since 4 Dec, so it reads 0 from then on: kept in the schema) | count |
 | `hits` | blows that hurt it (a crack, a numb leg, a leg off, a tooth, a hurt) | count |
 
 ## `meta/seen`: the first time each thing was met

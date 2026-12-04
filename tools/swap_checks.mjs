@@ -1,5 +1,5 @@
 // Checks of the swap of 29 Nov (the owner's brief, batch 3): the Mason keeps the first band's rift, his den where the crab's ground was and the stone his;
-// the Keeper crab is the 3rd band's, a giant in an open basin of columns his great claw breaks, and no longer bribable; the Lamplighter is benched.
+// the Keeper crab is the 3rd band's, a giant in an open basin (its columns, which his great claw broke, gone since 4 Dec), and no longer bribable; the Lamplighter is benched.
 // In the game's page; run by test_boss, and alone (under the lock) by `node tools/swap_check.mjs`.
 //   swapChecks(ev, check)   ev runs a function in the page; check(name, ok, detail) reports one. The page needs window.T (none).
 export async function swapChecks(ev, check) {
@@ -44,33 +44,28 @@ export async function swapChecks(ev, check) {
     out.bounce = said('mason-bounce'); out.short = said('mason-short'); out.guard = said('guard'); out.crab = ['keeper-shell', 'keeper-leg', 'keeper-knock', 'keeper-stomp', 'keeper-held', 'keeper-shed', 'keeper-rage'].filter(said); g.setTeach(false, false); return out; });
   check('on the first band the Mason\'s own lines teach his fight (his jar rings a ram; too short to coil: the bait), and none of the crab\'s', s.bounce && s.short && s.crab.length === 0, JSON.stringify(s));
 
-  // ---- the 3rd band: the Keeper crab, a giant (his scale, his fight's numbers scaled, his leash and edge the basin's), in his basin of columns and fragments; re-lit for the band
+  // ---- the 3rd band: the Keeper crab, a giant (his scale, his fight's numbers scaled, his leash and edge the basin's), in his basin (no columns since 4 Dec, the job "dome": its fragments only); re-lit for the band
   s = await ev(() => { const g = window.__game, Z = window.SW, T = window.T, out = {}; const G = Z.fresh(2), F = G.fight, kg = g.world.keeperGround, B = kg.ground, bed = g.world.height(G.pos.x, G.pos.z);
     g.sim(0.5, T.none()); const sh = G.debug.solids()[0], W = G.rig.walker.legs; Object.assign(out, { kind: G.kind, K: G.scale, leash: F.leash, edge: F.edge, BL: B.leash, BE: B.edge, reach: +F.slam.reach.toFixed(2), home: +Math.hypot(G.home.x - kg.x, G.home.z - kg.z).toFixed(2),
       belly: +(sh.c.y - sh.ry - g.world.height(sh.c.x, sh.c.z)).toFixed(2), across: +Math.max(...[0, 1, 2, 3].map((i) => W[i].foot.distanceTo(W[i + 4].foot))).toFixed(1), cols: g.basin.columns.length, frags: g.basin.fragments.length,
-      solid: g.basin.columns.every((c) => g.world.solids.includes(c.solid)), inLeash: g.basin.columns.every((c) => Math.hypot(c.x - kg.x, c.z - kg.z) < B.leash), lamp: g.world.floor && g.guard.kind, seal: !!G.seal && !G.seal.state.gone, tone: '#' + G.mesh.children[0]?.material?.color?.getHexString?.() });
+      solid: g.basin.fragments.every((f) => f.solid.every((c) => g.world.solids.includes(c))), inLeash: g.basin.fragments.every((f) => Math.hypot(f.x - kg.x, f.z - kg.z) < B.leash), lamp: g.world.floor && g.guard.kind, seal: !!G.seal && !G.seal.state.gone, tone: '#' + G.mesh.children[0]?.material?.color?.getHexString?.() });
     return out; });
-  check('the 3rd band\'s keeper is the Keeper crab, a giant: 1.4 times as big (his belly and his stance scaled), his fight\'s reach scaled, his ground the basin (leash and edge the basin\'s own, held equal); six columns and three fragments stand in it as solids; he keeps the rift\'s seal',
-    s.kind === 'keeper' && s.K === 1.4 && s.leash === s.BL && s.edge === s.BE && Math.abs(s.reach - 5.5 * 1.4) < 0.01 && s.home < 0.01 && s.belly > 2.4 * 1.4 && s.across > 9 * 1.4 && s.cols === 6 && s.frags === 3 && s.solid && s.inLeash && s.seal, JSON.stringify(s));
+  check('the 3rd band\'s keeper is the Keeper crab, a giant: 1.4 times as big (his belly and his stance scaled), his fight\'s reach scaled, his ground the basin (leash and edge the basin\'s own, held equal); no column stands in it (since 4 Dec) and its three fragments lie in it as solids; he keeps the rift\'s seal',
+    s.kind === 'keeper' && s.K === 1.4 && s.leash === s.BL && s.edge === s.BE && Math.abs(s.reach - 5.5 * 1.4) < 0.01 && s.home < 0.01 && s.belly > 2.4 * 1.4 && s.across > 9 * 1.4 && s.cols === 0 && s.frags === 3 && s.solid && s.inLeash && s.seal, JSON.stringify(s));
 
-  // ---- cover: a fish hidden behind a standing column cannot be aimed at; his great claw goes up over the column (the slam's wind-up, the line said),
-  // comes down on it and breaks it (rubble, low, that hides nothing); a fish just behind it, where the claw reaches, takes the slam's cost; one farther back takes nothing
-  const behind = async (back) => ev((back) => { const g = window.__game, Z = window.SW, T = window.T, out = { back }; const G = Z.fresh(2), S = G.state, F = G.fight, B = g.basin;
-    g.setTeach(true, true); delete g.teach.learned['say:keeper-column'];
-    const c = B.columns.find((q) => q.standing), W = G.home, a = Math.atan2(c.x - W.x, c.z - W.z), cr = c.solid.r; // the crab on the basin's side of the column, the fish on the far side
+  // ---- no cover (since 4 Dec): a fish lying low behind a fragment of the basin is gone for as anywhere (a blow wound up at it within a few seconds, none
+  // aimed at anything else); nothing in the basin breaks; the column's line is gone from the game
+  s = await ev(() => { const g = window.__game, Z = window.SW, T = window.T, out = {}; const G = Z.fresh(2), S = G.state, F = G.fight, B = g.basin;
+    const f = B.fragments[0], W = G.home, a = Math.atan2(f.x - W.x, f.z - W.z);
     G.debug.set('stalk'); Object.assign(S, { cool: 0, stun: 0, flash: 0, jabT: 9, chargeT: 9, digT: 9, stompT: 9, bellyT: 9, under: 0, met: true, last: 'sweep' }); g.run.safe = 1e9;
-    const cd = F.slam.reach * 0.7; G.pos.set(c.x - Math.sin(a) * cd, 0, c.z - Math.cos(a) * cd); G.pos.y = g.world.height(G.pos.x, G.pos.z) + 0.9;
-    const fx = c.x + Math.sin(a) * (cr + back), fz = c.z + Math.cos(a) * (cr + back); g.rig.reset(g.rig.pos.clone().set(fx, g.world.height(fx, fz) + 1.6, fz), a + Math.PI / 2); g.snap(); g.sim(1 / 60, T.none());
-    // the fish held there (its body laid across behind the column), the crab let go
-    const hold = () => { g.rig.reset(g.rig.pos.clone().set(fx, g.world.height(fx, fz) + 1.6, fz), a + Math.PI / 2); };
-    let t = 0, wound = -1, smashAt = -1; out.hidden = ''; const segs = g.run.segs; g.run.safe = 0;
-    while (t < 8 && c.standing) { g.sim(1 / 30, T.none()); hold(); t += 1 / 30; if (S.hidden && !out.hidden) out.hidden = S.hidden; if (S.state === 'slam' && S.smash === c && wound < 0) wound = t; }
-    smashAt = t; out.wound = +wound.toFixed(2); out.broke = !c.standing; out.wind = wound >= 0 ? +(smashAt - wound).toFixed(2) : null; g.sim(0.3, T.none()); out.lost = segs - g.run.segs; out.rubble = +(c.solid.top - g.world.height(c.x, c.z)).toFixed(2);
-    out.hides = !!B.hidden(G.pos, { x: fx, y: g.world.height(fx, fz) + 1.6, z: fz }); g.sim(1.2, T.none()); out.fell = c.parts.length ? +(c.parts[c.parts.length - 1].m.position.y - g.world.height(c.x, c.z)).toFixed(2) : null;
-    out.said = window.__mason.said('keeper-column'); out.standing = B.standing(); g.setTeach(false, false); return out; }, back);
-  const near = await behind(0.9), far = await behind(5.5);
-  check('in the basin a fish hidden behind a column cannot be aimed at: his great claw goes up over the column with the slam\'s own wind-up (at least 0.9 s) and breaks it; the broken column is low rubble that hides nothing, its drums down on the bed; a fish just behind it, under the claw, takes the slam\'s cost (three); one 5.5 m behind it takes nothing',
-    /column/.test(near.hidden) && near.broke && near.wind >= 0.9 && near.lost === 3 && near.rubble < 1 && !near.hides && near.fell < 2 && far.broke && far.lost === 0 && far.standing === 5, JSON.stringify({ near, far }));
+    const cd = F.slam.reach * 0.7; G.pos.set(f.x - Math.sin(a) * cd, 0, f.z - Math.cos(a) * cd); G.pos.y = g.world.height(G.pos.x, G.pos.z) + 0.9;
+    const fx = f.x + Math.sin(a) * 1.6, fz = f.z + Math.cos(a) * 1.6, hold = () => g.rig.reset(g.rig.pos.clone().set(fx, g.world.height(fx, fz) + 1.2, fz), a + Math.PI / 2); hold(); g.snap();
+    const seen = new Set(); let t = 0, first = null; while (t < 6) { g.sim(1 / 30, T.none()); hold(); t += 1 / 30; seen.add(S.state); if (!first && ['slam', 'sweep', 'jab', 'charge', 'stomp', 'heave'].includes(S.state)) first = { state: S.state, t: +t.toFixed(2) }; }
+    Object.assign(out, { first, states: [...seen].join(), hidden: S.hidden || '', smash: 'smash' in B, standing: B.standing(), line: window.__game.LINES ? window.__game.LINES.includes('keeper-column') : null });
+    return out; });
+  const lines = await ev(async () => (await import('/game/analytics.js')).LINES.includes('keeper-column'));
+  check('no cover in the basin: a fish lying low behind a fragment is gone for as anywhere (a blow wound up at it within 6 s); nothing in the basin breaks or hides; the column\'s line ("Get clear of the column") is gone from the game and from LINES',
+    !!s.first && !s.hidden && !s.smash && s.standing === 0 && !lines, JSON.stringify({ ...s, lines }));
 
   // ---- no locking: a fish that leaves the fight swims away freely; he stops fighting, keeps to his basin and wanders it
   s = await ev(() => { const g = window.__game, Z = window.SW, T = window.T, out = {}; const G = Z.fresh(2), S = G.state, F = G.fight, W = G.home; g.run.safe = 1e9;

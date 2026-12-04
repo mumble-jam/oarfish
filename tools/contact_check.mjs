@@ -133,17 +133,14 @@ if (PARTS.includes('stain')) {
     const den = plan.den.filter((d) => d.y === 0).map((d) => w.contact.at(d.x + 0.6, d.z)), jars = plan.refuges.map((r) => ({ kind: r.kind, k: w.contact.at(r.x, r.z) }));
     return { kind: mason?.kind, extra: w.contact.extra, den, jars }; });
   check('the Mason\'s den has its skirt (the drums on the bed, 7), his jars and drum stacks none of their own', m.extra === 7 && Math.min(...m.den) < 1, JSON.stringify(m));
+  // (the basin's columns, whose skirt went when the Keeper broke one, were taken out on 4 Dec, the job "dome": its fragments' skirts are held instead)
   const r = await ev(page, () => { const g = window.__game, T = window.T; T.fresh(2); const w = g.world, B = g.basin; if (!B) return null;
-    const c = B.columns.find((q) => q.standing), x = c.x + 0.9, z = c.z;
-    T.put(c.x + 6, w.height(c.x + 6, c.z) + 2, c.z, -Math.PI / 2); g.sim(0.05, T.none());
-    const k0 = w.contact.at(x, z), d0 = T.bedAt(x, z).v, n0 = w.contact.extra;
+    const f = B.fragments[0], x = f.x, z = f.z;
+    T.put(x + 6, w.height(x + 6, z) + 2, z, -Math.PI / 2); g.sim(0.05, T.none());
+    const k0 = w.contact.at(x, z), d0 = T.bedAt(x, z).v;
     w.contact.set(false); g.sim(0.05, T.none()); const offV = T.bedAt(x, z).v; w.contact.set(true); g.sim(0.05, T.none());
-    B.smash(c, { x: c.x - 3, z: c.z }); g.sim(2, T.none()); T.put(c.x + 6, w.height(c.x + 6, c.z) + 2, c.z, -Math.PI / 2); g.sim(0.05, T.none());
-    const k1 = w.contact.at(x, z), d1 = T.bedAt(x, z).v, n1 = w.contact.extra;
-    // the same corner as if that column had never stood: the band's own skirt there times what still stands
-    return { k0, k1, d0, d1, offV, n0, n1, broken: c.broken }; });
-  check('the Keeper\'s basin: a standing column darkens the bed at its foot', r && r.k0 < 1 && r.d0 < r.offV, JSON.stringify(r));
-  check('broken, its skirt is gone with it: no stain where it stood (and the fallen drums have none)', r && r.broken && r.n1 === r.n0 - 1 && r.k1 > r.k0 && r.d1 > r.d0, JSON.stringify(r));
+    return { k0, d0, offV, cols: B.columns.length }; });
+  check('the Keeper\'s basin: a fragment darkens the bed at its side (no column stands in it since 4 Dec)', r && r.k0 < 1 && r.d0 < r.offV && r.cols === 0, JSON.stringify(r));
   await page.close();
 }
 

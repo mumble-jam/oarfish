@@ -1048,7 +1048,6 @@ export async function start(saved = {}) {
       else if (kind === 'ate') { pulse('grow'); }
       else if (kind === 'tear') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.1); cam.shake = Math.max(cam.shake, 0.5); }
       else if (kind === 'rage') { cam.shake = Math.max(cam.shake, 0.7); music.flourish(guard?.kind, 'solo'); if (guard?.kind === 'keeper') say('keeper-rage', 'Watch the sand: it is quicker now, and digs.', 6, 'warn'); else say('shearer-rage', 'Watch the silt: it is quicker now, and comes back down its line.', 6, 'warn'); }
-      else if (kind === 'smashwind') say('keeper-column', 'Get clear of the column: it breaks it to reach you.', 7, 'warn'); // (basin.js) the first time its claw goes up over a column
       else if (kind === 'aimed') say('shearer-still', 'Hold still: its line slides off you. It feels moving water.', 7);
       else if (kind === 'sawturned') say('shearer-saw', 'Ram its side when it is spent or its saw is stuck.', 7);
       else if (kind === 'tooth') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.08); cam.shake = Math.max(cam.shake, 0.4); }
@@ -1061,8 +1060,8 @@ export async function start(saved = {}) {
       }
     },
   };
-  // the Keeper's basin (basin.js): a column his great claw breaks
-  const basinHooks = { event(kind, at) { if (kind === 'smash') { ana.column(); moment('shatter'); run.freeze = Math.max(run.freeze, 0.06); if (at && Math.hypot(wrapD(at.x - rig.pos.x), wrapD(at.z - rig.pos.z)) < 30) cam.shake = Math.max(cam.shake, 0.55); } } };
+  // the Keeper's basin (basin.js)
+  const basinHooks = {}; // (its columns, and their 'smash', were taken out on 4 Dec: the analytics' fight field `cols` stays in the schema and reads 0)
   const sumGame = {
     take: (n) => game.bite(n, null, null, 'sum'),
     event(kind) {
