@@ -7,6 +7,54 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V3 = THREE.Vector3;
+
+// The skin drawn whole where the body bends (George, 28 Nov: the body 'goes thin where it turns tightly'). Each corner of the skin is carried by one or
+// two bones, and three.js blends the two by adding their moves: where the bones turn from each other the blend cuts the corner, so a ring of skin at a
+// joint bent 60 degrees comes out 0.87 of its width, and one twisted between the bones narrows as a sweet wrapper does. fullSkin blends the two turns
+// instead (their quaternions, weighted, about the middle of the body's section there), so the section keeps its whole shape and only turns: the middle
+// goes where the blend always put it, the skin round it is turned by the blended turn. A corner on one bone alone is where it always was. `aCore`
+// (built here) is how high the middle of the section is at the corner's place. `shader(sh)` goes in a material's onBeforeCompile (main.js: the fish's
+// own materials and the twins drawn with it); `cpu` is the same sum for tools/bend_check.mjs, which skins on the CPU to measure what is drawn.
+export const fullSkin = {
+  shader(sh) {
+    sh.vertexShader = `attribute float aCore;
+vec4 skinQuat( mat4 m ) { // the turn a bone matrix makes, as a quaternion (its 3x3 part is a pure turn)
+  float t = m[0][0] + m[1][1] + m[2][2], s;
+  if ( t > 0.0 ) { s = sqrt( t + 1.0 ) * 2.0; return vec4( ( m[1][2] - m[2][1] ) / s, ( m[2][0] - m[0][2] ) / s, ( m[0][1] - m[1][0] ) / s, 0.25 * s ); }
+  if ( m[0][0] > m[1][1] && m[0][0] > m[2][2] ) { s = sqrt( 1.0 + m[0][0] - m[1][1] - m[2][2] ) * 2.0; return vec4( 0.25 * s, ( m[1][0] + m[0][1] ) / s, ( m[2][0] + m[0][2] ) / s, ( m[1][2] - m[2][1] ) / s ); }
+  if ( m[1][1] > m[2][2] ) { s = sqrt( 1.0 + m[1][1] - m[0][0] - m[2][2] ) * 2.0; return vec4( ( m[1][0] + m[0][1] ) / s, 0.25 * s, ( m[2][1] + m[1][2] ) / s, ( m[2][0] - m[0][2] ) / s ); }
+  s = sqrt( 1.0 + m[2][2] - m[0][0] - m[1][1] ) * 2.0; return vec4( ( m[2][0] + m[0][2] ) / s, ( m[2][1] + m[1][2] ) / s, 0.25 * s, ( m[0][1] - m[1][0] ) / s );
+}
+${sh.vertexShader.replace('#include <skinning_vertex>', `#ifdef USE_SKINNING
+  vec4 skinVertex = bindMatrix * vec4( transformed, 1.0 );
+  vec4 skinned = boneMatX * skinVertex * skinWeight.x + boneMatY * skinVertex * skinWeight.y + boneMatZ * skinVertex * skinWeight.z + boneMatW * skinVertex * skinWeight.w;
+  if ( skinWeight.y > 0.0 ) { // two bones or more: the middle as the blend puts it, the section round it turned by the blended turn
+    vec4 skinCore = bindMatrix * vec4( 0.0, aCore, transformed.z, 1.0 );
+    vec4 skinMid = boneMatX * skinCore * skinWeight.x + boneMatY * skinCore * skinWeight.y + boneMatZ * skinCore * skinWeight.z + boneMatW * skinCore * skinWeight.w;
+    vec4 qa = skinQuat( boneMatX ), qb = skinQuat( boneMatY ), qc = skinQuat( boneMatZ ), qd = skinQuat( boneMatW );
+    vec4 q = qa * skinWeight.x + qb * ( dot( qa, qb ) < 0.0 ? -1.0 : 1.0 ) * skinWeight.y + qc * ( dot( qa, qc ) < 0.0 ? -1.0 : 1.0 ) * skinWeight.z + qd * ( dot( qa, qd ) < 0.0 ? -1.0 : 1.0 ) * skinWeight.w;
+    q = normalize( q );
+    vec3 o = skinVertex.xyz - skinCore.xyz;
+    skinned.xyz = skinMid.xyz + o + 2.0 * cross( q.xyz, cross( q.xyz, o ) + q.w * o );
+  }
+  transformed = ( bindMatrixInverse * skinned ).xyz;
+#endif`)}`;
+  },
+  // the same, on the CPU: where corner i of a skinned mesh is drawn (bindMatrix is the identity here, as buildOarfish binds it)
+  cpu(mesh, i, out) {
+    const g = mesh.geometry, sk = mesh.skeleton, P = g.attributes.position, I = g.attributes.skinIndex, W = g.attributes.skinWeight, C = g.attributes.aCore;
+    const v = _cv.fromBufferAttribute(P, i), c = _cc.set(0, C ? C.getX(i) : 0, v.z), mid = _cm.set(0, 0, 0), q = _cq.set(0, 0, 0, 0); out.set(0, 0, 0);
+    let first = null;
+    for (let j = 0; j < 4; j++) { const w = W.getComponent(i, j); if (!w) continue; const b = I.getComponent(i, j);
+      _cM.multiplyMatrices(sk.bones[b].matrixWorld, sk.boneInverses[b]);
+      out.addScaledVector(_ct.copy(v).applyMatrix4(_cM), w); mid.addScaledVector(_ct.copy(c).applyMatrix4(_cM), w);
+      _cb.setFromRotationMatrix(_cM); if (!first) first = _cf.copy(_cb); const sg = first.dot(_cb) < 0 ? -w : w;
+      q.set(q.x + _cb.x * sg, q.y + _cb.y * sg, q.z + _cb.z * sg, q.w + _cb.w * sg); }
+    if (W.getComponent(i, 1) > 0) out.copy(mid).add(_ct.subVectors(v, c).applyQuaternion(q.normalize()));
+    return out;
+  },
+};
+const _cv = new V3(), _cc = new V3(), _cm = new V3(), _ct = new V3(), _cq = new THREE.Quaternion(), _cb = new THREE.Quaternion(), _cf = new THREE.Quaternion(), _cM = new THREE.Matrix4();
 const v = (x, y, z) => new V3(x, y, z);
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -556,7 +604,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   tris.sort((a, b) => matNames.indexOf(a.m) - matNames.indexOf(b.m));
 
   const nv = tris.length * 3;
-  const pos = new Float32Array(nv * 3), si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4), part = new Float32Array(nv), healTo = new Float32Array(nv * 3);
+  const pos = new Float32Array(nv * 3), si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4), part = new Float32Array(nv), healTo = new Float32Array(nv * 3), core = new Float32Array(nv);
   let geo = new THREE.BufferGeometry();
   let gStart = 0, gMat = -1;
   tris.forEach((t, ti) => {
@@ -569,6 +617,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
     for (let k = 0; k < 3; k++) {
       const i = ti * 3 + k;
       pos.set([t.p[k].x * scale, t.p[k].y * scale, t.p[k].z * scale], i * 3);
+      core[i] = ycOf(clamp(-t.p[k].z / LW, 0, 1)) * scale; // (the middle of the body's section at this corner's place along it, for fullSkin)
       part[i] = t.part; if (t.h[k]) healTo.set([t.h[k].x * scale, t.h[k].y * scale, t.h[k].z * scale], i * 3);
       const w = t.w[k].filter((e) => e[1] > 1e-4), sum = w.reduce((s, e) => s + e[1], 0);
       w.forEach((e, q) => { si[i * 4 + q] = e[0]; sw[i * 4 + q] = e[1] / sum; });
@@ -580,6 +629,7 @@ export function buildOarfish({ seed = 11, scale = 0.4, bones: boneCount = 14, ma
   geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
   geo.setAttribute('part', new THREE.BufferAttribute(part, 1));
   geo.setAttribute('healTo', new THREE.BufferAttribute(healTo, 3));
+  geo.setAttribute('aCore', new THREE.BufferAttribute(core, 1));
   geo.computeVertexNormals(); // non-indexed → one normal per face (flat shading baked in)
   if (merge) {
     const groups = geo.groups.map((g) => ({ ...g }));

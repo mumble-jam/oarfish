@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { aim as aimSight, SEE, SIGHT } from './sight.js'; // (review polish)
-import { buildOarfish, PALETTE, stature } from './oarfish.js';
+import { buildOarfish, PALETTE, stature, fullSkin } from './oarfish.js';
 import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder } from './npc.js';
@@ -194,6 +194,7 @@ export async function start(saved = {}) {
       sh.vertexShader = `uniform vec3 uPulse;\nvarying float vPulse;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPulse = uPulse.y * exp(-pow((-position.z / uPulse.z - uPulse.x) / 0.085, 2.0));\n  transformed.xy *= 1.0 + 0.22 * vPulse;')}`;
       sh.fragmentShader = `varying float vPulse;\n${sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.86, 0.6) * vPulse * 0.55;')}`;
       tail.shade(sh); // the tail's buds, wound, marks and the calm sign (tail.js)
+      fullSkin.shader(sh); // the skin kept whole where the body bends (oarfish.js)
     };
   }
   // the oarfish is a component too: its colours as they stand now, laid on the materials every length of body shares
@@ -217,7 +218,7 @@ export async function start(saved = {}) {
   // ---- the tail that comes off and grows back (tail.js): the picture of the length changing, none of it a rule. buildFish asks it how to build
   // the end of the body; a loss hands it the joint and the kind of hit; it poses its marks on the bones after the rig each frame (`tail.step`)
   const tail = createTail({ scene, rig, mats: fishMats, kit: () => kit, foes: () => foes, world: () => world, whole: () => run.debt.whole, safe: () => (run.state === 'play' ? run.safe : 0) });
-  for (const m of [ghostMat, boneMat, wireMat]) m.onBeforeCompile = (sh) => tail.form(sh); // the twins drawn with the fish keep its shape: the buds, the stump (tail.js)
+  for (const m of [ghostMat, boneMat, wireMat]) m.onBeforeCompile = (sh) => { tail.form(sh); fullSkin.shader(sh); }; // the twins drawn with the fish keep its shape: the buds, the stump (tail.js), the skin whole where it bends
   Object.defineProperty(window, '__tail', { get: () => tail, configurable: true }); // for the checks: window.__tail
   const show = { wire: !!saved.wire, bones: !!saved.bones };
   let fish = null;

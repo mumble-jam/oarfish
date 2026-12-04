@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { lerp, clamp, damp } from './geo.js';
 import { fishRadius, FISH } from './shapes.js';
+import { BODY_H } from './oarfish.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const DS = 0.06; // spacing of trail samples, metres
@@ -19,6 +20,31 @@ const wrapPi = (a) => {
 export const SPEED = { idle: 0.22, swim: 3.3, sprint: 6.4, coil: 1.45, dash: 13 };
 export const DASH_TIME = 0.2; // seconds at dash speed; the lunge covers about three and a half metres in all
 export const SNOUT = 0.45; // metres from the neck to the tip of the nose
+// How the body takes a bend in ordinary play (George, 28 Nov: 'in ordinary play the long ribbon body takes sharp kinks and goes thin where it turns
+// tightly'; measured by tools/bend_check.mjs). None of it moves the head: it turns, goes and is pushed exactly as it always did.
+//   most   the most one bone turns from the one before it (radians): a sharper corner in the trail is spread over the joints behind it. The tightest
+//          honest shape, a ring the smallest the game allows for the length (a coil, or the tight one), is 42 to 57 degrees a joint, wave and all:
+//          under it, so a ring is never touched
+//   lean   how far a bone leans into a turn is held so that the turn, tipped by the lean across the body's height, stays under what the tall ribbon
+//          takes back in (tools/idle_motion.mjs LIMIT.bend.back, 1.7: the radius over the back and the fin standing on it), `lean` of it. The head
+//          leans as it always did: only the bones behind it, where the bend is, lean less; and a bone leaning `roll` (radians) more than its
+//          neighbour is eased toward upright, so the lean changes gently along the body (a quick change of lean is a twist: idle_motion LIMIT.twist)
+//   rest   slow (under `slow` m/s, all of it under `still`), not coiling and not led, the trail the body follows eases out of its corners: the turn of
+//          each piece is spread onto its neighbours (`rate` a second, `passes` a frame) where it is tighter than `calm` metres of radius. A steady
+//          curve (a ring) is left as it is; only a corner goes. So a fish that stops after a sharp turn settles into a calm curve. At any speed a
+//          corner tighter than `sharp` metres of radius (sharper than the head can swim but at a crawl: a trail sheared by a current, or a head lifted
+//          onto a stone) eases out at `sharpRate`: no ring, wrap or swimming turn is ever that tight. Either way nothing of the body is swung by it
+//          faster than `swing` m/s (a corner eased near the head turns all the body behind it, and the tail of a long body is far off)
+//   squeeze  no piece of the trail is let be squeezed under this of its spacing (water carrying its points on toward the head): the trail behind
+//          is let out instead
+//   reach  a trail squeezed shorter than the body (the water pushing the tail on toward the head) is reached along, each bone as far as 0.8 of its
+//          length from the joint before, but no further than `reach` bones' length along the trail
+//   upright, steep  each bone carries its side on from the bone before it and is drawn `upright` of the way back to upright, less as it points
+//          more steeply up or down (the sine of its slope from steep[0], not at all from steep[1]): two bones each made upright are twisted about
+//          each other where the body climbs and turns (and flip past straight up)
+//   shove  a head moved sideways more than this many times as far as it swims forward (shoved by the water or a wall) drags the front of the body
+//          with it instead of laying its trail round a corner; moved back past its trail, it pushes the whole body back
+export const BEND = { most: 1.05, lean: 0.85, back: 1.7, roll: 0.3, reach: 2, squeeze: 0.6, upright: 0.3, steep: [0.5, 0.85], shove: 1.0, rest: { slow: 0.9, still: 0.3, rate: 60, passes: 3, calm: 0.8, sharp: 0.15, sharpRate: 30, swing: 0.6 } };
 
 const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _ax = new THREE.Vector3(), _sd = new THREE.Vector3();
 const _m = new THREE.Matrix4();
@@ -68,6 +94,7 @@ export class OarfishRig {
     // (w 0 is the ordinary upright fish; see frame), laid into the trail with each point. calm: how much of the swimming wave is shown
     this.lean = { side: new THREE.Vector3(1, 0, 0), w: 0 }; this.calm = 1; this.led = false;
     this._wrap = { angle: 0, sign: 1, start: 0, k: 0, minD: 0 };
+    this._tan = Array.from({ length: TRAIL_POINTS + 1 }, () => new THREE.Vector3()); this._len = new Float32Array(TRAIL_POINTS + 1); this._old = Array.from({ length: TRAIL_POINTS + 1 }, () => new THREE.Vector3()); // (the trail's rest: rig._relax)
   }
 
   // bind to a (re)built model; position, heading and trail carry over
@@ -93,6 +120,10 @@ export class OarfishRig {
     const old = this.joints;
     this.joints = Array.from({ length: N + 1 }, (_, i) => old[i] || (old.length ? old[old.length - 1].clone() : new THREE.Vector3()));
     this._targets = Array.from({ length: N + 1 }, () => ({ p: new THREE.Vector3(), roll: 0, s: new THREE.Vector3(), w: 0 }));
+    this._dirs = Array.from({ length: N }, () => new THREE.Vector3()); this._bend = new Float32Array(N + 1); this._rise = new Float32Array(N + 1); this._roll = new Float32Array(N);
+    // how far each bone may turn across the body's height before its back and fin fold (BEND.back: the radius over the back and the fin on it)
+    this._tall = Float32Array.from({ length: N }, (_, k) => { const u = (this.cum[k] + this.cum[k + 1]) / 2 / this.length, H = BODY_H(Math.min(1, u)) * 0.4;
+      return Math.min(1.2, (BEND.lean * this.seg[k]) / (BEND.back * H * (0.5 + 0.56 - 0.1 * u))); }); // (near the tip the body is so low that nothing folds)
 
     this.pectoral = [{ bone: bone('pectoral_L'), side: 1 }, { bone: bone('pectoral_R'), side: -1 }];
     // the two long pelvic filaments: rest joints in the frame of the first spine bone
@@ -219,8 +250,22 @@ export class OarfishRig {
     if (world.bend) { const one = this._tip || (this._tip = [{ p: new THREE.Vector3() }]); one[0].p.copy(this.snout); world.bend(one, () => FISH.head); // the snout, too: pushed out, it takes the head with it
       if (one[0].p.distanceToSquared(this.snout) > 1e-10) { this.pos.add(one[0].p).sub(this.snout); this.snout.copy(one[0].p); } }
 
-    // lay down trail
+    // a trail squeezed (water pushing its points on toward the head faster than the head goes: main.js carries each point by the water it is in) is
+    // let out again behind, never under BEND.squeeze of its spacing: squeezed, the body would have to wind itself up to lie along it
+    { const tr = this.trail, most = BEND.squeeze * DS, acc = _y.set(0, 0, 0); let on = false;
+      for (let i = 0; i < tr.length - 1; i++) { const a = tr[i].p, b = tr[i + 1].p; if (on) b.add(acc);
+        const g = _sd.subVectors(b, a), l = g.length(); if (l >= most) continue;
+        if (l > 1e-6) g.multiplyScalar(1 / l); else if (i > 0) g.subVectors(a, tr[i - 1].p).normalize(); else g.copy(this.forward).negate();
+        b.addScaledVector(g, most - l); acc.addScaledVector(g, most - l); on = true; } }
+    // a head pushed back past the start of its own trail (by the water, a wall) pushes the body back with it, and one shoved sideways far more than
+    // it swims forward drags the front of the body along, less and less toward the tail: the trail is moved, not laid over itself or round a corner
     const tr = this.trail, step = _ax;
+    { step.subVectors(this.pos, tr[0].p); const fw = step.dot(this.forward);
+      if (fw < 0) { for (const t of tr) t.p.addScaledVector(this.forward, fw); step.addScaledVector(this.forward, -fw); }
+      const f = Math.max(0, fw), lat = step.addScaledVector(this.forward, -f), l = lat.length(), most = f * BEND.shove;
+      if (l > most + 1e-6) { lat.multiplyScalar(1 - most / l); const n = Math.min(tr.length, Math.ceil(this.length / DS) + 1);
+        for (let i = 0; i < n; i++) tr[i].p.addScaledVector(lat, 1 - i / n); } }
+    // lay down trail
     for (let guard = 0; guard < 60; guard++) {
       step.subVectors(this.pos, tr[0].p);
       const d = step.length();
@@ -234,10 +279,39 @@ export class OarfishRig {
     // something solid in the water (the Keeper) turns the body aside, not only the head: the trail it follows is pushed out of it, each point as far as
     // the body is thick there (a point past the tail says -1, and that is the end). The trail is kept, so the body stays on the side it was pushed to.
     if (world.bend) world.bend(tr, (i) => (i * DS > this.length + 0.3 ? -1 : fishRadius(Math.min(1, (i * DS) / this.length))));
+    const R = BEND.rest, ease = clamp((R.slow - this.speed) / (R.slow - R.still), 0, 1) * (1 - this.coiling);
+    if (ease > 0.01 && !coil) this._relax(Math.min(0.45, (R.rate * ease * dt) / R.passes), R.passes, R.calm, R.swing * dt);
+    else this._relax(Math.min(0.45, R.sharpRate * dt), 1, R.sharp, R.swing * dt);
     this.phase += dt * Math.PI * 2 * lerp(0.38, 1.55, sn);
     this.headYaw = damp(this.headYaw, clamp(dYaw * 0.4, -0.4, 0.4), 6, dt);
     this.gape = damp(this.gape, (input.sprint && !input.winded && moving) || input.bite || dashing ? 0.3 : 0.04, dashing ? 20 : 5, dt);
     this._pose(dt, world);
+  }
+
+  // The trail eases out of its corners (BEND.rest): the way each piece of it points is drawn toward its neighbours', by how much tighter than `calm`
+  // the turn there is; then the trail is laid again from its start, each piece as long as it was. A steady curve's neighbours pull it no way at all,
+  // so a ring stays a ring. Only as far back as the body and a little more; what lies beyond is carried along unchanged.
+  _relax(k, passes, radius, cap) {
+    const tr = this.trail, T = this._tan, len = this._len, n = Math.min(tr.length - 1, Math.ceil((this.length + 0.6) / DS));
+    if (n < 3) return;
+    for (let i = 0; i < n; i++) { T[i].subVectors(tr[i].p, tr[i + 1].p); len[i] = T[i].length(); if (len[i] > 1e-9) T[i].multiplyScalar(1 / len[i]); else T[i].copy(this.forward); }
+    const head = _sd.subVectors(this.pos, tr[0].p); if (head.lengthSq() > 1e-10) head.normalize(); else head.copy(this.forward);
+    const end = _x.copy(tr[n].p);
+    for (let pass = 0; pass < passes; pass++) {
+      for (let i = 0; i < n; i++) {
+        const a = i === 0 ? head : T[i - 1], b = i === n - 1 ? T[i] : T[i + 1], t = T[i];
+        const c = Math.max(len[i], 0.2 * DS) / radius; // (the turn a curve of that radius makes over this piece as it now is: a squeezed trail is tighter than it looks)
+        const turn = Math.max(Math.acos(clamp(a.dot(t), -1, 1)), Math.acos(clamp(t.dot(b), -1, 1))), w = clamp((turn - c) / c, 0, 1);
+        if (w <= 0) continue;
+        _y.copy(a).add(b).addScaledVector(t, -2); t.addScaledVector(_y, k * w).normalize();
+      }
+    }
+    const O = this._old; for (let i = 0; i < tr.length; i++) O[i].copy(tr[i].p);
+    let most = 0;
+    for (let i = 0; i < n; i++) { tr[i + 1].p.copy(tr[i].p).addScaledVector(T[i], -len[i]); most = Math.max(most, tr[i + 1].p.distanceToSquared(O[i + 1])); }
+    end.subVectors(tr[n].p, end); for (let i = n + 1; i < tr.length; i++) tr[i].p.add(end);
+    // nothing swings faster than `swing` m/s: a corner eased near the head turns all the body behind it, and the tail of a long body is far off
+    most = Math.sqrt(most); if (most > cap) { const f = cap / most; for (let i = 1; i < tr.length; i++) tr[i].p.lerpVectors(O[i], tr[i].p, f); }
   }
 
   // The head led along a curve (the idle figures, figures.js): where it is, the way it points, how fast it goes, and the side it carries.
@@ -332,22 +406,86 @@ export class OarfishRig {
     }
 
     if (world && world.bend) world.bend(targets, (k) => fishRadius(this.cum[k] / this.length)); // and where each joint wants to be, wave and all
-    // aim each bone at the next target from where the chain actually is
+    // aim each bone at the next target from where the chain actually is, turning no more than BEND.most from the bone before it (the neck from the
+    // head's own way): a sharper corner in the trail is spread over the joints behind it
     const prev = new THREE.Quaternion().copy(H), w = new THREE.Quaternion(), inv = new THREE.Quaternion();
-    const at = new THREE.Vector3().copy(this.pos), d = new THREE.Vector3(), nd = new THREE.Vector3(), lean = new THREE.Vector3();
+    const at = new THREE.Vector3().copy(this.pos), d = new THREE.Vector3(), nd = new THREE.Vector3(), lean = new THREE.Vector3(), was = _y.copy(this.forward).negate();
+    const cosMost = Math.cos(BEND.most), dirs = this._dirs, bend = this._bend, rise = this._rise;
     this.joints[0].copy(at);
     const bent = world && world.bend, one = this._one || (this._one = [{ p: new THREE.Vector3() }]);
+    const ra = this._a, wv = this._wv || (this._wv = new THREE.Vector3()), end = (this.trail.length - 1) * DS; let reach = 0;
+    const play = !this.led; // (the idle show's figures, figures.js, were polished against the chain as it was: led, it is as it was, tools/idle_motion.mjs)
     for (let k = 0; k < N; k++) {
       d.subVectors(targets[k + 1].p, at);
+      // a trail squeezed shorter than the body (water pushing the tail on toward the head) puts the next target nearer than a bone's length: the bone
+      // would reach past it and the next turn back, a zigzag. There the bone reaches along the trail as far as its own length instead
+      if (play && (reach > this.cum[k + 1] || d.lengthSq() < (0.8 * this.seg[k]) ** 2)) { // (and every bone behind one that did so reaches on from where it got to)
+        this._sample(this.cum[k + 1], ra); wv.subVectors(targets[k + 1].p, ra.p);
+        // (as far as where it would have begun to reach on, so there is no jump; and no further along than BEND.reach bones' length: a trail curled up
+        // tighter than that is not reached across, the bone goes to the farthest point of it it found)
+        let sx = Math.max(this.cum[k + 1], reach), best = -1, bestS = sx; const stop = Math.min(end, sx + BEND.reach * this.seg[k]);
+        for (; sx < stop; sx += DS / 4) { this._sample(sx, ra); d.subVectors(ra.p, at).add(wv); const l = d.lengthSq(); if (l > best) { best = l; bestS = sx; } if (l >= (0.8 * this.seg[k]) ** 2) break; }
+        if (sx >= stop) { this._sample(bestS, ra); d.subVectors(ra.p, at).add(wv); sx = bestS; }
+        reach = sx;
+      }
       if (d.lengthSq() < 1e-10) d.copy(this.forward).negate();
       d.normalize();
+      // up or down from the bone before no more than the tall ribbon takes (BEND.back): a step in the trail (a head lifted onto a stone) becomes a slope.
+      // Read as the mesh feels it, in the plane of the body's height: a rise tipped by a turn sideways counts for more (over the cosine of the turn)
+      const tall = Math.min(this._tall[k], this._tall[Math.max(0, k - 1)]), hw = Math.hypot(was.x, was.z), hd = Math.hypot(d.x, d.z);
+      const side = hw > 1e-6 && hd > 1e-6 ? Math.acos(clamp((was.x * d.x + was.z * d.z) / hw / hd, -1, 1)) : 0, cs = Math.cos(Math.min(side, 1.4));
+      const e0 = Math.asin(clamp(was.y, -1, 1)), e1 = Math.asin(clamp(d.y, -1, 1)), most = Math.atan(Math.tan(tall) * cs);
+      if (play && Math.abs(e1 - e0) > most && hw > 0.05 && hd > 0.05) { const e = e0 + clamp(e1 - e0, -most, most); d.set((d.x / hd) * Math.cos(e), Math.sin(e), (d.z / hd) * Math.cos(e)); }
+      const c = d.dot(was);
+      if (play && c < cosMost) { // turned too far: brought back onto the cone of BEND.most round the bone before
+        _sd.copy(d).addScaledVector(was, -c);
+        // (a trail folded straight back says nothing of which side to turn to: there the bone keeps to the side it was on last frame, or it flips)
+        const l = _sd.length(); if (l < 0.25) { _x.copy(dirs[k]).addScaledVector(was, -dirs[k].dot(was)); if (_x.lengthSq() > 1e-8) _sd.addScaledVector(_x.normalize(), 0.25 - l); }
+        if (_sd.lengthSq() < 1e-10) _sd.crossVectors(UP, was); if (_sd.lengthSq() < 1e-10) _sd.set(1, 0, 0);
+        _sd.normalize(); d.copy(was).multiplyScalar(cosMost).addScaledVector(_sd, Math.sin(BEND.most));
+      }
       if (bent) { const r = fishRadius(this.cum[k + 1] / this.length); one[0].p.copy(at).addScaledVector(d, this.seg[k]); world.bend(one, () => r); d.subVectors(one[0].p, at); if (d.lengthSq() < 1e-10) d.copy(this.forward).negate(); d.normalize(); } // a joint that would land in something solid is turned out of it, and the bone aimed there
-      const lw = (targets[k].w + targets[k + 1].w) / 2; if (lw > 0) lean.copy(targets[k].s).multiplyScalar(targets[k].w).addScaledVector(targets[k + 1].s, targets[k + 1].w); // (each side by its weight: a point that carries none says nothing, and two opposite sides added evenly came to nothing, and the bone flipped)
-      frame(nd.copy(d).negate(), (targets[k].roll + targets[k + 1].roll) / 2, w, lw > 0 ? lean : null, lw);
-      this.spine[k].quaternion.copy(inv.copy(prev).invert()).multiply(w);
-      if (k === 0) this._w0.copy(w);
+      bend[k] = Math.acos(clamp(d.dot(was), -1, 1)); rise[k] = Math.atan(Math.abs(Math.tan(Math.asin(clamp(d.y, -1, 1)) - e0)) / cs);
+      dirs[k].copy(d); was.copy(d);
       at.addScaledVector(d, this.seg[k]);
       this.joints[k + 1].copy(at);
+    }
+    bend[N] = 0; rise[N] = 0;
+    // then each bone's frame: upright, leaning into the turn as the trail says, but no further than its bend lets the tall ribbon take; and no bone
+    // rolled more than BEND.roll against its neighbour by that (only ever eased toward upright), or the waist between them narrows
+    const rolls = this._roll;
+    for (let k = 0; k < N; k++) {
+      const turn = Math.max(bend[k], bend[k + 1]), left = Math.max(0, this._tall[k] - Math.max(rise[k], rise[k + 1])); // (what the rise has not used)
+      let roll = (targets[k].roll + targets[k + 1].roll) / 2;
+      // (a turn of `turn` leaning `roll` is a bend of atan(tan(turn) sin(roll)) across the height, as the mesh feels it)
+      if (play && turn > 1e-3 && Math.atan(Math.tan(Math.min(turn, 1.5)) * Math.abs(Math.sin(roll))) > left) { const most = Math.asin(Math.min(1, Math.tan(left) / Math.tan(Math.min(turn, 1.5)))); roll = clamp(roll, -most, most); }
+      rolls[k] = roll;
+    }
+    if (play) for (let pass = 0; pass < 2; pass++) for (let i = 1; i < N; i++) { // forward, then back
+      const k = pass ? N - 1 - i : i, j = pass ? k + 1 : k - 1, r = clamp(rolls[k], rolls[j] - BEND.roll, rolls[j] + BEND.roll);
+      if (Math.abs(r) < Math.abs(rolls[k])) rolls[k] = r;
+    }
+    // Each bone's side is carried on from the bone before it, turned no more than the bone turned (parallel transport: no twist about itself between
+    // two bones), and drawn back toward upright by BEND.upright at each bone that is not steep; a level body is upright, as it always was, and a bone
+    // pointing steeply up or down, which has no steady 'upright', is not twisted about by it
+    const px = this._px || (this._px = new THREE.Vector3()), ux = this._ux || (this._ux = new THREE.Vector3());
+    px.crossVectors(UP, this.forward); if (px.lengthSq() < 1e-8) px.set(1, 0, 0); px.normalize();
+    for (let k = 0; k < N; k++) {
+      const lw = (targets[k].w + targets[k + 1].w) / 2; if (lw > 0) lean.copy(targets[k].s).multiplyScalar(targets[k].w).addScaledVector(targets[k + 1].s, targets[k + 1].w); // (each side by its weight: a point that carries none says nothing, and two opposite sides added evenly came to nothing, and the bone flipped)
+      nd.copy(dirs[k]).negate();
+      if (!play) frame(nd, rolls[k], w, lw > 0 ? lean : null, lw);
+      else if (!(lw > 0)) {
+        const steep = clamp((Math.abs(nd.y) - BEND.steep[0]) / (BEND.steep[1] - BEND.steep[0]), 0, 1);
+        ux.crossVectors(UP, nd); const up = ux.lengthSq();
+        px.addScaledVector(nd, -px.dot(nd)); if (px.lengthSq() > 1e-10) px.normalize(); else px.copy(ux);
+        if (up > 1e-8) ux.normalize(); else ux.copy(px);
+        const pull = BEND.upright * (1 - steep * steep * (3 - 2 * steep)); // (carried, and drawn back toward upright a little at each bone that is not steep)
+        if (up > 1e-8 && pull > 0) { ux.multiplyScalar(pull).addScaledVector(px, 1 - pull); if (ux.lengthSq() < 1e-8) ux.copy(px); ux.normalize(); } else ux.copy(px);
+        px.copy(ux);
+        frame(nd, rolls[k], w, ux, 1);
+      } else { frame(nd, rolls[k], w, lean, lw); px.set(1, 0, 0).applyQuaternion(w); }
+      this.spine[k].quaternion.copy(inv.copy(prev).invert()).multiply(w);
+      if (k === 0) this._w0.copy(w);
       prev.copy(w);
     }
 
