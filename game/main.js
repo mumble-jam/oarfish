@@ -56,6 +56,7 @@ import { buildName } from './build.js';
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
 import { BED, readBed, bedButton } from './bed.js';
+import { slabLook } from './slablook.js';
 import { createTouch, TOUCH } from './touch.js';
 const WLIGHT_FISH = WLIGHT.near.fish;
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
@@ -3119,6 +3120,10 @@ export async function start(saved = {}) {
   const wlBench = waterLightButton(document, wlight, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(wlBench.button); // water light (waterlight.js): its switch with the others, its dials under it
   $('dev-seal').parentElement.append(contactButton(document, () => world, store, () => stir(), (t) => showDev(t)).button); // contact shadows (contact.js), beside it
   $('dev-seal').parentElement.append(bedButton(document, store, (t) => showDev(t)).button); // the bed's shape (bed.js): dunes or flat, from the next band laid
+  { // the discs laid on the Mason's stone (slablook.js; the owner, 1 Dec: they looked like coins to pick up): mosaic, ghost, engraved, or as before. Live, kept in the browser
+    const sb = document.createElement('button'); sb.type = 'button'; sb.id = 'dev-slab'; const sbText = () => `Slab discs: ${slabLook.name()}`; sb.textContent = sbText(); $('dev-seal').parentElement.append(sb);
+    sb.addEventListener('click', () => { slabLook.next(); sb.textContent = sbText(); stir();
+      showDev({ mosaic: 'The discs on the Mason’s stone are inlaid flush in the stone, stone-toned with a thin rim of their metal.', ghost: 'The discs on the Mason’s stone are pale ghosts hovering over it, slowly fading in and out.', engraved: 'The discs on the Mason’s stone are outlines cut into it, their kind told by small cut dots.', before: 'The discs on the Mason’s stone are real coins, as before.' }[slabLook.look]); }); }
   const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
   wlBench.dials();
   // (small4) a dial on the Workbench, made as the water light's are (a `.dial` beside its row's buttons, the leaf's own look): its words set as text
@@ -3142,7 +3147,7 @@ export async function start(saved = {}) {
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
-        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? 'dunes' : 'flat', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), straight: feel.straight ? 'on' : 'off', tut: tut.on && world?.nursery ? tut.step : null }),
+        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? 'dunes' : 'flat', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), straight: feel.straight ? 'on' : 'off', slab: slabLook.look, tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
       looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0, rd: REACH.k }), // (rd: the render distance test, since small4) // (ct: contact shadows, since 4 Dec)

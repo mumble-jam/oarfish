@@ -510,7 +510,7 @@ export function createBoard(parent, at, r, mat, keep = null) {
   const st = { price: 0, have: 0, blink: 0, can: false, shown: true };
   const _mm = new THREE.Matrix4(), _pp = new THREE.Vector3(), _qq = new THREE.Quaternion(), _ss = new THREE.Vector3();
   function set(price, have, kinds = null) {
-    price = Math.min(price, slots.length); st.price = price; st.have = have; st.can = have >= price && price > 0;
+    price = Math.min(price, slots.length); st.price = price; st.have = have; st.kinds = kinds; st.can = have >= price && price > 0;
     let nr = 0, nd = 0;
     for (let i = 0; i < price; i++) { const [x, z, a] = slots[i];
       if (i < have) { _qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a); _pp.set(x, at.y + 0.012, z); _ss.setScalar(B.size); _mm.compose(_pp, _qq, _ss); discs.setMatrixAt(nd, _mm); paint(discs, nd, kinds ? kinds[i % kinds.length] : 'copper', i * 0.13, i * 0.37, 0); nd++; }
@@ -518,7 +518,8 @@ export function createBoard(parent, at, r, mat, keep = null) {
     rings.count = nr; discs.count = nd; rings.instanceMatrix.needsUpdate = true; dirty(discs);
   }
   return {
-    get state() { return st; }, slots: slots.length, slotAt: (i) => slots[i % slots.length], set,
+    get state() { return st; }, slots: slots.length, size: B.size, rings, discs, // (rings, discs: the two draws, for the Mason's stone's own looks, slablook.js)
+    slotAt: (i) => slots[i % slots.length], set,
     refuse() { st.blink = B.blink; },
     show(on) { st.shown = on; rings.visible = discs.visible = on; },
     update(dt, t) {
