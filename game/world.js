@@ -19,6 +19,8 @@ import { drain } from './steps.js';
 import { RIFTLOOK, riftLook } from './riftlooks.js';
 import { CONTACT, kitOf, aoSteps, boxSource, solidSource, skirt } from './contact.js';
 import { BED, planSteps, gridSteps, gridAt, fadeAfter } from './bed.js';
+import { createLayout, useQuat } from './layout.js';
+useQuat((a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a)); // (layout.js turns what the file turns)
 
 export const BASE = 144; // a band is this far across unless it says otherwise. What a band counts (rocks, kelp, the wave counts of its bed) is counted for a square of this size
 const CELL = 3, GRID = 46;
@@ -577,7 +579,7 @@ export function aheadOf(opts) { return settleAhead(opts, buildBandSteps); }
 function buildBand(scene, opts) { return drain(buildBandSteps(scene, opts)); }
 // (the band's builder is a run of steps, so that ride.js can build the 2nd band a few milliseconds at a time while the fish is still in the 1st:
 // steps.js. Each `yield` below only ends a slice there; run through at once (`drain`) it is the builder it always was)
-function* buildBandSteps(scene, { seed = 1, floor = 0, calm = false, nursery = false, nest = null, landmarks = true, ancestor = 0, bake = true } = {}) { // (bake: false, the contact shadows are not worked out even with the switch on: ride.js's judging runs, never drawn) // (landmarks: false lays the band without its landmark, for the tools that measure what it costs)
+function* buildBandSteps(scene, { seed = 1, floor = 0, calm = false, nursery = false, nest = null, landmarks = true, ancestor = 0, bake = true, layout: band = null } = {}) { // (layout: the band's record in the frozen file, world/frozen.js, in the band's own metres: layout.js) // (bake: false, the contact shadows are not worked out even with the switch on: ride.js's judging runs, never drawn) // (landmarks: false lays the band without its landmark, for the tools that measure what it costs)
   const F = FLOORS[floor], G = geometries();
   const last = floor === FLOORS.length - 1;
   // How far across this world is, and what follows from it: how many cells of bed come round, the start at its middle, the shortest way round.
@@ -874,6 +876,9 @@ float seaLight(vec2 p, float t) {
   const growOn = (x, y, z, chance = 0.4) => { if (drand() > chance) return; if (floor <= 1) grownFingers.push({ x: x + dr(-0.3, 0.3), y: y - 0.04, z: z + dr(-0.3, 0.3), q: qY(drand() * 6.28, dr(-0.2, 0.2), dr(-0.2, 0.2)), s: S(dr(0.3, 0.6)) }); else grownBulbs.push({ x: x + dr(-0.35, 0.35), y: y - 0.03, z: z + dr(-0.35, 0.35), q: qY(drand() * 6.28, dr(-0.4, 0.4), dr(-0.4, 0.4)), s: S(0.8, dr(0.3, 0.7), 0.8) }); };
   const spots = { hooks: [], biters: [], anglers: [], pens: new Map() };
   const sites = [[goal.x, goal.z, 14]];
+  // (freeze) every thing that matters to the layout is opened and closed round its making; on a frozen band it is put where the file says (layout.js)
+  const L = createLayout({ floor, size: T, band, drawnY: (x, z) => drawnY(x, z) }), r2 = (v) => Math.round(v * 100) / 100;
+  const lateNursery = !!band && nursery && floor === 0; // (a frozen first band: the nursery is laid over the band as it is, not before its ruins: see layNursery)
   if (hall) {
     sites.push([hall.x, hall.z, (hall.R + 4) / 0.75]); // nothing grows or stands in the hall, or against its wall
     for (let i = 0; i < 4; i++) { const a = hall.phi + 1.1 + i * 1.3; spots.biters.push([hall.x + Math.sin(a) * (hall.R - 2.6), hall.z + Math.cos(a) * (hall.R - 2.6)]); } // biters live on the Sum as cleaner fish do on a whale
@@ -904,7 +909,9 @@ float seaLight(vec2 p, float t) {
   const capCoral = (g) => { if (g.gone) return null; if (!g.cap || floor !== 0) return g; // (the first band only: the others stay as they were)
     const k = g.capK, a = k * 2.39996 + 0.7; if (k % 3 === 1) return null;
     const r = k % 3 === 0 ? 0.6 : 0.45; return { ...g, x: g.cx + Math.sin(a) * r, z: g.cz + Math.cos(a) * r, q: qY(a, k % 3 === 0 ? 0.5 : 0.08, 0), table: k % 3 === 2 }; };
-  function column(x, z, h, { capital = true, yaw = rand() * 3, collide = true, sawn = false } = {}) {
+  function column(x, z, h, o = {}) { const yaw = o.yaw ?? rand() * 3; // (freeze: one thing; its yaw drawn here, where the builder below drew it)
+    L.begin('column', { x, z, yaw }, { fields: { h: r2(h), ...(o.capital === false ? { capital: false } : {}), ...(o.sawn ? { sawn: true } : {}) } }); const top = column0(x, z, h, { ...o, yaw }); L.end(); return top; }
+  function column0(x, z, h, { capital = true, yaw = rand() * 3, collide = true, sawn = false } = {}) {
     const leave = keeperReach(x, z, 0.8) && riftIn(x, z) < 0 ? leaveOut() : null; // (review polish) on the Keeper's ground: made, then dropped (not the tall pillars on the ledge that mark the rift)
     const y = drawnY(x, z) - 0.25, tone = pick(stoneTones), tx = rr(-0.02, 0.02), tz = rr(-0.02, 0.02), top = y + 0.5 + h;
     if (!leave) discSpots.push({ k: 'column', x, z, y: y + 0.25, top: capital ? top + 0.385 : null }); // (the capital's slab is laid from top + 0.2, 0.18 thick)
@@ -935,7 +942,8 @@ float seaLight(vec2 p, float t) {
       for (const [l, n] of [[grownFingers, grown[0]], [grownBulbs, grown[1]]]) for (let i = n; i < l.length; i++) l[i].gone = true; }; // (what grew on it is tinted later, one draw each: kept in the list so that the draws are)
   }
   // a shaft that came down: its drums lie where they rolled, the last of them a little apart
-  function fallen(x, z, len, yaw) {
+  function fallen(x, z, len, yaw) { L.begin('fallen', { x, z, yaw }, { fields: { len: r2(len) } }); fallen0(x, z, len, yaw); L.end(); }
+  function fallen0(x, z, len, yaw) {
     const y = drawnY(x, z) + 0.3, tip = Math.PI / 2 + rr(-0.06, 0.06), tone = pick(stoneTones);
     const n = Math.max(2, Math.round(len / 1.3)), each = len / n;
     for (let i = 0; i < n; i++) {
@@ -959,7 +967,8 @@ float seaLight(vec2 p, float t) {
     chimeSets.push({ x: mx, z: mz, y, q: qY(yaw), bars, wx: NaN, wz: NaN, awake: 0 });
     if (line) blocks.push({ x: mx, y: y - 0.025, z: mz, q: qY(yaw), s: S(0.05, 0.05, full - 0.9), color: '#4a4036' });
   }
-  function lintel(ax, az, bx, bz, top, thick = 0.6, hung = true) {
+  function lintel(ax, az, bx, bz, top, thick = 0.6, hung = true) { L.begin('lintel', { x: (ax + bx) / 2, z: (az + bz) / 2, yaw: Math.atan2(bx - ax, bz - az) }, { fields: { len: r2(Math.hypot(bx - ax, bz - az)), top: r2(top) } }); lintel0(ax, az, bx, bz, top, thick, hung); L.end(); }
+  function lintel0(ax, az, bx, bz, top, thick = 0.6, hung = true) {
     const yaw = Math.atan2(bx - ax, bz - az), len = Math.hypot(bx - ax, bz - az) + 1.5, tone = pick(stoneTones);
     const ux = Math.sin(yaw), uz = Math.cos(yaw), mx = (ax + bx) / 2, mz = (az + bz) / 2, cutAt = dr(0.38, 0.62), sag = drand() < 0.3 ? dr(0.04, 0.09) : 0;
     const leave = keeperReach(ax, az, 0.8) || keeperReach(bx, bz, 0.8) ? leaveOut() : null; // (review polish) a lintel over a column left off the Keeper's ground goes with it
@@ -980,14 +989,19 @@ float seaLight(vec2 p, float t) {
     for (let k = 0; k < count && pairs > 1; k++) { const c = (first + Math.round((k * pairs) / count)) % pairs, a = cols[c], b = cols[(c + 1) % cols.length]; hang(a[0], a[1], b[0], b[1], Math.min(a[2], b[2]) - 0.14, true); }
   }
   // --- the pieces the story is told with
-  const post = (x, z, h, r = 0.5) => { const y = drawnY(x, z) - 0.2; bases.push({ x, y: y + 0.18, z, q: qY(0), s: S(r * 2.3, r * 2.2, r * 2.3), color: dpick(stoneTones) }); drums.push({ x, y, z, q: qY(rand() * 3), s: S(r * 2, h, r * 2), color: pick(stoneTones) }); colliders.push({ x, z, r: r + 0.25, top: y + h + 0.2 }); return y + h; };
+  const post = (x, z, h, r = 0.5) => { L.begin('post', { x, z }, { fields: { h: r2(h), r: r2(r) } }); const t = post0(x, z, h, r); L.end(); return t; };
+  const post0 = (x, z, h, r = 0.5) => { const y = drawnY(x, z) - 0.2; bases.push({ x, y: y + 0.18, z, q: qY(0), s: S(r * 2.3, r * 2.2, r * 2.3), color: dpick(stoneTones) }); drums.push({ x, y, z, q: qY(rand() * 3), s: S(r * 2, h, r * 2), color: pick(stoneTones) }); colliders.push({ x, z, r: r + 0.25, top: y + h + 0.2 }); return y + h; };
   const slab = (x, z, r, color = district, lift = 0.02) => drums.push({ x, y: drawnY(x, z) + lift, z, q: qY(0), s: S(r * 2, 0.07, r * 2), color });
   const coinStack = (x, y, z, n) => { for (let i = 0; i < n; i++) coins.push({ x: x + rr(-0.03, 0.03), y: y + i * 0.1, z: z + rr(-0.03, 0.03), q: qY(rand() * 6), s: S(1), color: i % 3 ? '#e9dfc0' : district }); };
   yield;
+  for (const l of [drums, blocks, coins, hoops, coils, shafts, shaftEnds, stumps, bases, echini, flags, rubbles, shards, jars, jarsBroken]) L.register(l, 'item');
+  L.register(grownFingers, 'grown'); L.register(grownBulbs, 'grown'); L.register(colliders, 'solid'); L.register(sites, 'site'); L.register(discSpots, 'disc'); L.register(chimeSets, 'chime');
+  L.register(spots.biters, 'spot'); L.register(spots.anglers, 'spot'); L.register(spots.hooks, 'spot');
   const coinHeap = (cx, cz, r, n) => { discSpots.push({ k: 'heap', x: cx, z: cz, r }); for (let i = 0; i < n; i++) { const a = rand() * 6.28, d = Math.sqrt(rand()) * r, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d; coins.push({ x, y: drawnY(x, z, 0.12) + 0.06 + rand() * 0.2, z, q: qY(rand() * 6, rr(-0.6, 0.6), rr(-0.6, 0.6)), s: S(rr(0.8, 1.2)), color: rand() < 0.3 ? district : '#e9dfc0' }); } };
   const hoop = (x, z, s = 1, flat = 0) => hoops.push({ x, y: drawnY(x, z) + flat, z, q: flat ? qY(rand() * 6, Math.PI / 2) : qY(rand() * 6), s: S(s), color: flat ? pick(stoneTones) : district });
   // A hero's monument: a ring of columns, one for each segment of the hero's body, round a carved coil.
-  function heroRing(cx, cz, n, { sawn = false, gap = 0, carved = true } = {}) {
+  function heroRing(cx, cz, n, o = {}) { L.begin('hero-ring', { x: cx, z: cz }, { fields: { n, ...(o.sawn ? { sawn: true } : {}), ...(o.gap ? { gap: o.gap } : {}), ...(o.carved === false ? { carved: false } : {}) } }); const R = heroRing0(cx, cz, n, o); L.end({ R: r2(R) }); return R; }
+  function heroRing0(cx, cz, n, { sawn = false, gap = 0, carved = true } = {}) {
     const R = Math.max(3.4, n * 0.5); // wide enough to swim between the columns
     sites.push([cx, cz, R + 3]);
     const stood = [];
@@ -1003,11 +1017,13 @@ float seaLight(vec2 p, float t) {
     return R;
   }
   // a low ring of kerb stones where a swarm was kept
-  function pen(cx, cz, r) { for (let i = 0; i < 12; i++) { if (i === 0) continue; const a = (i / 12) * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; blocks.push({ x, y: drawnY(x, z) - 0.15, z, q: qY(a), s: S(0.9, 0.5, 0.4), color: pick(stoneTones) }); }
+  function pen(cx, cz, r) { L.begin('pen', { x: cx, z: cz }, { fields: { r: r2(r) } }); pen0(cx, cz, r); L.end(); }
+  function pen0(cx, cz, r) { for (let i = 0; i < 12; i++) { if (i === 0) continue; const a = (i / 12) * Math.PI * 2, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r; blocks.push({ x, y: drawnY(x, z) - 0.15, z, q: qY(a), s: S(0.9, 0.5, 0.4), color: pick(stoneTones) }); }
     for (const a of [-0.3, 0.3]) { const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r, y = drawnY(x, z) - 0.15; drums.push({ x, y, z, q: qY(0), s: S(0.34, 1.05, 0.34), color: dpick(stoneTones) }); blocks.push({ x, y: y + 1.05, z, q: qY(a), s: S(0.46, 0.1, 0.46), color: district }); }
     flagAt(cx, cz + r + 0.9, 1.1, 0); flagAt(cx + dr(-0.3, 0.3), cz + r + 2.0, 0.9); }
   // a round house wall with a doorway, and the small hoops the young swam through beside it
-  function house(cx, cz, kids) {
+  function house(cx, cz, kids) { L.begin('house', { x: cx, z: cz }, { fields: { kids } }); house0(cx, cz, kids); L.end(); }
+  function house0(cx, cz, kids) {
     for (let i = 1; i < 9; i++) { const a = (i / 9) * Math.PI * 2, x = cx + Math.sin(a) * 2.2, z = cz + Math.cos(a) * 2.2; blocks.push({ x, y: drawnY(x, z) - 0.2, z, q: qY(a), s: S(1.3, 1.0, 0.45), color: pick(stoneTones) }); }
     for (let i = 3; i < 7; i++) if (drand() < 0.7) { const a = ((i + 0.5) / 9) * Math.PI * 2, x = cx + Math.sin(a) * 2.2, z = cz + Math.cos(a) * 2.2; blocks.push({ x, y: drawnY(x, z) + 0.8, z, q: qY(a + dr(-0.05, 0.05)), s: S(dr(0.9, 1.25), dr(0.5, 0.8), 0.42), color: stoneLike(dpick(stoneTones)) }); }
     { let t = 0; for (const a of [-0.36, 0.36]) { const x = cx + Math.sin(a) * 2.25, z = cz + Math.cos(a) * 2.25, y = drawnY(x, z) - 0.2; drums.push({ x, y, z, q: qY(0), s: S(0.3, 1.6, 0.3), color: dpick(stoneTones) }); t = Math.max(t, y + 1.6); }
@@ -1018,7 +1034,8 @@ float seaLight(vec2 p, float t) {
     for (let i = 0; i < kids; i++) hoop(cx + rr(2.8, 4.2) * (i % 2 ? 1 : -1), cz + rr(-2, 2), rr(0.75, 1));
   }
   // a narrow stall: two short posts and a low lintel, where a citizen held still to be shorn
-  function stall(x, z, yaw) {
+  function stall(x, z, yaw) { L.begin('stall', { x, z, yaw }); stall0(x, z, yaw); L.end(); }
+  function stall0(x, z, yaw) {
     const nx = Math.cos(yaw) * 0.75, nz = -Math.sin(yaw) * 0.75;
     const t = Math.max(post(x - nx, z - nz, 1.9, 0.3), post(x + nx, z + nz, 1.9, 0.3));
     blocks.push({ x, y: t, z, q: qY(yaw + Math.PI / 2), s: S(0.6, 0.3, 2.3), color: district });
@@ -1026,7 +1043,8 @@ float seaLight(vec2 p, float t) {
     spots.biters.push([x + Math.sin(yaw) * 1.6, z + Math.cos(yaw) * 1.6]);
   }
   // a stone table with the day's takings on it
-  function table(x, z, size, stack, role = 'stall') { const y = drawnY(x, z) - 0.1, c0 = pick(stoneTones), yaw = rand(), c1 = pick(stoneTones); // (drawn in the order they always were)
+  function table(x, z, size, stack, role = 'stall') { L.begin('table', { x, z }, { fields: { size: r2(size), stack, ...(role !== 'stall' ? { role } : {}) } }); table0(x, z, size, stack, role); L.end(); }
+  function table0(x, z, size, stack, role = 'stall') { const y = drawnY(x, z) - 0.1, c0 = pick(stoneTones), yaw = rand(), c1 = pick(stoneTones); // (drawn in the order they always were)
     colliders.push({ x, z, r: size, top: y + 1 });
     if (role === 'stall') { drums.push({ x, y, z, q: qY(0), s: S(0.5, 0.75, 0.5), color: c0 }, { x, y: y + 0.75, z, q: qY(yaw), s: S(size * 2, 0.16, size * 2), color: c1 }); discSpots.push({ k: 'table', x, z, y: y + 0.915, r: size }); /* (the slab is laid from y + 0.75, 0.16 thick) */ coinStack(x, y + 0.96, z, stack); }
     else { // what is left of a market table nobody keeps (the sand flat's, SANDTABLE; George, 28 Nov: four alike, and only one of them trades, confused). The same
@@ -1082,35 +1100,36 @@ float seaLight(vec2 p, float t) {
     heroRing(SPAWN.x + 8, SPAWN.z - 14, 12); // a minor hero, barely longer than the player starts
     heroRing(teaseAt[0], teaseAt[1], 26); // the greatest, with the great swarm still circling inside
     { const [x, z] = polar(goalAngle + 2.6, 34); heroRing(x, z, 20); }
-    { const [fx, fz] = polar(goalAngle - 1.1, 22); sites.push([fx, fz, 11]); // a kelp field, planted in rows
-      spots.kelpRows = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 8; c++) spots.kelpRows.push([fx + (c - 3.5) * 2.1, fz + (r - 2) * 2.6]); }
-    for (let i = 0; i < 4; i++) { const [x, z] = polar(goalAngle - 1.9 - i * 0.28, 15 + (i % 2) * 6); sites.push([x, z, 5]); house(x, z, 2); }
+    { const [fx, fz] = polar(goalAngle - 1.1, 22); L.begin('kelp-field', { x: fx, z: fz }, { fixed: true }); sites.push([fx, fz, 11]); // a kelp field, planted in rows
+      spots.kelpRows = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 8; c++) spots.kelpRows.push([fx + (c - 3.5) * 2.1, fz + (r - 2) * 2.6]); L.end({ rows: 5, cols: 8 }); }
+    for (let i = 0; i < 4; i++) { const [x, z] = polar(goalAngle - 1.9 - i * 0.28, 15 + (i % 2) * 6); L.begin('house', { x, z }, { fields: { kids: 2 } }); sites.push([x, z, 5]); house0(x, z, 2); L.end(); }
     for (let i = 0; i < 5; i++) fallen(...polar(rand() * 6.28, rr(18, 60)), rr(3, 5), rand() * 6.28);
   } else if (floor === 1) { // The Market: payment was the tail, and the lines from above collected it
     for (let d = 10, i = 0; d < goalDist - 13; d += 7.5, i++) { // the arcade road from well to well
       const [ax, az] = along(d, -3.4), [bx, bz] = along(d, 3.4);
-      sites.push([...along(d), 6]);
+      L.begin('arcade', { x: along(d)[0], z: along(d)[1], yaw: goalAngle }); sites.push([...along(d), 6]);
       lintel(ax, az, bx, bz, Math.max(column(ax, az, 4.4, { yaw: goalAngle }), column(bx, bz, 4.4, { yaw: goalAngle })), 0.6, i % 2 === 0);
       const [tx, tz] = along(d + 3.7, i % 2 ? 5.2 : -5.2);
       yield;
       table(tx, tz, 1.15 - i * 0.12, 2 + i * 2); // further along the road the tables shrink and the coin stacks grow
+      L.end();
     }
     yield;
     paveRoad(...along(8), ...along(goalDist - 12), 1.25, 1.2); // the road itself, worn through in places
-    { const [px, pz] = polar(goalAngle - 0.75, 22); sites.push([px, pz, 9]); // the measuring posts, shortest to tallest
+    { const [px, pz] = polar(goalAngle - 0.75, 22); L.begin('measuring-posts', { x: px, z: pz, yaw: goalAngle }); sites.push([px, pz, 9]); // the measuring posts, shortest to tallest
       for (let i = 0; i < 9; i++) { const x = px + (i - 4) * 1.5 * Math.cos(goalAngle), z = pz - (i - 4) * 1.5 * Math.sin(goalAngle), t = post(x, z, 0.6 + i * 0.5, 0.24);
         for (let k = 0.5; k < 0.5 + i * 0.5; k += 0.5) bases.push({ x, y: t - k, z, q: qY(0), s: S(0.47, 0.3, 0.47), color: k % 1 ? dpick(stoneTones) : district }); // a notch at every half length
-        flagAt(x, z + 0.9, 0.9); } }
-    { const [cx, cz] = polar(goalAngle + 0.95, 30); sites.push([cx, cz, 10]); slab(cx, cz, 6.6, pick(stoneTones), 0.0); // the paying floor, a marked circle under each line
-      for (let i = 0; i < 7; i++) { const a = (i / 6) * Math.PI * 2, x = i === 6 ? cx : cx + Math.sin(a) * 4.4, z = i === 6 ? cz : cz + Math.cos(a) * 4.4; slab(x, z, 1.1, district, 0.06); spots.hooks.push([x, z]); } }
-    for (let i = 0; i < 4; i++) { const [x, z] = along(14 + i * 9, i % 2 ? -9 : 9); sites.push([x, z, 3]); stall(x, z, goalAngle + (i % 2 ? Math.PI / 2 : -Math.PI / 2)); }
+        flagAt(x, z + 0.9, 0.9); } L.end(); }
+    { const [cx, cz] = polar(goalAngle + 0.95, 30); L.begin('paying-floor', { x: cx, z: cz }); sites.push([cx, cz, 10]); slab(cx, cz, 6.6, pick(stoneTones), 0.0); // the paying floor, a marked circle under each line
+      for (let i = 0; i < 7; i++) { const a = (i / 6) * Math.PI * 2, x = i === 6 ? cx : cx + Math.sin(a) * 4.4, z = i === 6 ? cz : cz + Math.cos(a) * 4.4; slab(x, z, 1.1, district, 0.06); spots.hooks.push([x, z]); } L.end(); }
+    for (let i = 0; i < 4; i++) { const [x, z] = along(14 + i * 9, i % 2 ? -9 : 9), yw = goalAngle + (i % 2 ? Math.PI / 2 : -Math.PI / 2); L.begin('stall', { x, z, yaw: yw }); sites.push([x, z, 3]); stall0(x, z, yw); L.end(); }
     yield;
     { const [x, z] = polar(goalAngle + 2.4, 36); heroRing(x, z, 18); }
   } else if (floor === 2) { // The Lamp Streets: the light failed, faith turned downward
     yield;
     for (let d = 9, i = 0; d < goalDist - 12; d += 8, i++) for (const side of [-4.2, 4.2]) { // an avenue of lamp plinths, some still occupied
       const [x, z] = along(d, side), y = drawnY(x, z) - 0.2;
-      sites.push([x, z, 2.5]);
+      L.begin('plinth', { x, z, yaw: goalAngle }); sites.push([x, z, 2.5]);
       blocks.push({ x, y, z, q: qY(goalAngle), s: S(1.3, 1.5, 1.3), color: pick(stoneTones) }, { x, y: y + 1.5, z, q: qY(goalAngle), s: S(1.6, 0.2, 1.6), color: district });
       colliders.push({ x, z, r: 1, top: y + 1.9 });
       const taken = (i + (side > 0 ? 1 : 0)) % 3 === 0; // the lamp housing: four posts and a roof, or what an angler has left of it
@@ -1119,33 +1138,36 @@ float seaLight(vec2 p, float t) {
       else shardsAt(x, z, 1.8, 4, dpick(stoneTones));
       flagAt(x + Math.cos(goalAngle) * (side > 0 ? -1.3 : 1.3), z - Math.sin(goalAngle) * (side > 0 ? -1.3 : 1.3), 1.2);
       if (taken) spots.anglers.push([x, z, y + 2.9]);
+      L.end({ taken });
     }
     { const [cx, cz] = polar(goalAngle + 1.25, 30); // the temple: rings within rings round a pillar wrapped in a coil
-      sites.push([cx, cz, 12]);
+      L.begin('lamp-temple', { x: cx, z: cz }); sites.push([cx, cz, 12]);
       for (const [n, R, h] of [[14, 9.5, 4.2], [9, 6, 3.2], [5, 3, 2.3]]) { const stood = []; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + R, x = cx + Math.sin(a) * R, z = cz + Math.cos(a) * R; stood.push([x, z, column(x, z, h, { yaw: a })]); } if (n === 14) strung(stood, true, 3); }
       const top = post(cx, cz, 5.5, 0.45);
       for (let i = 0; i < 6; i++) coils.push({ x: cx, y: top - 5.2 + i * 0.9, z: cz, q: qY(i * 1.1), s: S(1.05), color: district });
-      coinHeap(cx, cz, 2.6, 26); paveRing(cx, cz, 4.5, 1.2); paveRing(cx, cz, 7.7, 1.3); for (let i = 0; i < 4; i++) { const a = drand() * 6.28; jarAt(cx + Math.sin(a) * 1.6, cz + Math.cos(a) * 1.6); } }
+      coinHeap(cx, cz, 2.6, 26); paveRing(cx, cz, 4.5, 1.2); paveRing(cx, cz, 7.7, 1.3); for (let i = 0; i < 4; i++) { const a = drand() * 6.28; jarAt(cx + Math.sin(a) * 1.6, cz + Math.cos(a) * 1.6); } L.end(); }
     coinHeap(goal.x, goal.z, 9, 70); // tails given to the well
-    spots.glowRows = []; { const [gx2, gz2] = polar(goalAngle - 1.0, 20); sites.push([gx2, gz2, 9]); for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) spots.glowRows.push([gx2 + (c - 4) * 1.6, gz2 + (r - 1) * 2.2]); }
+    spots.glowRows = []; { const [gx2, gz2] = polar(goalAngle - 1.0, 20); L.begin('glow-rows', { x: gx2, z: gz2 }, { fixed: true }); sites.push([gx2, gz2, 9]); for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) spots.glowRows.push([gx2 + (c - 4) * 1.6, gz2 + (r - 1) * 2.2]); L.end({ rows: 3, cols: 9 }); }
     { const [x, z] = polar(goalAngle + 2.7, 34); heroRing(x, z, 14, { gap: 2 }); } // a broken ring: the unfinished, the dead
   } else if (floor === 3) { // The Narrowing: length taxed, then capped, then gone
     { const [x, z] = polar(goalAngle + 0.9, 28); heroRing(x, z, 20, { sawn: true }); } // monuments sawn down to equal stumps
     { const [x, z] = polar(goalAngle - 1.0, 30); heroRing(x, z, 16, { sawn: true, gap: 3 }); }
-    for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const [x, z] = along(16 + i * 3.2, r ? 6 : -6); sites.push([x, z, 2]); stall(x, z, goalAngle + (r ? -Math.PI / 2 : Math.PI / 2)); } // halls of stalls
-    for (let i = 0; i < 9; i++) { const [x, z] = along(goalDist - 20, (i - 4) * 3.1); sites.push([x, z, 2]); stall(x, z, goalAngle); } // a wall of gates too small for a long body
-    for (let i = 0; i < 4; i++) { const [x, z] = polar(goalAngle + 2.2 + i * 0.5, rr(16, 30)); sites.push([x, z, 3]); for (let k = 0; k < 7; k++) hoops.push({ x: x + rr(-0.1, 0.1), y: drawnY(x, z) + 0.05 + k * 0.1, z: z + rr(-0.1, 0.1), q: qY(rand() * 6, Math.PI / 2), s: S(0.8), color: pick(stoneTones) }); } // hoops never used, stacked
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) { const [x, z] = along(16 + i * 3.2, r ? 6 : -6), yw = goalAngle + (r ? -Math.PI / 2 : Math.PI / 2); L.begin('stall', { x, z, yaw: yw }); sites.push([x, z, 2]); stall0(x, z, yw); L.end(); } // halls of stalls
+    for (let i = 0; i < 9; i++) { const [x, z] = along(goalDist - 20, (i - 4) * 3.1); L.begin('stall', { x, z, yaw: goalAngle }); sites.push([x, z, 2]); stall0(x, z, goalAngle); L.end(); } // a wall of gates too small for a long body
+    for (let i = 0; i < 4; i++) { const [x, z] = polar(goalAngle + 2.2 + i * 0.5, rr(16, 30)); L.begin('hoop-stack', { x, z }); sites.push([x, z, 3]); for (let k = 0; k < 7; k++) hoops.push({ x: x + rr(-0.1, 0.1), y: drawnY(x, z) + 0.05 + k * 0.1, z: z + rr(-0.1, 0.1), q: qY(rand() * 6, Math.PI / 2), s: S(0.8), color: pick(stoneTones) }); L.end(); } // hoops never used, stacked
     for (let i = 0; i < 4; i++) { const [x, z] = polar(rand() * 6.28, rr(24, 55)); if (clearNow(x, z, 6)) heroRing(x, z, 8, { sawn: true, gap: 2, carved: false }); }
     coinHeap(goal.x, goal.z, 8, 40);
   } else { // Ryūgū: no houses, no pens; what is left is coin, and a marked floor
     slab(hall.x, hall.z, 3.4, district, 0.03);
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; slab(hall.x + Math.sin(a) * 10.5, hall.z + Math.cos(a) * 10.5, 0.8, pick(stoneTones), 0.03); }
-    for (let d = 14; d < goalDist - 10; d += 9) coinHeap(...along(d, rr(-7, 7)), 2.2, 18);
+    for (let d = 14; d < goalDist - 10; d += 9) { const [x, z] = along(d, rr(-7, 7)); L.begin('coin-heap', { x, z }); coinHeap(x, z, 2.2, 18); L.end(); }
     for (let i = 0; i < 3; i++) { const [x, z] = polar(goalAngle + 1.6 + i * 1.1, rr(22, 40)); if (clearNow(x, z, 5)) heroRing(x, z, 8, { sawn: true, gap: 3, carved: false }); }
   }
   // Great sealed jars. A dash breaks one open; what was put by in it comes out.
   const urns = [];
-  const urnAt = (x, z, size, prize) => { const y = drawnY(x, z) - 0.06, col = { x, z, r: 0.36 * size, top: y + size }; if (shape) col.lift = drawnY(x, z) - drawnBuilt(x, z); colliders.push(col); const u = { x, y, z, size, r: 0.42 * size, prize, broken: false, col, color: clay(), mesh: null }; urns.push(u); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; flagAt(x + Math.sin(a) * 0.5 * size, z + Math.cos(a) * 0.5 * size, 0.9); } return u; };
+  L.register(urns, 'obj'); // (a great jar's solid is in the solids, moved with them)
+  const urnAt = (x, z, size, prize) => { L.begin('great-jar', { x, z }, { fields: { size: r2(size), prize } }); const u = urnAt0(x, z, size, prize); L.end(); return u; };
+  const urnAt0 = (x, z, size, prize) => { const y = drawnY(x, z) - 0.06, col = { x, z, r: 0.36 * size, top: y + size }; if (shape) col.lift = drawnY(x, z) - drawnBuilt(x, z); colliders.push(col); const u = { x, y, z, size, r: 0.42 * size, prize, broken: false, col, color: clay(), mesh: null }; urns.push(u); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; flagAt(x + Math.sin(a) * 0.5 * size, z + Math.cos(a) * 0.5 * size, 0.9); } return u; };
   // The nursery: where the young of the Long Ones were taught, and where a first dive begins. A paved way runs out from
   // the start: three hoops to swim through, a pen with one small swarm, two more small pens with a bigger one beyond them
   // (which cannot be taken until the small ones are eaten), and a sealed jar across the way, where the way ends.
@@ -1154,8 +1176,11 @@ float seaLight(vec2 p, float t) {
   // The turn was chosen by measuring: every piece of it is at least 75 m from the middle of the Keeper's ground, across the band's edge too (the jar
   // about 94, the nearest pen about 81), it crosses none of the quiet side's places, the bloom water or the rings by the start, and from the jar
   // the player looks out over open home water with swarms about. Turned the other way it would run into the kelp forest.
-  const nurse = nursery && floor === 0 ? { dir: goalAngle + NURSE_TURN, hoops: [], keep: {}, rooms: [], sites: 0 } : null;
-  if (nurse) {
+  let nurse = nursery && floor === 0 && !lateNursery ? { dir: goalAngle + NURSE_TURN, hoops: [], keep: {}, rooms: [], sites: 0 } : null;
+  // (freeze) laid where it always was, before the ruins; on a frozen first band it is laid over the band as the file has it (`lateNursery`, after
+  // the landmark, below), its stones drawn from a run of their own: the band is then the same band with or without it, and only the nursery is added
+  function layNursery() {
+    L.begin('nursery', { x: SPAWN.x, z: SPAWN.z, yaw: nurse.dir }, { id: 'nursery', fixed: true });
     const A = nurse.dir, ux = Math.sin(A), uz = Math.cos(A), nx = Math.cos(A), nz = -Math.sin(A), NH = NURSERY.hoops;
     const P = (d, side = 0) => [SPAWN.x + ux * (d + 4.5) + nx * side, SPAWN.z + uz * (d + 4.5) + nz * side]; // measured from where the head is when the dive begins, a body's length out from the start
     for (let d = 0; d <= 48; d += 6) sites.push([...P(d), 8.5, 'nursery']); // (tagged: no jar of food is set down on the way, world's end)
@@ -1184,11 +1209,13 @@ float seaLight(vec2 p, float t) {
     { const [x, z] = P(26.5, 3.6), y = drawnY(x, z) - 0.2; blocks.push({ x, y, z, q: qY(A), s: S(1.3, 0.7, 1.3), color: pick(stoneTones) }); coils.push({ x, y: y + 0.86, z, q: qY(A), s: S(0.62), color: district }); } // the lesson, carved: a body closed round a swarm
     nurse.jar = urnAt(...P(49), 2.7, 'shell');
     paveRoad(...P(-3), ...P(47), 1.2, 1.2); // and no further: past the jar nothing leads anywhere, and the rest of the sea is the player's to find
+      L.end({ optional: 'nursery' });
   }
+  if (nurse) layNursery();
   yield;
   F.ruins.forEach((kind, i) => {
     if (!builders[kind]) return; // 'ring' has none (see FLOORS), and draws nothing
-    for (let tries = 0; tries < 12; tries++) { const [x, z] = polar(rr(0, 6.28), rr(30, 60)); if (clearNow(x, z, 16)) { builders[kind](x, z); break; } }
+    for (let tries = 0; tries < 12; tries++) { const [x, z] = polar(rr(0, 6.28), rr(30, 60)); if (clearNow(x, z, 16)) { L.begin('ruin', { x, z }, { fields: { builder: kind } }); builders[kind](x, z); L.end(); break; } }
   });
 
   // the rift's middle, where people came to it: old stones along both edges, a pillar at either side of the mouth, a pale beam rising out of it
@@ -1197,6 +1224,7 @@ float seaLight(vec2 p, float t) {
   const beaconMat = mat(new THREE.MeshBasicMaterial({ map: G.beam, color: last ? '#ffd9a0' : '#bfe9ff', transparent: true, opacity: last ? 0.5 : 0.34, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
   const portal = { mesh: null, level: 1 }; // level dims the gate's light: the Sum puts it out when it wakes
   if (!last) {
+    L.begin('rift-works', { x: goal.x, z: goal.z, yaw: goalAngle }, { id: 'rift-works', fixed: true }); // (the rift is cut in the bed: its stones go with it, and are not moved by hand)
     const { nx, nz, tx, tz } = rift, yawT = goalAngle, yawN = goalAngle - Math.PI / 2; // a block turned to lie along the rift, or across it
     const at = (u, a) => { const k = a + riftMid(u); return [goal.x + tx * u + nx * k, goal.z + tz * u + nz * k]; }; // u metres along the rift from its middle, a metres across it
     // a curb along both edges, capped in the district's colour, with gaps to swim in through, and bollards on it
@@ -1238,8 +1266,10 @@ float seaLight(vec2 p, float t) {
     beam.position.set(goal.x, goal.y + 13, goal.z);
     beam.frustumCulled = false; beam.rotation.order = 'YXZ'; beam.rotation.z = Math.PI; // brightest where it leaves the pit
     beacons.push(beam);
+    L.end();
   } else {
     // the palace gate: two great columns, a doubled lintel, lanterns leading up to it, light between the posts
+    L.begin('palace-gate', { x: goal.x, z: goal.z, yaw: goalAngle }, { id: 'palace-gate', fixed: true });
     const yaw = goalAngle, nx = Math.cos(yaw), nz = -Math.sin(yaw), dx = Math.sin(yaw), dz = Math.cos(yaw);
     const ax = goal.x - nx * 4.2, az = goal.z - nz * 4.2, bx = goal.x + nx * 4.2, bz = goal.z + nz * 4.2;
     const top = Math.max(column(ax, az, 8.5, { yaw }), column(bx, bz, 8.5, { yaw }));
@@ -1255,6 +1285,7 @@ float seaLight(vec2 p, float t) {
     beam.position.set(goal.x, goal.y + 20, goal.z);
     beam.frustumCulled = false; beam.rotation.order = 'YXZ'; beam.rotation.z = Math.PI;
     beacons.push(beam);
+    L.end();
     goal.y += 4.6;
   }
 
@@ -1287,10 +1318,12 @@ float seaLight(vec2 p, float t) {
       yield;
       if (kind === 'capstan') {
         const at = spot(5.5); if (!at) continue; const [x, z] = at, a = xr(0, 6.28), cx = x + Math.sin(a) * 5.2, cz = z + Math.cos(a) * 5.2;
+        L.begin('puzzle', { x, z }, { id: 'capstan', fields: { puzzle: 'capstan' } });
         const top = stand(x, z, 2.5, 0.34); kerb(x, z, 0.95, 7); flagsTo(x, z, cx, cz);
         blocks.push({ x: (x + cx) / 2, y: drawnY((x + cx) / 2, (z + cz) / 2) + 0.2, z: (z + cz) / 2, q: qY(a), s: S(0.06, 0.06, 5.2), color: '#4a4036' }); // the line from the capstan to the lid
         sites.push([x, z, 6.5, 'puzzle'], [cx, cz, 2.5, 'puzzle']);
         puzzles.push({ kind, x, z, y: top - 0.55, cache: cist(cx, cz), ax: Math.sin(a), az: Math.cos(a), turn: 0, was: null, done: false, k: 0, ring: { x, z, y: top - 0.55, left: 1, can: true, threat: 1, orbit: 2.0 } }); // `ring`: what the wrap keys go round, as they do a swarm
+        L.obj(puzzles[puzzles.length - 1]); L.end({ cache: [r2(cx), r2(cz)] });
       } else if (kind === 'windows') {
         let made = null;
         for (let t = 0; t < 500 && !made; t++) { if ((t & 31) === 31) yield; const p = t < 180 ? along(xr(14, Math.max(goalDist - 14, 22)), (xrand() < 0.5 ? -1 : 1) * xr(8, 26)) : polar(xr(0, 6.28), xr(16, 66));
@@ -1299,17 +1332,21 @@ float seaLight(vec2 p, float t) {
           if ([...pts, end].every(([hx, hz]) => clearNow(hx, hz, 2.7) && puzzles.every((q) => farFrom(hx, hz, q.x, q.z, 12)))) made = { dir, ux, uz, pts, end }; }
         if (!made) continue;
         const { dir, ux, uz, pts, end } = made, nx = Math.cos(dir), nz = -Math.sin(dir), R = 1.55;
+        L.begin('puzzle', { x: pts[0][0], z: pts[0][1], yaw: dir }, { id: 'windows', fields: { puzzle: 'windows' } });
         const hoops4 = pts.map(([hx, hz], k) => { const y = drawnY(hx, hz) + 2.3 + 0.5 * Math.sin(k * 2.1 + 1);
           for (const sg of [-1, 1]) { const px = hx + nx * sg * (R + 0.2), pz = hz + nz * sg * (R + 0.2), py = drawnY(px, pz) - 0.2; drums.push({ x: px, y: py, z: pz, q: qY(dir), s: S(0.4, y - py, 0.4), color: stoneTones[k % stoneTones.length] }); bases.push({ x: px, y: py + 0.15, z: pz, q: qY(dir), s: S(0.72, 0.8, 0.72), color: stoneTones[(k + 1) % stoneTones.length] }); blocks.push({ x: px, y, z: pz, q: qY(dir), s: S(0.54, 0.12, 0.54), color: district }); colliders.push({ x: px, z: pz, r: 0.4, top: y + 0.2 }); }
           sites.push([hx, hz, 3, 'puzzle']); return { x: hx, y, z: hz, r: R, lit: 0, side: 0, mesh: null }; });
         flagsTo(pts[0][0] - ux * 2.5, pts[0][1] - uz * 2.5, end[0], end[1]); sites.push([end[0], end[1], 2.5, 'puzzle']);
         puzzles.push({ kind, x: pts[0][0], z: pts[0][1], y: hoops4[0].y, dir, ux, uz, hoops: hoops4, cache: cist(end[0], end[1]), next: -1, step: 0, timer: 0, done: false, k: 0 });
+        L.obj(puzzles[puzzles.length - 1]); L.end({ hoops: pts.map(([a, b]) => [r2(a), r2(b)]), cache: [r2(end[0]), r2(end[1])] });
       } else {
         const at = spot(5.5); if (!at) continue; const [x, z] = at, a = xr(0, 6.28), bx = x + Math.sin(a) * 6, bz = z + Math.cos(a) * 6;
+        L.begin('puzzle', { x, z }, { id: 'vent', fields: { puzzle: 'vent' } });
         const chimney = (vx, vz) => { const y = drawnY(vx, vz) - 0.2; bases.push({ x: vx, y: y + 0.12, z: vz, q: qY(a), s: S(1.5, 1.1, 1.5), color: stoneTones[1 % stoneTones.length] }); shafts.push({ x: vx, y: y + 0.3, z: vz, q: qY(a), s: S(1.3, 1.25, 1.3), color: stoneTones[0] }); drums.push({ x: vx, y: y + 1.5, z: vz, q: qY(a), s: S(0.84, 0.06, 0.84), color: '#1d2530' }); colliders.push({ x: vx, z: vz, r: 0.72, top: y + 1.56 }); return y + 1.56; };
         const topA = chimney(x, z), topB = chimney(bx, bz); flagsTo(x, z, bx, bz); kerb(bx, bz, 1.25, 8);
         sites.push([x, z, 4, 'puzzle'], [bx, bz, 4, 'puzzle']);
         puzzles.push({ kind, x, z, y: topA, cache: { x: bx, y: topB + 0.02, z: bz, open: 0, shell: true }, press: 0, puff: 0, done: false, k: 0 });
+        L.obj(puzzles[puzzles.length - 1]); L.end({ cache: [r2(bx), r2(bz)] });
       }
     }
   }
@@ -1318,8 +1355,8 @@ float seaLight(vec2 p, float t) {
   const fragments = [], LIE = 0.45; // how far off the bed the middle of one is, lying on its side
   for (let i = 0, t = 0; i < 2 && t < 300; t++) { const [x, z] = t < 120 ? along(xr(12, Math.max(goalDist - 26, 16)), (xrand() < 0.5 ? -1 : 1) * xr(7, 22)) : polar(xr(0, 6.28), xr(14, 60));
     if (!clearNow(x, z, 2.5) || !farFrom(x, z, goal.x, goal.z, 24) || fragments.some((f) => !farFrom(x, z, f.x, f.z, 16)) || puzzles.some((p) => !farFrom(x, z, p.x, p.z, 7))) continue;
-    sites.push([x, z, 2.2, 'puzzle']); i++;
-    fragments.push({ x, y: drawnY(x, z) + LIE, z, yaw: xr(0, 6.28), tilt: xr(1.2, 1.36), held: false, gone: false, sink: 0, mesh: null, ring: { x, z, left: 1, can: true, threat: 1, orbit: 1.5 } }); }
+    L.begin('fragment', { x, z }); sites.push([x, z, 2.2, 'puzzle']); i++;
+    fragments.push({ x, y: drawnY(x, z) + LIE, z, yaw: xr(0, 6.28), tilt: xr(1.2, 1.36), held: false, gone: false, sink: 0, mesh: null, ring: { x, z, left: 1, can: true, threat: 1, orbit: 1.5 } }); L.obj(fragments[fragments.length - 1]); L.end(); }
   // A cleaning station (CLEAN), near where tail-biters live if they have a place of their own in this band, else off the way to the rift.
   const stations = [];
   if (F.biters > 0 && gradeOf(F).station) for (let t = 0; t < 300 && !stations.length; t++) { if ((t & 15) === 15) yield; // (not for the first band's young ones: its one place to recover is the reef's, reef.js)
@@ -1328,9 +1365,10 @@ float seaLight(vec2 p, float t) {
     const [x, z] = from ? [from[0] + Math.sin(a) * d, from[1] + Math.cos(a) * d] : along(xr(14, Math.max(goalDist - 20, 18)), (xrand() < 0.5 ? -1 : 1) * xr(8, 20));
     yield;
     if (!clearNow(x, z, 4.5) || !farFrom(x, z, goal.x, goal.z, 20) || (hall && !farFrom(x, z, hall.x, hall.z, hall.R + 6)) || fragments.some((f) => !farFrom(x, z, f.x, f.z, 7)) || puzzles.some((p) => !farFrom(x, z, p.x, p.z, 8))) continue;
-    const y = drawnY(x, z), col = { x, z, r: 1.25, top: y + 1.15 }; colliders.push(col); sites.push([x, z, 4, 'puzzle']);
+    L.begin('station', { x, z }); const y = drawnY(x, z), col = { x, z, r: 1.25, top: y + 1.15 }; colliders.push(col); sites.push([x, z, 4, 'puzzle']);
     stations.push({ x, y, z, top: y + 1.3, yaw: xr(0, 6.28), k: 0, uses: CLEAN.uses, rest: 0, on: false, near: false, live: false, cx: x, cz: z, away: 0, ring: null, arc: null,
       fish: Array.from({ length: CLEAN.fish }, (_, i) => ({ p: new THREE.Vector3(x, y + 1.9, z), v: new THREE.Vector3(), ph: xr(0, 6.28), slot: 0.08 + 0.84 * ((i * 0.618) % 1), side: i % 2 ? 1 : -1, yaw: xr(0, 6.28), pitch: 0, size: 1 })) });
+    L.obj(stations[stations.length - 1]); L.end();
   }
   // The mural (MURAL): beside the way in, a little back from the rift's near lip, turned to face whoever is coming.
   let mural = null;
@@ -1344,9 +1382,11 @@ float seaLight(vec2 p, float t) {
       if (keeperW && !farFrom(x, z, keeperW.x, keeperW.z, floor === 0 ? 14 : KEEPER_BASIN.claim)) continue; // not on the band's keeper's ground (the first band's: the shelf at the near edge, where the crab walked and the Mason's den is; the 3rd's: the basin)
       if (!ok(x, z)) continue;
       const yaw = Math.atan2(rift.x - rift.nx * (back + 11) - x, rift.z - rift.nz * (back + 11) - z), y = drawnY(x, z) - 0.12;
+      L.begin('mural', { x, z, yaw }, { id: 'mural' });
       for (const k of [-1.3, 0, 1.3]) colliders.push({ x: x + Math.cos(yaw) * k, z: z - Math.sin(yaw) * k, r: 0.5, top: y + 3.2 });
       sites.push([x, z, 3, 'puzzle']);
       mural = { x, y, z, yaw, cx: x, cz: z, near: false, whole: false, glow: 0, wait: 0, signs: MURAL.signs.map((kind) => ({ kind, earned: false, lit: 0, on: false, mesh: null })) };
+      L.obj(mural); { const f = L.end(); if (f && L.frozen) { const w = band.things.find((t) => t.id === f.id); if (w && w.yaw !== undefined) mural.yaw = w.yaw; } }
       break find; } }
   const clearOfSites = (x, z, pad = 0) => sites.every(([sx, sz, r, what]) => what === 'landmark' || farFrom(x, z, sx, sz, r * 0.75 + pad)) && farFrom(x, z, SPAWN.x, SPAWN.z, 5 + pad) && riftClear(x, z, pad + 0.6);
 
@@ -1361,9 +1401,11 @@ float seaLight(vec2 p, float t) {
     if (kept) { [hx, hz] = kept; pen(hx, hz, SWARMS[tier].r * 2.6 + 1.1); }
     if (tease) [hx, hz] = [teaseAt[0] + 3.2, teaseAt[1]]; // the great swarm, kept inside the greatest hero's ring, in plain sight long before it can be caught
     const penned = !kept && !first && !tease && (floor === 0 || (floor === 1 && s % 2 === 0)); // deeper down nobody keeps them
+    L.begin('swarm', { x: hx, z: hz }, { fields: { tier } }); // (its home: where it is first looked for, moved on by the rules below: `repose` once it has one)
     if (penned) { for (let t = 0; t < 12 && !clearNow(hx, hz, 5); t++) [hx, hz] = homeSpot(); sites.push([hx, hz, 4]); pen(hx, hz, SWARMS[tier].r * 2.6 + 1.1); }
     if (hall) for (let t = 0; t < 20 && !farFrom(hx, hz, hall.x, hall.z, hall.R + 12); t++) [hx, hz] = homeSpot(); // no swarm drifts into the hall
     if (rift && !kept && !first && !tease) for (let t = 0; t < 20 && !riftClear(hx, hz, 5); t++) [hx, hz] = homeSpot(); // or lives in the rift
+    L.repose(hx, hz);
     const sw = SWARMS[tier];
     let kind = kept || first || tease ? '' : KIND[(F.kinds || '')[s]] || '';
     if (kind === 'twin' && (penned || !LOWER[tier])) kind = ''; // the halves need room to part, and a size to be
@@ -1375,7 +1417,8 @@ float seaLight(vec2 p, float t) {
     if (kind === 'bolt') Object.assign(sc, { hy: sc.hy + TEMPER.bolt.hang, slack: TEMPER.bolt.slack, tall: TEMPER.bolt.tall, by: 0, capped: false, bolted: 0 });
     if (kind === 'twin') Object.assign(sc, { slack: TEMPER.twin.slack, ax: Math.sin(sc.ph), az: Math.cos(sc.ph), gap: sw.r * TEMPER.twin.lobes, whole: { tier, n: sw.n, ball: sw.r }, split: false, part: 0, calm: 0, sx: 0, sz: 0, swell: 1 });
     if (kind === 'glow') Object.assign(sc, { slack: TEMPER.glow.slack, tall: TEMPER.glow.flat, lit: false, fled: 0, light: null });
-    schools.push(sc);
+    schools.push(sc); L.obj(sc);
+    { L.end({ ...(kind ? { temper: kind } : {}), ...(penned ? { penned: true } : {}), ...(first ? { first: true } : {}), ...(tease ? { great: true } : {}), ...(kept ? { nursery: true } : {}) }); }
   });
   // the other half of each swarm that parts: it has no fish until the parting, then half of them, and keeps to the same drift as the half it came from
   for (const sc of schools.filter((x) => x.kind === 'twin')) {
@@ -1485,7 +1528,7 @@ float seaLight(vec2 p, float t) {
     swarms: schools.filter((sc) => sc.n > 0).map((sc) => ({ hx: sc.hx, hz: sc.hz, ball: sc.ball })), bloom,
     shells: shellSpots({ spawn: SPAWN, wrap: wrapD, goal, rift: rift && { in: riftIn }, hall }, { seed, floor, count: hall ? 2 : 3 }),
     riftIn, keeper: rift ? { x: rift.x - rift.nx * 24, z: rift.z - rift.nz * 24, r: 14 } : null, solids: colliders }) : null; // (solids: what stands that claimed no ground, such as the fallen columns of the town)
-  if (quiet) buildQuiet(quiet);
+  if (quiet) { L.begin('quiet', { x: SPAWN.x, z: SPAWN.z }, { id: 'quiet', fixed: true }); buildQuiet(quiet); L.end(); } // (written down from world.quiet by the freeze tool; not moved by hand yet)
   // The band's landmark (landmarks.js: the domed temple on the 1st band, the coiled ancestor on the 2nd, the spiral colonnade on the 4th), laid by a rule
   // that draws no number, clear of all of the above; what of the band's own stonework stands under it is left out (made, then dropped, as on the Keeper's
   // ground), and what is scattered from here on keeps off it. Its ground is claimed in `sites` after the scatter ('landmark'), as the bloom's is.
@@ -1511,7 +1554,15 @@ float seaLight(vec2 p, float t) {
       sp.forEach(([x, z], i) => { const d = Math.hypot(wrapD(x - at.x), wrapD(z - at.z)); if (d < bd) { bd = d; bi = i; } }); const h = heartOf(at); info.shell = { i: bi, x: h.x, z: h.z, from: sp[bi] }; } // the band's shell nearest it lies at its heart (shells.js)
     return info;
   })();
-  if (keeps.length) keepOff = (x, z) => keeps.every((k) => k(x, z));
+  if (lateNursery) { // (freeze) the nursery over a frozen first band: laid now, its stones from a run of their own; its swarms taken into its pens
+    const ownR = randNow; randNow = rng(seed * 977 + 30011);
+    nurse = { dir: goalAngle + NURSE_TURN, hoops: [], keep: {}, rooms: [], sites: 0 }; layNursery(); L.begin('nursery-pens', { x: SPAWN.x, z: SPAWN.z }, { id: 'nursery-pens', fixed: true });
+    for (const [i, [x, z]] of Object.entries(nurse.keep)) { const sc = schools[+i]; if (!sc) continue; const was = height(sc.hx, sc.hz);
+      Object.assign(sc, { hx: x, hz: z, x, z, hy: sc.hy - was + height(x, z), r: 0.6, kind: '' }); if (sc.tier === 's') sc.n = sc.left = NURSERY.small; pen(x, z, SWARMS[sc.tier].r * 2.6 + 1.1); }
+    L.end({ optional: 'nursery' }); randNow = ownR;
+  }
+  if (L.frozen) { keeps.push((x, z) => L.moved.every((m) => m.solids.every(([sx, sz, r]) => farFrom(x, z, sx, sz, r + 0.4)))); keepOff = (x, z) => keeps.every((k) => k(x, z)); } // (what the file moved: the dressing gives way at its new spot)
+  else if (keeps.length) keepOff = (x, z) => keeps.every((k) => k(x, z));
   const total = schools.reduce((a, sc) => a + sc.n, 0) + (bloom ? bloom.fry.n : 0);
   const minnowMat = mat(fishKit.material), fishSize = new THREE.Vector3().setScalar(fishKit.scale), youngSize = fishSize.clone().multiplyScalar(FRY.look.size);
   const fishMesh = add(new THREE.InstancedMesh(fishKit.geometry, minnowMat, Math.max(total, 1)));
@@ -1574,7 +1625,8 @@ float seaLight(vec2 p, float t) {
     if (mural) levels.push([mural.x, mural.z, 4]);
     for (const st of stations) levels.push([st.x, st.z, 4]);
     yield;
-    const plan = BED.load[floor] || (yield* planSteps({ floor, seed, size: T, cell: CELL, spawn: SPAWN, goal, sites: here, levels, rift: rift && { x: rift.x, z: rift.z, nx: rift.nx, nz: rift.nz, half: rift.half, wide: rift.wide }, pieces: feet.filter((p) => riftIn(p.x, p.z) < -12).map(({ list, x, z, r, foot, top, kind }) => ({ list, x, z, r, foot, top, kind })), standing: feet.filter((p) => p.kind !== 'loose').map(({ x, z, r }) => ({ x, z, r })), tall, lying, // (by the rift nothing is shaped: what stands there only goes down with the fall)
+    const filed = band && (lateNursery ? band.bedNursery : band.bed), fits = filed && filed.style === BED.style ? filed : null; // (freeze: the frozen band's bed, as it was planned when frozen, if the bed is drawn the same way)
+    const plan = fits || BED.load[floor] || (yield* planSteps({ floor, seed, size: T, cell: CELL, spawn: SPAWN, goal, sites: here, levels, rift: rift && { x: rift.x, z: rift.z, nx: rift.nx, nz: rift.nz, half: rift.half, wide: rift.wide }, pieces: feet.filter((p) => riftIn(p.x, p.z) < -12).map(({ list, x, z, r, foot, top, kind }) => ({ list, x, z, r, foot, top, kind })), standing: feet.filter((p) => p.kind !== 'loose').map(({ x, z, r }) => ({ x, z, r })), tall, lying, // (by the rift nothing is shaped: what stands there only goes down with the fall)
       rocks: bigRocks.map((k) => ({ x: k.x, z: k.z, r: (k.s.x + k.s.z) * 0.25 })) }));
     const made = yield* gridSteps(plan, { riftIn, base: (x, z) => heightOf(x, z, bed, riftY0) }); // (base: the bed as meant at a corner, for the bold bed's slope limit)
     // what is set down again: by how much the bed as drawn moved under it
@@ -1612,6 +1664,7 @@ float seaLight(vec2 p, float t) {
   // ------------------------------------------------------------ rocks
   const rockTones = tonesOf('rock');
   const rocks = [], reefs = [];
+  L.register(rocks, 'item');
   const REEFS = dense(26), ROCKS = dense(F.rocks); // (`dense`: counted for a BASE square, made in proportion to this band's area)
   for (let i = 0; i < REEFS; i++) reefs.push([rand() * T, rand() * T]);
   const rockSolids = [];
@@ -1625,9 +1678,19 @@ float seaLight(vec2 p, float t) {
     const base = big ? rr(1.6, 3.4) : rr(0.35, 1.3);
     const s = S(base * rr(0.8, 1.3), base * rr(0.55, 1.0), base * rr(0.8, 1.3)), q = qY(rand() * 6.28, rr(-0.3, 0.3), rr(-0.3, 0.3)), tone = pick(rockTones);
     if (!clearOfSites(x, z, big ? 3 : 0)) continue;
-    const it = { x, y: 0, z, q, s, color: tone, big }; rocks.push(it); // (seated once the bed is shaped, below: where a rock lies does not depend on it)
-    if (base > 0.9 && (!keepOff || keepOff(x, z))) { const c = { x, y: 0, z, r: (s.x + s.z) * 0.47 }; colliders.push(c); rockSolids.push([it, c]); } // (one in the bloom is taken out as it is scattered, and stops nothing)
+    const it = { x, y: 0, z, q, s, color: tone, big }, solid = base > 0.9 && (!keepOff || keepOff(x, z)); // (seated once the bed is shaped, below: where a rock lies does not depend on it)
+    if (solid) L.begin(big ? 'boulder' : 'rock', { x, z }, { fields: { size: [r2(s.x), r2(s.y), r2(s.z)] } }); // (freeze: a rock big enough to stop the fish is layout; the rest is dressing)
+    rocks.push(it);
+    if (solid) { const c = { x, y: 0, z, r: (s.x + s.z) * 0.47 }; colliders.push(c); rockSolids.push([it, c]); L.end(); } // (one in the bloom is taken out as it is scattered, and stops nothing)
   }
+  // (freeze) what the file adds by hand: made here, before the bed is shaped round it, each from a run of numbers of its own
+  L.additions((kind, t) => { const ownR = randNow, ownD = drandNow, h = [...t.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7); randNow = rng(seed * 977 + h); drandNow = rng(seed * 977 + h + 1);
+    if (kind === 'column') column(t.x, t.z, t.h ?? 4, { yaw: t.yaw ?? 0, capital: t.capital !== false, sawn: !!t.sawn });
+    else if (kind === 'fallen') fallen(t.x, t.z, t.len ?? 4, t.yaw ?? 0);
+    else if (kind === 'boulder' || kind === 'rock') { const [sx, sy, sz] = t.size || [2.4, 1.6, 2.4], it = { x: t.x, y: 0, z: t.z, q: qY(t.yaw ?? 0, 0.1, -0.08), s: S(sx, sy, sz), color: rockTones[0], big: kind === 'boulder' }, c = { x: t.x, y: 0, z: t.z, r: (sx + sz) * 0.47 };
+      rocks.push(it); colliders.push(c); rockSolids.push([it, c]); }
+    randNow = ownR; drandNow = ownD; });
+
   yield;
   // (bed.js, step B) the dunes, drifts, hollows and pits, now that everything built stands and the rocks' places are known
   if (shaped) { yield 'bed'; shape = yield* shapeBed(rocks.filter((k) => k.big)); }
@@ -2714,6 +2777,6 @@ float seaLight(vec2 p, float t) {
   const CEILING = 15.5, dome = landmark?.dome || null;
   const ceilingAt = !dome ? () => CEILING : (x, z) => { const d = Math.hypot(wrapD(x - dome.x), wrapD(z - dome.z)); if (d >= dome.flat + dome.ease) return CEILING;
     return CEILING + (dome.peak - CEILING) * (d <= dome.flat ? 1 : 1 - smooth((d - dome.flat) / dome.ease)); };
-  return { bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
+  return { layout: L, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }
