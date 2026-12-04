@@ -666,7 +666,7 @@ export async function start(saved = {}) {
     kelp?.dispose(); kelp = world.quiet ? createKelpwood(scene, world, kelpHooks) : null;
     { const mk = world.quiet?.sandflat?.tables?.[SANDFLAT.market.table]; // the discs of this band, lying in its ruins: not on the crabs' table, which shows the price
       discs.enter(world, index, run.seed, mk ? (x, z) => Math.hypot(x - mk.x, z - mk.z) < mk.size + 0.6 : undefined); }
-    Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0, got: 0, ending: 0 });
+    Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0, got: 0, ending: 0, ended: -99 });
     if (tut.on && field.items[0]) { const it = field.items[0]; it.taken = true; it.group.visible = false; tut.prize = it.type; } // the band's first shell waits in the sealed jar
     $('btn-skip').hidden = !tut.on;
     guard?.dispose(); guard = null; basin?.dispose(); basin = null;
@@ -1197,7 +1197,7 @@ export async function start(saved = {}) {
   function nurseryEnd(dt) {
     if (!(tut.ending > 0)) return;
     tut.ending -= dt; const took = tut.prize && run.shells.some((x) => x.type === tut.prize);
-    if (took || tut.ending <= 0) { tut.ending = 0; tell('The paved way ends here. The rest of this sea is yours to find.', 8, { kind: 'teach', title: 'That was the nursery', after: true }); }
+    if (took || tut.ending <= 0) { tut.ending = 0; tut.ended = run.time; tell('The paved way ends here. The rest of this sea is yours to find.', 8, { kind: 'teach', title: 'That was the nursery', after: true }); }
   }
   function lessons(dt) {
     const N = world.nursery; if (!tut.on || !N || run.state !== 'play') return;
@@ -2763,7 +2763,7 @@ export async function start(saved = {}) {
     if (run.chainT > 0 && (run.chainT -= dt) <= 0) run.chain = 0; // nothing caught in time: the band goes back to what it was playing
     rowing(dt);
     hauling(dt);
-    if (run.state === 'play' && !tut.on && run.time > 16 && rig.speed > 2) say('oars', dev === 'pad' ? `${pb('oarL')} and ${pb('oarR')} are your oars. Pull them in turn, on the beat of the band. Each pull in time adds a voice to the chord and speed to your swim.` : `${kb('oarL')} and ${kb('oarR')} are your oars. Pull them in turn, on the beat of the band. Each pull in time adds a voice to the chord and speed to your swim.`, 10);
+    if (run.state === 'play' && !tut.on && !(tut.ending > 0) && run.time - (tut.ended ?? -99) > 16 && run.time > 16 && rig.speed > 2) say('oars', /* (not over the nursery's last line: it waits 16 s after it) */ dev === 'pad' ? `${pb('oarL')} and ${pb('oarR')} are your oars. Pull them in turn, on the beat of the band. Each pull in time adds a voice to the chord and speed to your swim.` : `${kb('oarL')} and ${kb('oarR')} are your oars. Pull them in turn, on the beat of the band. Each pull in time adds a voice to the chord and speed to your swim.`, 10);
     if (pulse3.at < 1.25) { pulse3.at += dt * pulse3.pace; fishPulse.value.x = pulse3.at; fishPulse.value.y = pulse3.k * clamp((1.25 - pulse3.at) / 0.3, 0, 1); } else fishPulse.value.y = 0;
     fish.mesh.visible = run.state === 'dead' ? run.stateT < 0.2 || Math.floor(run.stateT * 9) % 2 === 0 : true; // it no longer blinks while it cannot be hurt: tail.js shows that calmly
 
