@@ -31,7 +31,7 @@ export async function masonChecks(ev, check) {
     let bounced = false; for (let t = 0; t < 0.6 && !bounced; t += 1 / 60) { g.sim(1 / 60, { ...Z.toward(at), dashNow: t < 0.02 }); bounced = S.bounces > 0; }
     out.bounced = bounced; out.daze = +window.__mason.daze.toFixed(2); out.hp = S.hp; out.squeeze = S.squeeze; out.stage = S.stage; out.narrow = +S.narrow.toFixed(2);
     const away = Math.cos(g.rig.yaw - a); for (let t = 0; t < 1; t += 1 / 60) g.sim(1 / 60, window.T.none()); out.turned = +away.toFixed(2); out.lost = segs - g.run.segs; out.mouth = S.byKind.mouth || 0; out.said = window.__mason.said('mason-bounce'); out.armour = S.armour; return out; });
-  check('ramming his jar only rings it: a dash at it bounces (the jar unharmed, no hurt to him, no crack), the fish is turned away from him and dazed for a moment, his eyes narrow, he bites one segment from the jar\'s mouth, and the line "Ramming his jar only rings it" is said',
+  check('ramming his jar only rings it: a dash at it bounces (the jar unharmed, no hurt to him, no crack), the fish is turned away from him and dazed for a moment, his eyes narrow, he bites one segment from the jar\'s mouth, and the line "A ram only rings it" is said',
     s.bounced && s.daze > 0.3 && s.hp === 3 && s.squeeze === 0 && s.stage === 0 && s.narrow > 0.5 && s.turned < -0.3 && s.lost === 1 && s.mouth === 1 && s.said && s.armour === 'jar', JSON.stringify(s));
 
   // ---- the coil: the wrap key held round the jar (the game's own assist) squeezes it; the jar cracks in three stages in order, each with its event,

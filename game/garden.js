@@ -694,11 +694,11 @@ const ease = (t) => t * t * (3 - 2 * t);
 const KINDS_PILE = ['copper', 'copper', 'copper', 'pearl', 'gold', 'coral'];
 // what is said, once each, in the game's voice
 export const WORDS = {
-  seen: 'An octopus keeps this garden, the one tidy place in the ruins. For a few discs he will move the shells on your body: bring your head to his den and press the key that shows there.',
-  work: 'Your shells lie in his dishes as they ride on you, from the head end of the line, where the stone head is. Pick a shell, then the dish it should go to. When you swim away they come back to you in the new order.',
-  kept: 'Your shells come back to you in the order you laid them out.',
-  poor: `He wants ${OCTOGARDEN.fee} discs for his work. Each empty ring on his stone is a disc you do not have yet.`,
-  coat: 'He loves touching money. At his hoard stone he lays your discs another way, for nothing, each time you ask.',
-  hide: 'The octopus has pulled into his cave: something is hunting you near his garden. Only his eyes show. He comes out once it has gone, and trades nothing until then.',
+  seen: 'The octopus’s garden. For discs he reorders your shells, at his den.',
+  work: 'Pick a shell, then its new dish. The stone head’s end is your head.',
+  kept: 'Your shells are back, in the new order.',
+  poor: `Not enough discs: he wants ${OCTOGARDEN.fee}. Each empty ring is 1 more.`,
+  coat: 'At his hoard stone he lays out your discs anew, free, each time.',
+  hide: 'The octopus hides while you are hunted. No trades until it is gone.',
   hiding: 'he is hiding in his cave',
 };

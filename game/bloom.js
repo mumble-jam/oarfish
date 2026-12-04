@@ -302,7 +302,7 @@ export function createBloom(scene, world, hooks) {
       if (!most || !playing || hooks.safe()) continue;
       n.stung = t; n.rest = NT.rest; state.stung++; plan.stings = (plan.stings || 0) + 1; plan.lastSting = { count: most, cost: can };
       if (can > 0) hooks.bite(can, j, n.pos, 'sting'); else hooks.hurt();
-      hooks.say('nettle', 'A sea nettle’s trailing threads sting. Its bell does not: pass it on the side the current comes from.');
+      hooks.say('nettle', 'Pass a sea nettle on the side the current comes from. Its threads sting.');
     }
     // a swarm whose middle is in a train loses a fish now and then: the fry, mostly, when the squid have driven them that way
     for (const n of nettles) { n.took = Math.max(0, n.took - dt);

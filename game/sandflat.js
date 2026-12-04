@@ -116,14 +116,14 @@ export const SANDFLAT = {
   mouth: { ahead: 0.24, below: 0.05, size: 22, halo: 2.1 },
   drift: 0.45, // in a current, how fast (m/s) the puffs of sand go down it
   words: {
-    eels: 'Garden eels sink when something big comes near them fast, even passing high over them. Cross their meadow slowly and smoothly, and they stay up.',
-    market: 'Hermit crabs move house in a line, and they take discs. Bring your head to their table and press the key that shows over it: the rings on the table are the price, and the smallest crab’s shell is then yours.',
-    poor: 'Each empty ring on their table is a disc you do not have yet. The ruins hold more.',
-    full: 'You have no room for another shell. Grow longer first.',
-    bought: 'Paid. Their empty shell goes down the line, and the smallest crab’s old one is yours: take it with your head. While you can pay, you can buy the next.',
-    burrow: 'The goby keeps watch for its shrimp. Hold still near by and the shrimp goes back to digging.',
-    circle: 'A puffer builds this circle over many dives. Shell fragments set on it hurry it on. Finished, it does you a favour: the next bite costs you nothing.',
-    favour: 'The circle is finished. The puffer’s favour is yours: the next bite costs you nothing. Its mark is at the tail end of your length.',
+    eels: 'Cross the meadow slowly and smoothly to keep the garden eels up. Height does not help.',
+    market: 'Hermit crabs sell shells: 1 disc for each ring on their table.',
+    poor: 'Not enough discs. Each empty ring is 1 more; the ruins hold more.',
+    full: 'Grow longer first. Each shell needs 3 segments to ride on.',
+    bought: 'Paid. Take the smallest crab’s old shell with your head.',
+    burrow: 'Hold still near the goby, and its shrimp digs again.',
+    circle: 'Shell fragments speed the puffer’s circle. Finished, it makes your next bite cost nothing.',
+    favour: 'Circle finished: your next bite costs nothing. Its mark is at your scale’s tail end.',
   },
 };
 
@@ -356,7 +356,7 @@ export function createSandflat(scene, world, hooks) {
   function buy() { // the key pressed at the table (see marketStep)
     const m = state.market, t = state.t, price = priceNow(), purse = hooks.purse?.() ?? 0; if (!m.offer) return false; m.offer = null;
     if (purse < price) { m.wait = K.refuse; m.refused++; board?.refuse(); hooks.moment('burst'); hooks.say('market-poor', SANDFLAT.words.poor); note('refused', { price, purse }); return true; }
-    if (hooks.room && !hooks.room()) { m.wait = K.refuse; board?.refuse(); hooks.moment('burst'); hooks.tell?.(SANDFLAT.words.full, 5, { kind: 'warn', title: 'No room for a shell' }); note('full', { price, purse }); return true; }
+    if (hooks.room && !hooks.room()) { m.wait = K.refuse; board?.refuse(); hooks.moment('burst'); hooks.tell?.(SANDFLAT.words.full, 5, { kind: 'warn', title: 'No room yet' }); note('full', { price, purse }); return true; }
     const spots = board ? board.slots : 1, w = new THREE.Vector3(); // the discs fly off the body onto the table
     hooks.pay(price, (i) => { const a = i * 2.39996, d = 0.205 * Math.sqrt((i % spots) + 0.5); const sl = board?.slotAt(i); w.set(sl ? sl[0] : table.x + Math.sin(a) * d, tableTop + 0.02, sl ? sl[1] : table.z + Math.cos(a) * d); return root.localToWorld(w.clone()); });
     m.paid += price; const type = stock.kind; m.busy = { step: 0, given: type, price, at: t };

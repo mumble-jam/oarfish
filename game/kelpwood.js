@@ -196,7 +196,7 @@ export function createKelpwood(scene, world, hooks) {
           box.rest = ST.rest; state.stings++; if (tryNow.on) tryNow.stings++; state.last = { count: tc.most, want, cost: can, t: state.t };
           const at = new THREE.Vector3(box.pos.x + off.x, box.pos.y, box.pos.z + off.z);
           if (!(can > 0 && hooks.bite(can, tc.last, at))) hooks.hurt();
-          if (!state.said) { state.said = true; hooks.say('boxjelly', 'A box jelly stings by how much of you its threads touch. It shies from your body: herd it.'); } } } }
+          if (!state.said) { state.said = true; hooks.say('boxjelly', 'Herd the box jelly: it shies from your body. Its threads sting.'); } } } }
   }
   // ---- the try for the shell
   function tryStep(dt, far, playing) {

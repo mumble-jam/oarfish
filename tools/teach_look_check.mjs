@@ -128,7 +128,7 @@ s = await evt(() => { const c = window.__game.renderer.domElement, g = window.__
 check('a small two-finger drag is not a look, a real one is, and it is learned (two fingers landing together close by are still a pinch and a look on touch)', s.twitch === 1 && s.yaw !== 0 && s.real === 3 && s.learned, JSON.stringify(s));
 await shot(page, 'touch-4-done');
 s = await evt(() => { const g = window.__game; for (const k of Object.keys(g.teach.learned)) if (k !== 'look') delete g.teach.learned[k]; g.teach.learned['say:look'] = 0; delete g.teach.learned['say:look']; g.teach.learned.look = 0; delete g.teach.learned.look; g.teach.done = false; g.startRun(4242); g.sim(3.6, window.N.none); window.N.hoop(); g.sim(20.5, window.N.none); g.sim(0.3, window.N.none); return { look: g.tut.look, toast: window.N.toast() }; });
-check('on touch its line after 20 s: "Left thumb swims. Any other finger looks around: drag it on the water. Two fingers pinch to zoom."', s.look === 2 && /Left thumb swims\. Any other finger looks around: drag it on the water\. Two fingers pinch to zoom\./.test(s.toast), JSON.stringify(s));
+check('on touch its line after 20 s: "Left thumb swims. Drag any other finger to look around. Pinch to zoom."', s.look === 2 && /Left thumb swims\. Drag any other finger to look around\. Pinch to zoom\./.test(s.toast), JSON.stringify(s));
 await shot(page, 'touch-5-line');
 await page.context().close();
 

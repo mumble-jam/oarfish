@@ -127,7 +127,7 @@ const G = await ev(() => {
 });
 for (const r of G) console.log(`      (world ${r.seed}: ${JSON.stringify(r)})`);
 check('3. the growth task is said first, with its count: "0 of 2", the bigger swarm too big for you yet, its ring up and too short, in every world tried',
-  G.every((r) => r.start.step === 'grow' && /^teach\|0 of 2\|Grow to take the big swarm\|The big swarm is too big/.test(r.start.card) && r.start.ring.shown && r.start.ring.short && !r.start.ring.can && r.start.segs === 10 && r.start.n.join() === '12,12,18'));
+  G.every((r) => r.start.step === 'grow' && /^teach\|0 of 2\|Grow longer first\|Wrap the 2 small swarms/.test(r.start.card) && r.start.ring.shown && r.start.ring.short && !r.start.ring.can && r.start.segs === 10 && r.start.n.join() === '12,12,18'));
 check('3. a wrap round the bigger swarm before growing bursts it and takes nothing', G.every((r) => !r.early.taken && r.early.burst));
 check('3. the first small swarm wrapped: "1 of 2", 12 segments, the bigger one still too big', G.every((r) => r.one.left === 0 && /^teach\|1 of 2\|/.test(r.one.card) && r.one.segs === 12 && r.one.ring.short && !r.one.ring.can));
 check('3. the second: 14 segments, the bigger swarm\'s ring pale ("Long enough"), and it is wrapped; then the jar', G.every((r) => r.two.left === 0 && r.two.segs === 14 && r.two.ring.can && !r.two.ring.short && r.two.step === 'big' && /Long enough/.test(r.two.card) && r.big.left === 0 && r.big.step === 'jar' && r.big.segs >= 14));
@@ -190,7 +190,7 @@ for (const [name, opts] of SIZES) {
     const m = await page.evaluate(async ({ where, look }) => {
       const g = window.__game, O = window.O; g.hintLook.set(look);
       if (where === 'nursery') { O.fresh(4242); O.step(3.6); for (let i = 0; i < 3; i++) { O.hoop(i, true); if (i === 0) O.look(); } const s = g.world.schools[0]; O.to({ x: s.x, y: s.y, z: s.z - 5 }, { seconds: 6 }); O.step(0.4); }
-      else { g.setTeach(false, true); g.startRun(4242); g.enterFloor(3, false); g.sim(3.6); g.tell('The rift took 3, and a shell with them: there was no room left to carry it.', 6, { kind: 'warn', title: 'The toll' }); g.sim(0.3); }
+      else { g.setTeach(false, true); g.startRun(4242); g.enterFloor(3, false); g.sim(3.6); g.tell('The rift took 3 segments and 1 shell: no room was left for it.', 6, { kind: 'warn', title: 'The toll' }); g.sim(0.3); }
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const st = document.getElementById('stage').getBoundingClientRect(), box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
       const toast = box(document.getElementById('toast')), chip = document.getElementById('prompt').classList.contains('on') ? box(document.querySelector('#prompt .in')) : null;
@@ -210,7 +210,7 @@ for (const [name, opts] of SIZES) {
     await frame(page); await page.screenshot({ path: path.join(shotDir, `${name}-hoop.png`) });
     await page.evaluate(() => { const g = window.__game, O = window.O; for (let i = 0; i < 3; i++) { O.hoop(i, true); if (i === 0) O.look(); } O.wrap(g.world.schools[0]); const n = g.world.nursery, a = g.world.schools[0], b = g.world.schools[5]; O.put((a.x + b.x) / 2 - Math.sin(n.dir) * 3, a.y + 2, (a.z + b.z) / 2 - Math.cos(n.dir) * 3, n.dir); O.step(0.5); });
     for (const look of ['book', 'glass']) { await page.evaluate((l) => window.__game.hintLook.set(l), look); await frame(page); await page.screenshot({ path: path.join(shotDir, `${name}-grow-${look}.png`) }); }
-    for (const look of ['book', 'glass']) { await page.evaluate((l) => { window.__game.hintLook.set(l); window.__game.tell('Dash goes 50% farther.\nShed the segment it rides on, and bait bursts when a hunter reaches it.', 9, { kind: 'shell', kick: 'A shell', title: 'Spire', tone: '#f4e3c1' }); window.__game.sim(0.2); }, look);
+    for (const look of ['book', 'glass']) { await page.evaluate((l) => { window.__game.hintLook.set(l); window.__game.tell('Dash goes 50% farther.\nShed: bait bursts when a hunter reaches it.', 9, { kind: 'shell', kick: 'A shell', title: 'Spire', tone: '#f4e3c1' }); window.__game.sim(0.2); }, look);
       await frame(page); await page.screenshot({ path: path.join(shotDir, `${name}-shell-toast-${look}.png`) }); }
   }
   await page.context().close();

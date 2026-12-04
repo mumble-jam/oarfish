@@ -115,7 +115,7 @@ export function createReef(scene, world, hooks) {
     const d = Math.hypot(head.x - cx, head.z - cz), R = st.reach = cleanReach(rig.length + 0.45); st.share = bodyIn(head, J, cx, cz, R, outside); // the whole body, as at every station
     const over = st.open && st.share >= 1 && head.y > st.top - 0.3 && head.y < st.top + 4.5, still = over && (world.react?.speed ?? rig.speed) < S.still, was = st.k;
     st.near = st.open && d < S.see;
-    if (st.near && !st.told) { st.told = true; hooks.say('reefclean', 'Curl your whole body inside the ring and hold still. The cleaners mend what you have lost.'); }
+    if (st.near && !st.told) { st.told = true; hooks.say('reefclean', 'Curl your whole body in the ring and hold still: a lost segment grows back.'); }
     if (still) { st.k = Math.min(1, st.k + dt / S.time); if (!st.live && st.k > 0.1) { st.live = true; hooks.moment('loop'); } }
     else { st.k = Math.max(0, st.k - dt / (over ? 3.5 : 1.2)); if (st.live && st.k <= 0) { st.live = false; hooks.moment('flit'); } } // a head that stirs loses ground slowly; one that leaves, fast
     const step = (k) => Math.floor(k * 6); if (still && step(st.k) > step(was) && st.k < 1) hooks.gulp(step(st.k), 7, 0.6);

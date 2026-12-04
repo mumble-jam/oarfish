@@ -52,11 +52,11 @@ export const MASON = {
   home: { walk: 1.3, far: 7 }, // back to the den with his shell, at `walk`, when the fish is more than `far` from him
   bribe: { stand: 3.6, walk: 1.6, take: 2.6, most: 14 },
   words: { // each said once (main.js)
-    bounce: 'Ramming his jar only rings it. Coil round the jar and squeeze.',
-    coil: 'Hold the coil and the jar cracks. His arms bite while you squeeze: let go to get clear. The cracks stay.',
-    naked: 'He is bare. Ram him, or coil round him, before he gets into the next jar.',
-    short: 'Too short to coil round his jar? Shed your tail by him: he comes half out for it, and then a ram on him works.',
-    shields: 'He holds two drums as shields now, and throws shards: his arm goes up and back first. Coil a shield off him, or draw one down with a shed tail.',
+    bounce: 'Coil round his jar and squeeze. A ram only rings it.',
+    coil: 'Hold the coil: the jar cracks, and cracks stay. Let go if his arms bite.',
+    naked: 'He is bare: ram him or coil him before the next jar.',
+    short: 'Too short to coil? Shed by him and ram him as he comes out.',
+    shields: 'Coil a shield off him, or draw one down with bait. Arm raised: a shard comes.',
   },
 };
 

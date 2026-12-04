@@ -85,7 +85,7 @@ s = await ev(() => { const g = window.__game, w = g.world, out = {}; const sc = 
   w.take(w.schools[1]); g.addFood(12); out.two = can(); out.afterTwo = g.tut.step; out.label2 = window.N.label(); out.segs = g.run.segs; out.big = window.N.toast();
   w.take(w.schools[5]); g.addFood(18); g.sim(0.2, window.N.none); out.afterBig = g.tut.step; out.label3 = window.N.label(); return out; });
 check('the swarms: the growth task first ("0 of 2"), the wrap keys over the small swarm; the bigger swarm cannot be taken until both small ones (12 fish each) are eaten, the count says "1 of 2" between, and then it can',
-  /Q.*E.*go round/.test(s.chip) && /teach\|Grow to take the big swarm\|The big swarm is too big/.test(s.task) && s.kick0 === '0 of 2' && s.n === '12,12,18' && s.start === '10' && s.one === '10' && s.afterOne === 3 && /small swarms/.test(s.label) && s.count === '1 of 2'
+  /Q.*E.*go round/.test(s.chip) && /teach\|Grow longer first\|Wrap the 2 small swarms/.test(s.task) && s.kick0 === '0 of 2' && s.n === '12,12,18' && s.start === '10' && s.one === '10' && s.afterOne === 3 && /small swarms/.test(s.label) && s.count === '1 of 2'
   && s.two === '11' && s.segs === 14 && s.afterTwo === 4 && /bigger swarm/.test(s.label2) && /Long enough/.test(s.big) && s.afterBig === 5 && /the jar/.test(s.label3), JSON.stringify(s));
 await ev(() => { const g = window.__game, j = g.world.nursery.jar, n = g.world.nursery; g.rig.reset(g.rig.pos.clone().set(j.x - Math.sin(n.dir) * 6, j.y + 1.2, j.z - Math.cos(n.dir) * 6), n.dir); g.snap(); g.sim(0.5, window.N.none); });
 await snap('t-jar');
@@ -120,7 +120,7 @@ check('turning the teaching off and on again in the pause menu starts it over', 
 await page.click('#btn-skip');
 s = await ev(() => { const g = window.__game; g.sim(0.3, window.N.none); const now = { on: g.teach.on, tut: g.tut.on, label: window.N.label(), chip: window.N.chip(), box: document.getElementById('f-teach').checked, hidden: document.getElementById('btn-skip').hidden, toast: window.N.toast() };
   g.startRun(4242); g.sim(0.2, window.N.none); g.addFood(5); g.sim(0.5, window.N.none); return { ...now, next: !!g.world.nursery, hint: window.N.toast() }; });
-check('Skip tutorial ends it at once, unticks the setting, and the next dive has no nursery and no lessons', !s.on && !s.tut && /the rift/.test(s.label) && s.chip === '' && !s.box && s.hidden && /No more teaching/.test(s.toast) && !s.next && !/Eating makes you longer/.test(s.hint), JSON.stringify(s));
+check('Skip tutorial ends it at once, unticks the setting, and the next dive has no nursery and no lessons', !s.on && !s.tut && /the rift/.test(s.label) && s.chip === '' && !s.box && s.hidden && /Teaching is off/.test(s.toast) && !s.next && !/Eat to grow longer/.test(s.hint), JSON.stringify(s));
 
 // ---- what the game says, and how it looks saying it
 s = await ev(() => { const g = window.__game; g.setTeach(true); g.startRun(4242); g.sim(0.2, window.N.none); const it = g.field.drop(g.rig.pos.x, g.rig.pos.z + 2, 'fan', 0.6); g.rig.reset(g.rig.pos.clone().set(it.x, it.y, it.z - 1.5), 0); g.sim(0.8, { ...window.N.none, dir: { x: 0, y: 0, z: 1 } });

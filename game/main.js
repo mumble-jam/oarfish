@@ -257,8 +257,8 @@ export async function start(saved = {}) {
   function discMagnet() { const m = MAGNET_TRY[magnetTry] || MAGNET_TRY[0]; return { range: m.range, pull: m.pull }; }
   const discs = createDiscs(scene, { rig, segs: () => run.segs, whole: () => Math.round((rig.taper || 1) * rig.spine.length), wrap: (d) => wrapD(d), magnet: () => discMagnet(),
     chime: (k) => { music.coin(k); buzz(0, 0.08, 25); },
-    said: (what) => { if (what === 'first') say('disc', 'A stamped disc from the ruins. It stuck to you. Shiny things gather on your body as you swim over them; the hermit crabs know what they are worth.', 9);
-      else if (what === 'scatter') say('scatter', 'A bite knocks your discs loose. They drift down for a few seconds: swoop back through them to take them again.', 8, 'warn'); } });
+    said: (what) => { if (what === 'first') say('disc', 'Discs stick to you as you swim over them. Traders take them as pay.', 9);
+      else if (what === 'scatter') say('scatter', 'A bite knocks discs loose. Swim back through them before they fade.', 8, 'warn'); } });
   const roomForShell = () => { for (let s = SLOT_EVERY; s <= run.segs; s += SLOT_EVERY) if (!run.shells.some((x) => x.seg === s)) return true; return false; };
 
   // ---------------------------------------------------------------- effects: caught things fly to the mouth, a closed loop flashes
@@ -376,12 +376,12 @@ export async function start(saved = {}) {
     fed: (pos, food) => mote(pos, food), // something died on the body
     leech(joint, from) { // a leech eats what the fish has eaten; with nothing there, it eats the fish
       if (run.food > 0) { run.food--; pulse('hurt'); } else game.bite(1, joint, from, 'leech');
-      say('leech', `A leech is on you, eating what you have eaten. ${dev === 'pad' ? `Tap ${pb('sprint')}` : touch ? 'Tap Dash' : `Tap ${kb('sprint')}`} to throw it off, or coil tight to crush it.`, 8);
+      say('leech', `A leech is on you. ${dev === 'pad' ? `Tap ${pb('sprint')}` : touch ? 'Tap Dash' : `Tap ${kb('sprint')}`} to throw it off, or coil tight to crush it.`, 8);
     },
     // the black swallower (foes.js, LEECHES.swallower): 'on' it has fastened on the tail tip, 'rasp' the tail is scraping it (k: how far, 0 to 1), 'off' scraped off,
     // 'gulp' a segment swallowed (the bite itself went through bite() as any bite), 'shed' it went with a shed tail
     swallower(what, l, k = 0) {
-      if (what === 'on') say('swallower', `A black swallower has the tip of your tail, and it is swallowing you a segment at a time. A dash will not shake it. ${dev === 'pad' ? pb('shed') : touch ? 'Shed' : kb('shed')} sheds your tail with it on, or drag your tail along a wall or a column to scrape it off.`, 10, 'warn');
+      if (what === 'on') say('swallower', `A black swallower is eating your tail. Shed it (${dev === 'pad' ? pb('shed') : touch ? 'Shed' : kb('shed')}), or scrape it off on stone.`, 10, 'warn');
       else if (what === 'rasp') { if (run.time - (game.rasped || -9) > 0.11) { game.rasped = run.time; music.crunch({ grains: 3, span: 0.06, low: 2400, high: 6500, thump: 0, gain: 0.12 + 0.22 * k }); buzz(0.1 + 0.3 * k, 0.15, 60); } }
       else if (what === 'off') { moment('ram'); music.crunch(); }
     },
@@ -406,7 +406,7 @@ export async function start(saved = {}) {
     const J = rig.joints, j = Number.isInteger(joint) ? J[Math.min(Math.max(joint, 0), J.length - 1)] : J[J.length - 1], at = new THREE.Vector3(j.x, j.y, j.z);
     favourFx.burst(at); music.favour?.(); moment('burst');
     if (from && from.isVector3 && kind !== 'guard' && kind !== 'sum') { const d = new THREE.Vector3(from.x - at.x, 0, from.z - at.z); if (d.lengthSq() < 1e-6) d.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw)).negate(); knocks.push({ p: from, d: d.normalize(), left: FEEL.favour.knock }); } // it gets nothing, and is pushed back a little
-    tell('It took that bite for you, and it is spent.', 4, { kind: 'shell', title: 'The puffer’s favour' });
+    tell('That bite cost you nothing. The favour is spent.', 4, { kind: 'shell', title: 'The puffer’s favour' });
     logFeel({ what: 'favour', joint, kind, at: run.time });
   }
   function giveFavour() { run.favour = true; favourMark.set(true); }
@@ -416,7 +416,7 @@ export async function start(saved = {}) {
   // what the bloom water's creatures may do to the dive (bloom.js): a nettle stings in length, as a bite does; the squid's try is kept in the nest
   const bloomHooks = { rig, safe: () => game.safe(), bite: (n, joint, from) => game.bite(n, joint, from, 'sting'), hurt: () => { pulse('hurt'); moment('bite'); }, segs: () => run.segs, playing: () => run.state === 'play',
     moment: (k, v) => moment(k, v), gulp: (i, n, v) => music.gulp(i, n, v), say: (id, text) => say(id, text, 8, 'warn'), get best() { return nest.squid; },
-    settled(r) { run.settled = r; moment('cache'); buzz(0.2, 0.4, 200); if (r.best) { nest.squid = r.kept; store.set('oarfish.nest', nest); tell(`${r.time} seconds${r.bluffs ? '' : ', and not one of them bluffed'}.`, 6, { kind: 'note', kick: 'A new best', title: 'The squid let you stay' }); } } };
+    settled(r) { run.settled = r; moment('cache'); buzz(0.2, 0.4, 200); if (r.best) { nest.squid = r.kept; store.set('oarfish.nest', nest); tell(`${r.time} seconds${r.bluffs ? '' : ', not one bluff'}.`, 6, { kind: 'note', kick: 'A new best', title: 'The squid settled' }); } } };
   // the reef head (reef.js): its station mends what this dive has lost, its trumpetfish ride and take, its coral is the nest's record of mural goals won
   let reef = null; const reefHooks = { rig, playing: () => run.state === 'play', safe: () => game.safe(), lost: () => Math.max(0, run.longest - run.segs), say: (id, text) => say(id, text, 8), moment: (k, v) => moment(k, v), gulp: (i, n, v) => music.gulp(i, n, v), get nest() { return nest; }, keep: () => store.set('oarfish.nest', nest),
     mend() { run.cleaned++; run.segs = Math.min(MAX_SEGS, run.segs + 1); buildFish(run.segs); remember(); growPulse(1, false); music.gulp(6, 7, 0.8); pulse('grow'); moment('grow', 0.7); } };
@@ -476,12 +476,12 @@ export async function start(saved = {}) {
       if (c.k > 0.002) { rig.pos.x += c.x * dt; rig.pos.z += c.z * dt; }
       ana.water(dt, c.k, c.tier, c.c, rig.pos.x, rig.pos.z, c.x, c.z); // (analytics: rides, crossings, time in strong water)
       for (const t of rig.trail) { const w = f.at(t.p.x, t.p.z, curW); if (w.k > 0.002) { t.p.x += w.x * dt; t.p.z += w.z * dt; } } // the whole body is carried, each part by the water it is in
-      if (c.k > 0.4) say('current', 'A current. Go with it and you fly. Against it, row the oars (a sprint helps), or go round. The water always runs down toward the rift.', 9, 'teach', { first: true });
+      if (c.k > 0.4) say('current', 'Currents run toward the rift. Ride them, or row against them with the oars.', 9, 'teach', { first: true });
     }
     cur.fx.update(dt, { camera, head: rig.joints[0], on: true });
     const nr = cur.fx.near, strongNear = nr.tier === 'strong' && nr.level > 0.12 && cur.plan.wants;
     track.want(strongNear && run.state === 'play' ? cur.plan.wants : null);
-    if (strongNear && run.state === 'play') say('strongwater', `Strong water. Only the oars with a sprint beat it, and only a body ${cur.plan.wants} segments long: the mark under your scale.`, 9, 'teach', { first: true });
+    if (strongNear && run.state === 'play') say('strongwater', `Strong water: row and sprint, with ${cur.plan.wants} segments or more (the mark under your scale).`, 9, 'teach', { first: true });
   }
   // hunters see the world through this: what stands, and the currents (a strong one holds them out at its edge, a weak one carries them)
   function foesWorld(w) { return Object.create(w, { pushOut: { value(p, r) { w.pushOut(p, r); curHold(p); }, writable: true, configurable: true } }); }
@@ -598,7 +598,7 @@ export async function start(saved = {}) {
   // The homes are made for each band's world the first time it is stepped. Under FRY.snap.below segments the head snaps single fish (`snapping`)
   let fry = null;
   function fryStep(dt) {
-    if (!fry || fry.world !== world) fry = createFryHomes(world, { owed: debtOwed, head: () => rig.snout, say: () => say('fry', 'Young fish gather where you have eaten. They grow back what was bitten off, and no more.', 5) });
+    if (!fry || fry.world !== world) fry = createFryHomes(world, { owed: debtOwed, head: () => rig.snout, say: () => say('fry', 'Young fish gather where you ate. They regrow only what was bitten off.', 5) });
     debtLevel(run.debt, run.segs); // length come by without food (a station, the Pearl's bait, a testing tool) is never owed
     if (run.state === 'play') fry.update(dt);
   }
@@ -614,7 +614,7 @@ export async function start(saved = {}) {
 
   // the kelp forest's box jelly, its shell and the nook's fragment (kelpwood.js): it stings as the nettle does; the shell is laid as a cache's prize is; a clean take is kept in the nest
   let kelp = null; const BH = bloomHooks, kelpHooks = { rig, safe: BH.safe, bite: BH.bite, hurt: BH.hurt, segs: BH.segs, playing: BH.playing, moment: BH.moment, say: BH.say, get best() { return nest.kelp; }, prize(x, z, lift) { const have = new Set([...run.shells.map((s) => s.type), ...field.items.filter((it) => !it.taken).map((it) => it.type)]); return field.drop(x, z, run.pool.find((t) => !have.has(t)) || SHELL_TYPES[(run.floor * 3 + 1) % SHELL_TYPES.length], lift); },
-    took(r) { run.kelp = r; if (r.best) { nest.kelp = r.kept; store.set('oarfish.nest', nest); tell(r.stings ? `${r.time} seconds, stung ${r.stings} ${r.stings === 1 ? 'time' : 'times'}.` : `${r.time} seconds, and not stung once.`, 6, { kind: 'note', kick: 'A new best', title: 'The box jelly\u2019s shell' }); } } };
+    took(r) { run.kelp = r; if (r.best) { nest.kelp = r.kept; store.set('oarfish.nest', nest); tell(r.stings ? `${r.time} seconds, stung ${r.stings} ${r.stings === 1 ? 'time' : 'times'}.` : `${r.time} seconds, not stung once.`, 6, { kind: 'note', kick: 'A new best', title: 'The box jelly\u2019s shell' }); } } };
 
   // ---- the mix (MIX and diveMix in bloom.js): which place of the quiet side rests this dive, and whether a current runs, drawn from the dive's own
   // seed the first time a place asks (hooks.mix). Where the player has been is kept in the nest (nest.places, written by the places through
@@ -690,16 +690,16 @@ export async function start(saved = {}) {
     showPreset();
     const F = world.floor;
     const how = dev === 'pad' ? 'pad' : touch ? 'touch' : feel.mode; // name the control the player actually has
-    if (index === 0) say('loop', `${{ pad: `Hold ${pb('wrap')} beside a small swarm to wrap round it.`, touch: 'Hold Wrap beside a small swarm to wrap round it.', look: `Hold ${kb('wrapL')} or ${kb('wrapR')}, or the left mouse button, beside a small swarm to wrap round it.`, point: `Hold ${kb('wrapL')} or ${kb('wrapR')} beside a small swarm to wrap round it.` }[how]} Go most of the way round and it is yours, whole.`, 9);
+    if (index === 0) say('loop', `${{ pad: `Hold ${pb('wrap')} and swim round a small swarm.`, touch: 'Hold Wrap and swim round a small swarm.', look: `Hold ${kb('wrapL')} or ${kb('wrapR')}, or the left mouse button, and swim round a small swarm.`, point: `Hold ${kb('wrapL')} or ${kb('wrapR')} and swim round a small swarm.` }[how]} Most of the way round takes it whole.`, 9);
     if (F.biters && !gradeOf(F).lay) teachBiters(how); // where the biters are laid away from the start (the first band's young ones), when the first is met: see the step
     if (feel.mode === 'look') cam.ease = { yaw: rig.yaw + Math.PI, pitch: cam.pitch, t: 1 }; // start each band from behind the fish
-    if (F.anglers && !said.has('lures')) say('lures', 'A cloud of small cold lights is food. A single warm light is a lure.', 9);
-    if (index === FLOORS.length - 1) say('palace', 'The palace gate is near. Swim through it.', 9);
+    if (F.anglers && !said.has('lures')) say('lures', 'Many small cold lights are food. One warm light is a lure.', 9);
+    if (index === FLOORS.length - 1) say('palace', 'The palace gate is near: swim through it.', 9);
   }
   // the three lines about biters, shedding and ramming; each said once
   function teachBiters(how = dev === 'pad' ? 'pad' : touch ? 'touch' : feel.mode) {
-    if (!said.has('biters')) { say('biters', 'Biters go for your tail and fear your head. Coil up, face them, or close a loop round them.', 9); say('shed', `${{ pad: pb('shed'), touch: 'Shed', look: kb('shed'), point: kb('shed') }[how]} drops your tail as bait, for ${segsWord(shedN())}. Hunters go to it: ram them there, or wrap them.`, 9); }
-    if (!said.has('ram')) say('ram', `${{ pad: `Tap ${pb('sprint')}`, touch: 'Tap Dash', look: `Tap ${kb('sprint')}`, point: `Tap ${kb('sprint')}` }[how]} to dash. Dash head-first into a biter and you break it.`, 8);
+    if (!said.has('biters')) { say('biters', 'Biters go for your tail. Face them, coil up, or loop them.', 9); say('shed', `${{ pad: pb('shed'), touch: 'Shed', look: kb('shed'), point: kb('shed') }[how]} drops ${shedN()} tail ${shedN() === 1 ? 'segment' : 'segments'} as bait. Ram or wrap the hunters it draws.`, 9); }
+    if (!said.has('ram')) say('ram', `${{ pad: `Tap ${pb('sprint')}`, touch: 'Tap Dash', look: `Tap ${kb('sprint')}`, point: `Tap ${kb('sprint')}` }[how]} to dash. Dash head-first into a biter to break it.`, 8);
   }
   // the length gauge (lengthtrack.js): the plate's scale bar, as shell slots
   const track = createTrack($('scale'), { every: SLOT_EVERY, max: MAX_SEGS, colour: (t) => SHELLS[t]?.colour || '#ddd', name: (t) => SHELLS[t]?.name || t });
@@ -754,7 +754,7 @@ export async function start(saved = {}) {
       const perfect = Math.abs(b.d) <= OARS.perfect;
       run.harmony = Math.min(OARS.top, run.harmony + 1); oars.side = sd; oars.beat = b.index; oars.idle = 0; oars.pairAt = run.time; oars.pairSide = sd; oars.pairBeat = b.index;
       music.oar(perfect ? 'perfect' : 'good', run.harmony); buzz(0, perfect ? 0.3 : 0.2, 35); oarRing(perfect ? 'perfect' : 'good');
-      if (run.harmony >= 4) say('oars2', 'Between the beats, where the band swings, a pull adds drive on top. Both oars together on the first beat of a bar is a surge.', 9);
+      if (run.harmony >= 4) say('oars2', 'Pull between the beats for more drive. Both oars on beat 1 of a bar: a surge.', 9);
       return perfect ? 'perfect' : 'good';
     };
     const together = () => { // both oars on one beat: a surge, if it is the first of the bar and there is chord enough behind it
@@ -823,7 +823,7 @@ export async function start(saved = {}) {
     if (nest.feats[kind]) return false;
     nest.feats[kind] = true; store.set('oarfish.nest', nest); ana.feature(`feat:${kind}`);
     const type = Object.keys(SHELL_FEATS).find((t) => SHELL_FEATS[t] === kind), d = SHELLS[type];
-    if (d) tell(`${d.worn}\nIt can be found from your next dive on.`, 9, { kind: 'shell', kick: 'A new kind of shell', title: d.name, tone: d.colour });
+    if (d) tell(`${d.worn}\nIt can turn up from your next dive on.`, 9, { kind: 'shell', kick: 'A new kind of shell', title: d.name, tone: d.colour });
     return true;
   }
   function takeUp(f) { run.haul = f; f.held = true; moment('loop'); buzz(0.4, 0.4, 120); run.kick = Math.max(run.kick, 0.3); }
@@ -842,7 +842,7 @@ export async function start(saved = {}) {
     const r = world.rift, there = r ? r.in(rig.pos.x, rig.pos.z) > r.ledge + 0.4 : Math.hypot(wrapD(rig.pos.x - world.goal.x), wrapD(rig.pos.z - world.goal.z)) < 5;
     if (there) { discs.offering(f.x, f.y + 0.6, f.z, DISCS.pay.haul); // thrown up over the rift, to be swept up before they sink into it (DISCS.offering)
       run.haul = null; f.held = false; f.gone = true; run.hauled++; nest.fragments++; store.set('oarfish.nest', nest); moment('cache'); run.kick = Math.max(run.kick, 0.5); flash.material.opacity = Math.max(flash.material.opacity, 0.25);
-      if (r && world.react?.earn('offer')) say('offer', 'The rift took your offering. It is carved on this band\u2019s mural now, and the toll is lighter for it.', 8, 'teach', { while: () => true }); } // (at once: what it interrupts comes back after it) // an offering to the rift: the mural's third carving
+      if (r && world.react?.earn('offer')) say('offer', 'Offering taken. It is carved on the mural, and the toll is lighter.', 8, 'teach', { while: () => true }); } // (at once: what it interrupts comes back after it) // an offering to the rift: the mural's third carving
   }
   // A cache has been opened by one of the body puzzles in the ruins (world.js, PUZZLE): what was put by in it comes to the mouth, as a
   // catch does, and from some a shell is left lying by it. What is opened is counted, band by band, for whatever keeps score later.
@@ -865,18 +865,18 @@ export async function start(saved = {}) {
     if (run.segs >= MAX_SEGS && run.food > 0) { // full grown: what it eats goes to its crest
       const was = run.charge; run.charge = Math.min(1, run.charge + run.food / LENGTH.charge.full); run.food = 0;
       if (run.charge >= 1 && was < 1) { moment('grow'); pulse('grow'); }
-      say('charge', 'Full grown, what you eat charges your crest. Charged, a dash carries further and your next ram hits twice as hard.', 9);
+      say('charge', 'At full length, eating charges your crest: dash farther, next ram 2× as hard.', 9);
     }
     if (grew) {
       const up = stature(run.segs) > stature(before), by = run.segs - before;
       buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); remember(); pulse('grow');
       growPulse(up ? 1.5 : clamp(0.7 + 0.12 * by + 0.3 * size, 0.7, 1.3), up);
       moment(up ? 'crest' : 'grow', clamp(0.45 + 0.14 * by + 0.3 * size, 0, 1));
-      say('grow', 'Eating makes you longer. Your length is your health.', 7);
-      if (up) say('crest', 'Your crest stands taller. You are long enough now for a bigger kind of swarm.', 8);
+      say('grow', 'Eat to grow longer. Your length is your health.', 7);
+      if (up) say('crest', 'Long enough now for a bigger swarm. Your crest stands taller.', 8);
     }
-    if (grew && growCost(run.segs, 1) >= LENGTH.cost[0] + 3) say('cost', 'The longer you are, the more each new segment costs. A long body needs the bigger swarms.', 8);
-    if (run.segs >= 12 && run.floor === 0) say('well', 'You are long enough now to go down. Somewhere the seabed is cracked open: dive into the rift when you find it.', 9);
+    if (grew && growCost(run.segs, 1) >= LENGTH.cost[0] + 3) say('cost', 'Each new segment costs more as you grow. Long bodies need bigger swarms.', 8);
+    if (run.segs >= 12 && run.floor === 0) say('well', 'Long enough to go down. Find the rift, a crack in the seabed, and dive in.', 9);
   }
   // a catch: the young fry's share of it pays only what is owed (fry.js); the rest is food like any other
   function eat(n, size, young = 0, phrase = false) { const y = Math.min(young, n); if (n - y > 0) addFood(n - y, size); if (y) repay(y, phrase); }
@@ -902,8 +902,8 @@ export async function start(saved = {}) {
     buildFish(run.segs);
     moment(kind === 'hook' ? 'snag' : 'bite');
     biteFeel(joint);
-    if (kind === 'hook') say('hooks', 'Hooks hang on lines from above. Keep your whole body clear of them.', 8);
-    if (run.segs <= MIN_SEGS + 2) say('low', 'You are nearly too short to survive another bite. Feed.', 7, 'warn');
+    if (kind === 'hook') say('hooks', 'Keep your whole body clear of the hooks hanging from above.', 8);
+    if (run.segs <= MIN_SEGS + 2) say('low', 'Feed now. You are almost too short to survive a bite.', 7, 'warn');
   }
   // ---- how a bite that took length feels (feel.js, FEEL.bite; the owner's brief of 27 Nov). Only from lose(), so only a bite that took
   // length: one the Cap took, one on a dashing head, one while the fish cannot be hurt, a sting that took nothing, and the bite that ends
@@ -934,7 +934,6 @@ export async function start(saved = {}) {
   // Read at each shed, so a change applies from the next one. Everything else about a shed is as it was with three: the bait lasts as long (foes.js,
   // 7 s), calls as far, holds a hunter as long, the Keeper eats it as long; the burst of speed is the same; a shell goes with it if it rode on the part shed
   const shedN = () => clamp(Math.round(feel.shed) || SHED_COST, 1, SHED_MOST);
-  const segsWord = (n) => `${['no', 'one', 'two', 'three'][n] || n} ${n === 1 ? 'segment' : 'segments'}`;
   function shed() {
     if (run.state !== 'play') return;
     if (letGo('shed')) return; // with a fragment in its coils the tail cannot be shed: the key lets the load go instead
@@ -978,7 +977,7 @@ export async function start(saved = {}) {
     for (const sh of riding) { let seg = 0; for (let k = SLOT_EVERY; k <= run.segs; k += SLOT_EVERY) if (!run.shells.some((x) => x.seg === k)) seg = k; if (seg) run.shells.push({ type: sh.type, seg }); else lost++; }
     shellsChanged(); buildFish(run.segs);
     const segsN = `${n} ${n === 1 ? 'segment' : 'segments'}`, mild = spared ? ` The mural spared you ${spared}.` : '';
-    tell(lost ? `The rift took ${segsN}, and ${lost === 1 ? 'a shell' : `${lost} shells`} with them: there was no room left to carry ${lost === 1 ? 'it' : 'them'}.${mild}` : `The rift took ${segsN}.${mild}`, 5, { kind: lost ? 'warn' : 'note', title: 'The toll' });
+    tell(lost ? `The rift took ${segsN} and ${lost === 1 ? '1 shell' : `${lost} shells`}: no room was left for ${lost === 1 ? 'it' : 'them'}.${mild}` : `The rift took ${segsN}.${mild}`, 5, { kind: lost ? 'warn' : 'note', title: 'The toll' });
   }
   function trimShells() { // shells whose segment is no longer there
     const gone = run.shells.filter((s) => s.seg > run.segs);
@@ -1017,21 +1016,21 @@ export async function start(saved = {}) {
       if (kind === 'clang') moment('burst');
       else if (kind === 'windup') music.flourish(guard?.kind, 'fill'); // the wind-up of its biggest blow: its instrument plays a fill (seldom: music.js sees to that)
       else if (kind === 'laststand') music.flourish(guard?.kind, 'solo');
-      else if (kind === 'turned') say('keeper-shell', 'Its shell turns a ram. Wait until it has struck and missed, then go for a leg.', 7);
+      else if (kind === 'turned') say('keeper-shell', 'Ram a leg after it strikes and misses. Its shell turns a ram.', 7);
       else if (kind === 'slam') { if (pos.distanceTo(rig.pos) < 16) { cam.shake = Math.max(cam.shake, 0.4); moment('burst'); } } // the great claw, or the Keeper itself, coming down on the bed
-      else if (kind === 'numb') say('keeper-leg', 'That leg has gone numb. Ram it again, or go round it, and it comes off.', 7, 'teach', { while: lasts((S) => S.leg.includes(1)) });
+      else if (kind === 'numb') say('keeper-leg', 'That leg is numb. Ram it again, or wrap it, to take it off.', 7, 'teach', { while: lasts((S) => S.leg.includes(1)) });
       else if (kind === 'crack') { moment('ram'); pulse('grow'); cam.shake = Math.max(cam.shake, 0.25); }
-      else if (kind === 'knock') { moment('burst'); pulse('grow'); cam.shake = Math.max(cam.shake, 0.5); say('keeper-knock', 'A leg off the ground can be knocked away. It stumbles.', 6, 'teach', { while: lasts((S) => S.stun > 0 || S.open) }); }
-      else if (kind === 'stomp') { cam.shake = Math.max(cam.shake, 0.45); moment('burst'); say('keeper-stomp', 'Its spike is stuck in the bed. Ram that leg.', 6, 'teach', { while: lasts((S) => S.stomp && S.stomp.stuck > 0) }); }
-      else if (kind === 'held') say('keeper-held', 'You have its leg. Swim away and drag it out from under it.', 6, 'teach', { while: lasts((S) => S.held) });
+      else if (kind === 'knock') { moment('burst'); pulse('grow'); cam.shake = Math.max(cam.shake, 0.5); say('keeper-knock', 'Ram a raised leg to knock it away. It stumbles.', 6, 'teach', { while: lasts((S) => S.stun > 0 || S.open) }); }
+      else if (kind === 'stomp') { cam.shake = Math.max(cam.shake, 0.45); moment('burst'); say('keeper-stomp', 'Ram that leg: its spike is stuck in the bed.', 6, 'teach', { while: lasts((S) => S.stomp && S.stomp.stuck > 0) }); }
+      else if (kind === 'held') say('keeper-held', 'You hold its leg. Swim away to drag it out.', 6, 'teach', { while: lasts((S) => S.held) });
       else if (kind === 'topple') { cam.shake = Math.max(cam.shake, 0.7); moment('kill'); }
-      else if (kind === 'shed') { moment('burst'); say('keeper-shed', 'It let the leg go. The leg is food.', 6); }
+      else if (kind === 'shed') { moment('burst'); say('keeper-shed', 'It let the leg go. Eat it: the leg is food.', 6); }
       else if (kind === 'ate') { pulse('grow'); }
       else if (kind === 'tear') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.1); cam.shake = Math.max(cam.shake, 0.5); }
-      else if (kind === 'rage') { cam.shake = Math.max(cam.shake, 0.7); music.flourish(guard?.kind, 'solo'); if (guard?.kind === 'keeper') say('keeper-rage', 'It is quicker now, and it digs. Watch the sand.', 6, 'warn'); else say('shearer-rage', 'It is quicker now, and comes back down its line. Watch the silt.', 6, 'warn'); }
-      else if (kind === 'smashwind') say('keeper-column', 'It cannot see you behind the column, so it breaks the column. Get clear of it.', 7, 'warn'); // (basin.js) the first time its claw goes up over a column
-      else if (kind === 'aimed') say('shearer-still', 'It feels the water you move. Hold still and its line slides off you.', 7);
-      else if (kind === 'sawturned') say('shearer-saw', 'Its saw turns a ram. Come at its side when it is spent, or when the saw is stuck.', 7);
+      else if (kind === 'rage') { cam.shake = Math.max(cam.shake, 0.7); music.flourish(guard?.kind, 'solo'); if (guard?.kind === 'keeper') say('keeper-rage', 'Watch the sand: it is quicker now, and digs.', 6, 'warn'); else say('shearer-rage', 'Watch the silt: it is quicker now, and comes back down its line.', 6, 'warn'); }
+      else if (kind === 'smashwind') say('keeper-column', 'Get clear of the column: it breaks it to reach you.', 7, 'warn'); // (basin.js) the first time its claw goes up over a column
+      else if (kind === 'aimed') say('shearer-still', 'Hold still: its line slides off you. It feels moving water.', 7);
+      else if (kind === 'sawturned') say('shearer-saw', 'Ram its side when it is spent or its saw is stuck.', 7);
       else if (kind === 'tooth') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.08); cam.shake = Math.max(cam.shake, 0.4); }
       else if (kind === 'snap') { cam.shake = Math.max(cam.shake, 0.6); moment('burst'); }
       else if (kind === 'down') {
@@ -1166,12 +1165,12 @@ export async function start(saved = {}) {
       look: { keys: ['Mouse'], verb: 'look around' }, grab: { keys: ['Mouse'], verb: 'click the water, then look around' } }[how];
   }
   function lookLine(how = lookHow()) {
-    const behindIt = binds.pad.behind != null ? ` ${pb('behind')} brings the view behind you.` : '';
-    return { pad: feel.mode === 'look' ? `The right stick looks around. You swim where you look, up and down too.${behindIt}` : `The right stick looks around, ahead of where you swim.${behindIt}`,
+    const behindIt = binds.pad.behind != null ? ` ${pb('behind')} looks behind you.` : '';
+    return { pad: feel.mode === 'look' ? `The right stick looks around. You swim where you look.${behindIt}` : `The right stick looks around.${behindIt}`,
       touch: TOUCH.words.lookLine(thumb(false)),
-      point: 'Drag with the left mouse button to look around, ahead of where you swim. Scroll zooms.',
-      look: 'Move the mouse to look around. You swim where you look, up and down too. Scroll zooms.',
-      grab: 'Click the water, then move the mouse to look around. You swim where you look, up and down too.' }[how];
+      point: 'Drag with the left mouse button to look around. Scroll zooms.',
+      look: 'Move the mouse to look around. You swim where you look. Scroll zooms.',
+      grab: 'Click the water, then move the mouse to look around. You swim where you look.' }[how];
   }
   function lookLesson(dt) {
     if (tut.look === 3) return;
@@ -1189,7 +1188,7 @@ export async function start(saved = {}) {
     if (on && !teach.on) { teach.done = false; teach.learned = {}; } // asked for again: from the beginning
     teach.on = on; saveTeach();
     $('f-teach').checked = on;
-    if (!on && tut.on) { tut.on = false; if (world?.nursery) world.schools[5].shown = false; if (!quiet) tell('No more teaching. You can turn it back on in the pause menu.', 7); }
+    if (!on && tut.on) { tut.on = false; if (world?.nursery) world.schools[5].shown = false; if (!quiet) tell('Teaching is off. Turn it back on in the pause menu.', 7); }
     $('btn-skip').hidden = !tut.on;
   }
   // the nursery's last line, after the jar: said once the shell that was in it has been taken (its card first), or after 6 s if it is left lying.
@@ -1197,7 +1196,7 @@ export async function start(saved = {}) {
   function nurseryEnd(dt) {
     if (!(tut.ending > 0)) return;
     tut.ending -= dt; const took = tut.prize && run.shells.some((x) => x.type === tut.prize);
-    if (took || tut.ending <= 0) { tut.ending = 0; tut.ended = run.time; tell('The paved way ends here. The rest of this sea is yours to find.', 8, { kind: 'teach', title: 'That was the nursery', after: true }); }
+    if (took || tut.ending <= 0) { tut.ending = 0; tut.ended = run.time; tell('The paved way ends here. Find the rest on your own.', 8, { kind: 'teach', title: 'That was the nursery', after: true }); }
   }
   function lessons(dt) {
     const N = world.nursery; if (!tut.on || !N || run.state !== 'play') return;
@@ -1213,21 +1212,21 @@ export async function start(saved = {}) {
     else if (L === 'big') { if (world.schools[5].left === 0) next(); }
     else if (N.jar.broken) { know('dash'); next(); }
     world.schools[5].shown = tut.on && (LESSONS[tut.step] === 'grow' || LESSONS[tut.step] === 'big'); // the bigger swarm's ring is up from the start of the growth task: too big (coral), then pale
-    if (tut.on && LESSONS[tut.step] === 'big' && tut.told !== 'big') { tut.told = 'big'; tell('Its ring is pale now. Wrap the big swarm.', 30, { kind: 'teach', title: 'Long enough', while: () => tut.on && LESSONS[tut.step] === 'big' }); }
+    if (tut.on && LESSONS[tut.step] === 'big' && tut.told !== 'big') { tut.told = 'big'; tell('Wrap the big swarm. Its ring is pale now.', 30, { kind: 'teach', title: 'Long enough', while: () => tut.on && LESSONS[tut.step] === 'big' }); }
     if (tut.on) lookLesson(dt);
     if (tut.on && tut.stall > 20 && !tut.told) { tut.told = true; const how = dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys';
-      const wrapLine = how === 'pad' ? `Hold ${pb('wrap')} beside a small swarm and swim round it. Close the circle and it is yours.` : how === 'touch' ? 'Hold Wrap beside a small swarm and swim round it. Close the circle and it is yours.' : feel.mode === 'look' ? `Hold the left mouse button, or ${kb('wrapL')} or ${kb('wrapR')}, beside a small swarm and swim round it. Close the circle and it is yours.` : `Hold ${kb('wrapL')} or ${kb('wrapR')} beside a small swarm and swim round it. Close the circle and it is yours.`;
-      const line = { hoop: ['Swim through the lit hoop.', `This hoop is higher: ${how === 'pad' ? pb('rise') : how === 'touch' ? 'Rise' : kb('rise')} rises.`, `This hoop is lower: ${how === 'pad' ? pb('dive') : how === 'touch' ? 'Dive' : kb('dive')} dives.`][tut.step],
+      const wrapLine = how === 'pad' ? `Hold ${pb('wrap')} and swim round a small swarm. Close the loop to take it.` : how === 'touch' ? 'Hold Wrap and swim round a small swarm. Close the loop to take it.' : feel.mode === 'look' ? `Hold the left mouse button (or ${kb('wrapL')} or ${kb('wrapR')}) and swim round a small swarm. Close the loop to take it.` : `Hold ${kb('wrapL')} or ${kb('wrapR')} and swim round a small swarm. Close the loop to take it.`;
+      const line = { hoop: ['Swim through the lit hoop.', `Higher hoop: ${how === 'pad' ? pb('rise') : how === 'touch' ? 'Rise' : kb('rise')} rises.`, `Lower hoop: ${how === 'pad' ? pb('dive') : how === 'touch' ? 'Dive' : kb('dive')} dives.`][tut.step],
         grow: teach.learned.wrap ? null : wrapLine,
-        jar: `The jar is sealed. ${how === 'pad' ? `Tap ${pb('sprint')}` : how === 'touch' ? 'Tap Dash' : `Tap ${kb('sprint')}`} to dash, and dash straight into it.` }[L];
+        jar: `Dash into the jar to break it: ${how === 'pad' ? `tap ${pb('sprint')}` : how === 'touch' ? 'tap Dash' : `tap ${kb('sprint')}`}.` }[L];
       if (line) tell(line, 9, { kind: 'teach', while: ((st) => () => tut.on && tut.step === st)(tut.step) }); }
   }
   // the growth task (George, 4 Dec: 'this explainer should come upfront with a small task to the player'): said as the swarms begin, with its count
   // as the card's kicker ('0 of 2'), kept up while the task lasts and its count changed in place as each small swarm is eaten
   const smallTaken = () => (world.schools[0].left === 0 ? 1 : 0) + (world.schools[1].left === 0 ? 1 : 0);
   function growTask() {
-    const kick = `${tut.got} of 2`, text = tut.got ? 'One more small swarm, and you are long enough for the big one.' : 'The big swarm is too big for you yet. Wrap the two small swarms first: each one makes you longer.';
-    const m = { text, hold: 600, kind: 'teach', kick, title: 'Grow to take the big swarm', id: 'grow-task', while: () => tut.on && LESSONS[tut.step] === 'grow' };
+    const kick = `${tut.got} of 2`, text = tut.got ? 'One more small swarm, then the big one.' : 'Wrap the 2 small swarms. Each one makes you longer.';
+    const m = { text, hold: 600, kind: 'teach', kick, title: 'Grow longer first', id: 'grow-task', while: () => tut.on && LESSONS[tut.step] === 'grow' };
     if (showing?.id === 'grow-task') { Object.assign(showing, m); hintT = hintHold = m.hold; showHint(showing); return; }
     for (let i = hintQueue.length; i--;) if (hintQueue[i].id === 'grow-task') hintQueue.splice(i, 1);
     tell(text, m.hold, m);
@@ -1623,7 +1622,7 @@ export async function start(saved = {}) {
   function setDev(d) {
     if (dev === d) return;
     dev = d; stage.dataset.dev = d; renderLegend();
-    if (d === 'pad' && !padGreeted) { padGreeted = true; if (!paused) tell(tut.on ? `${pad.title()} found.` : `${pad.title()} found. Hold ${pb('wrap')} beside a small swarm to wrap round it.`, tut.on ? 3 : 6); } // (in the nursery the wrap is taught at the swarms, not named before it)
+    if (d === 'pad' && !padGreeted) { padGreeted = true; if (!paused) tell(tut.on ? `${pad.title()} found.` : `${pad.title()} found. Hold ${pb('wrap')} and swim round a swarm to wrap it.`, tut.on ? 3 : 6); } // (in the nursery the wrap is taught at the swarms, not named before it)
   }
 
   // --- the two sets of controls
@@ -1645,7 +1644,7 @@ export async function start(saved = {}) {
       cam.ease = { yaw: cam.yaw, pitch: cam.plate ?? 0.56, t: 1 }; // back up to the angle the plate view was left at
     }
     showMode(); renderLegend();
-    if (changed && !quiet && !paused) tell(m === 'point' ? 'Point and swim: drag to look around, hold both mouse buttons to swim where you look.' : look.free ? 'Adventure camera: the mouse turns the view.' : 'Adventure camera: click the water and the mouse turns the view.', 5);
+    if (changed && !quiet && !paused) tell(m === 'point' ? 'Point and swim: drag to look; hold both mouse buttons to swim that way.' : look.free ? 'Adventure camera: the mouse turns the view.' : 'Adventure camera: click the water, then the mouse turns the view.', 5);
   }
   // ask the browser to hand the mouse to the game. Browsers only allow it from a real click
   function grab(fromClick) {
@@ -1689,8 +1688,8 @@ export async function start(saved = {}) {
   const note = (text) => { if (paused) $('pause-msg').textContent = text; else tell(text, 5); };
   function fullscreen(real = true) {
     if (fsOn()) { fsMine = true; (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {}); return; }
-    if (!real) return note('The browser only goes full screen from a click or a key: press F.');
-    const no = () => note(touch && /iPhone|iPod/.test(navigator.userAgent) ? TOUCH.words.iphone : 'Full screen is not available in this view of the page.');
+    if (!real) return note('Press F for full screen. The browser needs a key or a click.');
+    const no = () => note('Full screen is not available here.');
     try {
       const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen; // (an iPad's Safari before 16.4 has only the webkit name; an iPhone has neither)
       if (!req) return no();
@@ -2432,7 +2431,7 @@ export async function start(saved = {}) {
       else if (taxed) {
         run.stamina -= (dt / (STAMINA.sprint * mods.stamina)) * (run.harmony >= OARS.top ? OARS.sprint : 1); run.rest = 0; // in full harmony a sprint costs half
         if (run.stamina <= 0) { run.stamina = 0; run.winded = true; inp.winded = true; }
-        say('stamina', 'Sprinting only tires you while something hunts you. The ring by your head is what you have left.', 7);
+        say('stamina', 'The ring by your head is your stamina. Sprints use it only while hunted.', 7);
       }
     }
     if (!taxed) run.stamina = Math.min(1, run.stamina + dt / 1.2);
@@ -2768,7 +2767,7 @@ export async function start(saved = {}) {
     if (run.chainT > 0 && (run.chainT -= dt) <= 0) run.chain = 0; // nothing caught in time: the band goes back to what it was playing
     rowing(dt);
     hauling(dt);
-    if (run.state === 'play' && !tut.on && !(tut.ending > 0) && run.time - (tut.ended ?? -99) > 16 && run.time > 16 && rig.speed > 2) say('oars', /* (not over the nursery's last line: it waits 16 s after it) */ dev === 'pad' ? `${pb('oarL')} and ${pb('oarR')} are your oars. Pull them in turn, on the beat of the band. Each pull in time adds a voice to the chord and speed to your swim.` : `${kb('oarL')} and ${kb('oarR')} are your oars. Pull them in turn, on the beat of the band. Each pull in time adds a voice to the chord and speed to your swim.`, 10);
+    if (run.state === 'play' && !tut.on && !(tut.ending > 0) && run.time - (tut.ended ?? -99) > 16 && run.time > 16 && rig.speed > 2) say('oars', /* (not over the nursery's last line: it waits 16 s after it) */ dev === 'pad' ? `${pb('oarL')} and ${pb('oarR')} are your oars. Pull them in turn, on the beat, for speed.` : `${kb('oarL')} and ${kb('oarR')} are your oars. Pull them in turn, on the beat, for speed.`, 10);
     if (pulse3.at < 1.25) { pulse3.at += dt * pulse3.pace; fishPulse.value.x = pulse3.at; fishPulse.value.y = pulse3.k * clamp((1.25 - pulse3.at) / 0.3, 0, 1); } else fishPulse.value.y = 0;
     fish.mesh.visible = run.state === 'dead' ? run.stateT < 0.2 || Math.floor(run.stateT * 9) % 2 === 0 : true; // it no longer blinks while it cannot be hurt: tail.js shows that calmly
 
@@ -2781,8 +2780,8 @@ export async function start(saved = {}) {
       const lying = field?.at(rig.snout);
       if (lying) { // a shell under the head
         const d = SHELLS[lying.type];
-        if (giveShell(lying.type)) { field.take(lying); moment('grow'); pulse('grow'); if (tc.on && dev !== 'pad') tc.buzz('shell'); tell(`${d.worn}\nShed the segment it rides on, and ${d.shed}`, 10, { kind: 'shell', kick: 'A shell', title: d.name, tone: d.colour }); }
-        else if (run.time - run.noRoom > 6) { run.noRoom = run.time; tell('A shell needs three segments of body to ride on. Grow longer and come back for it.', 5, { kind: 'warn', title: 'No room for it yet' }); }
+        if (giveShell(lying.type)) { field.take(lying); moment('grow'); pulse('grow'); if (tc.on && dev !== 'pad') tc.buzz('shell'); tell(`${d.worn}\nShed: ${d.shed}`, 10, { kind: 'shell', kick: 'A shell', title: d.name, tone: d.colour }); }
+        else if (run.time - run.noRoom > 6) { run.noRoom = run.time; tell('Grow longer first. Each shell needs 3 segments to ride on.', 5, { kind: 'warn', title: 'No room yet' }); }
       }
       for (const p of foes.pieces) if (p.fx === 'pearl' && !p.dead && p.age > 1.5 && p.life > 0.2 && p.pos.distanceTo(rig.snout) < 1.1) { // the Pearl's bait, taken back
         p.life = 0.1; run.segs = Math.min(MAX_SEGS, run.segs + 2); buildFish(run.segs); moment('grow'); pulse('grow');
@@ -2800,10 +2799,10 @@ export async function start(saved = {}) {
           gulp(at, at.length, clamp(Math.sqrt(sc.n / SWARMS.h.n), 0, 1), at.young);
           fishCaught += sc.n;
           if (sc.tier === world.react?.greatest && sc.n === SWARMS[sc.tier].n) { world.react.earn('swarm'); feat('swarm'); discs.burst(sc.x, sc.y, sc.z, DISCS.pay.swarm); } // the band's greatest swarm, whole: a carving on its mural
-          if (sc.tier !== 's') say(`swarm-${sc.tier}`, sc.tier === 'h' ? 'The great swarm, whole.' : 'A bigger swarm, whole. Bigger ones still need a longer body.', 6);
+          if (sc.tier !== 's') say(`swarm-${sc.tier}`, sc.tier === 'h' ? 'The great swarm, whole.' : 'A bigger swarm, whole. Bigger ones need a longer body.', 6);
         } else if (!sc.can && sc.burst <= 0) { // a body too short to go round it: the swarm bursts out and regroups
           sc.burst = 1; moment('burst');
-          say('toobig', 'That swarm is too big to wrap yet. Its ring turns pale when your body is long enough.', 8);
+          say('toobig', 'Too big to wrap yet. Its ring turns pale when you are long enough.', 8);
         }
       }
       const ringed = foes.catchWith((pos, room, held) => {
@@ -2841,12 +2840,12 @@ export async function start(saved = {}) {
         if (g.can) wrapBest = Math.max(wrapBest, g.progress);
         if (w.angle >= rule.sweep && w.minD >= g.fit * 0.88 && g.can) mason.wrapped();
       }
-      if (guard && !guard.done && (Math.hypot(wrapD(world.goal.x - rig.pos.x), wrapD(world.goal.z - rig.pos.z)) < 20 || Math.hypot(wrapD(guard.pos.x - rig.pos.x), wrapD(guard.pos.z - rig.pos.z)) < 30)) say('guard', guard.kind === 'mason' ? 'The Mason keeps this rift, in his jar. Beat him, or pay him at his stone, and the way down opens.' : 'Something keeps this rift. Deal with it and the way down opens.', 7, 'teach', { first: true }); // (review polish) said as its ground is first met, before it takes up
+      if (guard && !guard.done && (Math.hypot(wrapD(world.goal.x - rig.pos.x), wrapD(world.goal.z - rig.pos.z)) < 20 || Math.hypot(wrapD(guard.pos.x - rig.pos.x), wrapD(guard.pos.z - rig.pos.z)) < 30)) say('guard', guard.kind === 'mason' ? 'The Mason keeps this rift. Beat him, or bribe him at his stone.' : 'Something keeps this rift. Beat it to open the way down.', 7, 'teach', { first: true }); // (review polish) said as its ground is first met, before it takes up
       if (overRift()) { const owed = tollOf(run.segs), full = riftToll(run.segs); // the mural's carvings have made it lighter: said once, the first time it shows (with the toll's own line, if that has not been said)
         if (owed && owed < full) { const first = !said.has('toll') && !teach.learned['say:toll'];
-          say('lighter', `${first ? 'A rift takes part of your tail as you go down it. ' : ''}What you did in this band is carved on its mural, and each carving lightens the toll: this rift takes ${owed} where it would take ${full}. The dark end of your scale is what it will take.`, 10);
+          say('lighter', `Going down costs ${owed} segments, not ${full}: your mural carvings lighten it.${first ? ' The dark end of your scale is the toll.' : ''}`, 10);
           if (said.has('lighter') && first) { said.add('toll'); know('say:toll'); } }
-        say('toll', 'A rift takes part of your tail as you go down it. The dark end of your scale is what this one will take.', 9); }
+        say('toll', 'Going down costs tail segments: the dark end of your scale.', 9); }
       if (run.state === 'play' && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.atGoal(rig.pos)) { // the palace gate only leads into the hall
         const owed = tollOf(run.segs);
         if (!owed && couldFeed()) { run.state = 'refused'; run.stateT = 0; moment('burst'); pulse('hurt'); tell('Too short for the rift. Feed first.', 4, { kind: 'warn' }); } // it cannot spare the toll, and there is still food here
@@ -2860,7 +2859,7 @@ export async function start(saved = {}) {
     ctx.fear = clamp(0.45 * rig.length, 0.6, 1.75); // a short body cannot hide its tail behind its own head
     foes.update(dt, ctx); curFoes(dt); spineFx.step(dt);
     if (run.state === 'play' && !said.has('ram') && foes.biters.some((b) => b.alive && b.grade?.lay && b.pos.distanceTo(rig.snout) < b.grade.sense + 8)) teachBiters(); // the first young Tail-biter met
-    if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'Humboldt squid hunt as a pack: one behind you, two ahead at your sides. The one that goes pale strikes next: dash on, or turn on it. A dash or a coil only stuns one, and the others close in while it recovers. Often the best answer is to sprint away: a pack will not follow you far from its water.', 11); // the first pack that closes
+    if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'A Humboldt pack. The pale one strikes next. Sprint away: they do not follow far.', 11); // the first pack that closes
     bloom?.update(dt, camera);
     fryStep(dt);
     reef?.update(dt);
@@ -2869,7 +2868,7 @@ export async function start(saved = {}) {
     favourStep(dt);
     kelp?.update(dt, camera);
     field?.update(dt, focus, world.time.value);
-    if (foes.state.mineNear) say('mine', 'A spined drifter costs a segment if your body brushes it. Head first it only breaks: dash through it, or wrap it.', 8);
+    if (foes.state.mineNear) say('mine', 'Dash through a spined drifter, or wrap it. Brushing it costs a segment.', 8);
     if (sum || guard) {
       Object.assign(sctx, { rig, pos: rig.pos, joints: rig.joints, pieces: foes.pieces, total: bodyMetres() - 0.05, focus, time: world.time.value, playing: run.state === 'play' });
       sum?.update(dt, sctx); guard?.update(dt, sctx);
@@ -2914,8 +2913,8 @@ export async function start(saved = {}) {
     // a cleaning station (world.js, CLEAN): a note for each step of the work, and at the end of it a segment grown back
     if (world.react) for (const c of world.react.cleaned.splice(0)) {
       if (run.state !== 'play') continue;
-      if (c.what === 'near') say('clean', 'A cleaning station. Curl your whole body inside its ring and hold still: its cleaners grow a segment back.', 8);
-      else if (c.what === 'start') { moment('loop'); say('truce', 'Nothing bites while the cleaners work. But the hunters gather, and when it is done they are close.', 8); }
+      if (c.what === 'near') say('clean', 'Cleaning station: curl your whole body in its ring and hold still. +1 segment.', 8);
+      else if (c.what === 'start') { moment('loop'); say('truce', 'Nothing bites while the cleaners work. Hunters gather close meanwhile.', 8); }
       else if (c.what === 'tick') { music.gulp(c.i, 7, 0.6); buzz(0, 0.14, 45); }
       else if (c.what === 'broke') moment('flit');
       else if (c.what === 'done') {
@@ -2929,9 +2928,9 @@ export async function start(saved = {}) {
     // a swarm with a temper has just shown it (world.js, TEMPER): the band marks it, and the first time each is seen there is a line about what it wants
     if (world.react) for (const c of world.react.swarms.splice(0)) {
       if (run.state !== 'play') continue;
-      if (c.what === 'bolt') { moment('flit'); say('bolt', 'That swarm bolts upward when you come at it level. Get above it first, then go round it.', 8); }
-      else if (c.what === 'part') { moment('part'); say('twin', 'Cornered, that swarm parted in two. Each half is a smaller swarm: take one, then the other.', 8); }
-      else if (c.what === 'shy') { moment('flit'); say('glow', 'That swarm will not bunch in the dark. Drive it to a lantern flower and take it there.', 8); }
+      if (c.what === 'bolt') { moment('flit'); say('bolt', 'Get above this swarm, then loop it. Met level, it bolts upward.', 8); }
+      else if (c.what === 'part') { moment('part'); say('twin', 'The swarm split in two. Take one half, then the other.', 8); }
+      else if (c.what === 'shy') { moment('flit'); say('glow', 'Drive this swarm to a lantern flower and loop it there. It will not bunch in the dark.', 8); }
       else if (c.what === 'lit') music.chime(2, 0.5);
     }
     if (world.react) for (const c of world.react.rang.splice(0)) { music.chime(c.note, c.v); buzz(0, 0.16 * c.v, 40); } // a chime brushed: the band gives it its note, the hands a tick. (The sea's surface, at the end, is a world with nothing in it to answer.)

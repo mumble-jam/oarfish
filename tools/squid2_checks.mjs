@@ -112,6 +112,6 @@ export async function squid2PageChecks(ev, check) {
   s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.enterFloor(4, false); g.run.hush = 0; g.run.segs = 18; g.buildFish(18); for (const b of g.foes.biters) { b.alive = false; b.mesh.visible = false; }
     const f = g.rig.forward, pk = g.foes.bringPack(g.rig.snout.x + f.x * 30, g.rig.snout.z + f.z * 30), c = pk.members[0]; const caught0 = g.run.caught, food0 = g.run.food;
     const r = g.foes.catchWith((pos, room, held) => pos === c.pos); g.run.safe = 1e9; g.sim(0.3, T.none());
-    return { r: r.map((x) => x.held), alive: c.alive, state: c.state, caught: g.run.caught - caught0, food: g.run.food - food0, line: document.body.innerHTML.includes('Humboldt squid hunt as a pack') }; });
+    return { r: r.map((x) => x.held), alive: c.alive, state: c.state, caught: g.run.caught - caught0, food: g.run.food - food0, line: document.body.innerHTML.includes('A Humboldt pack') }; });
   check('in a dive a loop round a Humboldt squid holds it stunned: no catch, no food, still alive', s.r.join() === 'true' && s.alive && s.state === 'stun' && s.caught === 0 && s.food === 0, JSON.stringify(s));
 }

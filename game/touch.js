@@ -45,7 +45,7 @@ export const TOUCH = {
     turn: 'The dive is played on its side: turn your phone.',
     // the look lesson on touch (main.js lookChip / lookLine), in the plainest words: what steers and what looks (the roles go by exclusion)
     swims: 'swims', anyOther: 'Any other finger', looks: 'looks around',
-    lookLine: (stickThumb) => `${stickThumb} swims. Any other finger looks around: drag it on the water. Two fingers pinch to zoom.`,
+    lookLine: (stickThumb) => `${stickThumb} swims. Drag any other finger to look around. Pinch to zoom.`,
     close: 'Close',
     lefty: 'Left-handed',
     leftyNote: 'The buttons under your left thumb, and the stick under your right.',
