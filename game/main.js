@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { aim as aimSight, SEE, SIGHT } from './sight.js'; // (review polish)
-import { buildOarfish, PALETTE, stature } from './oarfish.js';
+import { buildOarfish, PALETTE, stature, fullSkin } from './oarfish.js';
 import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder } from './npc.js';
@@ -194,6 +194,7 @@ export async function start(saved = {}) {
       sh.vertexShader = `uniform vec3 uPulse;\nvarying float vPulse;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPulse = uPulse.y * exp(-pow((-position.z / uPulse.z - uPulse.x) / 0.085, 2.0));\n  transformed.xy *= 1.0 + 0.22 * vPulse;')}`;
       sh.fragmentShader = `varying float vPulse;\n${sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.86, 0.6) * vPulse * 0.55;')}`;
       tail.shade(sh); // the tail's buds, wound, marks and the calm sign (tail.js)
+      fullSkin.shader(sh); // the skin kept whole where the body bends (oarfish.js)
     };
   }
   // the oarfish is a component too: its colours as they stand now, laid on the materials every length of body shares
@@ -217,7 +218,7 @@ export async function start(saved = {}) {
   // ---- the tail that comes off and grows back (tail.js): the picture of the length changing, none of it a rule. buildFish asks it how to build
   // the end of the body; a loss hands it the joint and the kind of hit; it poses its marks on the bones after the rig each frame (`tail.step`)
   const tail = createTail({ scene, rig, mats: fishMats, kit: () => kit, foes: () => foes, world: () => world, whole: () => run.debt.whole, safe: () => (run.state === 'play' ? run.safe : 0) });
-  for (const m of [ghostMat, boneMat, wireMat]) m.onBeforeCompile = (sh) => tail.form(sh); // the twins drawn with the fish keep its shape: the buds, the stump (tail.js)
+  for (const m of [ghostMat, boneMat, wireMat]) m.onBeforeCompile = (sh) => { tail.form(sh); fullSkin.shader(sh); }; // the twins drawn with the fish keep its shape: the buds, the stump (tail.js), the skin whole where it bends
   Object.defineProperty(window, '__tail', { get: () => tail, configurable: true }); // for the checks: window.__tail
   const show = { wire: !!saved.wire, bones: !!saved.bones };
   let fish = null;
@@ -476,7 +477,10 @@ export async function start(saved = {}) {
       const f = cur.plan.field, c = carry(f, rig.pos.x, rig.pos.z, rig.forward.x * rig.speed, rig.forward.z * rig.speed, run.segs, curO);
       if (c.k > 0.002) { rig.pos.x += c.x * dt; rig.pos.z += c.z * dt; }
       ana.water(dt, c.k, c.tier, c.c, rig.pos.x, rig.pos.z, c.x, c.z); // (analytics: rides, crossings, time in strong water)
-      for (const t of rig.trail) { const w = f.at(t.p.x, t.p.z, curW); if (w.k > 0.002) { t.p.x += w.x * dt; t.p.z += w.z * dt; } } // the whole body is carried, each part by the water it is in
+      // the whole body is carried as one, by what carries the head (it was each part by the water it was in: a body half in a current, or one rowing
+      // against strong water, whose head is carried back harder than the water by `grip`, was pulled apart point by point and drawn as a staircase:
+      // the owner, 30 Nov, 'the body break[s] into a jagged, kinked zig-zag'). The fish's own drift, speed and hold-your-ground rule are the head's, as before
+      if (c.k > 0.002) for (const t of rig.trail) { t.p.x += c.x * dt; t.p.z += c.z * dt; }
       if (c.k > 0.4) say('current', 'Currents run toward the rift. Ride them, or row against them.', 9, 'teach', { first: true });
     }
     cur.fx.update(dt, { camera, head: rig.joints[0], on: true });

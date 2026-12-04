@@ -91,9 +91,13 @@ await ev(() => { const g = window.__game, j = g.world.nursery.jar, n = g.world.n
 await snap('t-jar');
 s = await ev(() => { const g = window.__game, j = g.world.nursery.jar, n = g.world.nursery, fwd = { ...window.N.none, dir: { x: Math.sin(n.dir), y: 0, z: Math.cos(n.dir) } }; const chip = window.N.chip(), before = g.field.items.filter((i) => !i.taken).length;
   g.sim(0.6, fwd); const bumped = j.broken; g.rig.reset(g.rig.pos.clone().set(j.x - Math.sin(n.dir) * 4, j.y + 1.2, j.z - Math.cos(n.dir) * 4), n.dir); g.sim(0.2, fwd); g.sim(1 / 60, { ...fwd, dashNow: true }); g.sim(0.6, fwd); g.sim(0.3, window.N.none);
-  const first = window.N.toast(); g.sim(11, window.N.none);
-  return { chip, bumped, broken: j.broken, on: g.tut.on, done: g.teach.done, shells: g.run.shells.length, first, toast: window.N.toast(), label: window.N.label(), skip: !document.getElementById('btn-skip').hidden, saved: JSON.parse(localStorage.getItem('oarfish.teach')).done }; });
-check('swimming into the jar does nothing, a dash breaks it, the first shell is inside, and that ends the nursery for good', /Shift.*dash/.test(s.chip) && !s.bumped && s.broken && !s.on && s.done && s.saved && s.shells === 1 && /on shell\|/.test(s.first) && /teach\|That was the nursery/.test(s.toast) && /the rift/.test(s.label) && !s.skip, JSON.stringify(s));
+  // the closing card waits its turn behind the shell's card (`after: true` in nurseryEnd), and the shell's card is a notice held by its words
+  // (main.js CARD, doubled on 4 Dec: up to CARD.max s): so wait as long as that card can hold, and its fade, not a fixed 11 s
+  const first = window.N.toast(), most = g.CARD.max + g.CARD.fade + 1; let waited = 0; g.sim(1, window.N.none); waited += 1;
+  while (waited < most && !/That was the nursery/.test(window.N.toast())) { g.sim(0.5, window.N.none); waited += 0.5; }
+  const toast = window.N.toast(); g.sim(1, window.N.none);
+  return { chip, bumped, broken: j.broken, on: g.tut.on, done: g.teach.done, shells: g.run.shells.length, first, waited, most, toast, label: window.N.label(), skip: !document.getElementById('btn-skip').hidden, saved: JSON.parse(localStorage.getItem('oarfish.teach')).done }; });
+check('swimming into the jar does nothing, a dash breaks it, the first shell is inside, and that ends the nursery for good', /Shift.*dash/.test(s.chip) && !s.bumped && s.broken && !s.on && s.done && s.saved && s.shells === 1 && /on shell\|/.test(s.first) && /teach\|That was the nursery/.test(s.toast) && s.waited < s.most && /the rift/.test(s.label) && !s.skip, JSON.stringify(s));
 await snap('t-done');
 s = await ev(() => { const g = window.__game; g.startRun(4242); g.sim(0.2, window.N.none); const again = !!g.world.nursery; const fwd = (a) => ({ ...window.N.none, dir: { x: Math.sin(a), y: 0, z: Math.cos(a) } });
   // a jar and a side of it with nothing standing in the run-up

@@ -11,71 +11,45 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 import { load } from './headless.mjs';
+import { survey as surveyOf } from './plan_survey.mjs';
 
 const args = process.argv.slice(2), take = (flag, has = true) => { const i = args.indexOf(flag); if (i < 0) return null; return has ? args.splice(i, 2)[1] : (args.splice(i, 1), true); };
 const ref = take('--ref'), beside = take('--beside'), nursery = !!take('--nursery', false), noCurrents = !!take('--nocurrents', false), scale = +(take('--scale') || 10) / 2; // the picture has two pixels to each point it is drawn on
-const [seed, band, file] = [+(args[0] ?? 4242), +(args[1] ?? 0), args[2] || 'out/shots/map.jpg'];
+// A sheet of many plans (for picking a world, tools/world_plans.mjs): --seeds 1,2,3 [--bands 0,1,2,3,4] (rows of worlds, a band a column), or
+// --pairs 12:0,40:1 (one plan each, in a row); --out <file.jpg>; --compact (small plans, fewer small words); --cols n; --title, --sub;
+// --notes <file.json> ({ "<seed>": "row head", "<seed>:<band>": ["first line, in colour", "more lines"] }); --nursery-over (band 1 with the
+// nursery's paved way, hoops and jar drawn over the band as it is without it)
+const seedList = take('--seeds'), bandList = take('--bands'), pairList = take('--pairs'), outFile = take('--out'), compact = !!take('--compact', false), colsArg = take('--cols'),
+  sheetTitle = take('--title'), sheetSub = take('--sub'), notesFile = take('--notes'), over = !!take('--nursery-over', false);
+const [seed, band, file] = [+(args[0] ?? 4242), +(args[1] ?? 0), outFile || args[2] || 'out/shots/map.jpg'];
 
-const NATURAL = /^(rock|kelp|stag|finger|table|tuft|pebble|star|brittle|urchin|clam|brain|seaFan|sponge|anemone|lily|glass|worms|lantern|pen|giantKelp|coralHead|seaRod)$/;
-const LOW = /^(flag|rubble|shard|coin)$/; // stone that lies and does not stand: paving, rubble, sherds, coin
-// the ground a piece covers: the corners of its model, sized, turned and put in its place, seen from above, and the outline round them
-function footprint(THREE, p) {
-  const q = new THREE.Quaternion(...p.turn), v = new THREE.Vector3(), pts = [];
-  for (const i of [0, 3]) for (const j of [1, 4]) for (const k of [2, 5]) { v.set(p.box[i] * p.sx, p.box[j] * p.sy, p.box[k] * p.sz).applyQuaternion(q); pts.push([p.x + v.x, p.z + v.z]); }
-  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (list) => { const h = []; for (const pt of list) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], pt) <= 0) h.pop(); h.push(pt); } h.pop(); return h; };
-  return [...half(pts), ...half([...pts].reverse())].flat().map((n) => +n.toFixed(2));
-}
-// everything the plan needs from one world, as plain numbers
-async function survey(from) {
-  const game = await load({ ref: from }), { THREE } = game, { scene, world: w, size, spawn, solids, sites } = game.build(seed, band, { nursery: nursery && band === 0 });
-  const [Shells, Foes, Guards] = await Promise.all(['shells.js', 'foes.js', 'guards.js'].map(game.mod)), r = w.rift, F = w.floor, P = w.pieces();
-  const shells = Shells.createShellField(scene, w, { mesh: () => new THREE.Object3D(), glow: null }, { seed, floor: band, count: w.hall ? 2 : 3, types: Shells.SHELL_TYPES }).items;
-  const foes = Foes.createFoes(scene, w, { seed }, {}), seat = (list, pos) => list.map((o) => { const p = pos(o); return [p.x, p.z]; });
-  const lines = r && (() => { const at = (u, a) => [r.x + r.tx * u + r.nx * (a + r.mid(u)), r.z + r.tz * u + r.nz * (a + r.mid(u))], ring = (inset) => { const near = [], far = [];
-    for (let u = -r.half; u <= r.half + 1e-6; u += 0.5) { const half = r.w(u) - inset; if (half > 0) { near.push(at(u, -half)); far.push(at(u, half)); } } return [...near, ...far.reverse()]; };
-    return { edge: ring(0), ledge: ring(r.ledge), drop: ring(r.wall) }; })();
-  const kgr = w.keeperGround; // (since the swap of 29 Nov: the first band's the Mason's ground, his den and refuges within 12.5 m of its middle; the 3rd band's the Keeper's basin, his leash)
-  const keeper = !r ? null : kgr ? { x: kgr.x, z: kgr.z, r: band === 0 ? 12.5 : kgr.ground.leash, walks: true } : { x: r.x, z: r.z, r: 0, walks: false };
-  const wild = P.filter((p) => NATURAL.test(p.name)), built = P.filter((p) => !NATURAL.test(p.name) && !/^(mural|fragment|station)$/.test(p.name));
-  const out = { title: `Band ${band + 1} · ${F.name} · seed ${seed}${nursery && band === 0 ? ' · the dive that opens in the nursery' : ''}`, from: from ? `as it was at ${game.name}` : 'as it is in this folder', size, spawn: [spawn.x, spawn.z], goal: [w.goal.x, w.goal.z, w.goal.kind], fog: F.fog[1], home: Math.min(F.home || size, size),
-    way: Math.hypot(w.goal.x - spawn.x, w.goal.z - spawn.z), lines, keeper, nurse: w.nursery && { hoops: w.nursery.hoops.map((h) => [h.x, h.z]), jar: [w.nursery.jar.x, w.nursery.jar.z] }, // the nursery's way: start, hoops, jar hall: w.hall && [w.hall.x, w.hall.z, w.hall.R], nest: band === 0 && !nursery ? { yaw: game.W.NEST.yaw } : null,
-    sites: sites.map(([x, z, rad, what]) => [x, z, rad, what ? 1 : 0]), solids: solids.filter((c) => !c.off).map((c) => [c.x, c.z, c.r]),
-    wild: wild.map((p) => [+p.x.toFixed(2), +p.z.toFixed(2)]), built: built.filter((p) => !LOW.test(p.name)).map((p) => footprint(THREE, p)), low: built.filter((p) => LOW.test(p.name)).map((p) => footprint(THREE, p)),
-    swarms: w.schools.filter((s) => !s.of).map((s) => [s.hx, s.hz, s.n, s.kind || '']), puzzles: w.react.puzzles.map((p) => ({ kind: p.kind, x: p.x, z: p.z, cx: p.cache.x, cz: p.cache.z, hoops: (p.hoops || []).map((h) => [h.x, h.z]) })),
-    fragments: w.react.fragments.map((f) => [f.x, f.z]), shells: shells.map((it) => [it.x, it.z]), jars: w.urns.map((u) => [u.x, u.z]), mural: w.react.mural && [w.react.mural.x, w.react.mural.z, w.react.mural.yaw], stations: w.react.stations.map((s) => [s.x, s.z]),
-    leeches: foes.leeches.map((l) => [l.home.x, l.home.z, l.grade?.look === 'swallower' ? 1 : 0]), // the Leeches' homes, by grade (foes.js, LEECHES)
-    landmark: w.landmark && { name: { temple: 'Domed temple', ancestor: 'Coiled ancestor', colonnade: 'Spiral colonnade' }[w.landmark.kind] || w.landmark.kind, x: w.landmark.x, z: w.landmark.z, ground: w.landmark.ground, solids: (w.landmark.made?.solids || []).map((c) => [c.x, c.z, c.r]) }, // the band's landmark (landmarks.js): its ground and what of it is solid
-    // the octopus's garden (octo3: one on every band, foes.js keeps the hunters' homes clear of it): its ground, and how far each kind of hunter's home keeps from it
-    garden: foes.garden && await (async () => { const { OCTOGARDEN } = await game.mod('garden.js'); const K = OCTOGARDEN.keep || {}, kinds = new Set([...foes.biters.filter((b) => !b.pack).map((b) => (b.grade?.lay ? 'young' : 'grown')), ...(foes.packs || []).map(() => 'mega'), ...foes.leeches.map((l) => (l.grade?.look === 'swallower' ? 'swallower' : 'leech')), ...foes.anglers.map(() => 'angler'), ...foes.hooks.map(() => 'hook'), ...foes.mines.map(() => 'drifter')]);
-      const rings = {}; for (const k of kinds) if (K[k] !== undefined) (rings[K[k]] ||= []).push(k); return { x: foes.garden.x, z: foes.garden.z, R: foes.garden.R, rings: Object.entries(rings).map(([d, ks]) => [+d, ks]), moved: (foes.moved || []).map((m) => [...m.from, ...m.to, m.kind]) }; })(),
-    young: foes.biters.filter((b) => b.grade?.lay).map((b) => [b.home.x, b.home.z, 16 + b.grade.sense]), // the first band's young Tail-biters, and how far from home they can reach (they wander 16 m; foes.js)
-    hunters: [...seat(foes.hooks, (h) => h), ...seat(foes.biters.filter((b) => !b.grade?.lay), (b) => b.home), ...seat(foes.anglers, (a) => a.home), ...seat(foes.mines, (m) => m.home), ...seat(foes.leeches, (l) => l.home)],
-    bloom: w.bloom && await (async () => { const { BLOOM } = await game.mod('bloom.js'), b = w.bloom, N = BLOOM.nettle, k = N.train * Math.cos(N.sag); // the bloom water (bloom.js): its bells, its nettles and their trains, the squid's home
-      return { x: b.x, z: b.z, R: b.R, bells: b.bells.map((q) => [q.x, q.z]), nettles: b.nettles.map((n) => [n.x, n.z, n.x + b.cur.x * k, n.z + b.cur.z * k]), home: [b.home.x, b.home.z], squid: BLOOM.squid.n }; })(),
-    quiet: w.quiet && (() => { const q = w.quiet, P2 = (o) => [o.x, o.z], g = (p) => ({ x: p.gate.x, z: p.gate.z, yaw: p.gate.yaw, span: p.gate.span });
-      return { sand: { ...P2(q.sandflat), R: q.sandflat.R, meadow: [q.sandflat.meadow.x, q.sandflat.meadow.z, q.sandflat.meadow.r], tables: q.sandflat.tables.map(P2), burrows: q.sandflat.burrows.map(P2), puffer: [q.sandflat.puffer.x, q.sandflat.puffer.z, q.sandflat.puffer.r], gate: g(q.sandflat) },
-        reef: { ...P2(q.reef), R: q.reef.R, station: [q.reef.station.x, q.reef.station.z, q.reef.station.r], heads: q.reef.heads.map((h) => [h.x, h.z, h.r]), rods: q.reef.rods.map(P2), grow: q.reef.grow.map((o) => [o.x, o.z, o.order]), gate: g(q.reef) },
-        kelp: { axis: q.kelpwood.axis, lanes: q.kelpwood.lanes.map((l) => l.points), clearing: [q.kelpwood.clearing.x, q.kelpwood.clearing.z, q.kelpwood.clearing.r], nook: [q.kelpwood.nook.x, q.kelpwood.nook.z, q.kelpwood.nook.r], gate: g(q.kelpwood), mid: P2(q.kelpwood), R: q.kelpwood.R },
-        columns: q.colonnade.map((c) => [c.x, c.z, c.state, c.toward]) }; })(),
-    // the currents (currents.js), laid as the page lays them: with the garden, the shells and the hooks
-    currents: noCurrents ? null : await (async () => { let CU; try { CU = await game.mod('currents.js'); } catch { return null; } if (!CU.layBand || !CU.currentsOn(band) || !r) return null;
-      const GD = await game.mod('garden.js'), sh = Shells.shellSpots(w, { seed, floor: band, count: w.hall ? 2 : 3 }), plan = CU.layBand(w, seed, band, { garden: GD.layGarden(w, seed, band, sh), shells: sh, hooks: foes.hooks.map((h) => ({ x: h.x, z: h.z })) });
-      return { list: plan.list.map((c) => ({ id: c.id, kind: c.kind, tier: c.tier, half: c.half, pts: c.pts, x: c.x, z: c.z, r0: c.r0, r1: c.r1 })), rides: (plan.rides || []).map((q) => ({ id: q.id, x: q.x, z: q.z, from: q.from })), wants: plan.wants, vents: plan.vents, cache: plan.cache, attempt: plan.attempt,
-        zones: { N: plan.zones.N, cell: plan.zones.cell, n: plan.zones.n, lab: Array.from(plan.zones.lab) } }; })(),
-    count: { pieces: P.length, wild: wild.length, solid: solids.length, fish: w.schools.reduce((a, s) => a + s.n, 0), perKm2: Math.round(wild.length / ((size * size) / 1000)) } };
-  w.dispose(); return out;
-}
+const survey = async (from) => { const game = await load({ ref: from }); game.ref = from; return surveyOf(game, seed, band, { nursery, noCurrents }); };
 const panels = [];
-if (beside) panels.push(await survey(beside));
-panels.push(await survey(ref));
+if (seedList || pairList) {
+  const game = await load({ ref }); game.ref = ref; const notes = notesFile ? JSON.parse(fs.readFileSync(notesFile, 'utf8')) : {};
+  const pairs = pairList ? pairList.split(',').map((q) => q.split(':').map(Number)) : seedList.split(',').flatMap((sd) => (bandList || '0,1,2,3,4').split(',').map((b) => [+sd, +b]));
+  let last = null;
+  for (const [sd, b] of pairs) { const p = await surveyOf(game, sd, b, { noCurrents });
+    if (over && b === 0) { const n = await surveyOf(game, sd, 0, { nursery: true }), key = (f) => f.map((v) => Math.round(v * 2)).join(), had = new Set(p.low.map(key)); p.nurse = n.nurse; p.nursePave = n.low.filter((f) => !had.has(key(f))); }
+    p.notes = notes[`${sd}:${b}`] || []; if (!pairList && sd !== last && notes[sd]) p.rowHead = notes[sd]; last = sd; panels.push(p); }
+} else {
+  if (beside) panels.push(await survey(beside));
+  panels.push(await survey(ref));
+}
+const sheet = { grid: !!(seedList || pairList), compact, cols: colsArg ? +colsArg : seedList ? (bandList || '0,1,2,3,4').split(',').length : panels.length, title: sheetTitle, sub: sheetSub };
 
 // ---- the drawing, done in the page on one canvas
-function draw({ panels, scale }) {
+function draw({ panels, scale, sheet = {} }) {
   const INK = '#0b0b0b', INK2 = '#52514e', MUTED = '#898781', HAIR = '#e1e0d9', AXIS = '#c3c2b7', SURFACE = '#fcfcfb', SEA = '#f1f6f7';
   const FOOD = '#2a78d6', TASK = '#eb6834', FIND = '#1baf7a', HARM = '#d03b3b', STONE = '#3c3b38', PAVED = '#b3b1a8', FONT = 'system-ui, -apple-system, "Segoe UI", "DejaVu Sans", sans-serif';
-  const PAD = 34, HEAD = 74, FOOT = 56, GAP = 46, LEGEND = 330, tall = Math.max(...panels.map((p) => p.size)) * scale;
-  const W = PAD * 2 + panels.reduce((a, p) => a + p.size * scale, 0) + GAP * (panels.length - 1) + GAP + LEGEND, H = HEAD + tall + FOOT + PAD;
+  // a sheet is a grid of plans (sheet.cols across, a row's head line over each row), all at one scale, with one legend to the right; one plan,
+  // or two side by side, is the same grid with one row. Compact (sheet.compact) leaves out the small words a plan this small cannot hold.
+  const compact = !!sheet.compact, MK = compact ? Math.max(0.6, Math.min(1, scale / 4)) : 1, notesN = Math.max(0, ...panels.map((p) => (p.notes || []).length));
+  const PAD = 34, HEAD = (compact ? 60 : 78) + notesN * (compact ? 13 : 14.5), FOOT = compact ? 40 : 56, GAP = compact ? 28 : 46, LEGEND = 330, tall = Math.max(...panels.map((p) => p.size)) * scale;
+  const cols = sheet.cols || panels.length, rows = Math.ceil(panels.length / cols), ROWH = panels.some((p) => p.rowHead) ? 30 : 0, TOP = sheet.title ? 46 : 0;
+  const colW = Array.from({ length: cols }, (_, c) => Math.max(...panels.filter((_, i) => i % cols === c).map((p) => p.size * scale), 0)), colX = colW.map((_, c) => PAD + colW.slice(0, c).reduce((a, v) => a + v + GAP, 0)), gridW = colW.reduce((a, v) => a + v, 0) + GAP * (cols - 1);
+  const rowH = ROWH + HEAD + tall + FOOT; panels.forEach((p, i) => { p.gx = colX[i % cols]; p.gy = TOP + Math.floor(i / cols) * rowH; });
+  const W = PAD * 2 + gridW + GAP + LEGEND, H = Math.max(TOP + rows * rowH + PAD, sheet.minH || 0);
   const cv = document.createElement('canvas'); cv.width = W * 2; cv.height = H * 2; cv.style.width = `${W}px`; cv.style.height = `${H}px`; document.body.appendChild(cv);
   const g = cv.getContext('2d'); g.scale(2, 2); g.fillStyle = SURFACE; g.fillRect(0, 0, W, H); g.lineJoin = 'round'; g.lineCap = 'round';
   const text = (s, x, y, { size = 12, color = INK, weight = 400, align = 'left', halo = false } = {}) => { g.font = `${weight} ${size}px ${FONT}`; g.textAlign = align; g.textBaseline = 'middle';
@@ -100,18 +74,26 @@ function draw({ panels, scale }) {
     squid: (x, y) => { for (let k = -2; k <= 2; k++) { const cx = x + k * 5, cy = y + Math.abs(k) * 2; g.beginPath(); g.moveTo(cx, cy - 4.5); g.lineTo(cx + 2.6, cy + 3); g.lineTo(cx - 2.6, cy + 3); g.closePath(); g.fillStyle = '#e8619a'; g.fill(); } },
     start: (x, y) => { dot(x, y, 6.5, SURFACE, INK, 2); g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 10, y); g.lineTo(x + 10, y); g.moveTo(x, y - 10); g.lineTo(x, y + 10); g.stroke(); },
   };
-  let ox = PAD;
+  if (MK !== 1) for (const k of Object.keys(mark)) { const f = mark[k]; mark[k] = k === 'nettle' ? (x, y, bx = x + 14, by = y) => { g.save(); g.translate(x, y); g.scale(MK, MK); f(0, 0, (bx - x) / MK, (by - y) / MK); g.restore(); } : (x, y, ...a) => { g.save(); g.translate(x, y); g.scale(MK, MK); f(0, 0, ...a); g.restore(); }; }
+  if (sheet.title) { g.font = `700 18px ${FONT}`; text(sheet.title, PAD, 24, { size: 18, weight: 700 }); if (sheet.sub) text(sheet.sub, PAD + g.measureText(sheet.title).width + 16, 24, { size: 12.5, color: INK2 }); }
   for (const p of panels) {
-    const S = p.size, px = S * scale, oy = HEAD + (tall - px), X = (x) => ox + x * scale, Y = (z) => oy + (S - z) * scale; // z up the page, so the plan is as seen from above with x to the right
-    text(p.title, ox, 22, { size: 15, weight: 600 });
-    text(`${S} m across · ${p.from}${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.zones.n} zones, ${p.currents.rides.length} ride${p.currents.rides.length === 1 ? '' : 's'}, the strong water wants ${p.currents.wants} segments` : ''}`, ox, 42, { size: 12, color: INK2 });
-    text(`${p.count.pieces.toLocaleString('en')} pieces · ${p.count.perKm2} of natural dressing to 1000 m² · ${p.swarms.length} swarms, ${p.count.fish} fish · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, 59, { size: 11.5, color: INK2 });
+    const ox = p.gx, top = p.gy + ROWH;
+    if (p.rowHead) { g.fillStyle = '#ecebe6'; g.fillRect(PAD - 8, p.gy + 4, gridW + 16, ROWH - 6); text(p.rowHead, PAD, p.gy + 4 + (ROWH - 6) / 2, { size: 14, weight: 700 }); }
+    const S = p.size, px = S * scale, oy = top + HEAD + (tall - px), X = (x) => ox + x * scale, Y = (z) => oy + (S - z) * scale; // z up the page, so the plan is as seen from above with x to the right
+    const hs = compact ? 0.82 : 1; text(p.title, ox, top + 22 * hs, { size: 15 * hs, weight: 600 });
+    if (compact) { text(`${S} m across · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, top + 33, { size: 10.5, color: INK2 }); text(`${p.swarms.length} swarms, ${p.count.fish} fish${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.rides.length} ride${p.currents.rides.length === 1 ? '' : 's'}` : ''}`, ox, top + 46, { size: 10.5, color: INK2 }); } else {
+    if (sheet.grid) { // a sheet's plans are narrower: the same, in fewer words
+      text(`${S} m across${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.zones.n} zones, ${p.currents.rides.length} ride${p.currents.rides.length === 1 ? '' : 's'}, strong water wants ${p.currents.wants}` : ''}`, ox, top + 40, { size: 12, color: INK2 });
+      text(`${p.count.pieces.toLocaleString('en')} pieces · ${p.swarms.length} swarms, ${p.count.fish} fish · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, top + 55, { size: 11.5, color: INK2 }); } else {
+    text(`${S} m across · ${p.from}${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.zones.n} zones, ${p.currents.rides.length} ride${p.currents.rides.length === 1 ? '' : 's'}, the strong water wants ${p.currents.wants} segments` : ''}`, ox, top + 40 * hs, { size: 12 * hs, color: INK2 });
+    text(`${p.count.pieces.toLocaleString('en')} pieces · ${p.count.perKm2} of natural dressing to 1000 m² · ${p.swarms.length} swarms, ${p.count.fish} fish · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, top + 55 * hs, { size: 11.5 * hs, color: INK2 }); } }
+    (p.notes || []).forEach((line, k) => text(line, ox, top + (compact ? 58 : 74) + k * (compact ? 13 : 14.5), { size: compact ? 10.5 : 11.5, color: k ? INK2 : '#7a3fb0', weight: k ? 400 : 600 }));
     g.save(); g.beginPath(); g.rect(ox, oy, px, px); g.clip(); g.fillStyle = SEA; g.fillRect(ox, oy, px, px);
     // everything is drawn on all nine copies of the square and cut to the one, so that what lies across the seam shows where it comes round
     const tiles = (fn) => { for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { g.save(); g.translate(i * px, -j * px); fn(); g.restore(); } };
     const wrap = (v) => ((v % S) + S) % S, sx = p.spawn[0], sz = p.spawn[1];
     // how far from the start: faint rings every 50 m, and the way to the rift
-    for (let d = 50; d < S; d += 50) { dot(X(sx), Y(sz), d * scale, null, AXIS, 0.8); text(`${d} m`, X(sx) + d * scale * 0.7071 + 3, Y(sz) + d * scale * 0.7071 + 8, { size: 10, color: MUTED }); }
+    for (let d = 50; d < S; d += 50) { dot(X(sx), Y(sz), d * scale, null, AXIS, 0.8); if (!compact) text(`${d} m`, X(sx) + d * scale * 0.7071 + 3, Y(sz) + d * scale * 0.7071 + 8, { size: 10, color: MUTED }); }
     tiles(() => { for (const [x, z, rad, what] of p.sites) dot(X(x), Y(z), rad * scale, what ? 'rgba(235,104,52,0.07)' : 'rgba(82,81,78,0.07)', what ? 'rgba(235,104,52,0.35)' : AXIS, 0.8); });
     tiles(() => { g.fillStyle = 'rgba(82,81,78,0.42)'; for (const [x, z] of p.wild) g.fillRect(X(x) - 0.8, Y(z) - 0.8, 1.6, 1.6); });
     if (p.lines) tiles(() => { const poly = (pts, fill, stroke) => { if (pts.length < 3) return; g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.closePath(); g.fillStyle = fill; g.fill(); if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); } };
@@ -164,6 +146,7 @@ function draw({ panels, scale }) {
         ring(...q.kelp.clearing, '#2f7a4c', 'rgba(252,252,251,0.7)', 1.5); ring(...q.kelp.nook, '#2f7a4c', '#eda100', 1.2); gate(q.kelp.gate); }
       // the colonnade: a column a ring; broken half filled; fallen a bar
       for (const [x, z, st] of q.columns) { if (st === 'fallen') { g.fillStyle = INK; g.fillRect(X(x) - 5, Y(z) - 1.5, 10, 3); } else dot(X(x), Y(z), 4, st === 'standing' ? INK : MUTED, SURFACE, 1.4); } });
+    if (p.nursePave) tiles(() => { g.fillStyle = 'rgba(10,125,140,0.6)'; for (const f of p.nursePave) { outline(f); g.fill(); } }); // the nursery's paved way, drawn over the band as it is without it
     if (p.nurse) { g.strokeStyle = '#0a7d8c'; g.lineWidth = 3; g.beginPath(); g.moveTo(X(sx), Y(sz)); for (const [x, z] of [...p.nurse.hoops, p.nurse.jar]) g.lineTo(X(x), Y(z)); g.stroke(); for (const [x, z] of p.nurse.hoops) dot(X(x), Y(z), 4, SURFACE, '#0a7d8c', 2); }
     if (p.nest) { g.save(); g.translate(X(sx), Y(sz)); g.rotate(p.nest.yaw); g.strokeStyle = INK; g.lineWidth = 1.2; g.strokeRect(-1.65 * scale, -0.6 * scale, 5.7 * scale, 8.7 * scale); g.restore(); } // the most ground the nest takes: the line of stones to the left of the body, the shells' places to its right
     mark.start(X(sx), Y(sz));
@@ -173,38 +156,39 @@ function draw({ panels, scale }) {
     if (p.nest) keepOff(X(sx) + (1.2 * Math.cos(p.nest.yaw) - 3.75 * Math.sin(p.nest.yaw)) * scale, Y(sz) + (1.2 * Math.sin(p.nest.yaw) + 3.75 * Math.cos(p.nest.yaw)) * scale, 4.6 * scale); // the nest's own ground
     keepOff(X(sx), Y(sz), 11); for (const [x, z, n] of p.swarms) keepOff(X(wrap(x)), Y(wrap(z)), Math.sqrt(n) * 0.9 + 3); for (const q of p.puzzles) { keepOff(X(wrap(q.x)), Y(wrap(q.z)), 7); keepOff(X(wrap(q.cx)), Y(wrap(q.cz)), 5); }
     for (const [x, z] of [...p.fragments, ...p.shells, ...p.jars, ...p.hunters, ...p.stations]) keepOff(X(wrap(x)), Y(wrap(z)), 7); if (p.mural) keepOff(X(wrap(p.mural[0])), Y(wrap(p.mural[1])), 9);
-    const label = (s, x, z, r, o = {}) => { const cx = X(wrap(x)), cy = Y(wrap(z)), size = o.size || 11.5; g.font = `${o.weight || 500} ${size}px ${FONT}`; const w = g.measureText(s).width, h = size + 3, d = r + 5;
+    const label = (s, x, z, r, o = {}) => { const cx = X(wrap(x)), cy = Y(wrap(z)), size = (o.size || 11.5) * (compact ? 0.82 : 1); g.font = `${o.weight || 500} ${size}px ${FONT}`; const w = g.measureText(s).width, h = size + 3, d = r + 5;
       const tries = [[d, 0, 'left'], [-d, 0, 'right'], [0, -d - h / 2, 'center'], [0, d + h / 2, 'center'], [d * 0.8, -d * 0.8 - h / 2, 'left'], [d * 0.8, d * 0.8 + h / 2, 'left'], [-d * 0.8, -d * 0.8 - h / 2, 'right'], [-d * 0.8, d * 0.8 + h / 2, 'right'], [d + 14, 0, 'left'], [-d - 14, 0, 'right'], [0, -d - h * 1.6, 'center'], [0, d + h * 1.6, 'center']];
       for (const shy of [true, false]) for (const [dx, dy, align] of tries) { const x0 = cx + dx - (align === 'left' ? 0 : align === 'right' ? w : w / 2), box = [x0 - 2, cy + dy - h / 2, x0 + w + 2, cy + dy + h / 2], hits = (t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1];
         if (box[0] < ox + 3 || box[2] > ox + px - 3 || box[1] < oy + 3 || box[3] > oy + px - 3) continue;
         if (taken.some(hits) || (shy && !o.onPlace && soft.some(hits))) continue;
         taken.push(box); text(s, cx + dx, cy + dy, { size, weight: o.weight || 500, color: o.color || INK, align, halo: true }); return true; }
+      if (o.must) { const x0 = Math.min(Math.max(cx - w / 2, ox + 4), ox + px - w - 4), y0 = Math.min(Math.max(cy, oy + h), oy + px - h); taken.push([x0 - 2, y0 - h / 2, x0 + w + 2, y0 + h / 2]); text(s, x0, y0, { size, weight: o.weight || 500, color: o.color || INK, align: 'left', halo: true }); return true; } // a name the plan must carry: on its place, if nowhere round it is clear
       return false; };
     label('Start' + (p.nest ? ' and nest' : ''), sx, sz, 11, { weight: 600, size: 12.5 });
     if (p.goal[2] === 'rift') label('Rift', p.goal[0], p.goal[1], 16 * scale * 0.5, { weight: 600, size: 12.5, onPlace: true }); else label('Palace gate', p.goal[0], p.goal[1], 8, { weight: 600, size: 12.5, onPlace: true });
-    if (p.keeper && p.keeper.walks) label('Keeper’s ground', p.keeper.x, p.keeper.z, p.keeper.r * scale, {});
+    if (p.keeper && p.keeper.walks) label('Keeper’s ground', p.keeper.x, p.keeper.z, p.keeper.r * scale, { must: true });
     if (p.nurse) label('Nursery jar', p.nurse.jar[0], p.nurse.jar[1], 8, { weight: 600, size: 12.5, color: '#0a7d8c' });
     if (p.mural) label('Mural', p.mural[0], p.mural[1], 9, {});
-    if (p.garden) { label('Octopus’s garden', p.garden.x, p.garden.z, p.garden.R * scale, { weight: 600, size: 12.5, color: '#2f8f5b' }); for (const [d, ks] of p.garden.rings) label(`${d} m: ${ks.join(', ')}`, p.garden.x, p.garden.z - p.garden.R - d, 3, { size: 10, color: '#2f8f5b' }); }
+    if (p.garden) { label('Octopus’s garden', p.garden.x, p.garden.z, p.garden.R * scale, { weight: 600, size: 12.5, color: '#2f8f5b' }); if (!compact) for (const [d, ks] of p.garden.rings) label(`${d} m: ${ks.join(', ')}`, p.garden.x, p.garden.z - p.garden.R - d, 3, { size: 10, color: '#2f8f5b' }); }
     if (p.bloom) label('Bloom water', p.bloom.x, p.bloom.z, p.bloom.R * scale, { weight: 600, size: 12.5 });
-    if (p.landmark) label(p.landmark.name, p.landmark.x, p.landmark.z, Math.max(...p.landmark.ground.map((q) => Math.hypot(q[0] - p.landmark.x, q[1] - p.landmark.z) + q[2])) * scale, { weight: 700, size: 13.5, color: '#7a3fb0' });
+    if (p.landmark) label(p.landmark.name, p.landmark.x, p.landmark.z, Math.max(...p.landmark.ground.map((q) => Math.hypot(q[0] - p.landmark.x, q[1] - p.landmark.z) + q[2])) * scale, { weight: 700, size: 13.5, color: '#7a3fb0', must: true });
     if (p.quiet) { label('Sand flat', p.quiet.sand[0], p.quiet.sand[1], p.quiet.sand.R * scale, { weight: 600, size: 12.5 }); label('Reef head', p.quiet.reef[0], p.quiet.reef[1], p.quiet.reef.R * scale, { weight: 600, size: 12.5 });
       label('Kelp forest', p.quiet.kelp.mid[0], p.quiet.kelp.mid[1], p.quiet.kelp.R * scale * 0.6, { weight: 600, size: 12.5 }); }
-    for (const q of p.puzzles) label(q.kind[0].toUpperCase() + q.kind.slice(1), q.x, q.z, 7, {});
-    for (const [x, z, n, kind] of p.swarms) label(`${n}${kind ? ` (${kind}s)` : ''}`, x, z, Math.sqrt(n) * 0.9 + 1.2, { size: 10.5, color: INK2, onPlace: true });
-    label(`sight through the fog: ${p.fog} m`, sx, sz - p.fog, 3, { size: 10.5, color: INK2 });
-    if (p.home < S) label(`home water: ${p.home} m`, sx - p.home / 2 + 20, sz + p.home / 2, 4, { size: 10.5, color: INK2 });
+    if (!compact) for (const q of p.puzzles) label(q.kind[0].toUpperCase() + q.kind.slice(1), q.x, q.z, 7, {});
+    if (!compact) for (const [x, z, n, kind] of p.swarms) label(`${n}${kind ? ` (${kind}s)` : ''}`, x, z, Math.sqrt(n) * 0.9 + 1.2, { size: 10.5, color: INK2, onPlace: true });
+    if (!compact) label(`sight through the fog: ${p.fog} m`, sx, sz - p.fog, 3, { size: 10.5, color: INK2 });
+    if (p.home < S && !compact) label(`home water: ${p.home} m`, sx - p.home / 2 + 20, sz + p.home / 2, 4, { size: 10.5, color: INK2 });
     g.restore();
     g.strokeStyle = INK; g.lineWidth = 1.6; g.strokeRect(ox, oy, px, px); // the edge of the square
-    text(`the band repeats beyond this edge: ${S} m across`, ox + px, oy + px + 13, { size: 10.5, color: INK2, align: 'right' });
+    if (!compact) text(`the band repeats beyond this edge: ${S} m across`, ox + px, oy + px + 13, { size: 10.5, color: INK2, align: 'right' });
     // scale bar: 50 m in tens
     { const y = oy + px + 22; g.strokeStyle = INK; g.lineWidth = 1.4; g.beginPath(); g.moveTo(ox, y); g.lineTo(ox + 50 * scale, y); for (let m = 0; m <= 50; m += 10) { g.moveTo(ox + m * scale, y - (m % 50 ? 3 : 6)); g.lineTo(ox + m * scale, y); } g.stroke();
       for (const m of [0, 10, 50]) text(`${m}${m === 50 ? ' m' : ''}`, ox + m * scale, y + 12, { size: 10.5, color: INK2, align: m === 50 ? 'left' : 'center' }); text(`${scale * 2} px to a metre`, ox + 50 * scale + 44, y + 12, { size: 10.5, color: MUTED }); }
-    ox += px + GAP;
   }
   // ---- the legend, once, in the order the plan is read: the ground, what is built, what is there to be found and done, what is there to eat
-  { const x = ox, row = 23; let y = HEAD + 4; const p = panels[panels.length - 1], any = (k) => panels.some((q) => (Array.isArray(q[k]) ? q[k].length : q[k]));
-    const head = (s) => { y += 8; text(s, x, y, { size: 11, weight: 600, color: INK2 }); y += row; }, item = (glyph, s, note) => { glyph(x + 14, y); text(s, x + 36, y, { size: 12 }); if (note) { y += 15; text(note, x + 36, y, { size: 10.5, color: MUTED }); } y += row; };
+  let legendEnd = 0;
+  { const x = PAD + gridW + GAP, row = compact ? 21 : 23; let y = TOP + 8; const p = panels[panels.length - 1], any = (k) => panels.some((q) => (Array.isArray(q[k]) ? q[k].length : q[k]));
+    const head = (s) => { y += 8; text(s, x, y, { size: 11, weight: 600, color: INK2 }); y += row; }, item = (glyph, s, note) => { glyph(x + 14, y); text(s, x + 36, y, { size: 12 }); if (note) { g.font = `400 10.5px ${FONT}`; const words = note.split(' '), lines = ['']; for (const wd of words) { const t = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${wd}` : wd; if (g.measureText(t).width > LEGEND - 50 && lines[lines.length - 1]) lines.push(wd); else lines[lines.length - 1] = t; } for (const l of lines) { y += 14; text(l, x + 36, y, { size: 10.5, color: MUTED }); } } y += row; };
     head('THE GROUND');
     item((cx, cy) => { g.strokeStyle = INK; g.lineWidth = 1.6; g.strokeRect(cx - 9, cy - 7, 18, 14); }, 'Edge of the square', 'the band comes round again beyond it');
     item((cx, cy) => mark.start(cx, cy), p.nest ? 'Start, with the nest beside it' : 'Start');
@@ -240,6 +224,7 @@ function draw({ panels, scale }) {
     if (panels.some((q) => q.leeches?.some((l) => l[2]))) item((cx, cy) => mark.leech(cx, cy, 1), 'Black swallower’s home', 'the Leech’s second grade');
     if (panels.some((q) => q.young?.length)) item((cx, cy) => { dashed([3, 4], () => dot(cx, cy, 10, 'rgba(208,59,59,0.05)', HARM, 1)); mark.young(cx, cy); }, 'Young Tail-biter’s home', 'dashed: as far as it reaches from there');
     if (any('bloom')) { item((cx, cy) => { for (const [dx, dy] of [[-7, -3], [-2, 4], [3, -4], [7, 2], [0, 0], [-5, 5]]) mark.bell(cx + dx, cy + dy); }, 'Bloom water: a dot a moon jelly', 'no harm; fry under the bells'); item((cx, cy) => mark.nettle(cx - 8, cy, cx + 10, cy), 'Sea nettle, and its train', 'the train stings; the current runs along it'); item((cx, cy) => mark.squid(cx, cy), 'Where the squid shoal rests'); }
+    if (panels.some((q) => q.nursePave)) { head('THE NURSERY (BAND 1, A FIRST DIVE ONLY)'); item((cx, cy) => { g.fillStyle = 'rgba(10,125,140,0.6)'; g.fillRect(cx - 11, cy - 3, 22, 6); g.strokeStyle = '#0a7d8c'; g.lineWidth = 2; dot(cx + 6, cy, 3.5, SURFACE, '#0a7d8c', 2); }, 'Its paved way, hoops and jar', 'laid over the band as it is without it'); }
     if (any('quiet')) { head('THE QUIET SIDE (empty for now: the next phase fills it)');
       item((cx, cy) => { dashed([6, 4], () => dot(cx, cy, 9, 'rgba(240,226,170,0.35)', '#6d5fc7', 1.4)); }, 'Sand flat, reef head: their ground', 'dashed; the bar at the edge is the gate arch');
       item((cx, cy) => { dot(cx - 6, cy, 6, 'rgba(109,95,199,0.07)', '#6d5fc7', 1.2); g.fillStyle = '#6d5fc7'; g.fillRect(cx + 4, cy - 4, 8, 8); }, 'Cistern rim (garden eels); market tables (hermits)', 'open circles: burrows; dotted: the puffer’s patch');
@@ -248,16 +233,17 @@ function draw({ panels, scale }) {
       item((cx, cy) => { dot(cx - 8, cy, 4, INK, SURFACE, 1.4); dot(cx, cy, 4, MUTED, SURFACE, 1.4); g.fillStyle = INK; g.fillRect(cx + 5, cy - 1.5, 10, 3); }, 'Colonnade: standing, broken, fallen'); }
     head('TO EAT');
     { const sizes = [8, 18, 36, 70]; let cx = x + 10; for (const n of sizes) { const r = Math.sqrt(n) * 0.9 + 1.2; mark.swarm(cx + r, y + 2, n); text(String(n), cx + r, y + 2 + r + 9, { size: 10.5, color: INK2, align: 'center' }); cx += r * 2 + 16; }
-      text('Swarm: its area is its count', cx + 2, y - 4, { size: 12 }); text('the number beside each is its fish', cx + 2, y + 11, { size: 10.5, color: MUTED }); }
+      text('Swarm: its area is its count', cx + 2, y - 4, { size: 12 }); text('the number beside each is its fish', cx + 2, y + 11, { size: 10.5, color: MUTED }); legendEnd = y + 40; }
   }
-  return { W, H };
+  return { W, H, legendEnd };
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--no-sandbox'] });
 const page = await (await browser.newContext({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 2 })).newPage();
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 await page.setContent('<!doctype html><html><body style="margin:0;background:#fcfcfb"></body></html>');
-const { W, H } = await page.evaluate(draw, { panels, scale });
+let { W, H, legendEnd } = await page.evaluate(draw, { panels, scale, sheet });
+if (legendEnd > H) { sheet.minH = Math.ceil(legendEnd + 20); await page.setContent('<!doctype html><html><body style="margin:0;background:#fcfcfb"></body></html>'); ({ W, H } = await page.evaluate(draw, { panels, scale, sheet })); } // the legend is taller than the plans: draw again, as tall as it
 const out = path.resolve(file); fs.mkdirSync(path.dirname(out), { recursive: true });
 await page.setViewportSize({ width: Math.ceil(W), height: Math.ceil(H) });
 await page.locator('canvas').screenshot({ path: out, type: 'jpeg', quality: 92 });
