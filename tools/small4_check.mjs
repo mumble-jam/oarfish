@@ -216,7 +216,8 @@ if (want('dots')) {
 }
 
 // ================================================================ 5. Shell words and tooltips
-if (want('shells')) {
+// The owner undid change 5 on 4 Dec ('must be some misinterpretation'): shell words and labels are back as they were. This section only runs when asked for by name.
+if (process.argv.includes('shells')) {
   const { page, ctx, ev } = await open({ mode: 'point' });
   await batch2Helpers(ev);
   const s = await ev(async () => { const g = window.__game, SH = g.SHELLS, out = {}, words = Object.values(SH).flatMap((d) => [d.worn, d.shed]).filter(Boolean).map((w) => w.toLowerCase().slice(0, 18));
