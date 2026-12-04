@@ -107,7 +107,7 @@ const SHAPES = {
 // what the game makes. The colour is also the shell's mark on the scale bar and the stripe on its message.
 const DEFAULTS = Object.fromEntries(SHELL_TYPES.map((t) => [t, SHELLS[t].colour]));
 for (const t of SHELL_TYPES) register({ id: `shell-${t}`, group: 'Shells', kind: 'shell', name: SHELLS[t].name, length: 1.2, fixed: false, baked: true,
-  role: 'A shell, worn on the body. The octopus tells what it does.', about: '', palette: { colour: DEFAULTS[t] }, build: (pal) => SHAPES[t](pal.colour), show: { scale: 1.15, n: 1, lift: 0.9, spin: true } });
+  role: `Worn: ${SHELLS[t].worn}`, about: `Shed with the segment it rides on, ${SHELLS[t].shed}`, palette: { colour: DEFAULTS[t] }, build: (pal) => SHAPES[t](pal.colour), show: { scale: 1.15, n: 1, lift: 0.9, spin: true } });
 export const shellMaterial = () => alive(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, emissive: '#ffffff', emissiveIntensity: 0.16 }), { glow: 0.9 });
 
 // One set of meshes for the whole game: the geometry of each shell, and the material they share.
