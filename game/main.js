@@ -477,7 +477,10 @@ export async function start(saved = {}) {
       const f = cur.plan.field, c = carry(f, rig.pos.x, rig.pos.z, rig.forward.x * rig.speed, rig.forward.z * rig.speed, run.segs, curO);
       if (c.k > 0.002) { rig.pos.x += c.x * dt; rig.pos.z += c.z * dt; }
       ana.water(dt, c.k, c.tier, c.c, rig.pos.x, rig.pos.z, c.x, c.z); // (analytics: rides, crossings, time in strong water)
-      for (const t of rig.trail) { const w = f.at(t.p.x, t.p.z, curW); if (w.k > 0.002) { t.p.x += w.x * dt; t.p.z += w.z * dt; } } // the whole body is carried, each part by the water it is in
+      // the whole body is carried as one, by what carries the head (it was each part by the water it was in: a body half in a current, or one rowing
+      // against strong water, whose head is carried back harder than the water by `grip`, was pulled apart point by point and drawn as a staircase:
+      // the owner, 30 Nov, 'the body break[s] into a jagged, kinked zig-zag'). The fish's own drift, speed and hold-your-ground rule are the head's, as before
+      if (c.k > 0.002) for (const t of rig.trail) { t.p.x += c.x * dt; t.p.z += c.z * dt; }
       if (c.k > 0.4) say('current', 'Currents run toward the rift. Ride them, or row against them.', 9, 'teach', { first: true });
     }
     cur.fx.update(dt, { camera, head: rig.joints[0], on: true });

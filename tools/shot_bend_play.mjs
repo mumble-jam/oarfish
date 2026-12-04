@@ -26,6 +26,8 @@ const SCENES = [
   { name: 'dash into a turn', script: 'dash', at: { 10: 2.22, 26: 2.35 }, view: 'side' },
   { name: 'rest after turns (keys)', script: 'gardenkeys', at: { 10: 13.95, 26: 13.95 }, view: 'top' },
   { name: 'S-turns, then rest', script: 'sturns', at: { 10: 9.4, 26: 8.85 }, view: 'side' },
+  { name: 'rowing against strong water (band 2)', script: 'against', at: { 10: 3.0, 26: 3.0 }, view: 'side', band: 1 },
+  { name: 'up a strong current\'s edge (band 2)', script: 'edge', at: { 10: 6.3, 26: 6.3 }, view: 'side', band: 1 },
 ];
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
 const dir = path.resolve(ROOT, 'out/shots'); fs.mkdirSync(dir, { recursive: true });
@@ -45,7 +47,8 @@ for (const [tag, root] of [['before', OLD], ['after', ROOT]]) {
     if (process.env.ONLY && process.env.ONLY !== `${sc.script}:${segs}`) continue;
     const info = await page.evaluate(([sc, segs]) => {
       window.__hold = true; const g = window.__game, V = g.rig.pos.constructor;
-      g.setPaused(false); g.startRun(4242); g.run.segs = segs; g.buildFish(segs); g.run.safe = 0; g.prepare?.();
+      g.setPaused(false); g.startRun(4242); if (sc.band) g.enterFloor(sc.band, false); g.run.segs = segs; g.buildFish(segs); g.run.safe = 0; g.prepare?.();
+      if (sc.band) g.sim(1 / 60, { dir: null, amount: 1, vertical: 0, coil: 0 }); // (a band's first frame lays its currents)
       const kill = () => { for (const b of g.foes.biters) { b.alive = false; if (b.mesh) b.mesh.visible = false; } };
       kill();
       const w = g.world, R = g.rig, P = window.__garden?.plan, DT = 1 / 60;
@@ -60,10 +63,17 @@ for (const [tag, root] of [['before', OLD], ['after', ROOT]]) {
         garden: { secs: 16, at: 'garden', input: (t) => { const D = P.dishes, i = Math.floor(t / 1.6) % D.length, p = D[(i * 3) % D.length];
           const dx = p.x - R.pos.x, dz = p.z - R.pos.z, dd = Math.hypot(dx, dz); if (dd <= 0.7) return none;
           return { ...none, dir: new V(dx / dd, 0, dz / dd), gentle: true, amount: Math.min(1, Math.max(0, (dd - 0.7) / 5.5)) }; } },
+        against: { secs: 8, at: 'current', place: 'against', input: () => steer(s.up, 1) },
+        edge: { secs: 10, at: 'current', place: 'edge', input: (t) => steer(s.up + 0.25 * Math.sin(t * 0.8), 0.5) },
         gardenkeys: { secs: 10, at: 'garden', input: (t) => (t % 0.8 < 0.45 ? steer(0.6 + Math.floor(t / 0.8) * 1.7, 0) : none) },
       }[sc.script];
       let x = w.spawn.x - 30, z = w.spawn.z + 30, yaw = 0.6;
       if (S.at === 'garden') { x = P.x + 4; z = P.z + 4; yaw = Math.atan2(P.x - x, P.z - z); }
+      if (S.at === 'current') { // the strongest water on the band away from the rift (as tools/bend_check.mjs finds it), and its edge
+        const f = window.__currents.cur.plan.field, o = {}; let b = null;
+        for (let gx = 2; gx < w.size; gx += 2) for (let gz = 2; gz < w.size; gz += 2) { const q = f.at(gx, gz, o); if (q.k && q.tier === 'strong' && w.rift.in(gx, gz) < -6 && (!b || q.speed > b.speed)) b = { x: gx, z: gz, speed: q.speed, ux: q.x / q.speed, uz: q.z / q.speed }; }
+        s.up = Math.atan2(-b.ux, -b.uz); yaw = s.up; x = b.x; z = b.z;
+        if (S.place === 'edge') for (let d = 0; d < 12; d += 0.1) { const ex = b.x - b.uz * d, ez = b.z + b.ux * d, q = f.at(ex, ez, o); if (!q.k || q.speed < b.speed * 0.5) { x = ex; z = ez; break; } } }
       const bx = x - Math.sin(yaw) * 1.5 * 3.3, bz = z - Math.cos(yaw) * 1.5 * 3.3; R.reset(new V(bx, w.height(bx, bz) + 2.2, bz), yaw);
       for (let t = 0; t < 1.5; t += DT) g.sim(DT, steer(yaw, 1));
       const until = sc.at[segs];

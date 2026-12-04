@@ -26,7 +26,7 @@ export const KINK = 62; // degrees between two bones: more reads as a corner (th
 export const THIN = 0.9;
 export const JUMP = 0.15; // metres a joint may move in a frame beyond what the head moved, and 0.03 (before this pass: up to 0.53 in the garden and a current; a dash's own whip of the tail tip is 0.09 and always was; a slow circle over a rolling bed now 0.13)
 export const SINK = 0.6; // metres: no joint lower than the lowest the head has been (the wave and a slope down the trail allow a little)
-export const REST_PEAK = 20; // degrees: after a rest, no joint more than this sharper than the mean of its two neighbours either side (a ring is even, a kept corner is not); the tip's own joint (a tenth of the body's height there) is not judged. Not judged in a current, where the water goes on bending a resting body // the drawn ring's width or height against its rest: under this it reads as a pinch
+export const REST_PEAK = 20; // degrees: after a rest, no joint more than this sharper than the mean of its two neighbours either side (a ring is even, a kept corner is not); the tip's own joint (a tenth of the body's height there) is not judged. // the drawn ring's width or height against its rest: under this it reads as a pinch
 const SCALE = 0.4, SEG = 0.78 * SCALE, DT = 1 / 60;
 
 export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, seed = 4242, ref = process.env.REF || null, trace = process.env.TRACE || '' } = {}) {
@@ -48,7 +48,10 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
     // the strongest water on the band, away from the rift: where the ride is
     let best = null; const o = {};
     for (let x = 2; x < B.size; x += 2) for (let z = 2; z < B.size; z += 2) { const f = plan.field.at(x, z, o); if (f.k && f.tier === 'strong' && w.rift.in(x, z) < -6 && (!best || f.speed > best.speed)) best = { x, z, speed: f.speed, ux: f.x / f.speed, uz: f.z / f.speed }; }
-    return (current = { B, plan, CU, best });
+    // and its edge: from the strongest point out sideways to where the water is at half its strength there (a body along it lies half in, half out)
+    for (let d = 0; d < 12; d += 0.1) { const ex = best.x - best.uz * d, ez = best.z + best.ux * d, f = plan.field.at(ex, ez, o); if (!f.k || f.speed < best.speed * 0.5) { best.edge = [ex, ez]; break; } }
+    const src = (await import('node:fs')).readFileSync((await import('node:path')).join(game.dir, 'main.js'), 'utf8');
+    return (current = { B, plan, CU, best, whole: src.includes('carried as one') });
   }
 
   // ---- the model's joint rings, to read the drawn skin
@@ -136,6 +139,8 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
     // where it swam, and the body follows it up the step
     ledge: { secs: 10, at: 'garden', retrace: true, harsh: true, lift: 0.93, input: (t) => (t % 0.8 < 0.45 ? steer(0.6 + Math.floor(t / 0.8) * 1.7, 0) : none) },
     gardenkeys: { secs: 10, at: 'garden', retrace: true, input: (t) => (t % 0.8 < 0.45 ? steer(0.6 + Math.floor(t / 0.8) * 1.7, 0) : none) }, // W A S D tapped round it (each tap the slowest swim)
+    against: { secs: 8, band: 1, at: 'current', place: 'against', input: (t, rig, s) => steer(s.up, 1) }, // rowing straight up the strongest water (a short body is carried back)
+    edge: { secs: 10, band: 1, at: 'current', place: 'edge', input: (t, rig, s) => steer(s.up + 0.25 * Math.sin(t * 0.8), 0.5) }, // up along its edge, half in and half out, weaving a little
     current: { secs: 12, band: 1, at: 'current', input: (t, rig, s) => steer(s.across + (t < 6 ? 0 : Math.PI / 2), 1) },
     wall: { secs: 7, at: 'wall', input: (t, rig, s) => steer(s.into + (t < 3.5 ? 0 : 0.5), 1) },
     grow: { secs: 7, input: (t, rig, s) => { if (t > 2.5 && !s.grown) s.grow = s.segs + 2; if (t > 4.5 && !s.shed) s.shed = Math.max(3, s.segs - 3); return steer(0.6 + t * 1.1, 1); } },
@@ -147,7 +152,9 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
     if (process.env.LIFT && !w.__lifted) { w.__lifted = true; const po = w.pushOut.bind(w); let t0 = 0; w.pushOut = (p, r) => { po(p, r); if (globalThis.__liftOn) p.y = Math.max(p.y, globalThis.__liftOn); }; } // (a test: the head held up on a top, as the garden's things hold it in the page) // (the page's world always has a bend: main.js arena)
     let x = B.spawn.x - 30, z = B.spawn.z + 30, yaw = 0.6;
     if (S.at === 'garden') { x = garden.x + 4; z = garden.z + 4; yaw = Math.atan2(garden.x - x, garden.z - z); }
-    if (S.at === 'current') { const b = current.best; s.across = Math.atan2(-b.uz, b.ux); yaw = s.across; x = b.x - Math.sin(yaw) * 8; z = b.z - Math.cos(yaw) * 8; }
+    if (S.at === 'current') { const b = current.best; s.across = Math.atan2(-b.uz, b.ux); s.up = Math.atan2(-b.ux, -b.uz); yaw = s.across; x = b.x - Math.sin(yaw) * 8; z = b.z - Math.cos(yaw) * 8;
+      if (S.place === 'against') { yaw = s.up; x = b.x; z = b.z; }
+      if (S.place === 'edge') { yaw = s.up; [x, z] = b.edge; } }
     if (S.at === 'wall') { // the column nearest the start, swum at from 6 m off at 35 degrees, then along it
       const col = w.solids.filter((c) => c.top - w.height(c.x, c.z) > 3).sort((p, q) => Math.hypot(p.x - B.spawn.x, p.z - B.spawn.z) - Math.hypot(q.x - B.spawn.x, q.z - B.spawn.z))[0];
       s.into = Math.atan2(B.spawn.x - col.x, B.spawn.z - col.z) + Math.PI + 0.35; yaw = s.into; x = col.x - Math.sin(yaw) * 6; z = col.z - Math.cos(yaw) * 6;
@@ -172,7 +179,9 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
       if (s.grow && !s.grown) { s.grown = true; fish = buildOarfish({ bones: s.grow, merge: false, clip: false }); rig.attach(fish.group); R = rings(fish.mesh, s.grow); }
       if (s.shed && !s.shedDone) { s.shedDone = true; fish = buildOarfish({ bones: s.shed, merge: false, clip: false }); rig.attach(fish.group); R = rings(fish.mesh, s.shed); }
       if (S.at === 'current') { const c = current.CU.carry(current.plan.field, rig.pos.x, rig.pos.z, rig.forward.x * rig.speed, rig.forward.z * rig.speed, rig.spine.length, {}); // as main.js curStep, before the swim
-        if (c.k > 0.002) { rig.pos.x += c.x * DT; rig.pos.z += c.z * DT; } const o = {}; for (const p of rig.trail) { const f = current.plan.field.at(p.p.x, p.p.z, o); if (f.k > 0.002) { p.p.x += f.x * DT; p.p.z += f.z * DT; } } }
+        if (c.k > 0.002) { rig.pos.x += c.x * DT; rig.pos.z += c.z * DT; }
+        if (current.whole) { if (c.k > 0.002) for (const p of rig.trail) { p.p.x += c.x * DT; p.p.z += c.z * DT; } } // (this game: the body carried as one, by what carries the head)
+        else { const o = {}; for (const p of rig.trail) { const f = current.plan.field.at(p.p.x, p.p.z, o); if (f.k > 0.002) { p.p.x += f.x * DT; p.p.z += f.z * DT; } } } } // (as it was: each point by its own water)
       if (S.wrap && !center && t > 0) { // the ring's middle: a coil radius to the side it turns, from where it began
         const sx = Math.cos(rig.yaw), sz = -Math.sin(rig.yaw); center = new THREE.Vector3(rig.pos.x + sx * s.coilR, rig.pos.y, rig.pos.z + sz * s.coilR); startYaw = rig.yaw; }
       rig.update(DT, inp, w); fish.group.updateMatrixWorld(true);
@@ -205,7 +214,7 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
       for (let k = 0; k < f.angles.length; k++) if (f.angles[k] > KINK) r.joints[k] = (r.joints[k] || 0) + 1;
       last = f;
     }
-    delete r.lastJ;
+    delete r.lastJ; r.headEnd = rig.pos.toArray().map((v) => +v.toFixed(3)); // (where the head ended: the same before and after, the water's push on the fish being the head's)
     r.joints = r.joints.map((n, k) => (n ? `${k}:${n}` : '')).filter(Boolean).join(' ');
     r.yawRate = +r.yawRate.toFixed(3);
     return r;
@@ -232,7 +241,7 @@ export function judgeBend({ rows }, { kink = KINK, thin = THIN } = {}) {
     if (r.sink > SINK) bad.push(`${at}: the body ${r.sink} m lower than the head has ever been (${r.sinkAt})`);
     if (r.jump > H.jump) bad.push(`${at}: a joint jumped ${r.jump} m further in a frame than the head moved (${r.jumpAt})`);
     if (r.flipF) bad.push(`${at}: a bone flipped over against its neighbour in ${r.flipF} frames`);
-    if (r.restPeak > REST_PEAK && !r.water) bad.push(`${at}: after 4 s of rest a corner is kept: joint ${r.restPeakAt} ${r.restPeak} deg sharper than the curve round it (${r.restAngles.join(' ')})`);
+    if (r.restPeak > REST_PEAK) bad.push(`${at}: after 4 s of rest a corner is kept: joint ${r.restPeakAt} ${r.restPeak} deg sharper than the curve round it (${r.restAngles.join(' ')})`);
   }
   return bad;
 }
