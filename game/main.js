@@ -96,7 +96,7 @@ const MUSIC_KEYS = ['dream', 'energy', 'menace', 'react', 'swing', 'band'];
 const SHIPPED_MUSIC = { all: { dream: 60, energy: 50, menace: 50, react: 70, swing: 60, band: 50 }, zones: {} };
 // Every dive is built from one number, its seed, drawn afresh each time. Players never see it; the checks start a dive
 // from a known one (`startRun(4242)`) so that they stand in the same world every run.
-const SHIPPED_FEEL = { assist: 60, mode: 'look', look: 50, rumble: 70, shake: FEEL.shake.shipped, shed: SHED_COST }; // help with wrapping a swarm; which controls a new player gets (George: the adventure camera, by default; a camera chosen is kept in localStorage['oarfish.feel'].mode); look speed
+const SHIPPED_FEEL = { assist: 60, mode: 'look', look: 50, rumble: 70, shake: FEEL.shake.shipped, shed: SHED_COST, straight: false }; // help with wrapping a swarm; which controls a new player gets (George: the adventure camera, by default; a camera chosen is kept in localStorage['oarfish.feel'].mode); look speed
 // The two views. 'point' is the plate: high, far and flat, and the mouse says where to swim. 'look' is the
 // adventure camera: nearer and wider, free to drop below the fish, and the mouse (or the right stick) turns it.
 const VIEW = { point: { fov: 30, k: 1, low: 0.16 }, look: { fov: 40, k: 0.66, low: -0.3 } };
@@ -366,7 +366,7 @@ export async function start(saved = {}) {
   const end = { kind: null, swap: 0, quake: 0, vista: 0, turn: 0, burst: -9 };
   const cine = () => run.state === 'opening' || run.state === 'rise' || run.state === 'surface' || run.state === 'closing';
   const cam = { yaw: 0.62, pitch: PLATE_LEVEL, zoom: 1, dist: 15, fit: 1, fov: VIEW.point.fov, k: 1, pull: 1, ease: null };
-  const feel = { assist: SHIPPED_FEEL.assist / 100, mode: 'point', look: SHIPPED_FEEL.look / 100, rumble: SHIPPED_FEEL.rumble / 100, shake: SHIPPED_FEEL.shake / 100, shed: SHIPPED_FEEL.shed };
+  const feel = { assist: SHIPPED_FEEL.assist / 100, mode: 'point', look: SHIPPED_FEEL.look / 100, rumble: SHIPPED_FEEL.rumble / 100, shake: SHIPPED_FEEL.shake / 100, shed: SHIPPED_FEEL.shed, straight: SHIPPED_FEEL.straight };
   const focus = new THREE.Vector3();
   const game = {
     safe: () => run.safe > 0 || run.hush > 0 || run.state !== 'play', // (hush: kept from harm without showing it, for a testing tool. It is not `safe`, which shows: the calm sign, tail.js. The idle show does not use it: George wants a fish hurt while it performs to be hurt)
@@ -2481,6 +2481,19 @@ export async function start(saved = {}) {
     const setShed = () => { feel.shed = clamp(Math.round(+sd.value), 1, SHED_MOST); fp.shed = feel.shed; store.set('oarfish.feel', fp); };
     sd.addEventListener('input', setShed);
     feel.shed = clamp(Math.round(+sd.value), 1, SHED_MOST);
+    { // "Keep the oarfish straight, not following the camera angle" (small4, the owner's call of 4 Dec): off as shipped, kept as the other settings are.
+      // A row made here, after the Camera row (index.html untouched); its words set as text. Only the view's tilt stops aiming the fish (readInput).
+      const row = document.createElement('label'); row.className = 'sw mouse'; row.id = 'f-straight-row';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = 'Keep the oarfish straight';
+      const ld = document.createElement('i'); ld.className = 'ld';
+      const box = document.createElement('input'); box.type = 'checkbox'; box.id = 'f-straight';
+      const st = document.createElement('span'); st.className = 'st';
+      const fn = document.createElement('span'); fn.className = 'fn'; fn.textContent = 'Not following the camera angle: tilting the view no longer takes it up or down. Rise and Dive still do.';
+      row.append(nm, ld, box, st, fn);
+      const camRow = document.querySelector('#pause .rw.mouse'); if (camRow) camRow.after(row); else $('f-look')?.closest('.dial')?.before(row);
+      feel.straight = typeof fp.straight === 'boolean' ? fp.straight : SHIPPED_FEEL.straight; box.checked = feel.straight;
+      box.addEventListener('change', (e) => { feel.straight = !!e.target.checked; fp.straight = feel.straight; store.set('oarfish.feel', fp); });
+    }
   }
 
   // what the player is asking for this frame
@@ -2575,7 +2588,8 @@ export async function start(saved = {}) {
       input.amount = amount;
       // the adventure camera also aims the fish up and down: forward goes where the view points, back goes the other way.
       // A little either side of level changes nothing, so the fish holds its depth until the view is tilted on purpose.
-      if (feel.mode === 'look' || both) { // and so does the plate's view while both mouse buttons are held
+      // Settings "Keep the oarfish straight" (feel.straight, off as shipped): the view's tilt no longer aims it; it turns as ever and holds its depth, Rise and Dive alone take it up and down
+      if ((feel.mode === 'look' || both) && !feel.straight) { // and so does the plate's view while both mouse buttons are held
         const tilt = (feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL) - cam.pitch, past = Math.abs(tilt) - (feel.mode === 'look' ? 0.1 : 0.15); // a held mouse wanders more than a locked one: the plate forgives a little more
         if (past > 0) input.vertical = clamp(input.vertical + Math.sign(tilt) * Math.min(1, past / 0.5) * (iy / Math.hypot(ix, iy)) * amount, -1, 1);
       }
@@ -3098,7 +3112,7 @@ export async function start(saved = {}) {
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
-        contact: CONTACT.on ? 'on' : 'off', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), tut: tut.on && world?.nursery ? tut.step : null }),
+        contact: CONTACT.on ? 'on' : 'off', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), straight: feel.straight ? 'on' : 'off', tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
       looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0 }), // (ct: contact shadows, since 4 Dec)

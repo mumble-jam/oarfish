@@ -79,6 +79,9 @@ await ev(() => { window.__hold = true; const g = window.__game;
   const a = await look(); await page.click('#ch-settings'); await sleep(250); const b = await look(); await page.click('#btn-binds'); await sleep(250); const c = await look();
   await ev(() => window.__game.setPaused(false));
   check('the pause menu opens, and its Settings and Keys chapters open on the right page', a.on && b.ch === 'settings' && b.shown.includes('settings') && c.ch === 'keys' && c.shown.includes('keys') && c.grid > 40, JSON.stringify({ a, b, c })); }
+// (small4) the Settings switch "Keep the oarfish straight": in the Settings chapter, off as shipped
+{ const s = await ev(() => { window.__game.setPaused(true); window.__leaf?.show?.('settings'); const sb = document.getElementById('f-straight'), r = { on: sb?.checked, feel: window.__game.feel.straight, inSettings: !!sb?.closest('.ch[data-ch="settings"]'), seen: !!sb?.closest('label')?.offsetParent, name: sb?.closest('label')?.querySelector('.nm')?.textContent }; window.__game.setPaused(false); return r; });
+  check('Settings holds "Keep the oarfish straight", off as shipped', s.inSettings && s.seen && s.on === false && s.feel === false && s.name === 'Keep the oarfish straight', JSON.stringify(s)); }
 
 // ---- 5. one bite and one shed
 { const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 0; T.idle(0.2); const before = g.run.segs;

@@ -49,6 +49,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `set.hint` | the Workbench's Hint look in use: `book` / `glass` (since 4 Dec) | list |
 | `set.marks` | the Workbench's Marked words in use: `quiet` / `full` / `off` (since the quiet look, 4 Dec; dives before it wrote `on`, which was the look now called `full`) | list |
 | `set.timer` | the Workbench's Card timer in use: `hidden` / `hairline` (since 4 Dec) | list |
+| `set.straight` | the Settings switch "Keep the oarfish straight" in use: `on` / `off` (since small4, 4 Dec; off as shipped) | list |
 | `bands` | one entry for each band entered in this dive, in band order (below) | list, at most 5 |
 | `fights` | each keeper's fight (below) | list, at most 12 |
 | `shells.got` | every shell taken onto the body, in order: `[kind, band, second of play]` (from the bed, a cache, the crabs' stall, a keeper, the Workbench) | list, at most 40 |
