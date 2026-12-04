@@ -138,7 +138,7 @@ for (const [name, size, touch] of SIZES) for (const look of ['book', 'glass']) {
     clear();
     g.tell('One two three four five six seven eight nine ten.', 99, { kind: 'note', title: 'A title' }); g.sim(1 / 60);
     const note = g.showing?.hold, noteWant = rule(12);
-    clear(); g.tell('Short.', 2, { kind: 'warn' }); g.sim(1 / 60); const warn = g.showing?.hold;
+    clear(); g.tell('Short.', 2, { kind: 'warn' }); g.sim(1 / 60); const warn = g.showing?.hold, warnWant = rule(1); // (a warning with no \`while\` is a notice: timed by its words, the hand hold ignored)
     clear(); g.tell('A teaching line the code cannot see done, of some ten words here.', 3, { kind: 'teach' }); g.sim(1 / 60); const teach = g.showing?.hold, teachWant = rule(13, C.teach);
     clear(); g.tell('A notice long on purpose.', 3, { kind: 'note', keep: 20 }); g.sim(1 / 60); const kept = g.showing?.hold;
     // the clock: runs, stops paused, hidden, hunted; runs again
@@ -148,9 +148,9 @@ for (const [name, size, touch] of SIZES) for (const look of ['book', 'glass']) {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); g.sim(1); const hidden = g.hintT; delete document.hidden;
     let hunted = 0; for (let i = 0; i < 60; i++) { g.run.hunted = 5; g.sim(1 / 60); } hunted = g.hintT;
     g.run.hunted = 0; g.sim(0.5); const after = g.hintT;
-    return { note, noteWant, warn, teach, teachWant, kept, t0: +t0.toFixed(2), t1: +t1.toFixed(2), paused: +paused.toFixed(2), pausedRead, hidden: +hidden.toFixed(2), hunted: +hunted.toFixed(2), after: +after.toFixed(2) };
+    return { C: { base: C.base, per: C.per, min: C.min, max: C.max }, note, noteWant, warn, warnWant, teach, teachWant, kept, t0: +t0.toFixed(2), t1: +t1.toFixed(2), paused: +paused.toFixed(2), pausedRead, hidden: +hidden.toFixed(2), hunted: +hunted.toFixed(2), after: +after.toFixed(2) };
   });
-  check(`${at}: holds follow the rule (a notice clamp(5 + 0.6 a word, 8, 20), a teaching line the code cannot see done more generous, a hand hold only as keep)`, Math.abs(s.note - s.noteWant) < 1e-6 && s.warn === 4 && Math.abs(s.teach - s.teachWant) < 1e-6 && s.teach > s.note && s.kept === 20, JSON.stringify(s));
+  check(`${at}: holds follow the rule (a notice clamp(${s.C.base} + ${s.C.per} a word, ${s.C.min}, ${s.C.max}), g.CARD's numbers; a teaching line the code cannot see done more generous; a hand hold only as keep)`, Math.abs(s.note - s.noteWant) < 1e-6 && Math.abs(s.warn - s.warnWant) < 1e-6 && Math.abs(s.teach - s.teachWant) < 1e-6 && s.teach > s.note && s.kept === 20, JSON.stringify(s));
   check(`${at}: a notice's clock runs, stops while paused, while the tab is hidden and while something hunts the fish, then runs again`, s.t0 - s.t1 > 0.9 && s.paused === s.t1 && s.pausedRead && s.hidden === s.paused && s.hunted === s.hidden && s.hunted - s.after > 0.4, JSON.stringify(s));
   // a lesson, a warning, and waiting 1.5 s
   s = await ev(() => {
@@ -158,12 +158,13 @@ for (const [name, size, touch] of SIZES) for (const look of ['book', 'glass']) {
     window.__done = false; g.tell('Do the thing.', 9, { kind: 'teach', while: () => !window.__done }); g.sim(1 / 60);
     const how = g.showing?.how; g.sim(30); const stays = g.showing?.text === 'Do the thing.'; window.__done = true; g.sim(2 / 60); const gone = !g.showing && !document.getElementById('toast').classList.contains('on');
     window.__danger = true; g.tell('A danger still true.', 3, { kind: 'warn', while: () => window.__danger }); g.sim(1 / 60); const whow = g.showing?.how; g.sim(15); const wstays = g.showing?.text === 'A danger still true.'; window.__danger = false; g.sim(2 / 60); const wgone = !g.showing;
-    g.tell('First card.', 0, { kind: 'teach' }); g.sim(0.5); g.tell('Second card.', 0, { kind: 'note' }); g.sim(1 / 60); const waits = g.showing?.text; g.sim(1.1); const then = g.showing?.text;
-    clear(); g.tell('First card again.', 0, { kind: 'teach' }); g.sim(0.2); g.tell('A warning.', 0, { kind: 'warn' }); g.sim(1 / 60); const warnNow = g.showing?.text; g.sim(5); const backAfter = g.showing?.text;
-    return { how, stays, gone, whow, wstays, wgone, waits, then, warnNow, backAfter };
+    const least = g.CARD.least; // (its numbers from g.CARD: the holds were doubled on the owner's word, 4 Dec)
+    g.tell('First card.', 0, { kind: 'teach' }); g.sim(least / 3); g.tell('Second card.', 0, { kind: 'note' }); g.sim(1 / 60); const waits = g.showing?.text; g.sim(least * 2 / 3 + 0.1); const then = g.showing?.text;
+    clear(); g.tell('First card again.', 0, { kind: 'teach' }); g.sim(0.2); g.tell('A warning.', 0, { kind: 'warn' }); g.sim(1 / 60); const warnNow = g.showing?.text, warnHold = g.showing?.hold; g.sim(warnHold + 0.3); const backAfter = g.showing?.text;
+    return { least, warnHold, how, stays, gone, whow, wstays, wgone, waits, then, warnNow, backAfter };
   });
   check(`${at}: a lesson (a \`while\`) stays with no clock until it is done, and leaves when it is; a warning stays while it is true`, s.how === 'lesson' && s.stays && s.gone && s.whow === 'warning' && s.wstays && s.wgone, JSON.stringify(s));
-  check(`${at}: a new card waits until the one showing has been up 1.5 s; a warning cuts at once, and what it cut comes back after it`, s.waits === 'First card.' && s.then === 'Second card.' && s.warnNow === 'A warning.' && s.backAfter === 'First card again.', JSON.stringify(s));
+  check(`${at}: a new card waits until the one showing has been up ${s.least} s (g.CARD.least); a warning cuts at once, and what it cut comes back after it`, s.waits === 'First card.' && s.then === 'Second card.' && s.warnNow === 'A warning.' && s.backAfter === 'First card again.', JSON.stringify(s));
   // no countdown by default; the switch brings it back, on timed cards only
   s = await ev(() => {
     const g = window.__game, d = (sel) => getComputedStyle(document.querySelector(sel)).display; while (g.showing) { g.dismissCard(); g.sim(1 / 60); }
