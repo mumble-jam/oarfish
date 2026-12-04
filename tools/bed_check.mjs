@@ -11,6 +11,8 @@
 // slope  how steep the bed is in open ground (outside the rift's shelf and the levelled places), flat and dunes
 // level  levelled ground: inside every place the plan levels, the bed is the bed as it was (it is where the place was built)
 // plan   the plan written to JSON and laid again from it (BED.load) gives the same table, byte for byte, and the same band
+// barra  the barracuda's seats and the carved slab (barracuda.js) on the first band: in the same places on both beds, a seat hanging as high over
+//        the bed as it was laid, the slab standing on level ground (the bed under its foot within 3 cm of its foot, all round)
 // cost   how long a band takes to lay, flat and dunes, and how many triangles the bed is drawn with
 import { load } from './headless.mjs';
 import { NATURAL } from './plan_survey.mjs';
@@ -19,7 +21,7 @@ import crypto from 'node:crypto';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };
 const WORLDS = +opt('--worlds', 200), SEEDS = (opt('--seeds', '1,7,4242,130,316,296,79,158,204,2,3,5,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73')).split(',').map(Number), REF = opt('--ref', 'f6742e5');
-const parts = args.length ? args : ['place', 'feet', 'seam', 'slope', 'level', 'plan', 'cost'];
+const parts = args.length ? args : ['place', 'feet', 'barra', 'seam', 'slope', 'level', 'plan', 'cost'];
 const TOL = { // m. hang: how much more of a piece hangs over the bed than it did; bury: how much more of it is under the sand
   hold: { hang: 0.03, bury: 0.03, what: 'paving, kerbs, coins, slabs, jars, hoops: exactly where they were' },
   bury: { hang: 0.05, bury: 0.53, what: 'what stands (column feet, walls, posts, fallen drums): may be drifted over, never undermined' },
@@ -87,6 +89,19 @@ if (parts.includes('feet')) {
     check(`feet: ${k} (${T.what}; ${count[k]} pieces): hangs at most ${W.hang[0].toFixed(3)} m more (≤ ${T.hang}), buried at most ${W.bury[0].toFixed(3)} m more (≤ ${T.bury})`, W.hang[0] <= T.hang && W.bury[0] <= T.bury, `worst: ${W.hang[0] > T.hang ? W.hang[1] : W.bury[1]}`); }
 }
 
+if (parts.includes('barra')) {
+  let Ba = null; try { Ba = await game.mod('barracuda.js'); } catch { /* a copy without the barracuda */ }
+  if (Ba?.layBarracuda) { let same = 0, n = 0, worstSlab = 0, flatSlab = 0, worstSeat = 0, where = ''; const W = Math.min(WORLDS, 100);
+    for (let seed = 1; seed <= W; seed++) { const f = build(seed, 0, false).world, d = build(seed, 0, true).world, pf = Ba.layBarracuda(f, seed), pd = Ba.layBarracuda(d, seed); n++;
+      if (!pf || !pd) { if (!pf === !pd) same++; f.dispose(); d.dispose(); continue; }
+      const xz = (p) => JSON.stringify([...p.seats.map((q) => [q.x, q.z, q.yaw]), p.slab && [p.slab.x, p.slab.z, p.slab.yaw]], (k, v) => (typeof v === 'number' ? +v.toFixed(4) : v)); if (xz(pf) === xz(pd)) same++;
+      for (const q of pd.seats) worstSeat = Math.max(worstSeat, Math.abs(q.y - d.height(q.x, q.z) - Ba.BARRACUDA.seats.high));
+      const R9 = (r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]];
+      if (pd.slab) { Ba.seatSlab(d, pd.slab); Ba.seatSlab(f, pf.slab); for (const [a, b] of R9(0.9)) { const e = Math.abs(d.drawn(pd.slab.x + a, pd.slab.z + b) - pd.slab.y), e0 = Math.abs(f.drawn(pf.slab.x + a, pf.slab.z + b) - pf.slab.y); flatSlab = Math.max(flatSlab, e0); if (e > worstSlab) { worstSlab = e; where = `seed ${seed}`; } } }
+      f.dispose(); d.dispose(); }
+    check(`barra: the barracuda's seats and the carved slab laid in the same places on both beds (${same} of ${n} worlds)`, same === n);
+    check(`barra: a seat hangs ${Ba.BARRACUDA.seats.high} m over the shaped bed (worst off ${worstSeat.toFixed(3)} m); the slab stands on level ground (the drawn bed within ${worstSlab.toFixed(3)} m of its foot over 0.9 m round it; on the flat bed ${flatSlab.toFixed(3)} m, the bed's own facets and roll: ≤ that + 0.03)`, worstSeat < 1e-6 && worstSlab <= flatSlab + 0.03, where); }
+}
 // ---------------------------------------------------------------- seam, slope, level, cost
 const shapedBands = (seeds) => seeds.flatMap((seed) => [0, 1, 2, 3, 4].map((band) => ({ seed, band })));
 if (parts.includes('seam')) {
