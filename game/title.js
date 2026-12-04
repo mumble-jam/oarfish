@@ -770,6 +770,7 @@ export async function openFront({ boot }) {
   // ---- coming back to the page from a dive: the page is laid over it, the dive is held, and a fresh one is made ready behind it
   function comeBack() {
     const g = game; if (!g || F.state !== 'gone') return;
+    try { g.analytics?.end?.('title'); } catch {} // (the play record: the dive left ends now as quit, 'title', not when the fresh one is made behind the page)
     if (document.pointerLockElement) document.exitPointerLock?.();
     F.state = 'leaving';
     root.hidden = false; root.style.transition = 'none'; root.style.opacity = '0';

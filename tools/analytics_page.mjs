@@ -32,7 +32,7 @@ async function open(withStore) {
     const db = { doc: ref, collection: (c) => ({ doc: (id) => ref(`${c}/${id}`) }) };
     window.claude = { use: (name) => new Promise((r) => setTimeout(() => r(name === 'db' ? db : null), 300)) }; });
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction('window.__ready === true && !!window.__game', null, { timeout: 180000 });
+  await page.waitForFunction('window.__ready === true && !!window.__game', null, { timeout: 300000 }).catch((e) => { console.log('FAIL  the page did not boot:', errors.join(' | ').slice(0, 800)); throw e; });
   await page.waitForTimeout(800);
   return { page, ctx };
 }
@@ -80,6 +80,82 @@ async function open(withStore) {
     return { state: document.getElementById('dev-record-state')?.textContent, dead: g.analytics.debug.dead, dive: g.analytics.debug.dive }; });
   check('no store: "no store here", nothing kept', r.state === 'no store here' && r.dead && r.dive === null, JSON.stringify(r));
   await ctx.close();
+}
+// ---- how dives end, as the store receives them (the upkeep of 4 Dec: 11 of 12 real dives read 'open'). The fake store sends every write out to
+// Node as it is made (an exposed binding, as the real store's messages leave the page), so what a page sends as it goes away is seen too.
+async function openMirrored(q = '', o = {}) {
+  const ctx = await browser.newContext({ viewport: o.viewport || { width: 1280, height: 800 }, ...(o.touch ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) }), page = await ctx.newPage();
+  const docs = new Map(); await ctx.exposeBinding('__dbRec', (_, p, json) => { docs.set(p, JSON.parse(json)); });
+  page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(m.text())) errors.push(`[error] ${m.text().slice(0, 300)}`); });
+  await page.addInitScript(() => { window.__noNursery = true; try { localStorage.setItem('oarfish.feel', JSON.stringify({ mode: 'point' })); } catch {}
+    const docs = new Map(); window.__fakeDb = { docs };
+    const ref = (p) => ({ get: async () => ({ exists: docs.has(p), data: () => docs.get(p) }), set: async (d) => { const j = JSON.stringify(d); docs.set(p, JSON.parse(j)); window.__dbRec(p, j); }, update: async (d) => { const j = JSON.stringify({ ...(docs.get(p) || {}), ...d }); docs.set(p, JSON.parse(j)); window.__dbRec(p, j); } });
+    const db = { doc: ref, collection: (c) => ({ doc: (id) => ref(`${c}/${id}`) }) };
+    window.claude = { use: (name) => new Promise((r) => setTimeout(() => r(name === 'db' ? db : null), 300)) }; });
+  await page.goto(url + q, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction('window.__ready === true && !!window.__game', null, { timeout: 300000 }).catch((e) => { console.log('FAIL  the page did not boot:', errors.join(' | ').slice(0, 800)); throw e; });
+  await page.waitForTimeout(800);
+  return { page, ctx, docs, dive: (seed) => [...docs.entries()].filter(([p, x]) => p.startsWith('dives/') && x.seed === seed).map(([, x]) => x)[0] };
+}
+{
+  const M = await openMirrored('?early=0');
+  const r = await M.page.evaluate(async () => {
+    window.__hold = true; const g = window.__game, A = g.analytics, out = {}, none = () => ({ dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    // died
+    g.startRun(6101); g.sim(6, none()); g.die(); await wait(200);
+    // won, scripted: to the last band, and its ending (the gap closed) played out
+    g.startRun(6102); g.sim(6, none()); g.enterFloor(4, false); g.sim(0.5, none()); out.sum = !!g.sum;
+    g.run.state = 'closing'; g.run.stateT = 0; g.end.kind = 'close'; let t = 0; while (g.run.state !== 'won' && t < 20) { g.sim(0.25, none()); t += 0.25; } out.won = g.run.state; await wait(200);
+    // a bribe: the Workbench's Go to the Mason's stone, then up to the stone and the interact; then 30 s with him stepping aside and taking the discs
+    g.startRun(6103); g.sim(6, none()); window.__leaf?.show?.('work'); document.getElementById('dev-keeperstone').click(); g.sim(0.3, none());
+    const st = window.__bribe?.debug?.at?.(); out.stone = !!st;
+    if (st) for (let k = 0; k < 20; k += 1 / 30) { const h = g.rig.snout, dx = st.x - h.x, dz = st.z - h.z, dd = Math.hypot(dx, dz); if (dd < 0.6) break; g.sim(1 / 30, { ...none(), dir: { x: dx / dd, y: 0, z: dz / dd }, amount: 0 }); }
+    g.run.safe = 1e9; out.paid = g.interact(); g.sim(30, none()); out.bribed = !!g.guard?.bribed; out.fights = (A.debug.dive?.fights || []).map((f) => [f.k, f.t, f.out]);
+    // the looks: contact shadows, hint look, marked words, card timer switched on the Workbench
+    window.__hold = false; await wait(1500); window.__hold = true; // (a few real frames: frame time is kept from the animation loop only)
+    const was = A.debug.dive.set; out.setBefore = { c: [...was.contact], h: [...was.hint], m: [...was.marks], t: [...was.timer] };
+    for (const id of ['dev-contact', 'dev-hintlook', 'dev-marks', 'dev-cardtimer']) document.getElementById(id)?.click();
+    g.sim(1, none()); g.setPaused(false); window.__hold = false; await wait(1500); window.__hold = true; const D = A.debug.dive; out.set = { c: D.set.contact, h: D.set.hint, m: D.set.marks, t: D.set.timer }; out.ct = (D.bands.find((b) => b.b === 0)?.ft || []).map((f) => f.looks?.ct);
+    for (const id of ['dev-contact', 'dev-hintlook', 'dev-marks', 'dev-cardtimer']) document.getElementById(id)?.click(); // (as they were)
+    // a dive left open while the page goes away (below): a real one, swum 8 s
+    g.startRun(6104); g.sim(8, none()); await wait(300);
+    // the page going away as a browser does it: the tab hidden, then pagehide, one after the other in one task (the events dispatched by hand:
+    // a headless page is never hidden; the real navigation below is reported too)
+    const id = A.id; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    await wait(50); const at = window.__fakeDb.docs.get(`dives/${id}`); out.gone = { how: at?.how, ended: at?.ended };
+    out.totals = window.__fakeDb.docs.get('meta/totals');
+    return out; });
+  await M.page.goto('about:blank'); await M.page.waitForTimeout(800); // and the page really goes (what the binding hears from a page unloading is Playwright's, not the store's)
+  const died = M.dive(6101), won = M.dive(6102), bribe = M.dive(6103), closed = M.dive(6104), T = r.totals;
+  console.log(`  the page really navigated away: the store's last copy of the open dive reads ${closed?.how} (${closed?.ended})`);
+  check('page: a dive that dies is written died (ended death)', died?.how === 'died' && died.ended === 'death', JSON.stringify([died?.how, died?.ended]));
+  check('page: a dive played to its ending (scripted: the last band, the gap closed) is written won (ended win)', r.won === 'won' && won?.how === 'won' && won.ended === 'win', JSON.stringify([r.won, won?.how, won?.ended, r.sum]));
+  check('page: a dive left for a new one is written quit (ended new)', bribe?.how === 'quit' && bribe.ended === 'new', JSON.stringify([bribe?.how, bribe?.ended]));
+  check('page: a dive open as the page goes away (hidden, then pagehide, in one task) lands as closed (ended pagehide), and in the totals', r.gone.how === 'closed' && r.gone.ended === 'pagehide', JSON.stringify(r.gone));
+  check('page: one bribe is one fight (the Mason, bribed)', r.paid && r.bribed && r.fights.length === 1 && r.fights[0][0] === 'mason' && r.fights[0][2] === 'bribed' && bribe?.fights?.length === 1, JSON.stringify({ paid: r.paid, bribed: r.bribed, fights: r.fights, stone: r.stone }));
+  check('page: contact shadows (ct), the hint look, marked words and the card timer are recorded', r.set.c.join() === `${r.setBefore.c[0]},${r.setBefore.c[0] === 'on' ? 'off' : 'on'}` && r.set.h.length === 2 && r.set.m.length === 2 && r.set.t.length === 2 && r.ct.includes(0) && r.ct.includes(1), JSON.stringify({ before: r.setBefore, after: r.set, ct: r.ct }));
+  check('page: the totals keep up: three real dives (died, won, closed as the page went) and the bribe\'s Workbench dive apart', T && T.dives === 3 && T.bench === 1 && T.died === 1 && T.won === 1 && T.closed === 1, JSON.stringify(T && { dives: T.dives, bench: T.bench, died: T.died, won: T.won, quit: T.quit, closed: T.closed, play: T.play }));
+  await M.ctx.close();
+}
+{ // back to the front page from a dive: the dive ends there (quit, 'title'), not when the fresh one is made behind the page
+  const M = await openMirrored('?title=1&early=0');
+  await M.page.waitForFunction('window.__front && window.__front.ready !== false', null, { timeout: 60000 }).catch(() => {});
+  await M.page.mouse.click(400, 300); await M.page.waitForTimeout(600); // (the first touch the page waits for)
+  await M.page.evaluate(() => window.__front.choose('dive'));
+  await M.page.waitForFunction('window.__front.state === "gone"', null, { timeout: 60000 }).catch(() => {});
+  const r = await M.page.evaluate(async () => { const g = window.__game, none = () => ({ dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false }); window.__hold = true;
+    g.sim(6, none()); const id = g.analytics.id; window.__front.comeBack(); await new Promise((r) => setTimeout(r, 300)); const at = window.__fakeDb.docs.get(`dives/${id}`); return { state: window.__front.state, id, how: at?.how, ended: at?.ended }; });
+  check('page: back to the front page, the dive is written quit (ended title) at once', r.how === 'quit' && r.ended === 'title', JSON.stringify(r));
+  await M.ctx.close();
+}
+{ // a phone on its side: the layout is on the dive (it was null on the owner's touch dive of 4 Dec: read before the game handed it in)
+  const M = await openMirrored('?title=0&early=0', { touch: true, viewport: { width: 844, height: 390 } });
+  const r = await M.page.evaluate(() => { const g = window.__game, none = () => ({ dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false }); window.__hold = true; g.sim(6, none()); return { on: g.touch.on, lay: g.analytics.debug.dive?.lay }; });
+  check('page: on a touch screen the dive\'s lay is set (a phone on its side: o land)', r.on && r.lay && r.lay.o === 'land', JSON.stringify(r));
+  await M.ctx.close();
 }
 check('no page error or console error', !errors.length, errors.slice(0, 5).join(' | '));
 await browser.close(); server.close();

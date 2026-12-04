@@ -12,8 +12,9 @@
 // a few circles (`ground`, in its own frame) and each must keep clear of: the start, the straight way from the start to the rift, the rift, the
 // keeper's ground (the Mason's on the 1st band; the Shearer's and the Warden's round the rift's middle), what the band's places claim (puzzles,
 // fragments, the station, the mural, swarm pens and the ruins), the swarms' homes, the shells, the cleaning station's water, and on the 1st band the
-// bloom, the quiet side's places (the sand flat and its market, the reef head, the kelp forest), the nursery's way and the home water's edge (past it
-// lies the octopus's garden: its rule there is fixed). Of the spots that keep clear, the nearest to the start (a little more for a sloping bed) wins.
+// bloom, the quiet side's places (the sand flat and its market, the reef head, the kelp forest, the line of columns), the nursery's way and the home
+// water's edge (past it lies the octopus's garden: its rule there is fixed; the temple, grown in Dec, reaches 16 m into the home water, and further,
+// and over the garden's spots, only by its own steps of `ease`: see `temple`). Of the spots that keep clear, the nearest to the start (a little more for a sloping bed) wins.
 // Where none keeps clear, the ruins give way first, a step at a time (`ease`): their claimed ground counts for less, and what of them stands under the
 // landmark is left out (made, then dropped, as on the Keeper's ground); then the swarms' and shells' margins, then the start's and the way's. Laid
 // after the world, the octopus's garden and the currents keep clear of its ground (it is claimed in `sites`, tagged 'landmark'), and the hunters'
@@ -36,19 +37,45 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const grey = (k) => dim('#ffffff', k);
 
+// the temple's numbers at `s` times the plan and `t` times the height the game first built it at (columns 5.5 m, the drum 1.0, the break low on the
+// dome; see `temple` below). Grown: the plan (the podium, the ring of columns, the dome's span, the seats, the dais) and the height (the columns, the
+// dome's rise, by its squash). Not grown with it, as they would look clumsy: the steps (0.6 m each), the columns' thickness (1.0 m), the band and the
+// drum (2.4 and 1.8 m), the dome's shell (0.9 m) and the seats' heights (1.5 times); the things on the floor are spread `k` times as far and grown by
+// its root (monuments.js). The column under the break has fallen (`missing` 0) and the break comes down through the drum and the band to the floor
+// (`bay`): the dome's foot now stands 15 to 17 m up, over the fish's ceiling (14.4 m), so the bay is the way in through the break, at any height.
+function templeK(s, t = s) {
+  const T = TEMPLE, h = (v) => +(v * s).toFixed(2), up = (v) => +(v * t).toFixed(2);
+  return { ...T, podium: T.podium.map(([r]) => [h(r), 0.6]), ring: h(T.ring), colH: up(5.5), colR: 1.0, missing: [0, 4, 11], band: 2.4, drum: 1.8,
+    dome: { ...T.dome, r: h(T.dome.r), squash: +(T.dome.squash * t / s).toFixed(3), thick: 0.9, seg: 44, rows: 13 }, hole: { az: 0, el: 0.3, size: 0.62 }, oculus: h(T.oculus),
+    tiers: T.tiers.map(([a, b, y]) => [h(a), h(b), +(y * 1.5).toFixed(2)]), dais: [h(T.dais[0]), 0.9], footing: 5.5, k: s, bandW: 1.2, bay: 0.3, size: [s, t], drums: [2.4, 2.2] };
+}
 export const LANDMARKS = {
   of: ['temple', 'ancestor', null, 'colonnade', null], // which band has which (FLOORS' order)
-  // the models with the game's numbers: footing, how far the lowest step reaches into the bed (so a slope never shows under it); the temple lower than
-  // the artifact's (columns 9 -> 5.5 m, drum 2.2 -> 1.0 m) and its break lower on the dome (0.82 -> 0.3 rad up), because the fish swims no higher than
-  // 14 m (world.ceiling 15.5, rig.js keeps 1.5 under it): as built, the break stood 21 m up and no fish could have used it
+  // the models with the game's numbers: footing, how far the lowest step reaches into the bed (so a slope never shows under it); the temple was first
+  // built lower than the artifact's (columns 9 -> 5.5 m, drum 2.2 -> 1.0 m) and its break lower on the dome (0.82 -> 0.3 rad up), because the fish swims
+  // no higher than 14 m (world.ceiling 15.5, rig.js keeps 1.5 under it): as built, the break stood 21 m up and no fish could have used it (now grown:
+  // `temple`, below)
   ancestor: { K: { ...COLOSSUS, footing: 2 }, relief: 1.6, sink: 0.35, start: 20, behind: true, spread: 6 }, // start: its ground keeps this far from the start; behind: it stands no nearer the rift than the start does (the 2nd band's currents run from the start's side down to the rift, and its rides and zones want that water: currents.js)
   colonnade: { K: SPIRAL, relief: 9, sink: 0.25 },
-  temple: { K: { ...TEMPLE, colH: 5.5, drum: 1.0, hole: { az: 0, el: 0.3, size: 0.62 }, footing: 3 }, relief: 2.6, sink: 1.3, dome: 11.5 }, // dome: the highest the dome's foot may stand (world y), so that the break is a way in under the fish's ceiling
+  // The temple grown (the owner, 4 Dec: 'make the temple on the 1st lvl like twice as big: currently it's blocking camera most time you're in it'):
+  // twice as tall and 1.8 times as wide (ring of columns 22.7 m, the clear water inside them 21 m across from the middle, under the band 11 m, the
+  // dome's inside about 35 m over the floor at its middle), so the cameras fit inside (the plate camera stands about 18 m back from the fish and 11 up,
+  // the adventure camera 14 back and 5 up), and main.js keeps the camera inside with the fish (`roomPull`). Twice as wide did not fit the 1st band: its
+  // outer ring is 60 m across, its corner holds the rift, and in 8 of 200 worlds nothing would stand clear (stonework of 3 worlds left out, the quiet
+  // side's or the bloom's ground under it in 4); 1.8 fits all 200. dome (the rule that kept the dome's foot under the fish's ceiling): gone with the
+  // bay. relief and sink: it is wider, so the bed under it rolls more. ease: its own steps, as it is too big for every world's outer ring: first clear of
+  // every spot the octopus's garden could take (`garden`), then a little into the home water (`home`, from its edge at 72 m: 56, then 50), then not
+  // minding the garden's spots (the garden, laid after, keeps clear of its ground by its own rule: it moved in 28 of 201 worlds, always found), then
+  // deeper into the home water and closer to the quiet side, and the band's own steps last. Measured (tools/landmarks_fn.mjs 200 --bands 0): every world
+  // at step 5 or less, no stonework left out, the same with and without the nursery.
+  temple: { K: templeK(1.8, 2), relief: 4, sink: 2,
+    ease: [{ garden: true }, { garden: true, home: 50 }, { garden: false }, { garden: false, home: 50 }, { garden: false, home: 46, quiet: 2.5 }, { garden: false, home: 42, quiet: 2 }, { garden: false, home: 40, quiet: 2, ruin: 0.55 },
+      { garden: false, home: 40, quiet: 2, ruin: 0.3, swarm: 2.5, shell: 2.5 }, { garden: false, home: 36, quiet: 2, ruin: 0, swarm: 2.5, shell: 2.5, way: 7, start: 11, station: 17 }] },
   garden: { rel: [[0.45, 1.1], [2.1, 3.14], [-3.14, -0.45]], dist: [72, 100], R: 5.4, room: 2, pad: 3 }, // the first band's garden's rule (garden.js OCTOGARDEN: rel, dist, R, room), kept clear of
   sun: [9, 7], // where the sun stands over the fish, across the bed (main.js SUN_OFFSET's x and z): the temple's break is turned to it
   grid: 3, cell: 2, // spots tried every `grid` metres; the ground's clearance read off a field of `cell` metres
   slope: 6, // metres of nearness to the start a metre of the bed's rise and fall under the landmark is worth
-  keep: { start: 14, way: 9, rift: 8, keeper: [30, 26], tagged: 2, ruin: 1, ruinPad: 1, swarm: 4, shell: 4, station: 20, bloom: 8, quiet: 4, nurse: 10, edge: 67, home: 72 },
+  keep: { start: 14, way: 9, rift: 8, keeper: [30, 26], tagged: 2, ruin: 1, ruinPad: 1, swarm: 4, shell: 4, station: 20, bloom: 8, quiet: 4, nurse: 10, edge: 67, home: 56 }, // (home: 72, the home water's edge, until the temple grew)
   ease: [{}, { ruin: 0.55 }, { ruin: 0.3, swarm: 2.5, shell: 2.5 }, { ruin: 0, swarm: 2.5, shell: 2.5, way: 7, start: 11, station: 17 }],
   // the light through the temple's break (templeShaft): drawn additively without writing depth, as the bloom's shafts; its glow fades in from `far`
   // to `near` metres (the camera from the temple's middle) and out as the camera comes within `inside` metres of the shaft itself
@@ -86,7 +113,8 @@ export function model(kind) {
     out = { plan, ground, entry, height: K.height[1] + 1.4 };
   } else {
     const geo = domedTemple(K), ground = [[0, 0, K.podium[0][0] + 0.5]];
-    for (const i of K.missing) { const a = (i / K.columns) * TAU; ground.push([Math.sin(a) * (K.ring + 5), Math.cos(a) * (K.ring + 5), 3.6]); }
+    const dr = K.drums || [3, 1.6], dEnd = K.ring + dr[0] + dr[1] * 2 + 1; // (the fallen drums lie from dr[0] to dr[0] + 2 dr[1] past the ring)
+    for (const i of K.missing) { const a = (i / K.columns) * TAU; if (dEnd + 1 <= ground[0][2]) continue; ground.push([Math.sin(a) * (dEnd - 2.6), Math.cos(a) * (dEnd - 2.6), 3.6]); }
     const floorY = K.podium.reduce((s, [, h]) => s + h, 0), bandY = floorY + K.colH + 0.2, baseY = bandY + K.band + K.drum;
     out = { geo, ground, floorY, bandY, baseY, light: geo.userData.light, height: baseY + K.dome.r * K.dome.squash };
   }
@@ -121,9 +149,10 @@ export function* layLandmarkSteps(ctx) {
       for (const [a, b] of ctx.shells) s = Math.min(s, d2(x, z, a, b) - K.shell);
       for (const st of ctx.stations) s = Math.min(s, d2(x, z, st.x, st.z) - K.station);
       if (ctx.bloom) s = Math.min(s, d2(x, z, ctx.bloom.x, ctx.bloom.z) - ctx.bloom.R - K.bloom);
-      if (ctx.quiet) { for (const p of ctx.quiet.places || []) s = Math.min(s, d2(x, z, p.x, p.z) - p.R - K.quiet); for (const [a, b, r] of ctx.quiet.claimed || []) s = Math.min(s, d2(x, z, a, b) - r - K.quiet); }
+      if (ctx.quiet) { for (const p of ctx.quiet.places || []) s = Math.min(s, d2(x, z, p.x, p.z) - p.R - K.quiet); for (const [a, b, r] of ctx.quiet.claimed || []) s = Math.min(s, d2(x, z, a, b) - r - K.quiet);
+        for (const c of ctx.quiet.colonnade || []) { s = Math.min(s, d2(x, z, c.x, c.z) - 1.2 - K.quiet); if (c.state === 'fallen') s = Math.min(s, d2(x, z, c.x + Math.sin(c.yaw) * 1.4, c.z + Math.cos(c.yaw) * 1.4) - c.h / 2 - 0.8 - K.quiet); } } // (and its line of columns, a fallen one where it lies: the temple grown in Dec reached one)
       if (nd) s = Math.min(s, toNurse(x, z) - K.nurse);
-      if (ctx.floor === 0) s = Math.min(s, gardenFree(x, z), Math.max(Math.abs(wrap(x - S.x)), Math.abs(wrap(z - S.z))) - K.home); // clear of anywhere the octopus's garden may stand (its first-band rule is fixed: garden.js), and out in the outer ring, past the home water (so that it stands where it stands whether or not the dive opens in the nursery, which lays the home water's ruins otherwise)
+      if (ctx.floor === 0) s = Math.min(s, K.garden === false ? Infinity : gardenFree(x, z), Math.max(Math.abs(wrap(x - S.x)), Math.abs(wrap(z - S.z))) - K.home); // clear of anywhere the octopus's garden may stand (its first-band rule is fixed: garden.js), and out in the outer ring, past the home water (so that it stands where it stands whether or not the dive opens in the nursery, which lays the home water's ruins otherwise)
       F[i * N + j] = s;
     } }
     return F;
@@ -155,19 +184,20 @@ export function* layLandmarkSteps(ctx) {
     for (const k of [0, 0.5, 1]) for (let a = 0; a < (k ? 12 : 1); a++) { const t = (a / 12) * TAU, y = ctx.height(cx + Math.sin(t) * R * k, cz + Math.cos(t) * R * k); lo = Math.min(lo, y); hi = Math.max(hi, y); }
     void yaw; return { lo, hi }; };
   let pickd = null, spots = null; const pick = ctx.pick || 0;
-  for (let step = 0; step < L.ease.length && !pickd; step++) {
-    const own = LANDMARKS[kind], E = { ...keep, ...(own.start ? { start: own.start } : {}), ...(own.swarm ? { swarm: own.swarm } : {}), ...L.ease[step] }, F = yield* field(E);
+  const EASE = LANDMARKS[kind].ease || L.ease; // (the temple has steps of its own: see `temple`)
+  for (let step = 0; step < EASE.length && !pickd; step++) {
+    const own = LANDMARKS[kind], E = { ...keep, ...(own.start ? { start: own.start } : {}), ...(own.swarm ? { swarm: own.swarm } : {}), ...EASE[step] }, F = yield* field(E);
     let best = null, most = null; const rank = pick > 0 ? [] : null; // (rank: every clear spot, for a later pick: see `pick` above)
     for (let cx = L.grid / 2; cx < T; cx += L.grid) { yield; for (let cz = L.grid / 2; cz < T; cz += L.grid) {
       if (LANDMARKS[kind].behind && wrap(cx - S.x) * wx + wrap(cz - S.z) * wz > 0) continue;
       if (at(F, cx, cz) < 0) continue; // (the middle itself is never clear of what it must be: skip it before turning)
       const yaw = yawAt(cx, cz); let slack = Infinity;
       for (const c of M.ground) { const [x, z, r] = turn(yaw, c); slack = Math.min(slack, at(F, cx + x, cz + z) - r); if (slack < -6) break; }
-      if (step === L.ease.length - 1 && (!most || slack > most.slack)) most = { x: cx, z: cz, yaw, slack };
+      if (step === EASE.length - 1 && (!most || slack > most.slack)) most = { x: cx, z: cz, yaw, slack };
       if (slack < 0) continue;
       const { lo, hi } = relief(cx, cz, yaw);
       if (hi - lo > LANDMARKS[kind].relief) continue;
-      if (kind === 'temple' && hi - LANDMARKS.temple.sink + M.baseY > LANDMARKS.temple.dome) continue;
+      if (kind === 'temple' && LANDMARKS.temple.dome && hi - LANDMARKS.temple.sink + M.baseY > LANDMARKS.temple.dome) continue; // (none now: the break comes down to the floor, `bay`)
       const score = (LANDMARKS[kind].far ? -1 : 1) * d2(cx, cz, S.x, S.z) + L.slope * (hi - lo);
       if (!best || score < best.score - 1e-9) best = { x: cx, z: cz, yaw, slack, score, lo, hi };
       rank?.push({ x: cx, z: cz, yaw, slack, score, lo, hi });
@@ -178,7 +208,7 @@ export function* layLandmarkSteps(ctx) {
       spots = kept.length; best = kept[pick] || null; if (!best) return { kind, none: true, pick, spots };
     }
     if (best) pickd = { ...best, eased: step, E };
-    else if (step === L.ease.length - 1 && most) { const { lo, hi } = relief(most.x, most.z, most.yaw); pickd = { ...most, lo, hi, eased: L.ease.length, E }; } // (none clear at all: the clearest)
+    else if (step === EASE.length - 1 && most) { const { lo, hi } = relief(most.x, most.z, most.yaw); pickd = { ...most, lo, hi, eased: EASE.length, E }; } // (none clear at all: the clearest)
   }
   if (!pickd) return null;
   if (pick > 0 && spots === null) return { kind, none: true, pick, spots: 1 }; // (no spot clear at all: there is only the clearest)
@@ -244,18 +274,42 @@ export function* buildLandmarkSteps(at, { tones, drawnY, shafts = 0 }) {
     let top = at.y; K.podium.forEach(([r, h]) => { top += h; solids.push({ x: at.x, z: at.z, r, top }); }); // the three steps
     const floorY = at.y + M.floorY;
     for (let i = 0; i < K.columns; i++) { const a = (i / K.columns) * TAU, [x, z] = W(Math.sin(a) * K.ring, Math.cos(a) * K.ring); solids.push({ x, z, r: K.colR * 1.1, top: K.missing.includes(i) ? floorY + K.colH * 0.18 + 0.2 : floorY + K.colH + 0.2 }); }
-    solids.push({ x: at.x, z: at.z, r: K.dais[0] + 0.1, top: floorY + K.dais[1] }, { x: at.x, y: floorY + K.dais[1] + 1.6, z: at.z, r: 1.7 }); // the dais and the carved coil on it
+    solids.push({ x: at.x, z: at.z, r: K.dais[0] + 0.1, top: floorY + K.dais[1] }, { x: at.x, y: floorY + K.dais[1] + 1.6 * Math.sqrt(K.k || 1), z: at.z, r: 1.7 * Math.sqrt(K.k || 1) }); // the dais and the carved coil on it
     // what lies outside: each missing column's drums, as the model lays them (a ball round each)
-    for (const i of K.missing) { const a = (i / K.columns) * TAU; for (let d = 0; d < 3; d++) { const [x, z] = W(Math.sin(a) * (K.ring + 3 + d * 1.6), Math.cos(a) * (K.ring + 3 + d * 1.6)); solids.push({ x, y: drawnY(x, z) + K.colR * 0.92, z, r: K.colR + 0.15 }); } }
+    const dr = K.drums || [3, 1.6]; for (const i of K.missing) { const a = (i / K.columns) * TAU; for (let d = 0; d < 3; d++) { const [x, z] = W(Math.sin(a) * (K.ring + dr[0] + d * dr[1]), Math.cos(a) * (K.ring + dr[0] + d * dr[1])); solids.push({ x, y: drawnY(x, z) + K.colR * 0.92, z, r: K.colR + 0.15 }); } }
     // the ring the dome stands on (the band and the drum), the dome with its break and the tiers of seats: shapes of their own (see templeShapes)
     shapes.push(templeShapes(at, M, K));
     const L = M.light, [fx, fz] = W(L.from[0], L.from[2]), [tx, tz] = W(L.to[0], L.to[2]);
     info.light = { from: [fx, at.y + L.from[1], fz], to: [tx, at.y + L.to[1], tz] };
     const hb = K.hole.az, [bx, bz] = W(Math.sin(hb) * K.dome.r, Math.cos(hb) * K.dome.r); info.breach = { x: bx, z: bz, y: at.y + M.baseY, top: at.y + M.baseY + Math.sin(K.hole.el + K.hole.size * 0.6) * K.dome.r * K.dome.squash, nx: (bx - at.x) / K.dome.r, nz: (bz - at.z) / K.dome.r };
-    info.floorY = floorY; info.baseY = at.y + M.baseY;
+    info.floorY = floorY; info.baseY = at.y + M.baseY; info.bandY = at.y + M.bandY; info.ring = K.ring; info.bay = K.bay; // (bandY, ring, bay: for the camera's room, `templeRoom`)
     if (shafts > 0 && LANDMARKS.shaft.on) info.shaft = { geo: shaftGeometry(M), glow: LANDMARKS.shaft.glow };
   }
   return { pieces, solids, shapes, owned, info };
+}
+
+// The camera's room in the temple (main.js placeCamera; the owner, 4 Dec: the temple 'is blocking camera most time you're in it'). With the fish
+// inside, the camera is kept inside too: of the way from the fish (`focus`) out to where the camera would stand (`cam`), the part that stays in the
+// temple's clear water (inside the columns under the band, inside the band and the drum up to the dome's foot, inside the dome's shell over it, or out
+// through the bay) is kept, and the rest given up. Answers how much of the way to keep, 1 the whole of it, eased by how far inside the fish is
+// (`ROOM.in` metres inside the ring all of it, `ROOM.out` past it none), so nothing pops as the fish goes in or out. main.js eases it again over time.
+export const ROOM = { margin: 1.4, least: 0.3, in: -2, out: 4, steps: 24 };
+export function roomPull(info, focus, cam, wrap) {
+  if (!info || info.kind !== 'temple' || !info.ring) return 1;
+  const K = LANDMARKS.temple.K, D = K.dome, R = ROOM, fx = wrap(focus.x - info.x), fz = wrap(focus.z - info.z), fr = Math.hypot(fx, fz);
+  const w = 1 - smooth(info.ring + R.in, info.ring + R.out, fr) * 1; if (w <= 0 || focus.y > info.baseY + D.r * D.squash) return 1;
+  const bayAz = K.hole.az + info.yaw, top = info.breach ? info.breach.top : info.baseY;
+  const clear = (dx, y, dz) => {
+    const rho = Math.hypot(dx, dz);
+    if (K.bay && y < top && Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - bayAz), Math.cos(Math.atan2(dx, dz) - bayAz))) < K.bay * 0.85) return true; // out through the bay
+    if (y < info.bandY) return rho < info.ring - K.colR - R.margin;
+    if (y < info.baseY) return rho < info.ring - K.bandW - R.margin;
+    return Math.hypot(rho, (y - info.baseY) / D.squash) < D.r - D.thick - R.margin;
+  };
+  const cx = wrap(cam.x - focus.x), cy = cam.y - focus.y, cz = wrap(cam.z - focus.z);
+  let keep = 1;
+  for (let i = 1; i <= R.steps; i++) { const t = i / R.steps; if (!clear(fx + cx * t, focus.y + cy * t, fz + cz * t)) { keep = Math.max(R.least, (i - 1) / R.steps); break; } }
+  return lerp(1, keep, w);
 }
 
 // where the shell at the colonnade's heart lies: on the round step, toward where the corridor ends
@@ -302,11 +356,12 @@ function colonnadeRest(P, lift) {
 // The temple's solid shapes that are not columns: the ring the dome stands on, the dome itself (but where it is broken: the break is a way in, and
 // the oculus is out of reach), and the four tiers of seats (but their aisles). Each holds a point out by the shortest way; wrap: the band's.
 function templeShapes(at, M, K) {
-  const D = K.dome, floorY = at.y + M.floorY, bandY = at.y + M.bandY, baseY = at.y + M.baseY, rIn = K.ring - 0.75, rOut = K.ring + 0.75;
+  const D = K.dome, floorY = at.y + M.floorY, bandY = at.y + M.bandY, baseY = at.y + M.baseY, rIn = K.ring - (K.bandW ?? 0.75), rOut = K.ring + (K.bandW ?? 0.75);
+  const bayOff = (az, w) => K.bay > 0 && Math.abs(Math.atan2(Math.sin(az - K.hole.az - at.yaw), Math.cos(az - K.hole.az - at.yaw))) < w; // (in the bay, where the break comes down to the floor)
   const holeAz = K.hole.az + at.yaw, cosE = Math.cos(K.hole.el), sinE = Math.sin(K.hole.el);
-  const inHole = (az, el) => Math.acos(clamp(Math.cos(el) * cosE * Math.cos(az - holeAz) + Math.sin(el) * sinE, -1, 1)) < K.hole.size * 0.95; // (the break's middle part: its teeth are left out of it)
+  const inHole = (az, el) => (el < 0.4 && bayOff(az, K.bay * 1.25)) || Math.acos(clamp(Math.cos(el) * cosE * Math.cos(az - holeAz) + Math.sin(el) * sinE, -1, 1)) < K.hole.size * 0.95; // (the break's middle part: its teeth are left out of it)
   const aisle = (az) => { const n = 40, k = Math.floor((((az - at.yaw) % TAU + TAU) % TAU) / TAU * n); return k % (n / K.aisles) === 0; };
-  const reach = rOut + 1.5;
+  const reach = Math.max(rOut, D.r) + 1.5;
   // push p out of an annulus r0..r1 from y0 to y1 (in the band's frame, dx dz from the middle); returns true if it moved it
   const ring = (p, dx, dz, d, r0, r1, y0, y1, rad) => {
     if (p.y < y0 - rad || p.y > y1 + rad || d < r0 - rad || d > r1 + rad) return;
@@ -318,7 +373,8 @@ function templeShapes(at, M, K) {
     push(p, rad, wrap) {
       const dx = wrap(p.x - at.x), dz = wrap(p.z - at.z), d = Math.hypot(dx, dz); if (d > reach + rad) return;
       const az = Math.atan2(dx, dz);
-      ring(p, dx, dz, d, rIn, rOut, bandY, baseY, rad); // the band and the drum
+      if (!K.bay) ring(p, dx, dz, d, rIn, rOut, bandY, baseY, rad); // the band and the drum
+      else { if (!bayOff(az, K.bay)) ring(p, dx, dz, d, rIn, rOut, bandY, bandY + K.band, rad); if (!bayOff(az, K.bay * 1.3)) ring(p, dx, dz, d, D.r - D.thick, D.r, bandY + K.band, baseY, rad); } // (with a bay: the band, and the drum broken back further)
       if (p.y > baseY - rad) { // the dome: a squashed shell
         const ey = (p.y - baseY) / D.squash, rho = Math.hypot(d, ey), el = Math.atan2(Math.max(ey, 0), d);
         if (!inHole(az, el) && rho > D.r - D.thick - rad && rho < D.r + rad) {
@@ -354,7 +410,7 @@ export function shaftGlow(info, cam, wrap) {
 const ABOUT = {
   coiledancestor: ['The coiled ancestor', 24, [1], 'A colossal stone oarfish wound round a ruined temple tower, its crested head raised over the broken top. One stretch of the coil has fallen and lies on the bed in three pieces: the gap it left is a way through. The 2nd band’s landmark. From the owner’s “Sunken Monuments”.'],
   spiralcolonnade: ['The spiral colonnade', 46, [3], 'Two rows of columns winding inward like the inside of a shell, rising as they close, lintels on top and a beam across every third pair, a carved coil at the heart. The corridor between the rows is the way in; something of the band’s waits at the heart. The 4th band’s landmark (in the dive it is drawn instanced). From the owner’s “Sunken Monuments”.'],
-  domedtemple: ['The domed temple', 32, [0], 'A round temple on a stepped podium, its dome broken open on one side; inside, tiers of seats round a dais with the carved coil, chunks of the dome among them. The 1st band’s landmark, lower than as first built so that a fish can use the break. From the owner’s “Sunken Monuments”.'],
+  domedtemple: ['The domed temple', 64, [0], 'A round temple on a stepped podium, its dome broken open on one side; inside, tiers of seats round a dais with the carved coil, chunks of the dome among them. The 1st band’s landmark, lower than as first built so that a fish can use the break. From the owner’s “Sunken Monuments”.'],
 };
 for (const [id, [name, length, bands, about]] of Object.entries(ABOUT)) {
   register({ id, group: 'Stonework', name, length, bands, about, tintWith: 'stone', role: 'Has no colour of its own: it takes its band’s stone (see Colours of the world). A landmark: one stands in its band.',

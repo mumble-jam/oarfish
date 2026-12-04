@@ -3,7 +3,8 @@
 The game counts the owner's own play on the private preview and keeps it in the artifact's store (`db`), for the admin panel's Analytics tab and for the orchestrator. Written by `game/analytics.js` (every number in `ANALYTICS` at its top), called from `game/main.js` at the game's own event points. Brief: `/home/claude/brief/analytics.md`.
 
 - **Where**: `await window.claude?.use?.("db")`. Null (GitHub Pages, the checks, a view not granted, no answer in 10 s): nothing is counted, kept or written, ever, in that visit. The game runs the same either way.
-- **When**: a dive's document is written at most once every 25 s (`every`) while something in it changes, and at once at the dive's end and when the page is hidden or closed. `meta/seen` and `meta/totals` follow the same rule. A dive with under 5 s of play (`minPlay`) is never written (a dive made ready behind the front page and not swum).
+- **When**: a dive's document is written at most once every 25 s (`every`) while something in it changes, and at once at the dive's end and when the page is hidden or closed. `meta/seen` and `meta/totals` follow the same rule (the totals follow an open dive too, at that pace). A dive with under 5 s of play (`minPlay`) is never written (a dive made ready behind the front page and not swum).
+- **The end is written at once, whatever is on its way** (since 4 Dec): before, a write already in flight held the end back until it was answered, and closing a tab sends 'hidden' a moment before 'pagehide', so the 'hidden' write took the writer and the closing page never heard back: 11 of the first 12 dives read `open`, and `meta/totals` stood still from 30 Nov 22:25. Now the end goes beside it (a whole `set`, sent after the one before it), the tab going hidden already writes the dive as `closed` (taken back if it is seen again), and a dive that ends before the store has answered (a quick New dive in a visit's first seconds) is written once it does. Documents written before 4 Dec have no `ended`, `nursery`, `back`, `from`, `set.contact`/`hint`/`marks`/`timer` or `looks.ct`: read them as unknown (a dash), not as 'no'.
 - **Off switch**: the Workbench's first row, **Record my play: on / off** (default on, kept in `localStorage['oarfish.record']`, `'0'` = off), and beside it one of: `recording`, `no store here`, `off` (and `looking for the store` for up to 10 s after the page opens).
 - **Nothing personal, no free text**: ids, counts, seconds, the build and the world's seed.
 - **Size**: a dive document is never written over 60,000 bytes (`cap`); past it, lists are cut and `trunc` is 1. A typical 15-minute dive is about 1.5 KB; a busy 40-minute one about 2 KB.
@@ -23,7 +24,8 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `ms0` | when the dive began | ms since 1970 (sort and filter by this) |
 | `t0` | when the dive began | ISO UTC |
 | `t1` | when it ended, or the last write while it is open | ISO UTC |
-| `how` | how it ended: `died` (taken by the deep), `won` (the Sum dealt with, the ending played out), `quit` (New dive, Front page, or any new dive begun over it), `closed` (the page was closed: `pagehide`; if the page comes back from the browser's cache and the dive goes on, it is rewritten as it then ends), `open` (still being played at the last write) | string |
+| `how` | how it ended: `died` (taken by the deep), `won` (the Sum dealt with, the ending played out), `quit` (New dive, Front page, or any new dive begun over it), `closed` (the tab went hidden or the page was closed; if it is seen again and the dive goes on, it is rewritten as it then ends), `open` (still being played at the last write; before 4 Dec also every dive whose end did not land) | string |
+| `ended` | what ended it (since 4 Dec): `death`, `win`, `new` (a new dive begun over it: New dive, Dive again, the Workbench), `title` (back to the front page), `hidden` (the tab went hidden and was not seen again), `pagehide` (the page was closed); null while open; absent before 4 Dec | string or null |
 | `by` | what took the last segment lost (for `died`: what killed it). The same words as `lost` below | string or null |
 | `band` | the deepest band reached | 0 to 4 |
 | `play` | seconds of play | s |
@@ -32,6 +34,9 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `longest` | the longest it was | segments |
 | `discs` | discs on the coat at the end (or now) | count |
 | `wb` | 1 if any Workbench button was pressed in this dive: a test visit, not a real dive | 0 / 1 |
+| `back` | 1 if the dive was brought back by the page (the viewer's reload on a new version of the page: the same seed, band and length as the page before): its band is entered at second 0 with no Workbench button, and that is neither a jump nor swum. Since 4 Dec; before, such a dive shows only as a band entered at 0 s with the seed of the dive before it (30 Nov 21:46, `qaj`) | 0 / 1 |
+| `from` | with `back`, the id of the dive it was brought back from (when the page before handed it over), else null | string or null |
+| `nursery` | the tutorial's nursery in this dive: `{ out, step, at, t }`, `out` `finished` (its last lesson done), `skipped` (Skip tutorial, or teaching switched off in it) or `open` (begun, not ended); `step` the lesson it was at (0 the first hoop), `at` the second of play it began, `t` the second it ended. null: no nursery in this dive (teaching done before) | object or null |
 | `bench` | every Workbench button pressed: its id and how many times. A band's buttons are `band:<n>` (n from 0), a creature's under "Bring one to look at" `bring:<id>` | `{ id: count }`, at most 60 ids |
 | `set.input` | seconds played on each kind of control: `keys` (keyboard and mouse: not told apart), `pad` (a controller), `touch` | `{ kind: s }` |
 | `set.cam` | seconds with each camera: `look` (the adventure camera), `point` (the plate's) | `{ kind: s }` |
@@ -39,6 +44,10 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `set.rings` | the rings' looks in use, in the switch's words (`as today`, `engraver’s line`, `drifting motes`; a new visitor gets `drifting motes` since 1 Dec, `as today` before) | list |
 | `set.shed` | the Settings dial "Shed: segments given up" values in use | list of 1 to 3 |
 | `set.sound` | `on` / `off` (the sound switch) in use | list |
+| `set.contact` | contact shadows (the Workbench's switch) in use: `on` / `off` (since 4 Dec) | list |
+| `set.hint` | the Workbench's Hint look in use: `book` / `glass` (since 4 Dec) | list |
+| `set.marks` | the Workbench's Marked words in use: `on` / `off` (since 4 Dec) | list |
+| `set.timer` | the Workbench's Card timer in use: `hidden` / `hairline` (since 4 Dec) | list |
 | `bands` | one entry for each band entered in this dive, in band order (below) | list, at most 5 |
 | `fights` | each keeper's fight (below) | list, at most 12 |
 | `shells.got` | every shell taken onto the body, in order: `[kind, band, second of play]` (from the bed, a cache, the crabs' stall, a keeper, the Workbench) | list, at most 40 |
@@ -46,7 +55,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `shells.worn` | the shells on the body at the end (or now), head to tail | list of kinds |
 | `firsts` | how many things were met for the first time ever in this dive (see `meta/seen`) | count |
 | `gpu` | the graphics card as the browser names it (`WEBGL_debug_renderer_info`'s renderer string, asked once a page); `null` where the browser does not give it | string or null |
-| `lay` | on a touch screen, the layout as the dive began (`touch.js` `layout()`): `o` `land` or `port`, `app` 1 opened from the home screen, 2 the browser's full screen, 0 in the browser, `safe` 1 if the screen has a notch or home bar inset in use; `null` with no touch screen | object or null |
+| `lay` | on a touch screen, the layout as the dive began (`touch.js` `layout()`, read at the first quarter-second look: the first dive of a page begins before the game hands it in): `o` `land` or `port`, `app` 1 opened from the home screen, 2 the browser's full screen, 0 in the browser, `safe` 1 if the screen has a notch or home bar inset in use; `null` with no touch screen. Since e2cbb72; before 4 Dec it was null on every first dive of a page, touch or not | object or null |
 | `trunc` | 1 if the document had to be cut to fit the cap | 0 / 1 |
 
 ### `bands[]`: one entry a band entered
@@ -79,7 +88,7 @@ So that what a look costs can be judged on the player's own machine. A frame is 
 
 | field | meaning | unit / values |
 |---|---|---|
-| `looks` | the switches: `wl` the Workbench's Water light (1 on, 0 off), `wlc`, `wll`, `wlf`, `wls`, `wlr`, `wlp` its six dials (Caustics, Colour loss, Fog gradient, Sky and bed light, Rim light, Lures and lamps: 0 to 1.5; `wls` and `wlr` since 1 Dec, `wlp` since 1 Dec, branch `light3`, absent before), `water` the water look, `rings` the rings' look, `rift` the Workbench's Rift look (glow, darkness), `seal` the closed rift's look (shoal, glass), `light` Lighter picture (1 on) | object; `null` if the game handed in none |
+| `looks` | the switches: `ct` contact shadows (1 on, 0 off; since 4 Dec, absent before), `wl` the Workbench's Water light (1 on, 0 off), `wlc`, `wll`, `wlf`, `wls`, `wlr`, `wlp` its six dials (Caustics, Colour loss, Fog gradient, Sky and bed light, Rim light, Lures and lamps: 0 to 1.5; `wls` and `wlr` since 1 Dec, `wlp` since 1 Dec, branch `light3`, absent before), `water` the water look, `rings` the rings' look, `rift` the Workbench's Rift look (glow, darkness), `seal` the closed rift's look (shoal, glass), `light` Lighter picture (1 on) | object; `null` if the game handed in none |
 | `n` | frames counted | count |
 | `med` | the median frame time | ms |
 | `p95` | the 95th percentile: one frame in twenty is slower than this | ms |
@@ -100,6 +109,8 @@ A fight begins at the first event of a keeper's fight (a wind-up, a ram that cla
 | `t` | the second of play it began | s |
 | `dur` | how long | s of play |
 | `out` | `beaten`, `bribed`, `left` (also when the dive was quit or the page closed in it), `died` (the dive ended in it), `open` (still on at the last write) | string |
+
+Once a keeper is beaten or bribed, nothing more it does in that band is a fight (stepping aside, taking the discs). Before 4 Dec one bribe of the Mason could read as three fights of no length, all `bribed` (30 Nov 20:19, at 377.3, 377.4 and 393.9 s): a reader should count fights of a keeper after its first beaten or bribed in the same band, themselves beaten or bribed, as that one again (unless the dive pressed a `dev-mason…` button: the Workbench's spare Mason is a new one).
 | `lost` | segments lost during it (to anything) | count |
 | `bait` | tails shed during it | count |
 | `cols` | columns broken during it (the Keeper's basin) | count |
@@ -111,7 +122,7 @@ A fight begins at the first event of a keeper's fight (a wind-up, a ram that cla
 { v, upd, line: { id: [when, build] }, place: {…}, creature: {…}, feature: {…}, all: { line: [ids], place: [...], creature: [...], feature: [...], n } }
 ```
 - `when` is an ISO UTC date, or `'before'` with build `null` for what the game's own memory says was met before recording began (teaching lines already learned, feats done, shells found, quiet places been to).
-- `line`: a teaching line (its `say` id) shown for the first time. Lines shown through `tell()` have no id and are not counted.
+- `line`: a teaching line (its `say` id) shown for the first time. Lines shown through `tell()` have no id and are not counted. **Retired ids**: the store still holds `keeper-poor` and `keeper-stone` (dated `before`: from the game's own memory, from when the Keeper took the bribe, before 29 Nov); they are no longer in the catalogue and the store is not rewritten. A reader ignores ids not in `all`; since 4 Dec the game puts only catalogue ids into `line` from its memory.
 - `place`: the names above.
 - `creature`: by its component id in `npc.js` (`biter`, `youngbiter`, `humboldt`, `octopus`, `masonkeeper`, …): met when near enough to be heard by the band (castNear, over 0.3), when its swarm is taken, or when its place is entered (the sand flat's four, the trumpetfish at the reef, the cleaners at a station, the moon jellies at the bloom, the octopus at his garden, the box jelly in the kelp forest).
 - `feature`: `feat:swarm|cache|guard|mural` (the four feats that unlock a shell), `band:1` to `band:4` (reached), `end:won`, `ride`, `crossing`, `strong` (in strong water), `shed`, `bribe`, `fight:<keeper>`, `beat:<keeper>`, `column`, `swarm:s|m|l|h`, `disc` (took one), `workbench` (pressed a button), `shell:<kind>` (wore one).
@@ -125,6 +136,7 @@ A fight begins at the first event of a keeper's fight (a wind-up, a ram that cla
   keepers: { kind: { fights, beaten, bribed, left, died, open } }, swarms, shells, discs, rides, cross, strong }
 ```
 - Real dives only: a dive with `wb` 1 adds 1 to `bench` and nothing else.
+- Since 4 Dec it is folded in at the batch's pace while a dive is open as well, so it no longer waits for an end that may never land.
 - `dives` (real dives written), `play` (s), `died` / `won` / `quit` / `closed` (dives by how they ended), `reached[b]` (dives that entered band b), `lost` (segments by what took them), `keepers` (fights by keeper and outcome), `swarms` (taken), `shells` (taken), `discs` (came onto the coat), `rides`, `cross`, `strong` (s), `last` (the id of the last dive folded in).
 - A dive is folded in at its end and at page hide, as the difference from what it added last time, so a dive written as closed and then played on is counted once.
 - **Approximate**: read once when the store answers, then rewritten whole. Two tabs playing at once can overwrite each other's counts, and a dive that ended before the store answered (in the first seconds of a visit) is not in them. `dives/` is the truth; the totals are a shortcut.
@@ -159,5 +171,6 @@ Other filters on top-level fields work the same way: `.where('how', '==', 'died'
 
 ## Checks
 - `node tools/analytics_check.mjs [--example out.json]` (Node, a fake store; no browser). It also holds the frame time: kept per band and per set of switches, read back right from the histogram, a hidden tab's gap left out, a game handing in nothing still counted, nothing made per frame (a million frames, the heap), and query 4.
-- `node tools/analytics_page.mjs` (one page, under the lock: the switch, the game's hooks into the document, no store).
+- `node tools/analytics_page.mjs` (pages under the lock, the store stubbed in the page and every write sent out to Node as it is made: the switch, the game's hooks into the document, no store; how dives end as the store receives them: died, won (scripted: the last band's ending played out), a new dive, back to the front page, and the page going away (hidden, then pagehide); the totals; one bribe one fight; the looks; `lay` on a touch page).
+- `analytics_check.mjs` also holds the ends with a slow store (writes answered late or never): a tab closed, a tab hidden and played on, each end with a write on its way, the totals during an open dive, a dive ended before the store answered, `lay` begun before attach, the looks, one bribe one fight, the nursery, a dive brought back, a retired line.
 - `node tools/analytics_catalogue.mjs [--write]` (the teaching lines' catalogue, and the creature list against `npc.js`).
