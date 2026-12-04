@@ -43,25 +43,18 @@ const iconOf = (term, word) => (term === 'dash' && /^ram/i.test(word) ? ICON.ram
 
 // QUIET's engravings: each a small thing of the game, drawn in a 16-unit box as the shell signs are drawn in their 22 (an outline 1.1 wide,
 // engraved lines 0.75 at 85%, round ends; no fill), shown about 1.1em, so at the list's 15 px they stand at the signs' own line weight.
-const r1 = (v) => +v.toFixed(2);
-function coilBody() { // an oarfish curled into a loop: a ribbon round a ring, the tail thin, the head round with its eye, cross-hatched by segment
-  const cx = 8, cy = 8.3, R = 5, a0 = 2.6, sweep = 5.55, n = 28, out = [], inn = [], ticks = [];
-  for (let i = 0; i <= n; i++) { const u = i / n, a = a0 + sweep * u, w = 0.35 + 1.25 * Math.min(1, u * 2.2); out.push([cx + (R + w) * Math.cos(a), cy + (R + w) * Math.sin(a)]); inn.push([cx + (R - w) * Math.cos(a), cy + (R - w) * Math.sin(a)]);
-    if (i > 3 && i < n - 1 && i % 3 === 0) ticks.push(`M${r1(out[i][0])} ${r1(out[i][1])}L${r1(inn[i][0])} ${r1(inn[i][1])}`); }
-  const ae = a0 + sweep, hx = cx + R * Math.cos(ae), hy = cy + R * Math.sin(ae), tx = -Math.sin(ae), ty = Math.cos(ae); // the head: a round snout past the last ring
-  const P = (q) => `${r1(q[0])} ${r1(q[1])}`;
-  const outline = `M${P(inn[0])}L${out.map(P).join('L')}Q${r1(hx + tx * 2.6 + Math.cos(ae) * 1.6)} ${r1(hy + ty * 2.6 + Math.sin(ae) * 1.6)} ${r1(hx + tx * 2.7)} ${r1(hy + ty * 2.7)}Q${r1(hx + tx * 2.6 - Math.cos(ae) * 1.6)} ${r1(hy + ty * 2.6 - Math.sin(ae) * 1.6)} ${P(inn[n])}L${inn.slice().reverse().map(P).join('L')}Z`;
-  return [outline, ticks.join(''), `<circle cx="${r1(hx + tx * 1.3 + Math.cos(ae) * 0.55)}" cy="${r1(hy + ty * 1.3 + Math.sin(ae) * 0.55)}" r=".75"/>`];
+function coilBody() { // an oarfish curled into a loop: the body from its thin tail round and across itself to the head, the long fin along its top
+  return ['M1 14.6C4 12.4 9.6 12.8 12.6 10.2C15.4 7.6 13.6 2 9 2C4.6 2 3.2 7.2 6 10.2C6.9 11.2 8 11.9 9.2 12.3M9.2 11.3Q13 10.9 15.4 13.1Q13 15.4 9.2 14.4', 'M1 14.6L.5 12.9M1 14.6L.3 15.8M10.6 11.6Q11.3 12.9 10.6 14.2', '<circle cx="12.9" cy="12.7" r=".7"/>'];
 }
 // [outline, engraved lines, extra (dots of ink: an eye)]
 export const ENGRAVING = {
-  dash: ['M5.2 4.4C9.6 4.1 13.2 5.5 15.3 8C13.2 10.5 9.6 11.9 5.2 11.6Q6.6 8 5.2 4.4Z', 'M8.4 4.6Q9.6 8 8.4 11.4M.8 6H3.6M.4 8H3.2M.8 10H3.6', '<circle cx="11.9" cy="7.2" r=".8"/>'], // a fish's head darting, the water streaming off it
-  stamina: ['M11.6 9.6A4.6 4.6 0 1 1 2.4 9.6A4.6 4.6 0 1 1 11.6 9.6ZM15.3 4.2A1.7 1.7 0 1 1 11.9 4.2A1.7 1.7 0 1 1 15.3 4.2ZM11.7 1.4A.95 .95 0 1 1 9.8 1.4A.95 .95 0 1 1 11.7 1.4Z', 'M4.4 8.6Q4.8 6.4 7 5.8M8.6 13.4L10.6 11.4M6.6 13.9L10.3 10.2'], // a breath: a bubble and two rising, the big one lit and hatched on its shade
+  dash: ['M5.4 4.2C9.8 4 13.4 5.6 15.4 8C13.4 10.4 9.8 12 5.4 11.8Q6.8 8 5.4 4.2Z', 'M8.6 4.5Q9.8 8 8.6 11.5M.8 6.2H3.6M.8 9.8H3.6', '<circle cx="12" cy="7.2" r=".85"/>'], // a fish's head darting, two lines of water streaming off it
+  stamina: ['M11.6 9.6A4.6 4.6 0 1 1 2.4 9.6A4.6 4.6 0 1 1 11.6 9.6ZM15.3 4.2A1.7 1.7 0 1 1 11.9 4.2A1.7 1.7 0 1 1 15.3 4.2ZM11.7 1.4A.95 .95 0 1 1 9.8 1.4A.95 .95 0 1 1 11.7 1.4Z', 'M4.4 8.6Q4.8 6.4 7 5.8M7.4 13.6L10.4 10.6'], // a breath: a bubble and two rising, the big one lit, one stroke of shade
   loop: coilBody(),
-  bait: ['M2.6 5.4L9.4 6.9L14.6 3.2L13.2 8L14.6 12.8L9.4 9.1L2.6 10.6Z', 'M2.6 5.4Q1.2 8 2.6 10.6M3.9 5.8Q2.6 8 3.9 10.3M10.4 8L13.6 4.6M10.4 8L13.6 11.4M5.6 7.2L5.6 9.1M7.4 7.5L7.4 8.8'], // the cut tail: its fin spread, the cut face at the left
-  light: ['M14.8 8.8A2.4 2.4 0 1 1 10 8.8A2.4 2.4 0 1 1 14.8 8.8Z', 'M1.6 15.4Q2.4 3.4 9.6 3.1Q12.6 3 12.4 6.4M11.2 9.9L13.6 7.6M12 10.8L14.3 8.6M5.6 9.4L4.2 8.6M6.6 12.8L5 13.2M8.8 13.6L8.2 15.2', ''], // the lure on its stalk, shining
-  segment: ['M2.8 9H13.2Q14.6 11.5 13.2 14H2.8Q1.4 11.5 2.8 9Z', 'M3.4 9L4 3.4L12.6 5.2V9M6 9V3.9M8.6 9V4.4M11.2 9V4.9M13.2 9Q11.8 11.5 13.2 14M4.6 12.6H11.4M5.6 13.4H10.4'], // one segment of the body, standing its fin
-  hunter: ['M15 8.6L1.4 3.4Q6 1.6 15 8.6ZM15 8.6L1.4 13.6Q6 15.4 15 8.6Z', 'M3 3.4L3.8 5.4L4.8 3M6.4 3.6L7 5.6L7.9 4M9.4 5L9.8 6.6L10.6 5.6M3 13.6L3.8 11.6L4.8 14M6.4 13.4L7 11.4L7.9 13M9.4 12.2L9.8 10.6L10.6 11.5'], // an open jaw: the upper and lower bones from the hinge, teeth along each
+  bait: ['M2.6 5.4L9.4 6.9L14.6 3.2L13.2 8L14.6 12.8L9.4 9.1L2.6 10.6Z', 'M2.6 5.4Q1.2 8 2.6 10.6M10.4 8L13.6 4.6M10.4 8L13.6 11.4M5.6 7.1V8.9'], // the cut tail: its fin spread, the cut face at the left
+  light: ['M1.8 15.2Q2.2 3.6 9.4 3Q11.8 2.9 11.6 7M14 9.4A2.4 2.4 0 1 1 9.2 9.4A2.4 2.4 0 1 1 14 9.4Z', 'M14.1 11.9L14.9 12.7M11.6 12.9V14.3M9.1 11.9L8.3 12.7M10.6 8.6Q10.8 7.9 11.5 7.8'], // the lure on its stalk, shining
+  segment: ['M2.2 9.6Q8 8.6 13.8 9.6Q14.9 11.9 13.8 14.2Q8 15.2 2.2 14.2Q1.1 11.9 2.2 9.6ZM3.2 9.3L4.6 4.6Q9.6 4.2 13.2 9.3', 'M6 9L6.9 4.5M8.6 8.8L9.6 4.8M11 9L11.9 7M12 9.6Q12.9 11.9 12 14.4M4 12.6H10'], // one segment of the body, its fin raised and swept back
+  hunter: ['M1.2 7.4Q2 2.6 7 2.4Q11.6 2.4 15.2 4.6L13.6 6.4Q9.4 5.4 6.4 8.2L14.4 12.6L13.2 14.4Q7 14.8 3.4 12.4Q1 10.6 1.2 7.4Z', 'M8.6 6.6L9.2 8.4L9.8 6.2M11.4 6.1L11.8 7.6L12.4 6.2M9.1 10.1L9.7 8.7L10.4 10.5M11.6 11.4L12.2 10.1L12.8 11.8M4.6 8.6Q5.2 11 4.2 12.8', '<circle cx="4.3" cy="5.6" r=".85"/>'], // a hunter's head, its jaws open on their fangs
 };
 const E = (term) => { const [o, l, x] = ENGRAVING[term]; return `<svg class="kw-i kw-e" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="${o}" fill="none" fill-rule="evenodd" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="${l}" fill="none" stroke="currentColor" stroke-width=".75" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>${x ? `<g fill="currentColor">${x}</g>` : ''}</svg>`; };
 

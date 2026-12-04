@@ -166,19 +166,40 @@ for (const how of ['keys', 'pad']) {
 
 // ============================================================ 5. the marked words
 const K = await ev(async () => {
-  const { mark, unmark, KEYWORDS } = await import('/game/keywords.js'), { SHELLS } = await import('/game/shells.js');
+  const { mark, unmark, KEYWORDS, marks, MARKS } = await import('/game/keywords.js'), { SHELLS } = await import('/game/shells.js');
   const lines = Object.values(SHELLS).flatMap((s) => [s.worn, s.shed]), rows = lines.map((t) => { const h = mark(t); return { t, ok: unmark(h) === t, n: (h.match(/class="kw /g) || []).length, terms: [...h.matchAll(/kw-(\w+)"/g)].map((m) => m[1]) }; });
+  // QUIET (the default): one mark a line, the label's own word never, in a list a term once; a card one mark in all
+  const qOf = (h) => [...h.matchAll(/class="kw kw-(\w+) kw-q"/g)].map((m) => m[1]);
+  const seen = new Set(), list = Object.values(SHELLS).flatMap((s) => [s.worn, s.shed].map((t) => { const h = mark(t, { seen, label: s.name }); return { t, ok: unmark(h) === t, q: qOf(h) }; }));
+  const listTerms = list.flatMap((r) => r.q), card = mark('Dash goes 50% farther.\nShed: bait bursts when a hunter reaches it.', { once: true, label: 'Spire A shell' }), cardQ = qOf(card);
+  const labelled = qOf(mark('Biters go for your tail. Face them, coil up, or loop them.', { once: true, label: 'Biters' }));
   const evil = mark('<img src=x onerror=alert(1)> & dash <b>'), d = document.createElement('div'); d.innerHTML = evil;
+  const evilQ = mark('<img src=x onerror=alert(1)> & dash <b>', { once: true, label: '<b>' }), dq = document.createElement('div'); dq.innerHTML = evilQ;
+  const tagsOf = (n) => [...new Set([...n.querySelectorAll('*')].map((e) => e.tagName.toLowerCase()))].sort().join();
   const L = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const C = (a, b) => { const x = L(a), y = L(b); return +((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)).toFixed(2); };
   const contrast = Object.fromEntries(Object.entries(KEYWORDS).map(([k, v]) => [k, { paper: C(v.ink, '#f3eedb'), darkPaper: C(v.ink, '#e2d8bb'), glassBright: C(v.pale, '#516770'), glassDark: C(v.pale, '#06222e') }]));
-  return { rows, evil: { text: d.textContent, tags: [...new Set([...d.querySelectorAll('*')].map((e) => e.tagName.toLowerCase()))].sort().join() }, contrast, hues: new Set(Object.values(KEYWORDS).map((v) => v.ink)).size };
+  // the quiet mark's ink as drawn: on the book card, the leaf's paper, and the glass card over the brightest water (its colour blended over it)
+  const hex = (rgb, over) => { const m = rgb.match(/[\d.]+/g).map(Number), a = m.length > 3 ? m[3] : 1, o = [1, 3, 5].map((i) => parseInt(over.slice(i, i + 2), 16)); return '#' + [0, 1, 2].map((i) => Math.round(m[i] * a + o[i] * (1 - a)).toString(16).padStart(2, '0')).join(''); };
+  const g = window.__game, inkOf = (look) => { g.hintLook.set(look); while (g.showing) { g.dismissCard(); g.sim(1 / 60); } g.tell('Dash into a biter to break it.', 0, { kind: 'warn', title: 'A test' }); g.sim(0.3); const e = document.querySelector('#hint .kw-q'); return e ? getComputedStyle(e).color : null; };
+  const was = marks.mode; marks.set('quiet'); const bookInk = inkOf('book'), glassInk = inkOf('glass'); g.hintLook.set('book'); while (g.showing) { g.dismissCard(); g.sim(1 / 60); }
+  const quietInk = { book: bookInk, glass: glassInk, paper: bookInk && C(hex(bookInk, '#f3eedb'), '#f3eedb'), darkPaper: bookInk && C(hex(bookInk, '#e2d8bb'), '#e2d8bb'), glassBright: glassInk && C(hex(glassInk, '#516770'), '#516770'), glassDark: glassInk && C(hex(glassInk, '#06222e'), '#06222e') };
+  marks.set(was);
+  return { rows, list, listTerms, cardQ, labelled, mode: was, defaultMode: JSON.parse(localStorage.getItem('oarfish.marks') ?? '"quiet"'), MARKS, quietInk,
+    evil: { text: d.textContent, tags: tagsOf(d) }, evilQ: { text: dq.textContent, tags: tagsOf(dq) }, contrast, hues: new Set(Object.values(KEYWORDS).map((v) => v.ink)).size };
 });
 for (const r of K.rows) console.log(`      (${r.ok ? 'same text' : 'TEXT CHANGED'}; ${r.n} marked: ${r.terms.join(' ')}) ${r.t}`);
-console.log('      contrast (term: on paper, darkest paper, old glass over the brightest water, over dark water):'); for (const [k, v] of Object.entries(K.contrast)) console.log(`        ${k.padEnd(8)} ${v.paper}  ${v.darkPaper}  ${v.glassBright}  ${v.glassDark}`);
+console.log('      quiet, as one list (the shells in turn):'); for (const r of K.list) console.log(`      (${r.ok ? 'same text' : 'TEXT CHANGED'}; quiet: ${r.q.join(' ') || '-'}) ${r.t}`);
+console.log('      full look, contrast (term: on paper, darkest paper, old glass over the brightest water, over dark water):'); for (const [k, v] of Object.entries(K.contrast)) console.log(`        ${k.padEnd(8)} ${v.paper}  ${v.darkPaper}  ${v.glassBright}  ${v.glassDark}`);
+console.log(`      quiet look, the marked word's ink: ${JSON.stringify(K.quietInk)}; ${JSON.stringify(K.MARKS)}`);
 check('5. every shell line is marked, and reads the same with the marks stripped', K.rows.every((r) => r.ok) && K.rows.filter((r) => r.n > 0).length >= 14);
-check('5. no markup is let in: a sentence holding <img …> & stays text (only the marks\' own span, svg, path)', K.evil.text === '<img src=x onerror=alert(1)> & dash <b>' && K.evil.tags === 'path,span,svg', JSON.stringify(K.evil));
-check('5. seven hues at most, each at least 4.5:1 on what it sits on in the worst case', K.hues <= 7 && Object.values(K.contrast).every((v) => Math.min(v.paper, v.darkPaper, v.glassBright, v.glassDark) >= 4.5));
+check('5. quiet is the default look of the marked words', K.mode === 'quiet', K.mode);
+check('5. quiet: at most one mark a line, a term once in a list, the text unchanged', K.list.every((r) => r.ok && r.q.length <= 1) && new Set(K.listTerms).size === K.listTerms.length && K.listTerms.length >= 3, JSON.stringify(K.listTerms));
+check('5. quiet: one mark on a card of two lines, and never a word its title says (Biters: the loop is marked, not the biters)', K.cardQ.length === 1 && K.labelled.join() === 'loop', JSON.stringify({ card: K.cardQ, labelled: K.labelled }));
+const SAFE = (t) => t.split(',').every((x) => ['circle', 'g', 'path', 'span', 'svg'].includes(x));
+check('5. no markup is let in: a sentence holding <img …> & stays text, full and quiet (only the marks\' own span, svg, path, g, circle)', K.evil.text === '<img src=x onerror=alert(1)> & dash <b>' && SAFE(K.evil.tags) && K.evilQ.text === K.evil.text && SAFE(K.evilQ.tags), JSON.stringify([K.evil, K.evilQ]));
+check('5. full: seven hues at most, each at least 4.5:1 on what it sits on in the worst case', K.hues <= 7 && Object.values(K.contrast).every((v) => Math.min(v.paper, v.darkPaper, v.glassBright, v.glassDark) >= 4.5));
+check('5. quiet: the marked word\'s ink at least 4.5:1 on paper (and its darkest patch) and on the glass card over bright and dark water', ['paper', 'darkPaper', 'glassBright', 'glassDark'].every((k) => K.quietInk[k] >= 4.5), JSON.stringify(K.quietInk));
 await page.context().close();
 
 // ============================================================ 5. the hint look at four sizes, the nursery and a deep band

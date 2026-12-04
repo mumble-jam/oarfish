@@ -194,8 +194,13 @@ for (const [name, size, touch] of SIZES) for (const look of ['book', 'glass']) {
     const items = [...document.querySelectorAll('#lf-said li')].map((li) => li.textContent);
     const list = document.getElementById('lf-said'), cap = document.querySelector('.lf-said-cap'); list.scrollIntoView?.({ block: 'nearest' });
     const r = list.getBoundingClientRect(), marked = list.querySelectorAll('.kw').length;
-    return { items, n: g.saidLog.length, first: g.saidLog[0]?.text, band: g.saidLog[0]?.band, shown: r.width > 0 && r.height > 0 && getComputedStyle(cap).display !== 'none', marked, want: said };
+    // marked words, quiet (the default): at most one mark an entry, a term once in the list, never the entry's title's word, the words as said
+    const lis = [...list.querySelectorAll('li')], q = lis.map((li) => [...li.querySelectorAll('.kw-q')].map((e) => [...e.classList].find((c) => /^kw-(?!q$)/.test(c)).slice(3)));
+    const plain = lis.map((li) => li.querySelector('p')?.textContent.replace(/^[^.]*\.\s/, (m) => (li.querySelector('p b') ? '' : m)));
+    const quiet = { on: document.documentElement.classList.contains('kw-quiet'), q, once: q.every((x) => x.length <= 1), unique: new Set(q.flat()).size === q.flat().length, words: said.every((t) => plain.some((p) => p === t)) };
+    return { items, n: g.saidLog.length, first: g.saidLog[0]?.text, band: g.saidLog[0]?.band, shown: r.width > 0 && r.height > 0 && getComputedStyle(cap).display !== 'none', marked, quiet, want: said };
   });
+  check(`${at}: marked words in "Said this dive" are quiet by default: one mark an entry at most, a term marked once in the list, the words as they were said`, s.quiet.on && s.quiet.once && s.quiet.unique && s.quiet.words && s.quiet.q.flat().length >= 1, JSON.stringify(s.quiet));
   check(`${at}: "Said this dive" on the pause leaf lists what was shown, newest first, with its band and its terms marked; a warning once`, s.n >= 3 && s.first === s.want[2] && s.items[0].includes(s.want[2]) && s.items.some((t) => t.includes(s.want[0])) && s.items.filter((t) => t.includes('discs loose')).length === 1 && !!s.band && s.items[0].includes(s.band) && s.marked >= 2 && s.shown, JSON.stringify(s));
   if (shotDir) { await frame(page); await page.screenshot({ path: path.join(shotDir, `said-${name}-${look}.png`) }); }
   await page.context().close();
