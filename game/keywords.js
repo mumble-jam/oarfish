@@ -14,7 +14,7 @@
 // the marked word in the page's own ink a weight heavier (on the glass card its light ink), with a small engraving of the thing in that ink,
 // drawn as the shell signs are (leaf.js SHELL_SIGN: an outline and a few engraved lines, no fill); at most ONE mark a line, the term the line is
 // about (the first in it not yet marked); in a list (Shells worn, the octopus's dishes, the crabs' stall, Said this dive) a term only the first
-// time it is marked in that list; never a word the line's own label says (a card's title); on a card one mark in all; amounts in ink, no weight.
+// time it is marked in that list; never a word the line's own label says (a card's title); on a card one mark in all; amounts plain, as the words round them.
 // Both looks come from the same markup (the quiet pick carries .kw-q and the engraving), so the switch stays live.
 
 const I = (d) => `<svg class="kw-i" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
@@ -69,7 +69,8 @@ export const marks = {
   name() { return this.mode; },
 };
 // QUIET's two open choices, tried on the sheet (tools/marks_sheet.mjs): the marked word heavier ('bold') or in small caps ('caps'); and whether
-// the hunters' word keeps the warning red. Decided: see MARKS below.
+// the hunters' word keeps the warning red. Decided on the sheet (4 Dec): bold, no red. Small caps read as a title (the leaf sets its titles, 'Full
+// length.', in small caps) and set off a word more than bold does; one red word was the loudest thing on the Shells worn list, louder than the shell signs, and on a warning card it would double the card's own red title.
 export const MARKS = { face: 'bold', red: false };
 function classes() { if (typeof document === 'undefined') return; const h = document.documentElement.classList; h.toggle('kw-off', marks.mode === 'off'); h.toggle('kw-quiet', marks.mode === 'quiet'); h.toggle('kw-caps', MARKS.face === 'caps'); h.toggle('kw-red', !!MARKS.red); }
 export const setMarksTry = (o) => { Object.assign(MARKS, o); classes(); }; // (for the sheet)
@@ -120,10 +121,10 @@ html.kw-off .kw { color: inherit; font-weight: inherit; } html.kw-off .kw .kw-i 
    before it; on the glass card the card's own light ink. Everything else plain; amounts in ink at the text's weight */
 html.kw-quiet .kw { color: inherit; font-weight: inherit; white-space: normal; }
 html.kw-quiet .kw .kw-i { display: none; }
-html.kw-quiet .kw-n { font-weight: inherit; color: var(--kw-ink, inherit); }
+html.kw-quiet .kw-n { font-weight: inherit; } /* (amounts plain: on the sheet the ink-dark amounts were one more thing catching the eye) */
 html.kw-quiet .kw.kw-q { color: var(--kw-ink, inherit); font-weight: 700; white-space: nowrap; }
 html.kw-quiet.kw-caps .kw.kw-q { font-weight: 400; font-family: "IM Fell English SC", "Marks Fell SC", serif; font-size: 1.06em; letter-spacing: .03em; line-height: 1; }
-html.kw-quiet .kw.kw-q .kw-i.kw-e { display: inline-block; width: 1.12em; height: 1.12em; margin: 0 .2em 0 .02em; vertical-align: -.2em; }
+html.kw-quiet .kw.kw-q .kw-i.kw-e { display: inline-block; width: 1.12em; height: 1.12em; margin: -.12em .2em -.12em .02em; vertical-align: -.2em; } /* (the negative margins keep the line's height: the card no longer grows by the engraving) */
 html.kw-quiet.kw-red .kw.kw-q.kw-hunter { --kw-ink: ${RED}; } html.kw-quiet.kw-red #stage:not(.hb) #toast .kw.kw-q.kw-hunter { --kw-ink: ${PALE_RED}; }
 #pause .leaf, #specimen, #stage.hb #toast, .kw-paper { --kw-ink: ${INK}; }
 `;
