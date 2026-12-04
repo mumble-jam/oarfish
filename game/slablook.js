@@ -24,7 +24,7 @@ export const SLABLOOK = {
   slate: '#5f5a53', // the slate's own colour (bribe.js draws its top this colour)
   // mosaic: the inlay's fill is the slate moved `toward` the disc's face colour; its rim (inner radius `rim` of the place's) in the face colour
   // moved `rimTone` back toward the slate; `lift`: over the slate (model units: the stone is drawn twice its size), with a polygon offset
-  mosaic: { toward: 0.4, rim: 0.8, rimTone: 0.1, fill: 0.92, lift: 0.0015, glow: '#fff1cf', breathe: 0.55 },
+  mosaic: { toward: 0.3, rim: 0.8, rimTone: 0.1, fill: 0.92, lift: 0.0015, glow: '#fff1cf', breathe: 0.55 },
   // ghost: `hover` over the slate (model units: 0.05 is 0.1 m, a hand's width); `pale`: how far toward white the disc's colour goes; opacity
   // between `low` and `high`, a cycle of `period` seconds (each place its own within it, and its own phase); `calm` under reduced motion
   ghost: { hover: 0.05, pale: 0.7, low: 0.32, high: 0.72, period: [3, 5], calm: 0.55, glow: 0.35 },
@@ -78,16 +78,17 @@ export function createSlabPattern(parent, board, at) {
   wave.needsUpdate = true;
   const looks = { mosaic: [fill, rim], ghost: [ghost], engraved: [line, lip, pips] }, all = [fill, rim, line, lip, pips, ghost];
   const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-  const slate = new THREE.Color(S.slate), c = new THREE.Color(), face = new THREE.Color(), white = new THREE.Color('#ffffff');
+  const slate = new THREE.Color(S.slate), c = new THREE.Color(), face = new THREE.Color(), white = new THREE.Color('#ffffff'), _b = new THREE.Color();
   const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  const mix = (a, b, t) => c.copy(a).convertLinearToSRGB().lerp(_b.copy(b).convertLinearToSRGB(), t).convertSRGBToLinear(); // (mixed as the colours are seen, not in light: in light the bright metal would win)
   const put = (mesh, n, x, y, z, r, a = 0) => { _q.setFromAxisAngle(Y, a); _m.compose(_p.set(x, y, z), _q, _s.setScalar(r)); mesh.setMatrixAt(n, _m); };
   const was = { look: null, price: -1, have: -1, kinds: null, real: null };
   const state = { look: null, drawn: 0, real: false, shown: false };
   function build(look, price, have, kinds) {
     let nf = 0, np = 0;
     for (let i = 0; i < Math.min(price, have); i++) { const [x, z] = board.slotAt(i), kind = (kinds && kinds.length ? kinds[i % kinds.length] : 'copper'), K = MATERIALS[kind] || MATERIALS.copper; face.set(K.face);
-      if (look === 'mosaic') { put(fill, nf, x, at.y + M.lift, z, size); fill.setColorAt(nf, c.copy(slate).lerp(face, M.toward)); put(rim, nf, x, at.y + M.lift * 1.3, z, size); rim.setColorAt(nf, c.copy(face).lerp(slate, M.rimTone)); }
-      else if (look === 'ghost') { put(ghost, nf, x, at.y + G.hover, z, size); ghost.setColorAt(nf, c.copy(face).lerp(white, G.pale)); }
+      if (look === 'mosaic') { put(fill, nf, x, at.y + M.lift, z, size); fill.setColorAt(nf, mix(slate, face, M.toward)); put(rim, nf, x, at.y + M.lift * 1.3, z, size); rim.setColorAt(nf, mix(face, slate, M.rimTone)); }
+      else if (look === 'ghost') { put(ghost, nf, x, at.y + G.hover, z, size); ghost.setColorAt(nf, mix(face, white, G.pale)); }
       else if (look === 'engraved') { put(line, nf, x, at.y + E.lift, z, size); put(lip, nf, x, at.y + E.lift * 0.8, z, size);
         const n = E.pips[kind] || 1; for (let k = 0; k < n; k++) { const a = n === 1 ? 0 : (k / (n === 7 ? 6 : n)) * Math.PI * 2, d = n === 1 || (n === 7 && k === 6) ? 0 : E.out * size; put(pips, np++, x + Math.sin(a) * d, at.y + E.lift * 1.3, z + Math.cos(a) * d, size); } }
       nf++; }
