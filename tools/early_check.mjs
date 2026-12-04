@@ -323,10 +323,12 @@ for (const q of ['?title=1&early=1', '?title=0&early=1']) {
   if (q.includes('title=1')) { await frontReady(page); await page.tap('#front .pic'); await sleep(1500); await page.tap('#front .menu button.dive'); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 30000 }).catch(() => {}); await sleep(600); }
   else { await page.waitForFunction('window.__ready === true', null, { timeout: 180000 }); await sleep(800); }
   const r = await ev(() => { const n = document.querySelector('#pause .early-note').getBoundingClientRect(), b = [...document.querySelectorAll('#pause .early-note button')].map((x) => x.getBoundingClientRect());
-    return { open: window.__game.early.open, paused: window.__game.paused, l: n.left, r: n.right, t: n.top, b: n.bottom, btn: b.map((x) => [Math.round(x.width), Math.round(x.height)]) }; });
+    const ph = document.querySelector('#pause .early-note .ea-phone');
+    return { open: window.__game.early.open, paused: window.__game.paused, l: n.left, r: n.right, t: n.top, b: n.bottom, btn: b.map((x) => [Math.round(x.width), Math.round(x.height)]), words: [...document.querySelectorAll('#pause .early-note button')].map((x) => x.textContent).join(','), phone: getComputedStyle(ph).display !== 'none' ? ph.textContent : '', focus: document.activeElement?.dataset?.early }; });
   const name = q.includes('title=1') ? 'front' : 'title0';
   await shot(page, `note-${name}-phone`);
   check(`on a phone (390x844, ${name === 'front' ? 'from the front page' : '?title=0'}): the note over the held dive, inside the screen, its buttons full width and big enough to tap`, r.open && r.paused && r.l >= 0 && r.r <= 390 && r.t >= 0 && r.b <= 844 && r.btn.every(([w, h]) => w > 250 && h >= 38), JSON.stringify(r));
+  check(`on a phone (${name}): the note says it is a taste on a phone and has a third button, "Send it to my computer"; Dive in focus (the phone demo, 4 Dec)`, /a taste on a phone/.test(r.phone) && r.words === 'Leave feedback,Send it to my computer,Dive' && r.btn.length === 3 && r.focus === 'dive', JSON.stringify(r));
   await page.tap('#pause .early-note button[data-early="dive"]'); await sleep(700);
   const g = await ev(noteNow);
   if (name === 'title0') await shot(page, 'dive-after-title0-phone');

@@ -1160,13 +1160,13 @@ export async function start(saved = {}) {
   const lookHow = () => (dev === 'pad' ? 'pad' : touch ? 'touch' : feel.mode !== 'look' ? 'point' : look.locked || look.free ? 'look' : 'grab');
   function lookChip(how = lookHow()) {
     if (how === 'pad') { const b = binds.pad.behind != null ? pb('behind') : ''; return { keys: ['Right stick'], verb: 'look around', more: b ? { keys: [b], verb: 'view behind you' } : null }; }
-    return { touch: { keys: [thumb(true)], verb: 'drag to look around' }, point: { keys: ['Left mouse'], verb: 'drag to look around' },
+    return { touch: { keys: [thumb(false)], verb: TOUCH.words.swims, more: { keys: [TOUCH.words.anyOther], verb: TOUCH.words.looks } }, point: { keys: ['Left mouse'], verb: 'drag to look around' },
       look: { keys: ['Mouse'], verb: 'look around' }, grab: { keys: ['Mouse'], verb: 'click the water, then look around' } }[how];
   }
   function lookLine(how = lookHow()) {
     const behindIt = binds.pad.behind != null ? ` ${pb('behind')} brings the view behind you.` : '';
     return { pad: feel.mode === 'look' ? `The right stick looks around. You swim where you look, up and down too.${behindIt}` : `The right stick looks around, ahead of where you swim.${behindIt}`,
-      touch: `Drag your ${thumb(true).toLowerCase()} on the water to look around, ahead of where you swim. Pinch to zoom.`,
+      touch: TOUCH.words.lookLine(thumb(false)),
       point: 'Drag with the left mouse button to look around, ahead of where you swim. Scroll zooms.',
       look: 'Move the mouse to look around. You swim where you look, up and down too. Scroll zooms.',
       grab: 'Click the water, then move the mouse to look around. You swim where you look, up and down too.' }[how];
@@ -1580,7 +1580,7 @@ export async function start(saved = {}) {
   function legend() {
     if (dev === 'pad') return row(K('Left stick'), 'steer', K(pb('sprint')), 'dash, hold to sprint') + row(K(pb('wrap')), 'wrap, or coil', K(pb('sprint')), 'tight') + row(K(pb('rise')), 'rise', K(pb('dive')), 'dive') + row(K(pb('oarL'), pb('oarR')), 'oars: in turn, on the beat') + row(K(pb('shed')), 'shed tail as bait', K(pb('interact')), 'trade or bribe') + row(K(pb('pause')), 'pause', K(pb('hide')), 'hide this')
       + `<li class="note">The right stick looks around; ${pb('behind')} brings the view behind you. ${pb('zoomIn')} and ${pb('zoomOut')} zoom.</li>`;
-    if (touch) return `<li class="note">${thumb(false)}: swim, wherever it lands on its half. ${thumb(true)}: drag to look around; pinch to zoom. Wrap held beside a swarm wraps round it. A button to trade or bribe shows by the others while something is in reach.</li>`;
+    if (touch) return `<li class="note">${TOUCH.words.lookLine(thumb(false))} The first finger on the water swims if it lands on the ${thumb(false) === 'Left thumb' ? 'left' : 'right'} side, and looks if it lands on the other. Wrap held beside a swarm wraps round it. A button to trade or bribe shows by the others while something is in reach.</li>`;
     return row(K(kb('up'), kb('left'), kb('down'), kb('right')), 'steer', K(kb('sprint')), 'dash, hold to sprint') + row(K(kb('wrapL'), kb('wrapR')), 'wrap, or coil', K(kb('sprint')), 'tight') + row(K(kb('rise')), 'rise', K(kb('dive')), 'dive') + row(K(kb('oarL'), kb('oarR')), 'oars: in turn, on the beat') + row(K(kb('shed')), 'shed tail as bait', K(kb('interact')), 'trade or bribe') + row(K(kb('pause')), 'pause', K(kb('full')), 'full screen', K(kb('hide')), 'hide this')
       + (feel.mode === 'look' ? `<li class="note">The mouse turns the view${look.locked || look.free ? '' : ': click the water to take it'}. Tilt the view up or down and the fish swims that way. Left button wraps, right button dashes and sprints, scroll zooms. On a trackpad a click with two fingers down is the right button; ${kb('wrapL')} and ${kb('wrapR')} wrap from the keys. ${kb('view')} goes back to pointing.</li>`
         : `<li class="note">Mouse: drag with the left button to look around. Hold both buttons to swim where you look, up and down too. Hold the right one to swim to the pointer. Scroll zooms. ${kb('view')} switches to the adventure camera.</li>`);
@@ -3039,7 +3039,7 @@ export async function start(saved = {}) {
   // ---- the early-access note (early.js): once per browser, at the start of a visitor's first dive. With the front page, title.js shows it as the page
   // lifts off the dive (its `release`); with no front page (?title=0, a # link) it is shown here, before the dive's first frame is stepped (a
   // #library link: when the library is closed into the dive). Not for a dive the viewer brings back. Never under automation unless ?early=1.
-  early = createEarly({ setPaused, noting: () => fb.open, feedback: () => openNote(true), card: cardHold, unlock: () => music.unlock(), fullKey: (code) => actionOf(code) === 'full', fullscreen: () => fullscreen() });
+  early = createEarly({ phone: tc.phone, setPaused, noting: () => fb.open, feedback: () => openNote(true), card: cardHold, unlock: () => music.unlock(), fullKey: (code) => actionOf(code) === 'full', fullscreen: () => fullscreen() });
   window.__game.early = early;
   if (!window.__front && !Number.isFinite(saved.seed)) early.start({ library: lib.isOpen });
   // what a dive makes for itself the first time it is stepped (the sand flat's creatures, the octopus's garden, the Mason's stone, the fry's homes), made

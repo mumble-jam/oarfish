@@ -43,12 +43,13 @@ const DEVICES = [
   { name: 'iPad', w: 768, h: 1024, ua: 'ipad', port: { top: 24, bottom: 20, left: 0, right: 0 }, land: { top: 24, bottom: 20, left: 0, right: 0 } },
 ];
 
-async function open(dev, { landscape = true, query = '', init = [], standalone = false } = {}) {
+async function open(dev, { landscape = true, query = '', init = [], standalone = false, dpr = 1, nursery = false, notDriven = false } = {}) {
   const w = landscape ? dev.h : dev.w, h = landscape ? dev.w : dev.h;
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, userAgent: UA[dev.ua] });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: dpr, userAgent: UA[dev.ua] });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => { failures++; console.log('[pageerror]', e.message); });
-  await page.addInitScript(() => { window.__noNursery = true; });
+  if (!nursery) await page.addInitScript(() => { window.__noNursery = true; });
+  if (notDriven) await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { configurable: true, get: () => false }); }); // as a player's browser says: the front page, the note and the slip as a visitor meets them
   for (const f of init) await page.addInitScript(f);
   const cdp = await ctx.newCDPSession(page);
   const insets = landscape ? dev.land : dev.port;
@@ -119,6 +120,55 @@ const zones = (ev, on) => ev((on) => { document.getElementById('zones')?.remove(
   document.body.append(z); }, on);
 const snap = async (o, name) => { if (shots) await o.page.screenshot({ path: path.join(shots, `${before ? 'before-' : ''}${name}.png`) }); };
 
+
+// ================= 0. the turn-your-phone chip, as a visitor meets it (Part 2 of the phone demo, 4 Dec). EMULATED: Chrome with an iPhone's size,
+// pixel ratio 3, user agent, insets and touch; navigator.webdriver hidden, so the front page, the note and (before) the slip show as they would.
+// Upright, on two iPhone sizes, arriving with ?title=0 and from the front page, with the early note (a first visit) and without it (a return).
+// Logs the chip's state and what lies over it every ~0.35 s; photographs it. `--only turn` runs this alone (GAME_ROOT: another checkout, "before").
+const TURN_DEVS = [DEVICES[0], { name: 'iPhone 15', w: 393, h: 852, ua: 'iphone', port: { top: 59, bottom: 34, left: 0, right: 0 }, land: { top: 0, bottom: 21, left: 59, right: 59 } }];
+async function turnVisit(dev, { front, note, secs = 11, tag }) {
+  const o = await open(dev, { landscape: false, dpr: 3, nursery: true, notDriven: true, query: front ? '' : '?title=0', init: note ? [] : [() => { localStorage.setItem('oarfish.early', '2026-12-01'); }] });
+  const t = touch(o.cdp), ev = o.ev, T0 = Date.now(); const log = [];
+  if (front) {
+    await o.page.waitForFunction('window.__front?.ready === true', null, { timeout: 180000 }); await sleep(1200);
+    await t.down(90, 200, 600); await t.up(90); await sleep(1600);
+    const d = await ev(() => { const b = document.querySelector('#front .menu button.dive').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+    await t.down(91, d[0], d[1]); await t.up(91);
+  } else await ready(o.page);
+  if (note) {
+    await o.page.waitForFunction('window.__game?.early?.open === true', null, { timeout: 120000 }).catch(() => {}); await sleep(900);
+    await snap(o, `turn-${tag}-note`);
+    const d = await ev(() => { const b = document.querySelector('.early-note [data-early="dive"]'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    if (d) { await t.down(92, d[0], d[1]); await t.up(92); }
+  }
+  const at0 = Date.now(); let shot = 0;
+  while (Date.now() - at0 < secs * 1000) {
+    const s = await ev(() => {
+      const el = document.getElementById('turn-line') || document.getElementById('turn-chip'); const g = window.__game;
+      const r = el?.getBoundingClientRect(), on = !!el && (el.classList.contains('on')) && getComputedStyle(el).display !== 'none';
+      const op = el ? +getComputedStyle(el).opacity : 0;
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const over = [];
+      const cands = [['title .where', document.querySelector('.where')], ['zone card', document.querySelector('#card.on #card-name')], ['message card', document.querySelector('#toast.on')], ['chip', document.querySelector('#prompt.on .in')],
+        ['slip', document.querySelector('#phone-hint.on')], ['front page', document.querySelector('#front:not([hidden])')], ['note', document.querySelector('#pause.early .early-note')], ['pause', document.querySelector('#stage.paused #pause .leaf')]];
+      if (r && r.width) for (const [n, c] of cands) { if (!c) continue; const b = c.getBoundingClientRect(); if (b.width && hit(r, b) && +getComputedStyle(c).opacity > 0.05) over.push(n); }
+      return { on, op: +op.toFixed(2), top: r ? Math.round(r.top) : null, bot: r ? Math.round(r.bottom) : null, over, run: g?.run?.time?.toFixed?.(1), state: g?.run?.state, paused: !!g?.paused, front: window.__front?.state || '-', card: document.getElementById('card')?.classList.contains('on'), W: innerWidth, H: innerHeight };
+    });
+    log.push(`${((Date.now() - at0) / 1000).toFixed(1)}s ${s.on ? 'ON ' : 'off'} op${s.op} y${s.top}-${s.bot} run ${s.run} ${s.state}${s.paused ? ' paused' : ''} front ${s.front}${s.card ? ' card' : ''}${s.over.length ? ' UNDER ' + s.over.join('+') : ''}`);
+    if ((shot === 0 && Date.now() - at0 > 600) || (shot === 1 && Date.now() - at0 > 3200) || (shot === 2 && Date.now() - at0 > 7600)) { await snap(o, `turn-${tag}-${shot}`); shot++; }
+    await sleep(250);
+  }
+  console.log(`--- ${dev.name} ${o.w}x${o.h} dpr3 ${front ? 'from the front page' : '?title=0'}, ${note ? 'first visit (the note)' : 'returning (no note)'}:\n  ` + log.join('\n  '));
+  return { o, t, log };
+}
+if (only === 'turn') {
+  for (const dev of TURN_DEVS) for (const front of [false, true]) for (const note of [true, false]) {
+    const tag = `${dev.w}-${front ? 'front' : 't0'}-${note ? 'note' : 'back'}`;
+    const { o } = await turnVisit(dev, { front, note, tag, secs: dev === TURN_DEVS[0] ? 11 : 8 }); await o.ctx.close();
+  }
+  await browser.close(); server.close(); process.exit(0);
+}
+
 const T0 = Date.now();
 // ================= 1. the five devices, both ways round, in a dive
 for (const dev of DEVICES) {
@@ -173,8 +223,8 @@ console.log(`(layouts: ${((Date.now() - T0) / 1000).toFixed(0)} s)`);
     check('Wrap held asks for a coil (the side picked for you), as a controller\'s wrap button does', wr.wrap && wr.coil !== 0, JSON.stringify(wr));
     // a pinch on the right half zooms; two fingers down together on the left are a pinch, not a stick
     const z0 = (await st()).zoom;
-    await t.down(6, c.W * 0.6, c.H * 0.5); await t.down(7, c.W * 0.75, c.H * 0.5); await t.move(7, c.W * 0.9, c.H * 0.5, 5); await sleep(60); const z1 = (await st()).zoom; await t.up(7); await t.up(6);
-    check('two fingers spread on the water zoom in', z1 < z0 - 0.05, JSON.stringify({ z0, z1 }));
+    await t.downTwo([6, c.W * 0.6, c.H * 0.5], [7, c.W * 0.72, c.H * 0.5]); await t.move(7, c.W * 0.86, c.H * 0.5, 5); await sleep(60); const z1 = (await st()).zoom; await t.up(7); await t.up(6);
+    check('two fingers landing together close by on the water, spread, zoom in', z1 < z0 - 0.05, JSON.stringify({ z0, z1 }));
     await t.downTwo([8, 150, 200], [9, 260, 200]); await t.move(9, 150, 200, 4); await sleep(60); const pz = await st(); await t.cancel();
     check('two fingers that land together on the left half pinch (zoom out), and make no stick', pz.id === null && pz.zoom > z1 + 0.05, JSON.stringify(pz));
     // lost: a hidden tab or a lost focus lets go
@@ -218,7 +268,7 @@ if (doChecks && !before) {
   const r = await o.ev(async () => { const g = window.__game, chip = () => (document.getElementById('prompt').classList.contains('on') ? document.getElementById('prompt').textContent : '');
     g.setTeach(true, true); g.startRun(4242); for (let i = 0; i < 40; i++) g.sim(0.1, null); await new Promise((r) => setTimeout(r, 120)); g.sim(1 / 60);
     const swim = chip(); const lk = g.tut.look; g.tut.look = 1; g.sim(1 / 60); const look = chip(); return { swim, look, lk, step: g.tut.step }; });
-  check('on a phone the movement lesson now has its chip: "Left thumb swim"; the look lesson "Right thumb drag to look around"', r.swim === 'Left thumbswim' && r.look === 'Right thumbdrag to look around', JSON.stringify(r));
+  check('on a phone the movement lesson has its chip: "Left thumb swim"; the look lesson says the mechanic: "Left thumb swims · Any other finger looks around"', r.swim === 'Left thumbswim' && r.look === 'Left thumbswims·Any other fingerlooks around', JSON.stringify(r));
   const words = await o.ev(() => { const g = window.__game; return { line: document.querySelector('#keys .note')?.textContent || '', btns: [...document.querySelectorAll('.depth button')].map((b) => b.textContent).join(',') }; });
   check('the buttons read Rise, Dive, Wrap, Shed, Dash (and the trade or bribe word when in reach)', /Rise,Dive,Wrap,Shed,Dash/.test(words.btns), words.btns);
   await o.ctx.close();
@@ -226,21 +276,17 @@ if (doChecks && !before) {
 
 // ================= 4. the whole-screen slip, once; standalone; the early note and the front page on a phone
 if (doChecks && !before) {
-  for (const [dev, words] of [[DEVICES[0], /Share, then Add to Home Screen/], [DEVICES[3], /Full screen button/]]) {
-    const ctxOpts = { landscape: true, init: [() => { window.__phoneHint = true; }] };
-    const o = await open(dev, ctxOpts); await ready(o.page); await o.ev(() => window.__game.startRun(4242)); await o.page.waitForFunction('window.__game.run.state === "play"', null, { timeout: 60000 }); await sleep(4200);
-    const a = await o.ev(() => ({ on: document.getElementById('phone-hint').classList.contains('on'), text: document.getElementById('phone-hint').textContent, kept: localStorage.getItem('oarfish.touch'), fs: getComputedStyle(document.getElementById('btn-fs')).display }));
-    if (!a.on) console.log('slip:', JSON.stringify(await o.ev(() => ({ state: window.__game.run.state, paused: window.__game.paused, early: !!window.__game.early?.open, hint: window.__game.touch.hint(), wd: navigator.webdriver, ph: window.__phoneHint }))));
-    if (shots && dev === DEVICES[0]) await snap(o, 'hint');
-    await o.page.reload({ waitUntil: 'domcontentloaded' }); await ready(o.page); await o.ev(() => window.__game.startRun(4242)); await o.page.waitForFunction('window.__game.run.state === "play"', null, { timeout: 60000 }); await sleep(4200);
-    const b = await o.ev(() => document.getElementById('phone-hint').classList.contains('on'));
-    check(`${dev.name}: the whole-screen slip shows once, in its words ("${a.text.replace('×', '').trim()}"), and not on the next visit`, a.on && words.test(a.text) && /hinted/.test(a.kept) && !b, JSON.stringify({ a, b }));
-    if (dev.ua === 'android') check('on Android (a browser with full screen) the Full screen button is in the plain view', a.fs !== 'none', a.fs);
+  for (const dev of [DEVICES[0], DEVICES[3]]) { // the whole-screen slip is gone (the phone demo, 4 Dec): nothing on the page, nothing kept; the Full screen button stays where the API is
+    const o = await open(dev, { landscape: true, init: [() => { window.__phoneHint = true; }] }); await ready(o.page); await o.ev(() => window.__game.startRun(4242)); await o.page.waitForFunction('window.__game.run.state === "play"', null, { timeout: 60000 }); await sleep(3500);
+    const a = await o.ev(() => ({ slip: !!document.getElementById('phone-hint'), kept: localStorage.getItem('oarfish.touch'), fs: getComputedStyle(document.getElementById('btn-fs')).display }));
+    check(`${dev.name}: no whole-screen slip any more (no element, nothing kept)`, !a.slip && !/hinted/.test(a.kept || ''), JSON.stringify(a));
+    if (dev.ua === 'android') check('on Android (a browser with full screen) the Full screen button is still in the plain view', a.fs !== 'none', a.fs);
     await o.ctx.close();
   }
   { const o = await open(DEVICES[0], { landscape: false, standalone: true, init: [() => { window.__phoneHint = true; }] }); await ready(o.page); await o.ev(() => window.__game.startRun(4242)); await o.page.waitForFunction('window.__game.run.state === "play"', null, { timeout: 60000 }); await sleep(3500);
-    const s = await o.ev(() => ({ app: window.__game.touch.layout(), hint: document.getElementById('phone-hint').classList.contains('on'), fs: getComputedStyle(document.getElementById('btn-fs')).display, where: document.querySelector('.where').getBoundingClientRect().top, pause: document.getElementById('btn-pause').getBoundingClientRect().top, turn: document.getElementById('turn-line').classList.contains('on') }));
-    check('opened from the home screen (standalone, portrait, status bar over the page): no slip, no Full screen button, the title and pause under the status bar, the line asking to turn the phone', s.app.app === 1 && !s.hint && s.fs === 'none' && s.where >= 47 && s.pause >= 47 && s.turn, JSON.stringify(s));
+    await o.page.waitForFunction('window.__game.touch.turn().on', null, { timeout: 60000 }).catch(() => {});
+    const s = await o.ev(() => ({ app: window.__game.touch.layout(), fs: getComputedStyle(document.getElementById('btn-fs')).display, where: document.querySelector('.where').getBoundingClientRect().top, pause: document.getElementById('btn-pause').getBoundingClientRect().top, turn: document.getElementById('turn-line').classList.contains('on') }));
+    check('opened from the home screen (standalone, portrait, status bar over the page): no Full screen button, the title and pause under the status bar, the chip asking to turn the phone', s.app.app === 1 && s.fs === 'none' && s.where >= 47 && s.pause >= 47 && s.turn, JSON.stringify(s));
     await layout(o, 'iPhone 14 from the home screen, portrait'); if (shots) await snap(o, 'standalone-port'); await o.ctx.close(); }
   { const o = await open(DEVICES[0], { landscape: true, standalone: true }); await ready(o.page); await o.ev(() => window.__game.startRun(4242)); await sleep(800);
     await layout(o, 'iPhone 14 from the home screen, landscape'); if (shots) await snap(o, 'standalone-land');
@@ -253,6 +299,150 @@ if (shots) { // the early note and the front page, on a phone on its side
   await f.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 600, y: 200 }] }); await f.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(1800); await snap(f, 'front'); await f.ctx.close();
   const p = await open(DEVICES[0], { landscape: false, query: '?title=1' }); await p.page.waitForFunction('window.__front?.ready === true', null, { timeout: 180000 }); await sleep(1500);
   await p.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 400 }] }); await p.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(1800); await snap(p, 'front-port'); await p.ctx.close();
+}
+
+
+// ================= 6. steering or looking: the roles by exclusion, a table of cases (Part 3 of the phone demo, 4 Dec), on an iPhone 14 on its side
+if (doChecks && !before) {
+  const o = await open(DEVICES[0], { landscape: true }); await ready(o.page); const t = touch(o.cdp), ev = o.ev;
+  await ev(() => { const g = window.__game; g.startRun(4242); g.run.safe = 1e9; }); await sleep(1200);
+  const L = await ev(() => { const r = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, r: b.width / 2 }; };
+    const ins = window.__game.touch.insets(); return { W: innerWidth, H: innerHeight, sl: ins[3], sr: ins[1], b: Object.fromEntries(['btn-dash', 'btn-wrap', 'btn-dive', 'btn-rise', 'btn-shed'].map((id) => [id, r(id)])) }; });
+  const X = (k) => L.sl + k * (L.W - L.sl - L.sr); // a share of the width between the safe edges
+  const R = () => ev(() => { const g = window.__game, r = g.touch.roles(); return { ...r, yaw: +g.cam.yaw.toFixed(4), mag: +g.touch.stick.mag.toFixed(2), held: Object.entries(g.held).filter(([, v]) => v).map(([k]) => k).join(','), lit: [...document.querySelectorAll('.depth button.on')].map((b) => b.id).join(',') }; });
+  const none = (r) => r.stick === null && !r.look.length && !r.held && !r.lit;
+  const settle = async () => { await t.cancel(); await sleep(350); };
+  const row = (name, ok, d) => check(`roles: ${name}`, ok, JSON.stringify(d));
+  // where the arc starts and where a left thumb lands (said in the report: why the split is where it is)
+  const arcLeft = Math.min(...Object.values(L.b).map((b) => b.x - b.r));
+  console.log(`(arc of buttons from x ${arcLeft.toFixed(0)} = ${(arcLeft / L.W * 100).toFixed(0)}% of ${L.W}; the stick's side ends at x ${X(0.42).toFixed(0)})`);
+  // 1. steer, then look with a finger that lands on the stick's side
+  { await t.down(1, X(0.12), L.H * 0.7); await t.move(1, X(0.12) + 40, L.H * 0.7, 2); const a = await R();
+    await t.down(2, X(0.3), L.H * 0.3); await t.move(2, X(0.3) + 110, L.H * 0.3, 5); await sleep(350); const b = await R(); await t.up(2); await t.up(1); await sleep(300); const c = await R();
+    row('steering, a second finger on the LEFT side looks (it turns the view, the stick holds), and both marks show; let go, nothing is held and both marks go', a.stick === 1 && b.stick === 1 && b.look.join() === '2' && b.live[0] && Math.abs(b.yaw - a.yaw) > 0.2 && b.mag > 0 && b.stickMark && b.lookMark && none(c) && !c.stickMark && !c.lookMark, { a, b, c }); await settle(); }
+  // 2. look, then steer with a finger that lands on the look side
+  { await t.down(3, X(0.7), L.H * 0.25); await t.move(3, X(0.7) - 80, L.H * 0.25, 4); const a = await R();
+    await t.down(4, X(0.55), L.H * 0.8); await t.move(4, X(0.55) + 45, L.H * 0.8, 3); await sleep(80); const b = await R(); await t.up(3); await t.up(4); await sleep(300); const c = await R();
+    row('looking, a second finger on the RIGHT side steers (a stick where it landed), the look holds', a.look.join() === '3' && a.stick === null && b.stick === 4 && b.mag > 0.5 && b.look.join() === '3' && none(c), { a, b, c }); await settle(); }
+  // 3. a first finger in the middle band: the stick's side is the left 42% of the width between the safe edges; past it, a first finger looks
+  { await t.down(5, X(0.38), L.H * 0.5); const a = await R(); await settle(); await t.down(6, X(0.47), L.H * 0.5); const b = await R(); await settle();
+    await t.down(7, X(0.47), L.H * 0.5); await t.down(8, X(0.2), L.H * 0.75); const c = await R(); await settle();
+    row('a first finger at 38% steers, at 47% looks; with one looking at 47%, the next (on the left) steers', a.stick === 5 && b.stick === null && b.look.join() === '6' && c.look.join() === '7' && c.stick === 8, { a, b, c }); }
+  // 4. a touch that starts on a button, dragged off it over the water: the button's, never a stick or a look; let go, let go
+  for (const id of ['btn-dash', 'btn-wrap', 'btn-dive', 'btn-rise', 'btn-shed']) { const B = L.b[id], y0 = (await R()).yaw;
+    await t.down(9, B.x, B.y); await t.move(9, X(0.3), L.H * 0.4, 6); await sleep(80); const a = await R(); await t.up(9); await sleep(120); const b = await R();
+    row(`a touch that starts on ${id} and is dragged off over the water neither steers nor looks; let go, nothing held`, a.stick === null && !a.look.length && Math.abs(a.yaw - y0) < 1e-3 && (id === 'btn-shed' || a.held) && none(b), { a, b }); await settle(); }
+  // 5. a drag that starts just outside a button (4 px off Dash's rim toward the water, and in the gap between Dash and Wrap) looks: no dead zone
+  { const D = L.b['btn-dash'], W2 = L.b['btn-wrap'], k = Math.SQRT1_2;
+    for (const [name, x, y] of [['4 px outside Dash, up and left', D.x - (D.r + 4) * k, D.y - (D.r + 4) * k], ['in the gap between Dash and Wrap', (D.x - D.r + W2.x + W2.r) / 2, D.y]]) {
+      const y0 = (await R()).yaw; await t.down(10, x, y); await t.move(10, x - 90, y - 20, 5); await sleep(350); const a = await R();
+      row(`a drag that starts ${name} looks (the view turns, no button held)`, a.look.join() === '10' && a.stick === null && !a.held && Math.abs(a.yaw - y0) > 0.15, a); await settle(); } }
+  // 6. a tap on the water on the look side does not jerk the view; held still, its mark shows after 0.2 s
+  { const y0 = (await R()).yaw; await t.down(11, X(0.65), L.H * 0.4); await t.move(11, X(0.65) + 4, L.H * 0.4 + 2, 2); await sleep(60); const a = await R(); await sleep(300); const b = await R(); await t.up(11); await sleep(200); const c = await R();
+    row('a tap that moves 4 px on the look side turns nothing; held 0.3 s, the look\'s mark shows; let go, it goes', Math.abs(b.yaw - y0) < 1e-4 && !b.live[0] && b.lookMark && !c.lookMark && none(c), { a, b, c, y0 }); await settle(); }
+  // 7. three fingers: steer, look, and a third: the two that look pinch; one lifted, the other still looks
+  { const z0 = await ev(() => window.__game.cam.zoom);
+    await t.down(12, X(0.12), L.H * 0.7); await t.move(12, X(0.12) + 40, L.H * 0.7, 2); await t.down(13, X(0.55), L.H * 0.3); await t.move(13, X(0.55) - 20, L.H * 0.3, 2); await t.down(14, X(0.75), L.H * 0.3); await t.move(14, X(0.85), L.H * 0.3, 4); await sleep(100);
+    const a = await R(); const z1 = await ev(() => window.__game.cam.zoom); await t.up(14); await t.move(13, X(0.55) - 120, L.H * 0.3, 4); await sleep(300); const b = await R();
+    row('three fingers: the stick, and two looking fingers that pinch (zoom); the third lifted, the second still looks', a.stick === 12 && a.look.join() === '13,14' && a.pinch && Math.abs(z1 - z0) > 0.03 && b.stick === 12 && b.look.join() === '13' && Math.abs(b.yaw - a.yaw) > 0.1, { a, b, z0, z1 }); await settle(); }
+  // 8. a touchcancel in the middle of a drag, with a button held too: nothing left
+  { await t.down(15, X(0.12), L.H * 0.7); await t.move(15, X(0.12) + 50, L.H * 0.7, 2); await t.down(16, X(0.6), L.H * 0.3); await t.move(16, X(0.6) + 60, L.H * 0.3, 3); await t.down(17, L.b['btn-dash'].x, L.b['btn-dash'].y); await sleep(80); const a = await R();
+    await t.cancel(); await sleep(300); const b = await R();
+    row('a touchcancel mid-drag (stick, look and Dash held) lets go of all of it, both marks gone', a.stick === 15 && a.look.length === 1 && /dash/.test(a.held) && none(b) && !b.stickMark && !b.lookMark && b.mag === 0, { a, b }); }
+  // 9. two thumbs landing at once far apart (the old pinch window took them for a pinch): a stick and a look
+  { await t.downTwo([18, X(0.15), L.H * 0.7], [19, X(0.7), L.H * 0.3]); await sleep(60); const a = await R(); await settle();
+    row('two thumbs landing at the same moment far apart are a stick and a look, not a pinch', a.stick === 18 && a.look.join() === '19' && !a.pinch, a); }
+  if (shots) { // the two marks together
+    await t.down(20, X(0.14), L.H * 0.68); await t.move(20, X(0.14) + 38, L.H * 0.68 - 22, 3); await t.down(21, X(0.62), L.H * 0.32); await t.move(21, X(0.62) + 70, L.H * 0.32 + 10, 4); await sleep(450);
+    await snap(o, 'marks'); await settle(); }
+  await o.ctx.close();
+}
+
+// ================= 7. the phone demo (Part 1): the note's third sentence and button, the share action's two outcomes, the end card; none of it on a tablet or a desktop
+if (doChecks || shots) {
+  const shareStub = () => { window.__shares = []; navigator.share = (d) => { window.__shares.push(d); // a stand-in for the device's share sheet: drawn so it can be photographed, and closed by the check
+    const s = document.createElement('div'); s.id = 'stand-in-share'; s.style.cssText = 'position:fixed;z-index:99;left:8px;right:8px;bottom:8px;padding:14px 16px 18px;border-radius:14px;background:#f2f2f7;color:#111;font:14px -apple-system,Helvetica,sans-serif;box-shadow:0 -4px 30px rgba(0,0,0,.4)';
+    s.innerHTML = `<b style="display:block;margin-bottom:4px">${d.title}</b><span style="color:#555">${d.url}</span><div style="margin-top:10px;color:#888;font-size:12px">(a stand-in for the phone's share sheet: AirDrop, Messages, Mail…)</div>`; document.body.append(s);
+    return new Promise((ok) => { window.__shareDone = () => { s.remove(); ok(); }; }); }; };
+  const noShare = () => { delete Navigator.prototype.share; navigator.share = undefined; window.__copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied.push(t); } } }); };
+  const note = (o) => o.ev(() => { const n = document.querySelector('.early-note'), r = n.getBoundingClientRect(), bs = [...n.querySelectorAll('button')].map((b) => { const q = b.getBoundingClientRect(); return { t: b.textContent, l: Math.round(q.left), tp: Math.round(q.top), r: Math.round(q.right), b: Math.round(q.bottom), h: Math.round(q.height), w: Math.round(q.width), shown: q.width > 0 }; });
+    const ph = n.querySelector('.ea-phone'); return { open: window.__game.early.open, focus: document.activeElement?.textContent, phone: ph && getComputedStyle(ph).display !== 'none' ? ph.textContent : '', top: Math.round(r.top), bottom: Math.round(r.bottom), H: innerHeight, W: innerWidth, bs, scroll: document.getElementById('pause').scrollHeight - document.getElementById('pause').clientHeight }; });
+  for (const landscape of [true, false]) {
+    const o = await open(DEVICES[0], { landscape, query: '?early=1', init: [shareStub] }); await ready(o.page); await o.page.waitForFunction('window.__game.early.open === true', null, { timeout: 60000 }); await sleep(600);
+    const n = await note(o); const way = landscape ? 'on its side' : 'upright';
+    if (doChecks && !before) {
+      const sends = n.bs.filter((b) => b.t === 'Send it to my computer'), fits = n.bs.every((b) => b.shown && b.tp >= 0 && b.b <= n.H && b.l >= 0 && b.r <= n.W && b.h >= 40);
+      check(`iPhone ${way}: the note has the phone sentence and three buttons, all on screen and at least 40 px tall, Dive in focus`, /a taste on a phone/.test(n.phone) && n.bs.length === 3 && sends.length === 1 && fits && n.focus === 'Dive', JSON.stringify(n));
+    }
+    await snap(o, `note-${landscape ? 'land' : 'port'}`);
+    if (landscape) { // the share sheet's outcome: the plain address, a short title
+      const b = await o.ev(() => { const r = document.querySelector('[data-early="send"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      const t = touch(o.cdp); await t.down(1, b[0], b[1]); await t.up(1); await sleep(500);
+      const s = await o.ev(() => ({ shares: window.__shares, open: window.__game.early.open, url: location.href }));
+      await snap(o, 'share-sheet'); await o.ev(() => window.__shareDone?.()); await sleep(300); const s2 = await o.ev(() => ({ sent: window.__sent, open: window.__game.early.open }));
+      if (doChecks && !before) check('"Send it to my computer" opens the share sheet with the game\'s plain address (no ?early=1) and the title "Oarfish dive"; the note stays', s.shares.length === 1 && s.shares[0].title === 'Oarfish dive' && !/[?#]/.test(s.shares[0].url) && s.shares[0].url === new URL(s.url).origin + '/' && s.open && s2.sent?.how === 'shared' && s2.open, JSON.stringify({ s, s2 }));
+    }
+    await o.ctx.close();
+  }
+  { // no share sheet: copied, and the button says so
+    const o = await open(DEVICES[0], { landscape: true, query: '?early=1#', init: [noShare] }); await ready(o.page); await o.page.waitForFunction('window.__game.early.open === true', null, { timeout: 60000 }).catch(() => {}); await sleep(500);
+    const op = await o.ev(() => window.__game.early.open);
+    if (!op) await o.ev(() => window.__game.early.show());
+    const b = await o.ev(() => { const r = document.querySelector('[data-early="send"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    const t = touch(o.cdp); await t.down(1, b[0], b[1]); await t.up(1); await sleep(400);
+    const s = await o.ev(() => ({ copied: window.__copied, sent: window.__sent, word: document.querySelector('[data-early="send"]').textContent, url: location.href }));
+    await snap(o, 'share-copied');
+    if (doChecks && !before) check('with no share sheet, the plain address is copied and the button says "Link copied"', s.copied.length === 1 && !/[?#]/.test(s.copied[0]) && s.sent.how === 'copied' && s.word === 'Link copied', JSON.stringify(s));
+    // the note's Dive still lets the dive go on; then the end card on a phone
+    const d = await o.ev(() => { const r = document.querySelector('[data-early="dive"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await t.down(2, d[0], d[1]); await t.up(2); await sleep(400);
+    await o.ev(() => window.__game.die()); await o.page.waitForFunction('document.getElementById("end").classList.contains("on")', null, { timeout: 30000 }).catch(() => {}); await sleep(900);
+    const e = await o.ev(() => { const q = (id) => { const el = document.getElementById(id); if (!el) return null; const r = el.getBoundingClientRect(); return { t: el.textContent, tp: Math.round(r.top), b: Math.round(r.bottom), l: Math.round(r.left), r: Math.round(r.right) }; };
+      return { on: document.getElementById('end').classList.contains('on'), focus: document.activeElement?.id, again: q('btn-again'), send: q('btn-send-end'), note: q('btn-note-end'), front: q('btn-front-end'), row: document.getElementById('btn-send-end')?.parentElement?.className, H: innerHeight, W: innerWidth, order: [...document.querySelectorAll('#end .in button')].map((b) => b.id).join(',') }; });
+    await snap(o, 'end');
+    if (doChecks && !before) {
+      check('the end card on a phone: "Send it to my computer" as a quiet action in a row under the others, Dive again first and in focus, everything on screen', e.on && e.focus === 'btn-again' && e.send && e.row === 'end-more' && e.order.startsWith('btn-again,') && e.send.tp > e.again.b && e.send.b <= e.H && e.again.tp >= 0, JSON.stringify(e));
+      await o.page.keyboard.press('Enter'); await sleep(500); const s3 = await o.ev(() => ({ run: window.__game.run.state, end: document.getElementById('end').classList.contains('on') }));
+      check('…and Dive again is still one key (Enter) on it', s3.run === 'play' && !s3.end, JSON.stringify(s3));
+    }
+    await o.ctx.close();
+  }
+  if (doChecks && !before) for (const [label, mk] of [['an iPad (a tablet)', () => open(DEVICES[4], { landscape: true, query: '?early=1' })],
+    ['a desktop (mouse)', async () => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage(); await page.goto(url + '?early=1', { waitUntil: 'domcontentloaded' }); return { page, ctx, ev: (f, a) => page.evaluate(f, a) }; }]]) {
+    const o = await mk(); await ready(o.page); await o.page.waitForFunction('window.__game.early.open === true', null, { timeout: 60000 }).catch(() => {});
+    const a = await o.ev(() => ({ btns: [...document.querySelectorAll('.early-note button')].map((b) => b.textContent), phone: getComputedStyle(document.querySelector('.early-note .ea-phone')).display, html: document.documentElement.className }));
+    await o.ev(() => window.__game.early.dive()); await o.ev(() => window.__game.die()); await sleep(1500);
+    const b = await o.ev(() => ({ send: !!document.getElementById('btn-send-end'), row: !!document.querySelector('#end .end-more'), order: [...document.querySelectorAll('#end .in > button')].map((b) => b.id).join(',') }));
+    check(`${label}: the note has its two buttons and no phone sentence; the end card has no send action`, a.btns.join() === 'Leave feedback,Dive' && a.phone === 'none' && !/\bphone\b/.test(a.html) && !b.send && !b.row, JSON.stringify({ a, b }));
+    await o.ctx.close();
+  }
+}
+
+// ================= 8. the turn-your-phone chip (Part 2): waits for the note and the title card, clear of the title and the message card, gone at once on its side, back upright after a minute
+if (doChecks || shots) {
+  const o = await open(DEVICES[0], { landscape: false, query: '?early=1', nursery: true, dpr: 1 }); await ready(o.page); const ev = o.ev;
+  await o.page.waitForFunction('window.__game.early.open === true', null, { timeout: 60000 }); await sleep(800);
+  const c0 = await ev(() => window.__game.touch.turn());
+  await ev(() => window.__game.early.dive()); await sleep(200); const c1 = await ev(() => ({ ...window.__game.touch.turn(), card: document.getElementById('card').classList.contains('on') }));
+  await o.page.waitForFunction('window.__game.touch.turn().on', null, { timeout: 90000 }).catch(() => {}); await sleep(500);
+  const geo = await ev(() => { const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return b.width ? { t: Math.round(b.top), b: Math.round(b.bottom), l: Math.round(b.left), r: Math.round(b.right) } : null; };
+    const g = window.__game, ts = document.getElementById('toast'), had = ts.classList.contains('on'); document.getElementById('toast-title').textContent ||= 'A message'; ts.classList.add('on'); const toast = r(ts); if (!had) ts.classList.remove('on');
+    return { toast, chip: r(document.getElementById('turn-line')), where: r(document.querySelector('.where')), card: document.getElementById('card').classList.contains('on'), turn: g.touch.turn(), bg: getComputedStyle(document.getElementById('turn-line')).backgroundColor, W: innerWidth }; });
+  await snap(o, 'turn-upright');
+  if (doChecks && !before) {
+    check('the upright chip waits while the note is up and while the band\'s title card shows', !c0.on && !c1.on && c1.card, JSON.stringify({ c0, c1 }));
+    check('then it shows, on paper, under the title and over the message card (which moves down for it), inside the screen', geo.turn.on && geo.chip && geo.where && geo.chip.t >= geo.where.b && (!geo.toast || geo.toast.t >= geo.chip.b) && geo.chip.l >= 0 && geo.chip.r <= geo.W && /243, 238, 219/.test(geo.bg), JSON.stringify(geo));
+  }
+  await o.page.setViewportSize({ width: 844, height: 390 }); await sleep(150); const side = await ev(() => ({ ...window.__game.touch.turn(), cls: document.getElementById('turn-line').className }));
+  await snap(o, 'turn-side');
+  await o.page.setViewportSize({ width: 390, height: 844 }); await sleep(700); const back = await ev(() => window.__game.touch.turn());
+  await ev(async () => { const m = await import('/game/touch.js'); m.TOUCH.turn.again = 3; }); await sleep(3500); const later = await ev(() => window.__game.touch.turn());
+  await ev(async () => { const m = await import('/game/touch.js'); m.TOUCH.turn.again = 60; });
+  if (doChecks && !before) {
+    check('turned on its side, it is gone at once', !side.on && !/\bon\b/.test(side.cls), JSON.stringify(side));
+    check('upright again within the minute: not back yet, but owed; once the minute (here 3 s) has passed it is back', !back.on && back.owed && later.on, JSON.stringify({ back, later }));
+  }
+  await o.ctx.close();
 }
 
 // ================= 5. the manifest and its icons (no browser needed)

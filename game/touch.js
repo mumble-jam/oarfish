@@ -7,33 +7,45 @@
 // - Twin thumbs. The LEFT half's first finger is a floating stick: it appears where the thumb lands (a ring and a knob in the plate's lines), with a
 //   dead zone and a clear rim, and is read as a controller's left stick is (main.js readInput: where the fish swims, relative to the view, and how
 //   fast). Pushed past the rim, the ring follows the thumb. Any other finger on the water looks around (the RIGHT thumb's drag, a little smoothed);
-//   two such fingers pinch to zoom and, dragged together, look (the old two-finger look, kept). A second finger that lands within `pinchWindow` of
-//   the first, before the stick has moved, makes the pair a pinch. A finger that starts on a button never steers or looks (the buttons are over the
-//   water and take their own touches). A lost or cancelled touch, a pause, a hidden tab or a lost focus let go of everything.
+//   two such fingers pinch to zoom and, dragged together, look (the old two-finger look, kept). A finger that starts on a button never steers or
+//   looks (the buttons are over the water and take their own touches). A lost or cancelled touch, a pause, a hidden tab or a lost focus let go of everything.
+//   **The roles go by exclusion** (the phone demo, 4 Dec; the owner: 'it's like 80-90% accurate with knowing if that's a camera or movement
+//   input'): while a finger steers, every other finger on the water looks, wherever it lands; while a finger looks and none steers, the next one
+//   steers, wherever it lands. Only a first finger, with nothing else on the water, is decided by where it lands: the stick's side is the left
+//   `split` (0.42) of the width between the safe edges, the rest looks. Two fingers that land together close by (within `pinchWindow` and
+//   `pinchNear`, before the first has moved) are a pinch, on either side: two thumbs land far apart. A look finger turns nothing until it has moved `slop` px (a tap on
+//   the water does not jerk the view), and each role shows itself: the stick's ring and knob, and the look's own mark where it grabbed (`#look-mark`).
 // - The buttons in an arc under the right thumb (the CSS below): Dash nearest and largest, Wrap, Dive and Rise round it, Shed and the trade or bribe
 //   button (Act) further out; pressed, disabled and tired states; they fade a little while unused and come back at a touch. Left-handed mirrors it
 //   all (Settings, on a touch screen only).
 // - The page held still in a dive: no scroll, bounce, pull to refresh, double-tap zoom, selection, callout or long-press menu on the water and the
 //   buttons; the feedback sheet's fields and the menus as they were.
 // - Safe areas: with viewport-fit=cover (index.html) every control and line keeps clear of the notch and the home bar, in both landscape turns.
-// - A slip, once, on a phone's browser (not from the home screen): how to have the whole screen (iPhone: Share, then Add to Home Screen; Android:
-//   the Full screen button). In portrait, a quiet line suggests turning the phone.
+// - (The whole-screen slip, 'Share, then Add to Home Screen', was taken out on 4 Dec: the phone is a demo, not the place to play, and nobody adds a
+//   demo to their home screen. The manifest and the standalone layout stay, for anyone who does.)
+// - Upright on a phone, in a dive: a chip on paper, 'The dive is played on its side: turn your phone.', shown whenever the phone is upright in a dive
+//   and nothing is over its place (it waits for the note, a pause and the band's title card), gone the moment the phone is turned, back when it is
+//   turned upright again, at most once a minute (`TOUCH.turn`).
 // - A small buzz where the browser has one (navigator.vibrate: Android; none on an iPhone), for a bite, a closed ring and a shell; never under
 //   reduced motion, never with Vibration at zero.
 export const TOUCH = {
-  stick: { radius: 58, dead: 0.14, follow: 1.3, split: 0.5, pinchWindow: 0.22 }, // CSS px; dead and follow are shares of the radius; split: the stick's share of the width
-  look: { speed: 0.0062, smooth: 24 }, // radians a CSS px, before the Look speed dial (as the mouse's drag on the plate, 0.006); smooth: how quickly a drag is caught up, a second
+  // CSS px; dead and follow are shares of the radius; split: the stick's share of the width between the safe edges, for a first finger only (the
+  // arc of buttons starts at 67 to 69% of the width on a phone on its side, a left thumb lands under about 40%: the line sits in the empty water
+  // between, a little left of the middle, so a right thumb reaching left of the arc looks); pinchWindow (s) and pinchNear (px): two fingers landing
+  // together this close on the stick's side are a pinch
+  stick: { radius: 58, dead: 0.14, follow: 1.3, split: 0.42, pinchWindow: 0.22, pinchNear: 170 },
+  // radians a CSS px, before the Look speed dial (as the mouse's drag on the plate, 0.006); smooth: how quickly a drag is caught up, a second;
+  // slop: px a look finger must move before it turns anything; mark: seconds held still before its mark shows anyway
+  look: { speed: 0.0062, smooth: 24, slop: 7, mark: 0.2 },
   pinch: { look: 0.006 },
   idle: { after: 4, }, // seconds untouched before the buttons fade a little (CSS: .depth.idle)
   buzz: { bite: 45, catch: 14, loop: 14, shell: [12, 50, 12], gap: 0.12 }, // ms of vibration; gap: seconds between two at the least
-  turn: { show: 7, again: 60 }, // the portrait line: seconds shown, and not again for
-  hint: { after: 2.5, show: 16 }, // the whole-screen slip: seconds into the page before it shows, and how long it stays
+  turn: { show: 10, again: 60 }, // the upright chip: real seconds shown in the clear (it waits while covered), and not again for this long after it went
   words: {
-    iphone: 'For the whole screen: Share, then Add to Home Screen.',
-    ipad: 'For the whole screen: the Full screen button, top right. Or Share, then Add to Home Screen.',
-    android: 'For the whole screen: the Full screen button, top right. To keep it: the browser’s menu, then Add to Home screen.',
-    other: 'For the whole screen: the Full screen button, top right.',
     turn: 'The dive is played on its side: turn your phone.',
+    // the look lesson on touch (main.js lookChip / lookLine), in the plainest words: what steers and what looks (the roles go by exclusion)
+    swims: 'swims', anyOther: 'Any other finger', looks: 'looks around',
+    lookLine: (stickThumb) => `${stickThumb} swims. Any other finger looks around: drag it on the water. Two fingers pinch to zoom.`,
     close: 'Close',
     lefty: 'Left-handed',
     leftyNote: 'The buttons under your left thumb, and the stick under your right.',
@@ -43,7 +55,7 @@ export const TOUCH = {
 const CSS = `
 :root { --sat: env(safe-area-inset-top, 0px); --sar: env(safe-area-inset-right, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); }
 #btn-wrap { display: none; }
-#stick, #turn-line { display: none; }
+#stick, #turn-line, #look-mark { display: none; }
 @media (hover: none), (pointer: coarse) {
   html, body { height: 100%; height: 100dvh; overscroll-behavior: none; }
   body { position: fixed; inset: 0; width: 100%; }
@@ -88,12 +100,22 @@ const CSS = `
   #stick .ring::after { content: ""; position: absolute; inset: calc(var(--r) * (1 - var(--dead)) - 1px); border-radius: 50%; border: 1px dotted color-mix(in srgb, var(--foam) 40%, transparent); }
   #stick .knob { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--foam) 62%, transparent);
     border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); will-change: transform; }
+  /* the look's mark, where the look finger grabbed: no knob, no fill, two short arcs either side of a small eye, so it never reads as the stick */
+  #look-mark { display: block; position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 0.25s; will-change: transform; }
+  #look-mark.on { opacity: 1; transition: opacity 0.12s; }
+  #look-mark svg { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; overflow: visible; fill: none; stroke: color-mix(in srgb, var(--foam) 72%, transparent); stroke-width: 1.6; stroke-linecap: round;
+    filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--ink) 60%, transparent)); }
   /* the message card at the top, out of the thumbs' way: on the left in landscape, in the middle upright */
   #toast { bottom: auto; top: calc(var(--sat) + 104px); }
-  #turn-line { display: block; position: absolute; z-index: 3; left: 50%; top: max(116px, calc(var(--sat) + 104px)); transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 40px);
-    font: italic 400 15px/1.3 var(--font-display); text-align: center; color: color-mix(in srgb, var(--foam) 90%, transparent); text-shadow: 0 1px 8px color-mix(in srgb, var(--ink) 70%, transparent);
-    opacity: 0; transition: opacity 0.6s; pointer-events: none; }
-  #turn-line.on { opacity: 1; pointer-events: auto; }
+  /* the upright chip: the teaching chips' pill, on the front page's paper, with a phone turning on its side */
+  #turn-line { display: flex; align-items: center; gap: 10px; position: absolute; z-index: 3; left: 50%; top: max(122px, calc(var(--sat) + 110px)); transform: translate(-50%, -6px); margin: 0; box-sizing: border-box;
+    width: max-content; max-width: calc(100% - 28px - var(--sal) - var(--sar)); padding: 8px 18px 8px 10px; border-radius: 999px; background: #f3eedb; color: #3b3026;
+    border: 1px solid color-mix(in srgb, #3b3026 40%, transparent); box-shadow: 0 6px 22px rgba(6, 34, 46, 0.34); font: italic 400 15.5px/1.25 "IM Fell English", Georgia, serif; text-align: left;
+    opacity: 0; transition: opacity 0.45s, transform 0.45s; pointer-events: none; }
+  #turn-line svg { flex: none; width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  #turn-line.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  /* the corner buttons stand aside while the pause menu, the note or the feedback sheet is open (on a phone they sat over the leaf's right page) */
+  html.phone #stage.paused > .top, html.phone #stage:has(> #pause.on) > .top { visibility: hidden; }
 }
 /* a phone on its side, or any short touch screen */
 @media (hover: none) and (max-height: 520px), (pointer: coarse) and (max-height: 520px) {
@@ -130,15 +152,9 @@ const CSS = `
   .depth #btn-act { --s: 58px; --x: 60px; --y: 140px; }
   #toast { left: 50%; top: max(152px, calc(var(--sat) + 140px)); transform: translate(-50%, -8px); }
   #toast.on { transform: translate(-50%, 0); }
+  #stage.turn-on #toast { top: max(212px, calc(var(--sat) + 200px)); } /* the upright chip sits under the title, where the message card would be: the card goes below it */
 }
-/* the whole-screen slip: the front page's paper, once */
-#phone-hint { position: fixed; z-index: 9; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translate(-50%, -6px); width: max-content; max-width: min(460px, calc(100% - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-  display: flex; align-items: center; gap: 4px; padding: 2px 2px 2px 16px; background: #f3eedb; color: #3b3026; border: 1px solid color-mix(in srgb, #3b3026 45%, transparent);
-  box-shadow: 0 6px 22px rgba(6, 34, 46, 0.28); font: italic 400 15px/1.3 "IM Fell English", Georgia, serif; opacity: 0; transition: opacity 0.5s, transform 0.5s; pointer-events: none; }
-#phone-hint.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-#phone-hint p { margin: 0; padding: 8px 0; }
-#phone-hint button { all: unset; flex: none; width: 44px; height: 44px; display: grid; place-items: center; font: 400 22px/1 Georgia, serif; cursor: pointer; color: inherit; }
-@media (prefers-reduced-motion: reduce) { #phone-hint, #turn-line, .depth, #stick { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #turn-line, .depth, #stick, #look-mark { transition: none; } }
 `;
 
 export function createTouch(o) {
@@ -150,17 +166,18 @@ export function createTouch(o) {
   const depth = stage.querySelector('.depth'); depth?.insertBefore(wrapBtn, $('btn-shed'));
   for (const [id, glyph] of [['btn-rise', 'Rise'], ['btn-dive', 'Dive']]) $(id)?.setAttribute('aria-label', glyph);
   const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0, mag: 0, t0: 0, moved: false };
-  const api = { on, stick, active: () => false, step() {}, reset() {}, buzz() {}, layout: () => null, lefty: false, wake() {}, idle: false };
+  // phone: a phone (not a tablet, not a desktop's touch screen), the mobile pass's test: a touch screen whose short side is 520 CSS px or less
+  const api = { on, stick, phone: false, active: () => false, step() {}, reset() {}, buzz() {}, layout: () => null, lefty: false, wake() {}, idle: false, roles: () => null };
   if (!on) return api;
 
   const S = TOUCH.stick, L = TOUCH.look;
   const pref = store.get('oarfish.touch', {});
   const save = () => store.set('oarfish.touch', pref);
-  const phone = Math.min(screen.width, screen.height) <= 520;
+  const phone = api.phone = Math.min(screen.width, screen.height) <= 520;
+  html.classList.toggle('phone', phone);
   const standalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
   const fsAble = !!(doc.fullscreenEnabled || doc.webkitFullscreenEnabled);
   html.classList.toggle('fs-able', fsAble && !standalone());
-  const ua = navigator.userAgent, iPhone = /iPhone|iPod/.test(ua), iPad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
 
   // ---- left-handed (Settings, on a touch screen only: put beside Look speed)
   api.lefty = !!pref.lefty; html.classList.toggle('lefty', api.lefty);
@@ -183,31 +200,46 @@ export function createTouch(o) {
     knob.style.transform = `translate(${(stick.x * S.radius).toFixed(1)}px, ${(-stick.y * S.radius).toFixed(1)}px)`;
   };
 
-  // ---- fingers on the water
-  const free = new Map(); // pointerId → { x, y }: every finger on the water that is not the stick
+  // ---- the look's mark: where the look finger grabbed (no knob, no fill: two arcs round a small eye)
+  const mark = doc.createElement('div'); mark.id = 'look-mark'; mark.setAttribute('aria-hidden', 'true');
+  mark.innerHTML = '<svg viewBox="-30 -30 60 60"><path d="M -12 -19 A 22 22 0 0 0 -12 19"/><path d="M 12 -19 A 22 22 0 0 1 12 19"/><path d="M -9 0 Q 0 -7 9 0 Q 0 7 -9 0 Z"/><circle r="2.2" fill="currentColor" stroke="none"/></svg>';
+  mark.style.color = 'color-mix(in srgb, var(--foam) 72%, transparent)';
+  stage.append(mark);
+  let markId = null;
+  const showMark = (f, id) => { const r = stage.getBoundingClientRect(); markId = id; mark.style.transform = `translate(${(f.sx - r.left).toFixed(1)}px, ${(f.sy - r.top).toFixed(1)}px)`; mark.classList.add('on'); };
+  const hideMark = () => { markId = null; mark.classList.remove('on'); };
+
+  // ---- fingers on the water. Roles by exclusion: while a finger steers, every other finger looks; while one looks and none steers, the next
+  // steers; only a first finger, with nothing else on the water, is decided by where it lands (TOUCH.stick.split, from the left safe edge)
+  const free = new Map(); // pointerId → { x, y, sx, sy, t0, live }: every finger on the water that is not the stick (live: moved past the slop)
   let pinch = null; const lookOwed = { x: 0, y: 0 };
   let wokeAt = performance.now();
   const wake = () => { wokeAt = performance.now(); if (api.idle) { api.idle = false; depth?.classList.remove('idle'); } };
   api.wake = wake;
-  const leftSide = (x) => { const r = canvas.getBoundingClientRect(); const left = x - r.left < r.width * S.split; return api.lefty ? !left : left; };
+  const leftSide = (x) => { const r = canvas.getBoundingClientRect(), [, sr, , sl] = insets(); const x0 = r.left + sl, w = Math.max(1, r.width - sl - sr); const left = x - x0 < w * S.split; return api.lefty ? !left : left; };
   function stickOff() { stick.id = null; stick.x = stick.y = stick.mag = 0; stick.moved = false; pic.classList.remove('on'); }
-  function reset() { stickOff(); free.clear(); pinch = null; lookOwed.x = lookOwed.y = 0; for (const b of depth?.querySelectorAll('button.on') || []) b.classList.remove('on'); }
+  function reset() { stickOff(); free.clear(); pinch = null; hideMark(); lookOwed.x = lookOwed.y = 0; for (const b of depth?.querySelectorAll('button.on') || []) b.classList.remove('on'); }
   api.reset = reset;
   const pinchOf = () => { const [a, b] = [...free.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; };
+  const startStick = (e, now) => { Object.assign(stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, mag: 0, t0: now, moved: false }); pic.classList.add('on'); showStick(); };
+  const addFree = (id, x, y, now, live = false) => { free.set(id, { x, y, sx: x, sy: y, t0: now, live }); pinch = free.size === 2 ? pinchOf() : null; };
   function down(e) {
     if (e.pointerType !== 'touch') return;
     wake(); o.touched?.();
     try { canvas.setPointerCapture?.(e.pointerId); } catch { /* fine */ }
-    const now = performance.now() / 1000;
-    if (stick.id === null && free.size === 0 && leftSide(e.clientX) && o.playing()) {
-      Object.assign(stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, mag: 0, t0: now, moved: false });
-      pic.classList.add('on'); showStick(); return;
+    const now = performance.now() / 1000, play = o.playing();
+    if (stick.id === null && free.size === 1) { // two fingers down together, close by, on the look side: a pinch (two thumbs land far apart)
+      const f = free.values().next().value;
+      if (!f.live && now - f.t0 < S.pinchWindow && Math.hypot(e.clientX - f.sx, e.clientY - f.sy) < S.pinchNear) { addFree(e.pointerId, e.clientX, e.clientY, now, true); f.live = true; return; }
     }
-    if (stick.id !== null && !stick.moved && now - stick.t0 < S.pinchWindow && free.size === 0) { // two fingers down together: a pinch, not a stick and a look
-      free.set(stick.id, { x: stick.ox, y: stick.oy }); stickOff();
+    if (stick.id === null && play && (free.size > 0 || leftSide(e.clientX))) { // a finger looks and none steers: this one steers, wherever it lands; or the first finger, on the stick's side
+      startStick(e, now); return;
     }
-    free.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    pinch = free.size === 2 ? pinchOf() : null;
+    if (stick.id !== null && !stick.moved && now - stick.t0 < S.pinchWindow && free.size === 0 && Math.hypot(e.clientX - stick.ox, e.clientY - stick.oy) < S.pinchNear) {
+      // two fingers down together, close by, on the stick's side: a pinch, not a stick and a look
+      const first = stick.id, fx = stick.ox, fy = stick.oy; stickOff(); addFree(first, fx, fy, now, true); addFree(e.pointerId, e.clientX, e.clientY, now, true); return;
+    }
+    addFree(e.pointerId, e.clientX, e.clientY, now); // a finger that looks (the first on the look side, or any while one steers)
   }
   function move(e) {
     if (e.pointerType !== 'touch') return;
@@ -221,6 +253,10 @@ export function createTouch(o) {
       showStick(); return;
     }
     const f = free.get(e.pointerId); if (!f) return;
+    if (!f.live) { // not a look until it has moved past the slop: a tap on the water turns nothing; the slop itself is not turned either (no jerk)
+      if (Math.hypot(e.clientX - f.sx, e.clientY - f.sy) < L.slop) return;
+      f.live = true; f.x = e.clientX; f.y = e.clientY; if (free.size === 2) pinch = pinchOf(); return;
+    }
     const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
     if (!o.playing()) return;
     if (free.size === 1) { lookOwed.x += dx; lookOwed.y += dy; }
@@ -229,7 +265,7 @@ export function createTouch(o) {
   function up(e) {
     if (e.pointerType !== 'touch') return;
     if (e.pointerId === stick.id) stickOff();
-    if (free.delete(e.pointerId)) pinch = free.size === 2 ? pinchOf() : null;
+    if (free.delete(e.pointerId)) { pinch = free.size === 2 ? pinchOf() : null; if (e.pointerId === markId) hideMark(); }
   }
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
@@ -255,8 +291,11 @@ export function createTouch(o) {
     }
     const idle = performance.now() - wokeAt > TOUCH.idle.after * 1000 && !api.active();
     if (idle !== api.idle) { api.idle = idle; depth?.classList.toggle('idle', idle); }
-    turnStep(dt); hintStep(dt);
+    if (markId === null && free.size) { const [id, f] = free.entries().next().value; if (f.live || performance.now() / 1000 - f.t0 > L.mark) showMark(f, id); } // the look shows itself once it is one
+    turnStep();
   };
+  // what each finger is now, for the checks: the stick's pointer, the look fingers (live or not yet), the marks shown
+  api.roles = () => ({ stick: stick.id, look: [...free.keys()], live: [...free.values()].map((f) => f.live), pinch: free.size === 2, stickMark: pic.classList.contains('on'), lookMark: mark.classList.contains('on') });
 
   // ---- a buzz, where there is one
   let buzzAt = -9;
@@ -273,39 +312,36 @@ export function createTouch(o) {
   api.layout = () => ({ o: innerWidth >= innerHeight ? 'land' : 'port', app: standalone() ? 1 : doc.fullscreenElement || doc.webkitFullscreenElement ? 2 : 0, safe: insets().some((v) => v > 0) ? 1 : 0 });
   api.insets = insets;
 
-  // ---- the portrait line: in a dive on a phone held upright, now and then
-  const turnEl = doc.createElement('p'); turnEl.id = 'turn-line'; turnEl.textContent = TOUCH.words.turn; stage.append(turnEl);
-  turnEl.addEventListener('click', () => { turnT = 0; turnEl.classList.remove('on'); });
-  let turnT = 0, turnAt = -1e9, wasUpright = false;
-  function turnStep(dt) {
-    const upright = phone && innerHeight > innerWidth && o.playing();
-    if (upright && !wasUpright && performance.now() - turnAt > TOUCH.turn.again * 1000) { turnAt = performance.now(); turnT = TOUCH.turn.show; turnEl.classList.add('on'); }
-    wasUpright = upright;
-    if (turnT > 0) { turnT -= dt; if (turnT <= 0 || !upright) { turnT = 0; turnEl.classList.remove('on'); } }
+  // ---- the upright chip: on a phone held upright in a dive, whenever nothing is over its place (it waits for the early note, a pause, the band's
+  // title card and the front page); `show` real seconds in the clear, then it goes; gone the moment the phone is turned; when the phone is upright
+  // again it is owed again, and shown once `again` seconds have passed since it last went; so is it after more than 5 s out of play (a new dive, a
+  // long pause). A tap puts it away (as its time running out does).
+  const turnEl = doc.createElement('p'); turnEl.id = 'turn-line'; turnEl.setAttribute('role', 'status');
+  turnEl.innerHTML = '<svg viewBox="0 0 30 30" aria-hidden="true"><rect x="10" y="3.5" width="10" height="17" rx="2"/><path d="M13.5 6.2h3"/><path d="M5 22.5a10.5 10.5 0 0 0 9 4.4"/><path d="M14 26.9l-2.6-1.4M14 26.9l-1.7 2.2"/><rect x="18.5" y="16" width="9" height="5.6" rx="1.4" opacity="0.55"/></svg><span></span>';
+  turnEl.querySelector('span').textContent = TOUCH.words.turn; stage.append(turnEl);
+  const T = TOUCH.turn; let turnOn = false, turnLeft = 0, turnGone = -1e9, owed = false, wasUpright = false, turnAt = performance.now(), coveredAt = 0;
+  const upright = () => phone && innerHeight > innerWidth;
+  const cardOn = () => !!doc.getElementById('card')?.classList.contains('on');
+  const frontOver = () => !!window.__front && window.__front.state !== 'gone';
+  const clear = () => o.playing() && !o.held() && !cardOn() && !frontOver();
+  const turnShow = () => { turnOn = true; turnEl.classList.add('on'); stage.classList.add('turn-on'); };
+  function turnHide(spent) { if (turnOn) { turnOn = false; turnEl.classList.remove('on'); stage.classList.remove('turn-on'); } if (spent) { owed = false; turnGone = performance.now(); } }
+  function turnStep() {
+    const now = performance.now(), dt = Math.min(0.25, (now - turnAt) / 1000); turnAt = now;
+    const up = upright();
+    if (up && !wasUpright) owed = true; // upright again: owed again (shown once the minute since it last went has passed)
+    if (!up && wasUpright) { const was = turnOn || turnLeft > 0; turnHide(false); if (was) turnGone = now; turnLeft = 0; owed = false; } // turned: gone at once
+    wasUpright = up;
+    if (!up) return;
+    const ok = clear();
+    if (!ok) { if (!coveredAt) coveredAt = now; } else { if (coveredAt && now - coveredAt > 5000) owed = true; coveredAt = 0; } // back in a dive after a while away (a new dive, a long pause): owed again
+    if (turnOn) { if (!ok) { turnHide(false); return; } turnLeft -= dt; if (turnLeft <= 0) turnHide(true); return; } // covered: it waits, its time kept
+    if (!ok) return;
+    if (turnLeft > 0) { turnShow(); return; } // back from under what covered it, the rest of its time
+    if (owed && now - turnGone >= T.again * 1000) { owed = false; turnLeft = T.show; turnShow(); }
   }
-
-  // ---- the whole-screen slip: once in this browser, on a phone or tablet's browser (not from the home screen, not already full screen)
-  const hintEl = doc.createElement('div'); hintEl.id = 'phone-hint'; hintEl.setAttribute('role', 'note');
-  const words = iPhone ? TOUCH.words.iphone : iPad ? TOUCH.words.ipad : android ? TOUCH.words.android : fsAble ? TOUCH.words.other : TOUCH.words.iphone;
-  hintEl.innerHTML = `<p>${words}</p><button type="button" aria-label="${TOUCH.words.close}">×</button>`;
-  doc.body.append(hintEl);
-  let hintT = -1, readyAt = 0, shownAt = 0; const hintWait = TOUCH.hint.after;
-  const seen = () => !!pref.hinted;
-  const hintClose = () => { hintT = 0; hintEl.classList.remove('on'); };
-  hintEl.addEventListener('click', hintClose);
-  api.hintWords = words;
-  function hintStep(dt) {
-    if (hintT > 0) { if (performance.now() - shownAt > TOUCH.hint.show * 1000) hintClose(); return; }
-    if (hintT === 0 || seen() || standalone() || doc.fullscreenElement || doc.webkitFullscreenElement || (navigator.webdriver && !window.__phoneHint)) return;
-    const F = window.__front, frontUp = F && F.state === 'menu' && !F.over, ready = frontUp || (o.playing() && !o.held());
-    if (!ready) { readyAt = 0; return; }
-    const now = performance.now(); if (!readyAt) readyAt = now;
-    if (now - readyAt < hintWait * 1000) return; // (real seconds: a slow phone's frames are clamped, and its dive's clock runs slow)
-    pref.hinted = 1; save(); hintT = 1; shownAt = now; hintEl.classList.add('on');
-  }
-  api.hint = () => ({ on: hintEl.classList.contains('on'), words, seen: seen(), t: hintT, playing: o.playing(), held: o.held() });
-  // the front page runs before the dive is stepped: its own clock for the slip
-  let last = performance.now();
-  (function frontTick() { if (window.__front && window.__front.state !== 'gone' && window.__front.holds) { const n = performance.now(); hintStep(Math.min(0.1, (n - last) / 1000)); last = n; } else last = performance.now(); setTimeout(frontTick, 250); })();
+  turnEl.addEventListener('click', () => { turnLeft = 0; turnHide(true); });
+  addEventListener('resize', () => { if (!upright() && (turnOn || turnLeft > 0)) { turnHide(false); turnLeft = 0; owed = false; turnGone = performance.now(); } });
+  api.turn = () => ({ on: turnOn, left: +turnLeft.toFixed(2), owed, upright: upright(), clear: clear(), sinceGone: Math.round((performance.now() - turnGone) / 1000) });
   return api;
 }
