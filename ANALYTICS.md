@@ -90,7 +90,7 @@ So that what a look costs can be judged on the player's own machine. A frame is 
 
 | field | meaning | unit / values |
 |---|---|---|
-| `looks` | the switches: `ct` contact shadows (1 on, 0 off; since 4 Dec, absent before), `wl` the Workbench's Water light (1 on, 0 off), `wlc`, `wll`, `wlf`, `wls`, `wlr`, `wlp` its six dials (Caustics, Colour loss, Fog gradient, Sky and bed light, Rim light, Lures and lamps: 0 to 1.5; `wls` and `wlr` since 1 Dec, `wlp` since 1 Dec, branch `light3`, absent before), `water` the water look, `rings` the rings' look, `rift` the Workbench's Rift look (glow, darkness), `seal` the closed rift's look (shoal, glass), `light` Lighter picture (1 on) | object; `null` if the game handed in none |
+| `looks` | the switches: `rd` the Workbench's Render distance test (0.5 to 3 times each band's own distance, 1 as shipped; since small4, 4 Dec, absent before: read as 1), `ct` contact shadows (1 on, 0 off; since 4 Dec, absent before), `wl` the Workbench's Water light (1 on, 0 off), `wlc`, `wll`, `wlf`, `wls`, `wlr`, `wlp` its six dials (Caustics, Colour loss, Fog gradient, Sky and bed light, Rim light, Lures and lamps: 0 to 1.5; `wls` and `wlr` since 1 Dec, `wlp` since 1 Dec, branch `light3`, absent before), `water` the water look, `rings` the rings' look, `rift` the Workbench's Rift look (glow, darkness), `seal` the closed rift's look (shoal, glass), `light` Lighter picture (1 on) | object; `null` if the game handed in none |
 | `n` | frames counted | count |
 | `med` | the median frame time | ms |
 | `p95` | the 95th percentile: one frame in twenty is slower than this | ms |

@@ -21,6 +21,7 @@ import { SAND_PETS, bringSand } from './sandpets.js';
 import { createBloom, BLOOM, diveMix, MIX } from './bloom.js';
 import { createSandflat, SANDFLAT } from './sandflat.js';
 import { createKelpwood, KELPWOOD } from './kelpwood.js';
+import { REACH, setReach } from './reach.js'; // (small4) the render distance, a test
 import { createShapeView } from './shapes.js';
 import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
@@ -2683,7 +2684,7 @@ export async function start(saved = {}) {
     camera.lookAt(focus);
     const F = world.floor;
     scene.fog.near = d * F.fog[0];
-    scene.fog.far = d + F.fog[1] + end.vista * 80; // the closed circle is seen whole, from far above
+    scene.fog.far = d + F.fog[1] * REACH.k + end.vista * 80; // the closed circle is seen whole, from far above (REACH.k: the render distance test, reach.js; 1 as shipped)
     // sinking into the rift's cloud, it closes round: sight comes in to a few metres and takes the cloud's colour.
     // A new band is arrived at the same way, out of it.
     const R = world.rift, into = R && R.in(rig.pos.x, rig.pos.z) > R.ledge - 1.5 ? clamp((R.ledgeY - 0.9 - rig.pos.y) / 3, 0, 1) : 0;
@@ -2693,6 +2694,8 @@ export async function start(saved = {}) {
       scene.fog.color.set(F.water); if (R) scene.fog.color.lerp(R.murk, cam.murk);
       scene.background.copy(scene.fog.color); cam.murky = cam.murk > 0.002;
     }
+    { const far = Math.max(REACH.camFar * REACH.k, scene.fog.far + REACH.margin, crater.on ? REACH.camFar : 0); // the far plane goes with the render distance (the crater's dome, 200 m off, kept while it is on)
+      if (Math.abs(camera.far - far) > 1) { camera.far = far; camera.updateProjectionMatrix(); } }
     crater.update(camera, world, cam.murk || 0, end.vista || 0, scene.fog.color); // (after the fog and the camera: it fades with the rift's cloud)
     sun.position.copy(focus).add(crater.sunOffset(SUN_OFFSET, sunOff));
     sun.target.position.copy(focus);
@@ -3106,6 +3109,18 @@ export async function start(saved = {}) {
   $('dev-seal').parentElement.append(contactButton(document, () => world, store, () => stir(), (t) => showDev(t)).button); // contact shadows (contact.js), beside it
   const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
   wlBench.dials();
+  // (small4) a dial on the Workbench, made as the water light's are (a `.dial` beside its row's buttons, the leaf's own look): its words set as text
+  const benchDial = (id, name, { min, max, step, value, lo, hi, show }, onInput) => {
+    const d = document.createElement('div'); d.className = 'dial'; d.id = `${id}-dial`; d.style.flex = '1 1 100%';
+    const lab = document.createElement('label'); lab.htmlFor = id; lab.textContent = name;
+    const r = document.createElement('input'); r.type = 'range'; r.id = id; r.min = String(min); r.max = String(max); r.step = String(step); r.value = String(value);
+    const l = document.createElement('span'); l.className = 'lo'; l.textContent = lo;
+    const h = document.createElement('span'); h.className = 'hi'; const say = () => { h.textContent = `${hi}${show(+r.value)}`; }; say();
+    r.addEventListener('input', () => { onInput(+r.value); say(); stir(); });
+    d.append(lab, r, l, h); return d; };
+  // The render distance, a test (reach.js; the owner, 4 Dec): 0.5 to 3 times each band's own distance, 1 as shipped; live; kept. On the Workbench, beside
+  // the frame time it changes (Measure and show, Frame time): Settings has no room for it on one page (see the job's report)
+  $('dev-measure')?.after(benchDial('dev-reach', 'Render distance (a test)', { min: REACH.least, max: REACH.most, step: REACH.step, value: REACH.k, lo: 'near', hi: '', show: (v) => `far · × ${v.toFixed(2)}` }, (v) => setReach(v)));
   // ---- play analytics (analytics.js, ANALYTICS.md): what it reads of the dive, the Workbench's presses, the page going away, and its switch
   { const posOf = (g) => g && (g.worldPos || g.pos);
     ana.attach({
@@ -3115,7 +3130,7 @@ export async function start(saved = {}) {
         contact: CONTACT.on ? 'on' : 'off', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), straight: feel.straight ? 'on' : 'off', tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
-      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0 }), // (ct: contact shadows, since 4 Dec)
+      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0, rd: REACH.k }), // (rd: the render distance test, since small4) // (ct: contact shadows, since 4 Dec)
       screen: () => ({ w: canvas.width, h: canvas.height, dpr: window.devicePixelRatio || 1, pr: renderer.getPixelRatio() }),
       layout: () => tc.layout(),
       gpu: () => { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null; },

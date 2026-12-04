@@ -26,6 +26,7 @@
 import * as THREE from 'three';
 import { make, geometry, resolve, paintOf, stoneOf } from './npc.js';
 import { clamp, lerp, damp } from './geo.js';
+import { reachK } from './reach.js'; // (small4) the render distance test
 
 // ---------------------------------------------------------------- every number, in one place
 export const KELPWOOD = {
@@ -134,7 +135,7 @@ export function createKelpwood(scene, world, hooks) {
     const far = Math.hypot(head.x - C.x, head.z - C.z), playing = hooks.playing();
     // the find lies where it is, in the fish's copy of the band, until it is taken up (main.js places it then) or given (world.js sinks it)
     if (!find.held && !find.gone) find.mesh.position.set(find.x + off.x, find.y, find.z + off.z);
-    if (far > KELPWOOD.wake) { a.object.visible = false; return; }
+    if (far > KELPWOOD.wake * reachK()) { a.object.visible = false; return; } // (reachK: the render distance test, reach.js)
     a.object.visible = true;
     jt.length = 0; for (const j of rig.joints) jt.push({ x: j.x - off.x, y: j.y, z: j.z - off.z });
     if (!state.resting && far < C.r + 2) hooks.been?.('kelpwood'); // the player has been here, awake (kept in the nest)
