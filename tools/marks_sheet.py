@@ -26,7 +26,9 @@ row("Shells worn (pause page), Tusk, Coil, Fan, at 2x", [("FULL (before)", img('
 row("Quiet's open choices, tried: small caps / the hunters' word in red (not taken)", [("small caps", img('try-caps-shells.png')), ("hunters red", img('try-red-shells.png'))])
 row("", [("small caps, lesson card", img('try-caps-lesson.png')), ("hunters red, warning card", img('try-red-warning.png'))])
 row("The seven engravings at 96 px beside three shell signs, and at true size", [("", img('icons.png'))])
-row("Said this dive, a phone on its side (844x390, shown at 2x)", [("FULL (before)", img('said-full.png')), ("QUIET (after)", img('said-quiet.png'))])
+def page(n): i = img(n); return i.crop((int(i.width * 0.5), 0, int(i.width * 0.82), i.height))
+row("Said this dive, a phone on its side (844x390 at pixel ratio 2): the whole screen, then its right page", [("FULL (before)", img('said-full.png')), ("QUIET (after)", img('said-quiet.png'))])
+row("", [("FULL (before), the right page", page('said-full.png')), ("QUIET (after), the right page", page('said-quiet.png'))])
 
 W = 2400; PAD = 24
 # measure
