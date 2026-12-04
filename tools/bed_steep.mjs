@@ -1,7 +1,7 @@
 // The bold bed's steepest faces, swum (the job "dome", 4 Dec): do the fish and both cameras cope where the shaped bed is steepest?
 //   node tools/bed_steep.mjs [--seeds 4242,7,1] [--n 6]      (under the lock, as every browser run)
 // For each world, band 1 and band 3 (the rough one): the n steepest drawn triangles in open ground (outside the rift's shelf and every levelled place),
-// and at each a fish of 20 segments swims across the face both ways, up it and down it, as low as it will go (dive held), for 4 s each way, in each
+// and at each a fish of 20 segments swims across the face both ways, up it and down it, as low as it will go (dive held), from 12 m before it for 6 s each way (the body counted from 2.5 s, once it lies along its own path), in each
 // camera. Measured every frame: the lowest any joint of the body comes to the bed under it (the rig holds the head 0.7 m off it, rig.js), the
 // camera's height over the bed under it (main.js keeps it 1.2 m off), and whether the bed stands between the camera and the head (a ray, 20 steps).
 // The walkers (the Keeper, the Mason, the hermit crabs, the octopus) live on levelled ground (bed_check `level`): none of them stands on a dune.
@@ -29,10 +29,10 @@ for (const seed of SEEDS) for (const band of [0, 2]) {
     steep.sort((a, b) => b[0] - a[0]); const picks = []; for (const s of steep) { if (picks.every((p) => Math.hypot(w.wrap(p[1] - s[1]), w.wrap(p[2] - s[2])) > 12)) picks.push(s); if (picks.length >= N) break; }
     const out = { seed, band: band + 1, faces: picks.map((p) => +p[0].toFixed(2)), body: Infinity, head: Infinity, cam: Infinity, hid: 0, frames: 0 };
     for (const mode of ['point', 'look']) { g.setMode(mode, true);
-      for (const [, x, z, up] of picks) for (const yaw of [up, up + Math.PI, up + Math.PI / 2, up - Math.PI / 2]) { const sx = x - Math.sin(yaw) * 6, sz = z - Math.cos(yaw) * 6;
+      for (const [, x, z, up] of picks) for (const yaw of [up, up + Math.PI, up + Math.PI / 2, up - Math.PI / 2]) { const sx = x - Math.sin(yaw) * 12, sz = z - Math.cos(yaw) * 12;
         g.rig.reset(g.rig.pos.clone().set(sx, w.height(sx, sz) + 1, sz), yaw); g.snap(); if (mode === 'look') { g.cam.yaw = yaw + Math.PI; g.cam.pitch = 0.3; }
-        for (let t = 0; t < 4; t += 1 / 30) { g.sim(1 / 30, { ...none, dir: { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, vertical: -1 }); out.frames++;
-          for (const j of g.rig.joints) out.body = Math.min(out.body, j.y - w.height(j.x, j.z)); out.head = Math.min(out.head, g.rig.pos.y - w.height(g.rig.pos.x, g.rig.pos.z));
+        for (let t = 0; t < 6; t += 1 / 30) { const settled = t > 2.5; /* (the body is laid straight behind the head when it is put down, through whatever rises behind it: counted once it lies along its own path) */ g.sim(1 / 30, { ...none, dir: { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, vertical: -1 }); out.frames++;
+          if (settled) for (const j of g.rig.joints) out.body = Math.min(out.body, j.y - w.height(j.x, j.z)); out.head = Math.min(out.head, g.rig.pos.y - w.height(g.rig.pos.x, g.rig.pos.z));
           const c = g.camera.position, h = g.rig.pos; out.cam = Math.min(out.cam, c.y - w.height(c.x, c.z));
           let hid = false; for (let i = 1; i < 20; i++) { const k = i / 20, px = c.x + (h.x - c.x) * k, py = c.y + (h.y - c.y) * k, pz = c.z + (h.z - c.z) * k; if (py < w.height(px, pz) - 0.05) { hid = true; break; } } if (hid) out.hid++; } } }
     for (const k of ['body', 'head', 'cam']) out[k] = +out[k].toFixed(2); g.setMode('point', true); return out; }, { seed, band, N });
