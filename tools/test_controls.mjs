@@ -102,6 +102,11 @@ await page.keyboard.press('KeyV');
 s = await ev(() => { const g = window.__game; g.sim(2.5); return { mode: g.feel.mode, off: Math.atan2(Math.sin(g.cam.yaw - g.rig.yaw - Math.PI), Math.cos(g.cam.yaw - g.rig.yaw - Math.PI)), pitch: g.cam.pitch, fov: g.camera.fov, legend: document.getElementById('keys').textContent, data: document.getElementById('stage').dataset.mode }; });
 check('V switches to the adventure camera, behind the fish', s.mode === 'look' && s.data === 'look' && Math.abs(s.pitch - 0.34) < 0.05 && Math.abs(s.fov - 40) < 0.5 && /click the water/.test(s.legend), JSON.stringify({ ...s, legend: undefined }));
 await snap('c-look');
+// a keyboard alone turns the view (upkeep 4 Dec: Turn the view left / right, , and . as shipped), in the adventure camera and on the plate
+{ const turn = async (code) => { await page.keyboard.down(code); const r = await ev(() => { const g = window.__game, y0 = g.cam.yaw; g.sim(0.5); return Math.atan2(Math.sin(g.cam.yaw - y0), Math.cos(g.cam.yaw - y0)); }); await page.keyboard.up(code); await ev(() => window.__game.sim(0.1)); return +r.toFixed(3); };
+  const look = { right: await turn('Period'), left: await turn('Comma') };
+  await ev(() => window.__game.setMode('point')); const plate = { right: await turn('Period'), left: await turn('Comma') }; await ev(() => { window.__game.setMode('look'); window.__game.sim(2.5); });
+  check('a keyboard alone turns the view: . right and , left, in the adventure camera and on the plate', look.right < -0.3 && look.left > 0.3 && plate.right < -0.3 && plate.left > 0.3, JSON.stringify({ look, plate })); }
 // W swims away from the camera, D to its right
 await page.keyboard.down('KeyW');
 s = await ev(() => { const T = window.T; const a = T.away(); const m = T.moved(1.2); return { dot: a.x * m.x + a.z * m.z, d: m.d }; });
@@ -333,7 +338,7 @@ check('Options pauses, the D-pad walks the menu, Cross resumes, Create hides and
 // ---- the key-binding menu: change keys and buttons, save the set under a name, get it back
 await page.keyboard.press('KeyP'); await page.waitForTimeout(150); await page.click('#btn-binds');
 s = await ev(() => ({ shown: getComputedStyle(document.querySelector('#pause .binds')).display, main: getComputedStyle(document.querySelector('#pause .in')).display, slots: document.querySelectorAll('#bind-grid button').length, w: document.querySelector('#bind-grid button[data-a="up"][data-k="0"]').textContent, pad: document.querySelector('#bind-grid button[data-a="sprint"][data-p]').textContent }));
-check('the pause menu opens a key-binding menu listing every action with its keys and its controller button', s.shown === 'flex' && s.main === 'none' && s.slots === 21 * 2 + 17 && s.w === 'W' && s.pad === 'R2', JSON.stringify(s));
+check('the pause menu opens a key-binding menu listing every action with its keys and its controller button', s.shown === 'flex' && s.main === 'none' && s.slots === 23 * 2 + 19 && s.w === 'W' && s.pad === 'R2', JSON.stringify(s));
 await snap('c-binds');
 await page.click('#bind-grid button[data-a="dive"][data-k="0"]'); await page.keyboard.press('KeyZ');
 await page.click('#bind-grid button[data-a="rise"][data-k="0"]'); await page.keyboard.press('KeyX'); // X was the shed key

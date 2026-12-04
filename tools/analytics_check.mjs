@@ -287,5 +287,102 @@ for (const [name, use] of [['null', () => Promise.resolve(null)], ['undefined (n
     check('the query "frame time by band, water light on against off" answers', by['1:off'] && by['1:on'] && by['2:on'] && by['2:off'] && by['1:on'].med > by['1:off'].med, JSON.stringify(by)); }
   check('the histogram\'s bins are fixed and few', FT_EDGES.length === 65 && FT_EDGES[40] === 40 && FT_EDGES[52] === 100 && FT_EDGES[58] === 250 && FT_EDGES.at(-1) === 1000 && ftAt(new Uint32Array(65), 0, 0.5, 0) === null, `${FT_EDGES.length} edges`);
 }
+// ======================================================================== 8. how a dive ends, as it lands (the upkeep of 4 Dec: 11 of 12 real dives read 'open')
+// A store whose writes are slow (each set answers `lag` ms of the fake clock later, or never: a closing page never hears back). The document is
+// kept as sent, so what lands is what was sent last.
+function slowDb(clock, lag) {
+  const F = fakeDb(clock), pend = [];
+  const tick = () => { for (let i = pend.length - 1; i >= 0; i--) if (pend[i].at <= clock.t) { pend[i].ok(); pend.splice(i, 1); } };
+  const inner = F.db.doc; F.db.doc = (p) => { const r = inner(p), set = r.set; r.set = (d) => { set(d); return lag === Infinity ? new Promise(() => {}) : new Promise((ok) => pend.push({ at: clock.t + lag, ok })); }; return r; };
+  F.tick = tick; return F;
+}
+const play = async (ana, clock, secs, F) => { for (let i = 0; i < secs * 60; i++) { ana.frame(1 / 60, true, false); clock.advance(1000 / 60); if (i % 30 === 0) { F?.tick?.(); await flush(); } } };
+const diveOf = (F, seed) => [...F.docs.entries()].filter(([p, x]) => p.startsWith('dives/') && x.seed === seed).map(([, x]) => x)[0];
+{ // closing a tab: 'hidden' then 'pagehide' at once, while the hidden write has had no answer (the page never hears back)
+  const clock = fakeClock(), F = slowDb(clock, Infinity), G = fakeGame();
+  const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(G.ctx); await flush(10);
+  ana.dive(11); ana.band(0); await play(ana, clock, 40, F); ana.hide(false); ana.hide(true); await flush(20);
+  const d = diveOf(F, 11), T = F.docs.get('meta/totals');
+  check('a tab closed (hidden, then pagehide, the store never answering): the dive lands as closed, ended pagehide, and in the totals', d?.how === 'closed' && d.ended === 'pagehide' && d.bands[0].out === 'closed' && T?.closed === 1 && T.dives === 1, JSON.stringify({ how: d?.how, ended: d?.ended, out: d?.bands[0].out, totals: T && { dives: T.dives, closed: T.closed } }));
+}
+{ // a tab only hidden (another tab, a phone locked) and then played on: closed while hidden, open again, then its real end; counted once
+  const clock = fakeClock(), F = slowDb(clock, 3000), G = fakeGame();
+  const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(G.ctx); await flush(10);
+  ana.dive(12); ana.band(0); await play(ana, clock, 30, F); ana.hide(false); await flush(10);
+  const hid = { ...diveOf(F, 12) }; ana.show(); await play(ana, clock, 30, F); const back = { ...diveOf(F, 12) };
+  ana.died('biter'); await flush(10); clock.advance(4000); F.tick(); await flush(20);
+  const d = diveOf(F, 12), T = F.docs.get('meta/totals');
+  check('hidden: written at once as closed (ended hidden); shown again: open; then died: one dive, died, nothing closed in the totals', hid.how === 'closed' && hid.ended === 'hidden' && back.how === 'open' && d.how === 'died' && d.ended === 'death' && T.dives === 1 && T.died === 1 && T.closed === 0 && Math.abs(T.play - 60) <= 1, JSON.stringify({ hid: [hid.how, hid.ended], back: back.how, end: [d.how, d.ended], totals: { dives: T.dives, died: T.died, closed: T.closed, play: T.play } }));
+}
+{ // each way a dive ends, with a write of it still on its way (a slow store): died, won, a new dive begun over it, back to the front page
+  const clock = fakeClock(), F = slowDb(clock, 30000), G = fakeGame();
+  const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(G.ctx); await flush(10);
+  const ends = [];
+  for (const [seed, how] of [[21, 'died'], [22, 'won'], [23, 'new'], [24, 'title']]) {
+    ana.dive(seed); ana.band(0); await play(ana, clock, 27, F); // (a periodic write went at 25 s and has had no answer)
+    const busy = ana.debug.writers.dive.busy > 0;
+    if (how === 'died') ana.died('sting'); else if (how === 'won') ana.won('open'); else if (how === 'title') ana.end('title');
+    if (how === 'new') ana.dive(99); await flush(10); const d = diveOf(F, seed); ends.push([seed, busy, d?.how, d?.ended]);
+  }
+  ana.dive(98); await flush(10);
+  const want = { 21: ['died', 'death'], 22: ['won', 'win'], 23: ['quit', 'new'], 24: ['quit', 'title'] };
+  check('died, won, a new dive, the front page: each lands at once as it ended, though a write of the dive was still on its way', ends.every(([s, busy, h, e]) => busy && want[s][0] === h && want[s][1] === e), JSON.stringify(ends));
+  clock.advance(31000); F.tick(); await flush(20); const T = F.docs.get('meta/totals');
+  check('the totals: four dives, one died, one won, two quit', T.dives === 4 && T.died === 1 && T.won === 1 && T.quit === 2 && T.closed === 0, JSON.stringify({ dives: T.dives, died: T.died, won: T.won, quit: T.quit, closed: T.closed }));
+}
+{ // the totals follow a long open dive as it is written (they stood still from 30 Nov 22:25 when no end landed), and are never closer than the batch
+  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame();
+  const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(G.ctx); await flush(10);
+  ana.dive(31); ana.band(0); await play(ana, clock, 120, F); const T1 = { ...F.docs.get('meta/totals') }; await play(ana, clock, 120, F); const T2 = { ...F.docs.get('meta/totals') };
+  const L = F.log.filter((w) => w.path === 'meta/totals'), close = L.slice(1).filter((w, i) => (w.t - L[i].t) / 1000 < A.every - 1e-6);
+  check('totals advance while a dive is open: play grows, one dive, no end yet; writes at least the batch interval apart', T1.dives === 1 && T1.play >= 90 && T2.play >= 210 && T2.dives === 1 && T2.died === 0 && !close.length, JSON.stringify({ at2min: T1.play, at4min: T2.play, writes: L.length }));
+}
+{ // a dive that ends before the store answers (New dive in a visit's first seconds) is written once it does, and counted
+  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame(); let answer; const late = new Promise((r) => { answer = r; });
+  const ana = createAnalytics({ use: () => late, now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(G.ctx);
+  ana.dive(41); ana.band(0); await play(ana, clock, 8); ana.dive(42); ana.band(0); await play(ana, clock, 8); answer(F.db); await flush(30);
+  const d = diveOf(F, 41), T = F.docs.get('meta/totals');
+  check('a dive ended before the store answered: written as it ended (quit, new) and counted', d?.how === 'quit' && d.ended === 'new' && T?.quit === 1 && T.dives === 2, JSON.stringify({ how: d?.how, ended: d?.ended, totals: T && { dives: T.dives, quit: T.quit } }));
+}
+{ // lay: the first dive of a page begins before attach() (main.js starts the dive, then attaches): the layout is read at the first look
+  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame();
+  const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ });
+  ana.dive(51); ana.attach({ ...G.ctx, layout: () => ({ o: 'land', app: 0, safe: 1 }) }); ana.band(0); await flush(10); await play(ana, clock, 6); ana.died(); await flush(20);
+  const d = diveOf(F, 51);
+  const ana2 = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana2.dive(52); ana2.attach({ ...G.ctx, layout: () => null }); ana2.band(0); await flush(10); await play(ana2, clock, 6); ana2.died(); await flush(20);
+  check('lay: a touch dive begun before attach() has its layout; a desktop dive has null', d?.lay?.o === 'land' && d.lay.safe === 1 && diveOf(F, 52)?.lay === null, JSON.stringify([d?.lay, diveOf(F, 52)?.lay]));
+}
+{ // the looks: contact shadows with the frame-time switches; the hint look, marked words, card timer and contact shadows in the dive's settings
+  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame(); const look = { wl: 0, ct: 0 }; const st = { contact: 'off', hint: 'book', marks: 'on', timer: 'hidden' };
+  const ctx = { ...G.ctx, looks: () => ({ ...look }), state: () => ({ ...G.ctx.state(), ...st }) };
+  const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(ctx); await flush(10);
+  ana.dive(61); ana.band(0); const feed = (n) => { for (let i = 0; i < n; i++) { ana.frame(1 / 60, true, false); ana.ft(16.7); clock.advance(16.7); } };
+  feed(400); look.ct = 1; st.contact = 'on'; st.hint = 'glass'; st.marks = 'off'; st.timer = 'hairline'; feed(400); ana.died(); await flush(20);
+  const d = diveOf(F, 61), ft = d?.bands[0].ft || [];
+  check('contact shadows kept apart in frame time (ct 0 and 1); the dive\'s settings list contact, hint, marks and timer as used', ft.length === 2 && ft[0].looks.ct === 0 && ft[1].looks.ct === 1 && d.set.contact.join() === 'off,on' && d.set.hint.join() === 'book,glass' && d.set.marks.join() === 'on,off' && d.set.timer.join() === 'hidden,hairline', JSON.stringify({ ft: ft.map((f) => [f.looks.ct, f.n]), set: d?.set && { c: d.set.contact, h: d.set.hint, m: d.set.marks, t: d.set.timer } }));
+}
+{ // one bribe is one fight: the keeper's 'bribed', the band's keeper read as bribed a look later, then his taking the discs
+  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame();
+  const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(G.ctx); await flush(10);
+  ana.dive(71); ana.band(0); await play(ana, clock, 6); G.g.guard = { kind: 'mason', beaten: false, bribed: false };
+  ana.keeper('mason', 'bribed'); G.g.guard.bribed = true; await play(ana, clock, 2); ana.keeper('mason', 'taken'); await play(ana, clock, 16); ana.keeper('mason', 'aside'); await play(ana, clock, 2);
+  ana.bench('dev-mason'); G.g.guard = { kind: 'mason', beaten: false, bribed: false }; /* (main.js reads the spare Mason first) */ ana.keeper('mason', 'windup'); await play(ana, clock, 1); G.g.guard.beaten = true; ana.keeper('mason', 'down'); ana.died(); await flush(20);
+  const d = diveOf(F, 71);
+  check('one bribe = one fight (bribed); after it, the Workbench\'s spare Mason is a fight of its own', d?.fights.length === 2 && d.fights[0].out === 'bribed' && d.fights[1].out === 'beaten', JSON.stringify(d?.fights.map((f) => [f.k, f.t, f.out])));
+  G.g.guard = null;
+}
+{ // the nursery's outcome, a dive brought back, and a retired line in the game's memory
+  const clock = fakeClock(), F = fakeDb(clock), G = fakeGame(); let tut = 0;
+  const ctx = { ...G.ctx, state: () => ({ ...G.ctx.state(), tut }), known: () => ({ lines: ['loop', 'keeper-poor', 'keeper-stone'], features: [], places: [] }) };
+  const ana = createAnalytics({ use: () => Promise.resolve(F.db), now: clock.now, store: memStore(), timers: clock.timers_ }); ana.attach(ctx); await flush(10);
+  ana.dive(81); ana.band(0); await play(ana, clock, 5); tut = 2; await play(ana, clock, 5); ana.nursery('skipped', 2); tut = null; await play(ana, clock, 2); ana.died(); await flush(10);
+  ana.dive(82); ana.band(0); tut = 0; await play(ana, clock, 6); tut = 5; await play(ana, clock, 1); ana.nursery('finished', 6); tut = null; await play(ana, clock, 1); ana.died(); await flush(10);
+  ana.dive(83); ana.back('2026-11-30T20-59-35Z-xyk'); ana.band(0); ana.band(2); await play(ana, clock, 6); ana.died(); await flush(10);
+  ana.dive(84); ana.band(0); await play(ana, clock, 6); ana.died(); await flush(20);
+  const a = diveOf(F, 81), b = diveOf(F, 82), c = diveOf(F, 83), e = diveOf(F, 84), S = F.docs.get('meta/seen');
+  check('the nursery: skipped at its 3rd lesson; finished; none in a dive with no nursery', a?.nursery?.out === 'skipped' && a.nursery.step === 2 && b?.nursery?.out === 'finished' && e?.nursery === null, JSON.stringify([a?.nursery, b?.nursery, e?.nursery]));
+  check('a dive brought back: back 1 and the dive it came from; others back 0', c?.back === 1 && c.from === '2026-11-30T20-59-35Z-xyk' && e?.back === 0, JSON.stringify([c?.back, c?.from, e?.back]));
+  check('a retired line in the game\'s memory (keeper-poor, keeper-stone) is not put into meta/seen', S?.line?.loop && !S.line['keeper-poor'] && !S.line['keeper-stone'], Object.keys(S?.line || {}).join(','));
+}
 console.log(failures ? `${failures} FAILED` : 'all pass');
 process.exit(failures ? 1 : 0);
