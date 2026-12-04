@@ -307,7 +307,9 @@ export class OarfishRig {
         // trail is tighter than it looks)
         const c = Math.max(len[i], 0.2 * DS) / radius, ha = Math.hypot(a.x, a.z), ht = Math.hypot(t.x, t.z), hb = Math.hypot(b.x, b.z);
         if (ha < 1e-4 || ht < 1e-4 || hb < 1e-4) continue;
-        const turn = Math.max(Math.acos(clamp((a.x * t.x + a.z * t.z) / ha / ht, -1, 1)), Math.acos(clamp((t.x * b.x + t.z * b.z) / ht / hb, -1, 1))), w = clamp((turn - c) / c, 0, 1);
+        const ca = Math.min((a.x * t.x + a.z * t.z) / ha / ht, (t.x * b.x + t.z * b.z) / ht / hb);
+        if (ca > 1 - (c * c) / 2) continue; // (no tighter than the radius: the usual case, without an arccosine)
+        const w = clamp((Math.acos(clamp(ca, -1, 1)) - c) / c, 0, 1);
         if (w <= 0) continue;
         const nx = t.x / ht + k * w * (a.x / ha + b.x / hb - (2 * t.x) / ht), nz = t.z / ht + k * w * (a.z / ha + b.z / hb - (2 * t.z) / ht), nl = Math.hypot(nx, nz);
         if (nl > 1e-6) { t.x = (nx / nl) * ht; t.z = (nz / nl) * ht; }
