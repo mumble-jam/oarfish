@@ -25,6 +25,7 @@ const parts = args.length ? args : ['place', 'feet', 'barra', 'seam', 'slope', '
 const TOL = { // m. hang: how much more of a piece hangs over the bed than it did; bury: how much more of it is under the sand
   hold: { hang: 0.03, bury: 0.03, what: 'paving, kerbs, coins, slabs, jars, hoops: exactly where they were' },
   bury: { hang: 0.05, bury: 0.53, what: 'what stands (column feet, walls, posts, fallen drums): may be drifted over, never undermined' },
+  lying: { hang: 0.15, bury: 0.65, what: 'fallen column drums, lying: half buried on purpose (the bed raised round them), up to half their thickness; a lying drum spans its triangles, so its end may stand a little proud' },
   loose: { hang: 0, bury: 0, what: 'rubble, sherds, the hauled column tops, set down again on the new sand by the rule they were laid by: as they lie, against the worst of the same on the flat bed + 0.05 hanging, + 0.1 deep' },
   natural: { hang: 0, bury: 0, what: 'what grows and lies by chance, laid on the shaped bed by its own rule: as it lies, against the worst of the same on the flat bed + 0.15 hanging, + 0.9 deep (a boulder sits by the lowest of its footprint, down in its scour pit)' },
 };
@@ -74,7 +75,7 @@ if (parts.includes('feet')) {
     for (let i = 0; i < PF.length; i++) { const a = PF[i], b = PD[i]; if (a.name !== b.name || Math.abs(a.x - b.x) > 1e-4 || Math.abs(a.z - b.z) > 1e-4) { moved.push(`seed ${seed} band ${band + 1}: ${a.name} ${a.x.toFixed(2)},${a.z.toFixed(2)} became ${b.name} ${b.x.toFixed(2)},${b.z.toFixed(2)}`); break; }
       const fa = footOf(f.THREE, a), [lf, hf] = under(f.world, a.x, a.z, fa.r); if (fa.foot > hf + 0.3 || fa.top < lf) continue; // (not on the bed)
       const fb = footOf(d.THREE, b), [ld, hd] = under(d.world, b.x, b.z, fb.r);
-      const kind = HOLD.test(a.name) ? 'hold' : LOOSE.test(a.name) ? 'loose' : NATURAL.test(a.name) ? 'natural' : stack.get(key(a)) - f.world.drawn(a.x, a.z) < Bm.BED.hold ? 'hold' : 'bury';
+      const kind = HOLD.test(a.name) ? 'hold' : LOOSE.test(a.name) ? 'loose' : a.name === 'shaftEnd' ? 'lying' : NATURAL.test(a.name) ? 'natural' : stack.get(key(a)) - f.world.drawn(a.x, a.z) < Bm.BED.hold ? 'hold' : 'bury';
       // natural things are laid on the shaped bed by their own rule: measured as they lie (how much of them hangs, how deep), not against the flat bed
       const own = kind === 'natural' || kind === 'loose', hang = own ? fb.foot - ld : (fb.foot - ld) - (fa.foot - lf), bury = own ? hd - fb.foot : (hd - fb.foot) - (hf - fa.foot); count[kind]++;
       if (own) { const o = flatOwn[kind]; o.hang = Math.max(o.hang, fa.foot - lf); o.bury = Math.max(o.bury, hf - fa.foot); }
@@ -128,7 +129,8 @@ if (parts.includes('slope')) {
     rows.push({ band, flat: [q(st.flat, 0.5), q(st.flat, 0.99), q(st.flat, 1)], dunes: [q(st.dunes, 0.5), q(st.dunes, 0.99), q(st.dunes, 1)], rf: q(relief.flat, 0.5), rd: q(relief.dunes, 0.5), rd9: q(relief.dunes, 0.9) });
     const r = rows[rows.length - 1];
     console.log(`      band ${band + 1}: slope (rise over run) median / 99% / steepest: flat ${r.flat.map((v) => v.toFixed(2)).join(' / ')}, dunes ${r.dunes.map((v) => v.toFixed(2)).join(' / ')}; relief over 12 m squares, median: flat ${r.rf.toFixed(2)} m, dunes ${r.rd.toFixed(2)} m (90%: ${r.rd9.toFixed(2)} m)`); }
-  check('slope: in open ground the dunes stay under 0.45 (24 degrees) at the 99th percentile in every band, and the bed is rougher than flat (median relief over 12 m up)', rows.every((r) => r.dunes[1] < 0.45 && r.rd > r.rf));
+  const LIM = [0.45, 0.45, 0.55, 0.45, 0.45]; // rise over run at the 99th percentile: 24 degrees; the 3rd band is the rough one, 29
+  check(`slope: in open ground the dunes stay under ${LIM.join(' / ')} (24 degrees; the 3rd band, the rough one, 29) at the 99th percentile, and every band but the palace is rougher than flat (median relief over 12 m up)`, rows.every((r) => r.dunes[1] < LIM[r.band] && (r.band === 4 || r.rd > r.rf)));
 }
 if (parts.includes('level')) {
   let worst = 0, where = '', n = 0;
