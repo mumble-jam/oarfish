@@ -210,8 +210,8 @@ for (const [name, opts] of SIZES) {
     await frame(page); await page.screenshot({ path: path.join(shotDir, `${name}-hoop.png`) });
     await page.evaluate(() => { const g = window.__game, O = window.O; for (let i = 0; i < 3; i++) { O.hoop(i, true); if (i === 0) O.look(); } O.wrap(g.world.schools[0]); const n = g.world.nursery, a = g.world.schools[0], b = g.world.schools[5]; O.put((a.x + b.x) / 2 - Math.sin(n.dir) * 3, a.y + 2, (a.z + b.z) / 2 - Math.cos(n.dir) * 3, n.dir); O.step(0.5); });
     for (const look of ['book', 'glass']) { await page.evaluate((l) => window.__game.hintLook.set(l), look); await frame(page); await page.screenshot({ path: path.join(shotDir, `${name}-grow-${look}.png`) }); }
-    await page.evaluate(() => { window.__game.hintLook.set('book'); window.__game.tell('Dash goes 50% farther.\nShed the segment it rides on, and bait bursts when a hunter reaches it.', 9, { kind: 'shell', kick: 'A shell', title: 'Spire', tone: '#f4e3c1' }); window.__game.sim(0.2); });
-    await frame(page); await page.screenshot({ path: path.join(shotDir, `${name}-shell-toast.png`) });
+    for (const look of ['book', 'glass']) { await page.evaluate((l) => { window.__game.hintLook.set(l); window.__game.tell('Dash goes 50% farther.\nShed the segment it rides on, and bait bursts when a hunter reaches it.', 9, { kind: 'shell', kick: 'A shell', title: 'Spire', tone: '#f4e3c1' }); window.__game.sim(0.2); }, look);
+      await frame(page); await page.screenshot({ path: path.join(shotDir, `${name}-shell-toast-${look}.png`) }); }
   }
   await page.context().close();
 }
