@@ -8,7 +8,7 @@ import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder, stoneOf } from './npc.js';
 import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap, START_LIFT } from './world.js';
 import { RIDE } from './ride.js';
-import { LANDMARKS, roomPull } from './landmarks.js';
+import { LANDMARKS, roomPull, towerPull } from './landmarks.js';
 import { createFoes, gradeOf, BITERS } from './foes.js';
 import { createMusic } from './music.js';
 import { createPad, BTN } from './pad.js';
@@ -684,6 +684,10 @@ export async function start(saved = {}) {
     barra?.dispose(); barra = index === 0 ? createBarracuda(scene, world, barraHooks, { seed: run.seed }) : null; // the first band's barracuda and its slab
     field?.dispose(); field = createShellField(scene, world, kit, { seed: run.seed, floor: index, count: world.hall ? 2 : 3, types: run.pool || SHELL_TYPES });
     kelp?.dispose(); kelp = world.quiet ? createKelpwood(scene, world, kelpHooks) : null;
+    // the coiled ancestor's hidden shell (the 2nd band, under the dome: landmarks.js `top`, the named spot 'colossus-top'): an ordinary shell of the dive's
+    // kinds, chosen as the kelp forest's prize is, found once (taken, it is gone for the dive). Laid after the band's own three, drawing nothing from their run
+    if (world.landmark?.top) { const t = world.landmark.top, have = new Set([...run.shells.map((s) => s.type), ...field.items.map((it) => it.type)]);
+      field.drop(t.x, t.z, (run.pool || SHELL_TYPES).find((k) => !have.has(k)) || SHELL_TYPES[(index * 3 + 2) % SHELL_TYPES.length], 0, { y: t.y, ph: 1.3, spot: t.name }); }
     { const mk = world.quiet?.sandflat?.tables?.[SANDFLAT.market.table]; // the discs of this band, lying in its ruins: not on the crabs' table, which shows the price
       discs.enter(world, index, run.seed, mk ? (x, z) => Math.hypot(x - mk.x, z - mk.z) < mk.size + 0.6 : undefined); }
     Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0, got: 0, ending: 0, ended: -99 });
@@ -692,9 +696,9 @@ export async function start(saved = {}) {
     guard?.dispose(); guard = null; basin?.dispose(); basin = null;
     if (world.hall) sum = createSum(scene, world, { seed: run.seed }, sumGame); // the palace: its wall is the Sum
     else if (index === 0) guard = bandMason(index); // every rift has its keeper: the first band's is the Mason (mason.js), on the band's keeper's ground
-    else { if (world.keeperGround?.basin) { const bp = layBasin(world, run.seed); basin = bp ? createBasin(scene, world, bp, basinHooks, { band: index }) : null; } // the 3rd band's: the Keeper in his basin of columns (basin.js)
+    else { if (world.keeperGround?.basin) { const bp = layBasin(world, run.seed); basin = bp ? createBasin(scene, world, bp, basinHooks, { band: index }) : null; } // the 3rd band's: the Keeper in his basin (basin.js; no columns since 4 Dec)
       guard = createGuard(scene, world, { seed: run.seed, floor: index, seal: devSee.seal, cover: basin }, guardGame); } // the others' are guards.js's: the Shearer, the Keeper (the 3rd band), the Warden
-    arena = { height: world.height, ceiling: world.ceiling, pushOut(p, r) { world.pushOut(p, r); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); mason?.pushOut(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { guard?.bend?.(items, r); } }; // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
+    arena = { height: world.height, ceiling: world.ceiling, ceilingAt: world.ceilingAt, pushOut(p, r) { world.pushOut(p, r); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); mason?.pushOut(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { guard?.bend?.(items, r); } }; // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
     Object.assign(end, { kind: null, swap: 0, quake: 0, vista: 0, burst: -9 }); cam.shake = 0;
     goalEl.style.display = ''; fade(false);
     applyLook(world.floor);
@@ -2653,7 +2657,7 @@ export async function start(saved = {}) {
     camPos.set(focus.x + sy * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + cy * cp * d);
     // inside the domed temple, the camera stays inside with the fish (landmarks.js roomPull): it comes in along its line to the fish, quickly, and
     // goes back out slowly, so nothing pops (the owner, 4 Dec: the temple was 'blocking camera most time you're in it')
-    const room = world.landmark?.kind === 'temple' ? roomPull(world.landmark, focus, camPos, world.wrap) : 1;
+    const room = world.landmark?.kind === 'temple' ? roomPull(world.landmark, focus, camPos, world.wrap) : world.landmark?.dome ? towerPull(world.landmark, focus, camPos, world.wrap) : 1; // (the coiled ancestor's tower, under his dome: landmarks.js towerPull)
     cam.room = dt ? damp(cam.room ?? 1, room, room < (cam.room ?? 1) ? 5 : 1.4, dt) : room;
     if (cam.room < 0.999) camPos.lerpVectors(focus, camPos, cam.room);
     camPos.y = Math.max(camPos.y, world.height(camPos.x, camPos.z) + 1.2); // a low camera skims the seabed

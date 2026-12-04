@@ -55,7 +55,14 @@ export const LANDMARKS = {
   // built lower than the artifact's (columns 9 -> 5.5 m, drum 2.2 -> 1.0 m) and its break lower on the dome (0.82 -> 0.3 rad up), because the fish swims
   // no higher than 14 m (world.ceiling 15.5, rig.js keeps 1.5 under it): as built, the break stood 21 m up and no fish could have used it (now grown:
   // `temple`, below)
-  ancestor: { K: { ...COLOSSUS, footing: 2 }, relief: 1.6, sink: 0.35, start: 20, behind: true, spread: 6 }, // start: its ground keeps this far from the start; behind: it stands no nearer the rift than the start does (the 2nd band's currents run from the start's side down to the rift, and its rides and zones want that water: currents.js)
+  ancestor: { K: { ...COLOSSUS, footing: 2 }, relief: 1.6, sink: 0.35, start: 20, behind: true, spread: 6,
+    // The dome (the owner, 4 Dec: 'The ceiling stops the fish from reaching the coiled colossus with its columns, which George wants to see up close.
+    // Raise the ceiling only around it, as a local dome up to its top. The general ceiling stays. Maybe hide something at the top, such as a shell.'):
+    // over him the fish's ceiling (world.ceilingAt) rises to `over` m above the top of the model (the tips of the crest's rays), flat out to `flat` m
+    // from the tower's middle (the coil reaches 10.5 m above 12 m up, the model 11.9 m at its widest: room for a long fish to swim round it), and
+    // eases back down to the band's ceiling over `ease` m. Every creature keeps its own ceiling (world.ceiling): only the fish goes up there.
+    // top: the shell hidden on top of his head (a named spot, 'colossus-top'), `lift` m over the top of his head.
+    dome: { over: 1.5, flat: 17, ease: 20 }, top: { name: 'colossus-top', lift: 0.6 } }, // start: its ground keeps this far from the start; behind: it stands no nearer the rift than the start does (the 2nd band's currents run from the start's side down to the rift, and its rides and zones want that water: currents.js)
   colonnade: { K: SPIRAL, relief: 9, sink: 0.25 },
   // The temple grown (the owner, 4 Dec: 'make the temple on the 1st lvl like twice as big: currently it's blocking camera most time you're in it'):
   // twice as tall and 1.8 times as wide (ring of columns 22.7 m, the clear water inside them 21 m across from the middle, under the band 11 m, the
@@ -234,9 +241,10 @@ export function* buildLandmarkSteps(at, { tones, drawnY, shafts = 0 }) {
     one(yield* conform(M.geo.clone(), K.plinth[0].r + 0.15), 'coiledancestor');
     solids.push({ x: at.x, z: at.z, r: K.plinth[0].r, top: at.y + K.plinth.reduce((s, p) => s + p.h, 0) }); // the plinth
     solids.push({ x: at.x, z: at.z, r: K.tower.foot * 0.95, top: at.y + K.tower.height - K.tower.ruin * 0.5 }); // the tower (fluted: its flutes' hollows are 0.93 of its face)
-    // the coil: a ball every 0.9 m or so along it, two where it stands taller than it is thick, up to where no fish can swim (world.ceiling)
-    const B = M.geo.userData.body; let last = null;
-    for (const b of B) { if (b.gone || b.head) continue; const [x, z] = W(b.x, b.z), y = at.y + b.y; if (y - b.h > 15.5) continue;
+    // the coil: a ball every 0.9 m or so along it, two where it stands taller than it is thick, all the way up and the head too (since the dome of
+    // 4 Dec the fish can swim up to them; before it, only up to the band's ceiling, 15.5 m, and not the head)
+    const B = M.geo.userData.body; let last = null, headTop = -Infinity;
+    for (const b of B) { if (b.gone) continue; const [x, z] = W(b.x, b.z), y = at.y + b.y; if (b.head) headTop = Math.max(headTop, y + b.h);
       if (last && Math.hypot(x - last[0], y - last[1], z - last[2]) < Math.max(0.9, b.w * 1.1)) continue; last = [x, y, z];
       const lean = Math.max(0, b.h - b.w), [ux, uz] = [b.ux * cy + b.uz * sy, -b.ux * sy + b.uz * cy];
       if (lean < 0.2) solids.push({ x, y, z, r: Math.max(b.w, b.h) });
@@ -244,6 +252,10 @@ export function* buildLandmarkSteps(at, { tones, drawnY, shafts = 0 }) {
     for (const f of M.geo.userData.fallen) { const [dx, dz] = [f.dx * cy + f.dz * sy, -f.dx * sy + f.dz * cy]; for (const t of [-0.3, 0, 0.3]) { const [x, z] = W(f.x, f.z), px = x + dx * f.len * t, pz = z + dz * f.len * t; solids.push({ x: px, y: drawnY(px, pz) + f.w * 0.85, z: pz, r: Math.max(f.w, f.h) * 0.85 }); } }
     const g = M.gap, [gx, gz] = W(g.x, g.z); info.gap = { x: gx, y: at.y + g.y, z: gz, nx: g.nx * cy + g.nz * sy, nz: -g.nx * sy + g.nz * cy, tx: g.tx * cy + g.tz * sy, tz: -g.tx * sy + g.tz * cy };
     const hd = M.geo.userData.head, [hx, hz] = W(hd[0], hd[2]); info.head = { x: hx, y: at.y + hd[1], z: hz };
+    // the dome over him (world.ceilingAt) and the spot on top of his head
+    if (!M.geo.boundingBox) M.geo.computeBoundingBox(); const D = LANDMARKS.ancestor.dome, TP = LANDMARKS.ancestor.top;
+    info.dome = { x: at.x, z: at.z, top: +(at.y + M.geo.boundingBox.max.y).toFixed(3), peak: +(at.y + M.geo.boundingBox.max.y + D.over).toFixed(3), flat: D.flat, ease: D.ease };
+    info.top = { name: TP.name, x: hx, y: +((Number.isFinite(headTop) ? headTop : info.head.y + 1) + TP.lift).toFixed(3), z: hz };
   } else if (kind === 'colonnade') {
     const P = M.plan, R0 = 0.52, H0 = 7.5, BR = 0.5;
     const kitOf = colonnadeKit();
@@ -293,6 +305,17 @@ export function* buildLandmarkSteps(at, { tones, drawnY, shafts = 0 }) {
 // temple's clear water (inside the columns under the band, inside the band and the drum up to the dome's foot, inside the dome's shell over it, or out
 // through the bay) is kept, and the rest given up. Answers how much of the way to keep, 1 the whole of it, eased by how far inside the fish is
 // (`ROOM.in` metres inside the ring all of it, `ROOM.out` past it none), so nothing pops as the fish goes in or out. main.js eases it again over time.
+// The coiled ancestor's tower, under his dome (the job "dome", 4 Dec): where the line from the fish out to the camera passes through his tower and coil
+// (an upright cylinder of `core` m round his middle, up to the top of the model), the camera comes in along that line to `margin` m short of it, never
+// under `least` of the way (main.js, as the temple's room is used). Only within his dome, so the rest of the band is as it was.
+export const TOWER = { core: 5.6, margin: 1.2, least: 0.3 };
+export function towerPull(info, focus, cam, wrap) {
+  const D = info?.dome; if (!D) return 1;
+  const fx = wrap(focus.x - D.x), fz = wrap(focus.z - D.z); if (Math.hypot(fx, fz) > D.flat + D.ease) return 1;
+  const dx = wrap(cam.x - focus.x), dz = wrap(cam.z - focus.z), dy = cam.y - focus.y, a = dx * dx + dz * dz; if (a < 1e-6) return 1;
+  const b = 2 * (fx * dx + fz * dz), c = fx * fx + fz * fz - TOWER.core * TOWER.core, disc = b * b - 4 * a * c; if (disc <= 0 || c < 0) return 1; // (the fish inside the core: nothing to pull to)
+  const t = (-b - Math.sqrt(disc)) / (2 * a); if (t <= 0 || t >= 1 || focus.y + dy * t > D.top) return 1;
+  return Math.max(TOWER.least, t - TOWER.margin / Math.sqrt(a + dy * dy)); }
 export const ROOM = { margin: 1.4, least: 0.3, in: -2, out: 4, steps: 24 };
 export function roomPull(info, focus, cam, wrap) {
   if (!info || info.kind !== 'temple' || !info.ring) return 1;

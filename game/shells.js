@@ -161,13 +161,15 @@ export function createShellField(scene, world, kit, { seed = 1, floor = 0, count
   const T = world.size, wrapD = world.wrap, start = world.spawn; // how far across the world is, the shortest way round it, and where the dive begins in it: all the world's own
   const items = [], spriteMats = [];
   const pool = [...types]; // the kinds that may lie about in this dive
-  function drop(x, z, type, lift = 1.2) {
+  // at: { y, ph, spot } to lay it at a height of its own (not over the bed) and with its own bob, drawing nothing from the field's run (the coiled
+  // ancestor's 'colossus-top', main.js), named by `spot`
+  function drop(x, z, type, lift = 1.2, at = null) {
     const group = new THREE.Group(), mesh = kit.mesh(type, 1.15);
     const mat = new THREE.SpriteMaterial({ map: kit.glow, color: SHELLS[type].colour, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true, opacity: 0.7 });
     const halo = new THREE.Sprite(mat); halo.scale.setScalar(3.2); halo.position.y = 0.5;
     spriteMats.push(mat);
     group.add(mesh, halo); scene.add(group);
-    const it = { type, group, mesh, x, z, y: world.height(x, z) + lift, ph: rand() * 6.28, taken: false };
+    const it = { type, group, mesh, x, z, y: at?.y ?? world.height(x, z) + lift, ph: at?.ph ?? rand() * 6.28, taken: false, ...(at?.spot ? { spot: at.spot } : {}) };
     items.push(it);
     return it;
   }
