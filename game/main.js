@@ -2901,7 +2901,7 @@ export async function start(saved = {}) {
     ctx.fear = clamp(0.45 * rig.length, 0.6, 1.75); // a short body cannot hide its tail behind its own head
     foes.update(dt, ctx); curFoes(dt); spineFx.step(dt);
     if (run.state === 'play' && !said.has('ram') && foes.biters.some((b) => b.alive && b.grade?.lay && b.pos.distanceTo(rig.snout) < b.grade.sense + 8)) teachBiters(); // the first young Tail-biter met
-    if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'A Humboldt pack. The pale one strikes next. Sprint away: they do not follow far.', 11); // the first pack that closes
+    if (run.state === 'play' && !said.has('pack') && foes.packs?.some((p) => p.phase !== 'roam')) say('pack', 'A Humboldt pack. The pale one strikes next. Sprint away: they do not follow far.', 11, 'warn', { while: () => run.state === 'play' && !!foes.packs?.some((p) => p.phase !== 'roam') }); // the first pack that closes
     bloom?.update(dt, camera);
     fryStep(dt);
     reef?.update(dt);

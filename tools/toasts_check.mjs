@@ -189,7 +189,7 @@ for (const [name, size, touch] of SIZES) for (const look of ['book', 'glass']) {
     const said = ['Grow longer first. Each shell needs 3 segments to ride on.', 'Dash into the jar to break it: tap Shift.', 'A bite knocks discs loose. Swim back through them before they fade.'];
     g.tell(said[0], 0, { kind: 'note' }); g.sim(2); g.tell(said[1], 0, { kind: 'teach', title: 'The jar' }); g.sim(2); g.tell(said[2], 0, { kind: 'warn' }); g.sim(2);
     g.tell(said[2], 0, { kind: 'warn' }); g.sim(2); // a warning said again is listed once
-    g.setPaused(true); window.__leaf.show('dive'); window.__leaf.refresh(true);
+    g.setPaused(true); window.__leaf.show('dive', true); window.__leaf.refresh(true);
     const items = [...document.querySelectorAll('#lf-said li')].map((li) => li.textContent);
     const list = document.getElementById('lf-said'), cap = document.querySelector('.lf-said-cap'); list.scrollIntoView?.({ block: 'nearest' });
     const r = list.getBoundingClientRect(), marked = list.querySelectorAll('.kw').length;

@@ -65,7 +65,7 @@ if (which === 'after') {
   }
   await page.evaluate(() => window.__game.cardTimer.set('hidden'));
   // "Said this dive": the six said in a dive, then paused
-  const say = async (p) => p.evaluate((cards) => { const g = window.__game; for (const [, t, o] of cards) { g.tell(t, 9, o); g.sim(2); } g.setPaused(true); window.__leaf.show('dive'); window.__leaf.refresh(true); }, CARDS);
+  const say = async (p) => p.evaluate((cards) => { const g = window.__game; for (const [, t, o] of cards) { g.tell(t, 9, o); g.sim(2); } g.setPaused(true); window.__leaf.show('dive', true); window.__leaf.refresh(true); }, CARDS);
   await say(page); await frame(page); await page.screenshot({ path: path.join(dir, 'said-1440x900.png') });
   await page.context().close();
   page = await open({ width: 844, height: 390 }, true);
