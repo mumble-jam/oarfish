@@ -21,6 +21,8 @@ import { SAND_PETS, bringSand } from './sandpets.js';
 import { createBloom, BLOOM, diveMix, MIX } from './bloom.js';
 import { createSandflat, SANDFLAT } from './sandflat.js';
 import { createKelpwood, KELPWOOD } from './kelpwood.js';
+import { REACH, setReach } from './reach.js'; // (small4) the render distance, a test
+import { createGrowDots } from './growdots.js'; // (small4) white dots to the gauge
 import { createShapeView } from './shapes.js';
 import { SEAL } from './seal.js';
 import { createReef, REEF } from './reef.js';
@@ -54,6 +56,7 @@ import { buildName } from './build.js';
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
 import { BED, readBed, bedButton } from './bed.js';
+import { slabLook } from './slablook.js';
 import { createTouch, TOUCH } from './touch.js';
 const WLIGHT_FISH = WLIGHT.near.fish;
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
@@ -97,7 +100,7 @@ const MUSIC_KEYS = ['dream', 'energy', 'menace', 'react', 'swing', 'band'];
 const SHIPPED_MUSIC = { all: { dream: 60, energy: 50, menace: 50, react: 70, swing: 60, band: 50 }, zones: {} };
 // Every dive is built from one number, its seed, drawn afresh each time. Players never see it; the checks start a dive
 // from a known one (`startRun(4242)`) so that they stand in the same world every run.
-const SHIPPED_FEEL = { assist: 60, mode: 'look', look: 50, rumble: 70, shake: FEEL.shake.shipped, shed: SHED_COST }; // help with wrapping a swarm; which controls a new player gets (George: the adventure camera, by default; a camera chosen is kept in localStorage['oarfish.feel'].mode); look speed
+const SHIPPED_FEEL = { assist: 60, mode: 'look', look: 50, rumble: 70, shake: FEEL.shake.shipped, shed: SHED_COST, straight: false }; // help with wrapping a swarm; which controls a new player gets (George: the adventure camera, by default; a camera chosen is kept in localStorage['oarfish.feel'].mode); look speed
 // The two views. 'point' is the plate: high, far and flat, and the mouse says where to swim. 'look' is the
 // adventure camera: nearer and wider, free to drop below the fish, and the mouse (or the right stick) turns it.
 const VIEW = { point: { fov: 30, k: 1, low: 0.16 }, look: { fov: 40, k: 0.66, low: -0.3 } };
@@ -368,7 +371,7 @@ export async function start(saved = {}) {
   const end = { kind: null, swap: 0, quake: 0, vista: 0, turn: 0, burst: -9 };
   const cine = () => run.state === 'opening' || run.state === 'rise' || run.state === 'surface' || run.state === 'closing';
   const cam = { yaw: 0.62, pitch: PLATE_LEVEL, zoom: 1, dist: 15, fit: 1, fov: VIEW.point.fov, k: 1, pull: 1, ease: null };
-  const feel = { assist: SHIPPED_FEEL.assist / 100, mode: 'point', look: SHIPPED_FEEL.look / 100, rumble: SHIPPED_FEEL.rumble / 100, shake: SHIPPED_FEEL.shake / 100, shed: SHIPPED_FEEL.shed };
+  const feel = { assist: SHIPPED_FEEL.assist / 100, mode: 'point', look: SHIPPED_FEEL.look / 100, rumble: SHIPPED_FEEL.rumble / 100, shake: SHIPPED_FEEL.shake / 100, shed: SHIPPED_FEEL.shed, straight: SHIPPED_FEEL.straight };
   const focus = new THREE.Vector3();
   const game = {
     safe: () => run.safe > 0 || run.hush > 0 || run.state !== 'play', // (hush: kept from harm without showing it, for a testing tool. It is not `safe`, which shows: the calm sign, tail.js. The idle show does not use it: George wants a fish hurt while it performs to be hurt)
@@ -424,7 +427,7 @@ export async function start(saved = {}) {
     settled(r) { run.settled = r; moment('cache'); buzz(0.2, 0.4, 200); if (r.best) { nest.squid = r.kept; store.set('oarfish.nest', nest); tell(`${r.time} seconds${r.bluffs ? '' : ', not one bluff'}.`, 6, { kind: 'note', kick: 'A new best', title: 'The squid settled' }); } } };
   // the reef head (reef.js): its station mends what this dive has lost, its trumpetfish ride and take, its coral is the nest's record of mural goals won
   let reef = null; const reefHooks = { rig, playing: () => run.state === 'play', safe: () => game.safe(), lost: () => Math.max(0, run.longest - run.segs), say: (id, text) => say(id, text, 8), moment: (k, v) => moment(k, v), gulp: (i, n, v) => music.gulp(i, n, v), get nest() { return nest; }, keep: () => store.set('oarfish.nest', nest),
-    mend() { run.cleaned++; run.segs = Math.min(MAX_SEGS, run.segs + 1); buildFish(run.segs); remember(); growPulse(1, false); music.gulp(6, 7, 0.8); pulse('grow'); moment('grow', 0.7); } };
+    mend() { run.cleaned++; if (run.segs < MAX_SEGS) growDots.fed({ seg: 1 }); run.segs = Math.min(MAX_SEGS, run.segs + 1); buildFish(run.segs); remember(); growPulse(1, false); music.gulp(6, 7, 0.8); pulse('grow'); moment('grow', 0.7); } };
 
   // ---- the first band's barracuda (barracuda.js): it hangs in open water, grows interested by the shine of the coat, and snatches at it; the dazzle coat it
   // cannot see, shown on a carved slab in the ruins (seen once, remembered in the nest: `nest.dazzle`, and the octopus lays it from then on, garden.js)
@@ -727,8 +730,12 @@ export async function start(saved = {}) {
   }
   // the length gauge (lengthtrack.js): the plate's scale bar, as shell slots
   const track = createTrack($('scale'), { every: SLOT_EVERY, max: MAX_SEGS, colour: (t) => SHELLS[t]?.colour || '#ddd', name: (t) => SHELLS[t]?.name || t });
+  // (small4) white dots fly from where the fish ate to the gauge (growdots.js): from the snout on screen, while the help and the gauge are up
+  const dotV = new THREE.Vector3(), dotAt = [0, 0];
+  const growDots = createGrowDots(stage, { shown: () => run.state === 'play' && !paused && !window.__front?.holds && !stage.classList.contains('cine'),
+    from: () => { dotV.copy(rig.snout).project(camera); if (dotV.z > 1) return null; const r = canvas.getBoundingClientRect(); dotAt[0] = r.left + (dotV.x * 0.5 + 0.5) * r.width; dotAt[1] = r.top + (-dotV.y * 0.5 + 0.5) * r.height; return dotAt; } });
   function startRun(seed = (Math.random() * 1e6) | 0) {
-    session.dives++; track.reset(); ana.dive(seed);
+    session.dives++; track.reset(); growDots.clear(); ana.dive(seed);
     masonClear(); // (the Workbench's Mason goes with the dive)
     if (end.kind) { cam.zoom = 1; cam.pitch = feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL; cam.ease = null; } // an ending leaves the camera somewhere odd
     Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, spared: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 });
@@ -881,6 +888,7 @@ export async function start(saved = {}) {
   function growPulse(k, slow = false) { pulse3.at = -0.12; pulse3.k = k; pulse3.pace = slow ? 0.85 : 1.55; }
   // size: how big the catch was that this came from, 0 to 1, if it came from one
   function addFood(n, size = 0) {
+    if (run.segs < MAX_SEGS && n > 0) growDots.fed({ food: n }); // (small4) white dots to the gauge
     debtEat(run.debt, n, (s) => growCost(s, mods.food), MAX_SEGS); // finite food: the never-hurt fish of the debt eats it too (fry.js)
     run.food += n; run.caught += n;
     const before = run.segs;
@@ -907,6 +915,7 @@ export async function start(saved = {}) {
   // phrase: one young fish snapped (snapping): it sounds the next note of the fry's phrase (FRY.phrase), whose place is the debt's own count toward
   // the next segment, and the segment comes back on its last note. The crest's pink glow (fryCrest) shows the same count, for a player without sound
   function repay(n, phrase = false) {
+    if (run.segs < MAX_SEGS && n > 0) growDots.fed({ food: n }); // (small4) white dots to the gauge
     run.caught += n; const before = run.segs, owed = debtOwed() > 0;
     run.segs = debtRepay(run.debt, run.segs, n, (s) => growCost(s, mods.food), MAX_SEGS);
     const grew = run.segs > before;
@@ -1485,6 +1494,7 @@ export async function start(saved = {}) {
     if (cardT > 0) { cardT -= dt; if (cardT <= 0) $('card').classList.remove('on'); }
     nowPlaying(dt);
     // the plate's scale bar is the health bar, drawn as shell slots (lengthtrack.js); over an open rift its dark end is what the rift will take
+    growDots.step(dt); // (small4) the dots in flight, if any
     track.update(dt, { segs: run.segs, food: run.segs >= MAX_SEGS ? 0 : run.food / growCost(run.segs, mods.food), toll: tollHere(), low: run.segs <= MIN_SEGS + 2, shells: run.shells, metres: bodyMetres() });
     $('btn-shed').disabled = run.segs - shedN() < MIN_SEGS;
     if (tc.on) { const tired = run.dashCool > 0 || (run.hunted > 0 && run.stamina < STAMINA.dash); if (tired !== dashTired) { dashTired = tired; $('btn-dash').classList.toggle('cool', tired); } } // the Dash button reads tired while a dash would not go (touch.js)
@@ -2487,6 +2497,19 @@ export async function start(saved = {}) {
     const setShed = () => { feel.shed = clamp(Math.round(+sd.value), 1, SHED_MOST); fp.shed = feel.shed; store.set('oarfish.feel', fp); };
     sd.addEventListener('input', setShed);
     feel.shed = clamp(Math.round(+sd.value), 1, SHED_MOST);
+    { // "Keep the oarfish straight, not following the camera angle" (small4, the owner's call of 4 Dec): off as shipped, kept as the other settings are.
+      // A row made here, after the Camera row (index.html untouched); its words set as text. Only the view's tilt stops aiming the fish (readInput).
+      const row = document.createElement('label'); row.className = 'sw mouse'; row.id = 'f-straight-row';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = 'Keep the oarfish straight';
+      const ld = document.createElement('i'); ld.className = 'ld';
+      const box = document.createElement('input'); box.type = 'checkbox'; box.id = 'f-straight';
+      const st = document.createElement('span'); st.className = 'st';
+      const fn = document.createElement('span'); fn.className = 'fn'; fn.textContent = 'Not following the camera angle: tilting the view no longer takes it up or down. Rise and Dive still do.';
+      row.append(nm, ld, box, st, fn);
+      const camRow = document.querySelector('#pause .rw.mouse'); if (camRow) camRow.after(row); else $('f-look')?.closest('.dial')?.before(row);
+      feel.straight = typeof fp.straight === 'boolean' ? fp.straight : SHIPPED_FEEL.straight; box.checked = feel.straight;
+      box.addEventListener('change', (e) => { feel.straight = !!e.target.checked; fp.straight = feel.straight; store.set('oarfish.feel', fp); });
+    }
   }
 
   // what the player is asking for this frame
@@ -2581,7 +2604,8 @@ export async function start(saved = {}) {
       input.amount = amount;
       // the adventure camera also aims the fish up and down: forward goes where the view points, back goes the other way.
       // A little either side of level changes nothing, so the fish holds its depth until the view is tilted on purpose.
-      if (feel.mode === 'look' || both) { // and so does the plate's view while both mouse buttons are held
+      // Settings "Keep the oarfish straight" (feel.straight, off as shipped): the view's tilt no longer aims it; it turns as ever and holds its depth, Rise and Dive alone take it up and down
+      if ((feel.mode === 'look' || both) && !feel.straight) { // and so does the plate's view while both mouse buttons are held
         const tilt = (feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL) - cam.pitch, past = Math.abs(tilt) - (feel.mode === 'look' ? 0.1 : 0.15); // a held mouse wanders more than a locked one: the plate forgives a little more
         if (past > 0) input.vertical = clamp(input.vertical + Math.sign(tilt) * Math.min(1, past / 0.5) * (iy / Math.hypot(ix, iy)) * amount, -1, 1);
       }
@@ -2675,7 +2699,7 @@ export async function start(saved = {}) {
     camera.lookAt(focus);
     const F = world.floor;
     scene.fog.near = d * F.fog[0];
-    scene.fog.far = d + F.fog[1] + end.vista * 80; // the closed circle is seen whole, from far above
+    scene.fog.far = d + F.fog[1] * REACH.k + end.vista * 80; // the closed circle is seen whole, from far above (REACH.k: the render distance test, reach.js; 1 as shipped)
     // sinking into the rift's cloud, it closes round: sight comes in to a few metres and takes the cloud's colour.
     // A new band is arrived at the same way, out of it.
     const R = world.rift, into = R && R.in(rig.pos.x, rig.pos.z) > R.ledge - 1.5 ? clamp((R.ledgeY - 0.9 - rig.pos.y) / 3, 0, 1) : 0;
@@ -2685,6 +2709,8 @@ export async function start(saved = {}) {
       scene.fog.color.set(F.water); if (R) scene.fog.color.lerp(R.murk, cam.murk);
       scene.background.copy(scene.fog.color); cam.murky = cam.murk > 0.002;
     }
+    { const far = Math.max(REACH.camFar * REACH.k, scene.fog.far + REACH.margin, crater.on ? REACH.camFar : 0); // the far plane goes with the render distance (the crater's dome, 200 m off, kept while it is on)
+      if (Math.abs(camera.far - far) > 1) { camera.far = far; camera.updateProjectionMatrix(); } }
     crater.update(camera, world, cam.murk || 0, end.vista || 0, scene.fog.color); // (after the fog and the camera: it fades with the rift's cloud)
     sun.position.copy(focus).add(crater.sunOffset(SUN_OFFSET, sunOff));
     sun.target.position.copy(focus);
@@ -2870,7 +2896,7 @@ export async function start(saved = {}) {
         else if (run.time - run.noRoom > 6) { run.noRoom = run.time; tell('Grow longer first. Each shell needs 3 segments to ride on.', 5, { kind: 'warn', title: 'No room yet' }); }
       }
       for (const p of foes.pieces) if (p.fx === 'pearl' && !p.dead && p.age > 1.5 && p.life > 0.2 && p.pos.distanceTo(rig.snout) < 1.1) { // the Pearl's bait, taken back
-        p.life = 0.1; run.segs = Math.min(MAX_SEGS, run.segs + 2); buildFish(run.segs); moment('grow'); pulse('grow');
+        p.life = 0.1; if (run.segs < MAX_SEGS) growDots.fed({ seg: 2 }); run.segs = Math.min(MAX_SEGS, run.segs + 2); buildFish(run.segs); moment('grow'); pulse('grow');
       }
       snapping(dt);
       for (const sc of world.schools) {
@@ -3006,7 +3032,7 @@ export async function start(saved = {}) {
       else if (c.what === 'broke') moment('flit');
       else if (c.what === 'done') {
         run.cleaned++;
-        if (run.segs < MAX_SEGS) { run.segs++; buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); remember(); growPulse(1, false); }
+        if (run.segs < MAX_SEGS) { growDots.fed({ seg: 1 }); run.segs++; buildFish(run.segs); run.longest = Math.max(run.longest, run.segs); remember(); growPulse(1, false); }
         else run.charge = Math.min(1, run.charge + 0.34); // full grown: it goes to the crest
         music.gulp(6, 7, 0.8); pulse('grow'); moment('grow', 0.7);
         foes.startle(rig.snout, CLEAN.ring[1] + 4, CLEAN.start); // the body flares as it grows, and the hunters that had closed in start back from it: that is the moment to go
@@ -3097,18 +3123,37 @@ export async function start(saved = {}) {
   const wlBench = waterLightButton(document, wlight, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(wlBench.button); // water light (waterlight.js): its switch with the others, its dials under it
   $('dev-seal').parentElement.append(contactButton(document, () => world, store, () => stir(), (t) => showDev(t)).button); // contact shadows (contact.js), beside it
   $('dev-seal').parentElement.append(bedButton(document, store, (t) => showDev(t)).button); // the bed's shape (bed.js): bold, gentle or flat, from the next band laid
+  { // the discs laid on the Mason's stone (slablook.js; the owner, 1 Dec: they looked like coins to pick up): mosaic, ghost, engraved, or as before. Live, kept in the browser
+    const sb = document.createElement('button'); sb.type = 'button'; sb.id = 'dev-slab'; const sbText = () => `Slab discs: ${slabLook.name()}`; sb.textContent = sbText(); $('dev-seal').parentElement.append(sb);
+    sb.addEventListener('click', () => { slabLook.next(); sb.textContent = sbText(); stir();
+      showDev({ mosaic: 'The discs on the Mason’s stone are inlaid flush in the stone, stone-toned with a thin rim of their metal.', ghost: 'The discs on the Mason’s stone are pale ghosts hovering over it, slowly fading in and out.', engraved: 'The discs on the Mason’s stone are outlines cut into it, their kind told by small cut dots.', before: 'The discs on the Mason’s stone are real coins, as before.' }[slabLook.look]); }); }
   const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
   wlBench.dials();
+  // (small4) a dial on the Workbench, made as the water light's are (a `.dial` beside its row's buttons, the leaf's own look): its words set as text
+  const benchDial = (id, name, { min, max, step, value, lo, hi, show }, onInput) => {
+    const d = document.createElement('div'); d.className = 'dial'; d.id = `${id}-dial`; d.style.flex = '1 1 100%';
+    const lab = document.createElement('label'); lab.htmlFor = id; lab.textContent = name;
+    const r = document.createElement('input'); r.type = 'range'; r.id = id; r.min = String(min); r.max = String(max); r.step = String(step); r.value = String(value);
+    const l = document.createElement('span'); l.className = 'lo'; l.textContent = lo;
+    const h = document.createElement('span'); h.className = 'hi'; const say = () => { h.textContent = `${hi}${show(+r.value)}`; }; say();
+    r.addEventListener('input', () => { onInput(+r.value); say(); stir(); });
+    d.append(lab, r, l, h); return d; };
+  // The render distance, a test (reach.js; the owner, 4 Dec): 0.5 to 3 times each band's own distance, 1 as shipped; live; kept. On the Workbench, beside
+  // the frame time it changes (Measure and show, Frame time): Settings has no room for it on one page (see the job's report)
+  // "Current streaks" (waterlooks.js `waterLook.streaks`; the owner, 4 Dec: 'streaks at about 50% opacity, with a handle'): beside the Water look switch,
+  // in the 2nd band's currents row; 0 to 100%, 50 as shipped, live, kept. It sets the streaks only (the other three looks keep their own strength)
+  $('dev-water')?.after(benchDial('dev-streaks', 'Current streaks', { min: 0, max: 100, step: 5, value: Math.round(waterLook.streaks * 100), lo: 'none', hi: '', show: (v) => `${Math.round(v)}%` }, (v) => waterLook.setStreaks(v / 100)));
+  $('dev-measure')?.after(benchDial('dev-reach', 'Render distance (a test)', { min: REACH.least, max: REACH.most, step: REACH.step, value: REACH.k, lo: 'near', hi: '', show: (v) => `far · × ${v.toFixed(2)}` }, (v) => setReach(v)));
   // ---- play analytics (analytics.js, ANALYTICS.md): what it reads of the dive, the Workbench's presses, the page going away, and its switch
   { const posOf = (g) => g && (g.worldPos || g.pos);
     ana.attach({
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
-        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? world.bed.plan.style || 'gentle' : 'flat', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), tut: tut.on && world?.nursery ? tut.step : null }),
+        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? world.bed.plan.style || 'gentle' : 'flat', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), straight: feel.straight ? 'on' : 'off', slab: slabLook.look, tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
-      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0 }), // (ct: contact shadows, since 4 Dec)
+      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0, rd: REACH.k }), // (rd: the render distance test, since small4) // (ct: contact shadows, since 4 Dec)
       screen: () => ({ w: canvas.width, h: canvas.height, dpr: window.devicePixelRatio || 1, pr: renderer.getPixelRatio() }),
       layout: () => tc.layout(),
       gpu: () => { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null; },
@@ -3157,7 +3202,7 @@ export async function start(saved = {}) {
   }
   // used by the automated checks: advance the simulation without waiting for real time
   window.__game = {
-    rig, run, cam, scene, camera, renderer, music, feel, touch: tc, held, TOUCH, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, tell: (t, h, o) => tell(t, h, o), get showing() { return showing; }, get saidLog() { return saidLog; }, CARD, cannotRead: () => cannotRead(), dismissCard: () => dismissCard(), get upT() { return upT; }, get hintT() { return hintT; }, cardTimer, hintLook, marks, LESSONS, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
+    rig, run, cam, scene, camera, renderer, music, feel, growDots, REACH, setReach, touch: tc, held, TOUCH, shed, discs, DISCS, MATERIALS, THREE, addFood, startRun, enterFloor, tell: (t, h, o) => tell(t, h, o), get showing() { return showing; }, get saidLog() { return saidLog; }, CARD, cannotRead: () => cannotRead(), dismissCard: () => dismissCard(), get upT() { return upT; }, get hintT() { return hintT; }, cardTimer, hintLook, marks, LESSONS, buildFish, snap: () => placeCamera(0), presetCode, applyCode,
     get binds() { return binds; }, bindStore, hap, buzz, teach, tut, setTeach, get lib() { return lib; }, openLibrary: (id) => openLibrary(id), pad, look, ui, setPaused, setMode, setFull, fullscreen, mouseTurn, mouseGuard: mouse, MOUSE, activity, castNear, castPlaces, keeperAt, readInput, session, QUIET, BITERS, KEEPER_FIGHT, SHEARER_FIGHT, bringSquid, bring, pets, BLOOM, get bloom() { return bloom; }, get kelp() { return kelp; }, KELPWOOD, get pet() { return pets.squid?.list[0] || null; }, light, adrift, sun, noteBody, openNote, sender, FEEDBACK, die, LENGTH, CHAIN, OARS, HAUL, CLEAN, nest, feat, oars, stroke, beatNow, fishPulse, stature, growCost, riftToll, tollOf, carvings, bite: game.bite, FEEL, feelLog, jolt, STAMINA, giveShell, SHELLS,
     crater, CRATER, interact, interactOffer, INTERACT, track, TRACK, setDev, get mods() { return mods; }, get field() { return field; }, get guard() { return guard; }, get basin() { return basin; }, BASIN, get bribe() { return bribe; }, BRIBE, bribeStep, hitView, sctx, devSee, tutTarget,
     dropShells() { run.shells = []; shellsChanged(); buildFish(run.segs); },

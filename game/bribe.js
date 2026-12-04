@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { clamp, glowTexture } from './geo.js';
 import { createBoard, discMesh, paint, dirty, DISCS } from './discs.js';
 import { INTERACT, reachOf } from './interact.js';
+import { createSlabPattern } from './slablook.js';
 
 export const BRIBE = {
   price: 40, // THE price, in discs (the hermit crabs' dearest shell is 40; a beaten keeper pays out 24)
@@ -106,6 +107,7 @@ export function createBribe(scene, world, guard, hooks, opts = {}) {
     solid(new THREE.CylinderGeometry(0.08, 0.13, B.post, 5), '#e6dcc4', B.post / 2 - 0.1, paleMat, Math.sin(a) * r, Math.cos(a) * r, a);
     solid(new THREE.DodecahedronGeometry(0.13, 0), '#fbf6ea', B.post - 0.08, capMat, Math.sin(a) * r, Math.cos(a) * r, a); }
   const board = createBoard(stand, { x: 0, y: topY, z: 0 }, B.top * 0.95, hooks.discMat);
+  const pattern = createSlabPattern(stand, board, { x: 0, y: topY, z: 0 }); // the filled places drawn as the Workbench's `Slab discs` asks (slablook.js: mosaic as shipped); the discs paid onto it stay real coins
   // the discs taken up: from the stone to his mouth, one after another, while he takes them (his `take`)
   const flyers = discMesh(B.price, hooks.discMat); flyers.frustumCulled = false; scene.add(flyers); own({ dispose: () => { scene.remove(flyers); flyers.geometry.dispose(); flyers.dispose(); } }); // (flyers.dispose: its instances' buffers, left on the GPU before qa9)
   const glowMap = own(glowTexture()), holdGlow = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: glowMap, color: '#f3c24c', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }))); holdGlow.scale.setScalar(1.4); scene.add(holdGlow); own({ dispose: () => scene.remove(holdGlow) });
@@ -128,6 +130,7 @@ export function createBribe(scene, world, guard, hooks, opts = {}) {
       const left = G.state === 'take' ? Math.round(landed * (1 - clamp(1 - G.t / Math.max(1e-3, G.T), 0, 1) / 0.8)) : landed; // he takes them up one after another over his `take`
       const shown = Math.max(0, Math.min(landed, left)); board.show(true); if (board.state.have !== shown || board.state.price !== price) board.set(price, shown, state.kinds); }
     board.update(dt, state.t);
+    pattern.sync(state.t, bribed); // (paid: what lies on the stone is the fish's own discs, real until he takes them up)
     // the discs on their way from the stone to his mouth
     let nf = 0;
     if (bribed && G.state === 'take' && !state.taken) { const k = clamp(1 - G.t / Math.max(1e-3, G.T), 0, 1), yaw = guard.yaw; if (guard.mouth) guard.mouth(MOUTH); else MOUTH.set(guard.pos.x + Math.sin(yaw) * 2.4, guard.pos.y + 0.2, guard.pos.z + Math.cos(yaw) * 2.4); // (the Mason's mouth is under his web: mason.js)
@@ -152,7 +155,7 @@ export function createBribe(scene, world, guard, hooks, opts = {}) {
     else note('failed', { price, purse });
     return true;
   }
-  function dispose() { board.dispose(); for (const o of owned) o.dispose?.(); scene.remove(root); }
-  const debug = { board, plan, flyers, get R() { return R; }, top: () => bed + topY * B.scale, at: () => ({ x: plan.x + off.x, z: plan.z + off.z }) };
+  function dispose() { pattern.dispose(); board.dispose(); for (const o of owned) o.dispose?.(); scene.remove(root); }
+  const debug = { board, pattern, stand, plan, flyers, get R() { return R; }, top: () => bed + topY * B.scale, at: () => ({ x: plan.x + off.x, z: plan.z + off.z }) };
   return { update, dispose, state, plan, world, root, debug };
 }

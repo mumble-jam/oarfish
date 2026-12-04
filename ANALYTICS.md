@@ -50,6 +50,8 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `set.hint` | the Workbench's Hint look in use: `book` / `glass` (since 4 Dec) | list |
 | `set.marks` | the Workbench's Marked words in use: `quiet` / `full` / `off` (since the quiet look, 4 Dec; dives before it wrote `on`, which was the look now called `full`) | list |
 | `set.timer` | the Workbench's Card timer in use: `hidden` / `hairline` (since 4 Dec) | list |
+| `set.straight` | the Settings switch "Keep the oarfish straight" in use: `on` / `off` (since small4, 4 Dec; off as shipped) | list |
+| `set.slab` | the Workbench's "Slab discs" look of the discs laid on the Mason's stone (slablook.js) in use: `mosaic` / `ghost` / `engraved` / `before` (since 4 Dec, branch slab, absent before; mosaic as shipped; live, so a dive can hold several) | list |
 | `bands` | one entry for each band entered in this dive, in band order (below) | list, at most 5 |
 | `fights` | each keeper's fight (below) | list, at most 12 |
 | `shells.got` | every shell taken onto the body, in order: `[kind, band, second of play]` (from the bed, a cache, the crabs' stall, a keeper, the Workbench) | list, at most 40 |
@@ -90,7 +92,7 @@ So that what a look costs can be judged on the player's own machine. A frame is 
 
 | field | meaning | unit / values |
 |---|---|---|
-| `looks` | the switches: `ct` contact shadows (1 on, 0 off; since 4 Dec, absent before), `wl` the Workbench's Water light (1 on, 0 off), `wlc`, `wll`, `wlf`, `wls`, `wlr`, `wlp` its six dials (Caustics, Colour loss, Fog gradient, Sky and bed light, Rim light, Lures and lamps: 0 to 1.5; `wls` and `wlr` since 1 Dec, `wlp` since 1 Dec, branch `light3`, absent before), `water` the water look, `rings` the rings' look, `rift` the Workbench's Rift look (glow, darkness), `seal` the closed rift's look (shoal, glass), `light` Lighter picture (1 on) | object; `null` if the game handed in none |
+| `looks` | the switches: `rd` the Workbench's Render distance test (0.5 to 3 times each band's own distance, 1 as shipped; since small4, 4 Dec, absent before: read as 1), `ct` contact shadows (1 on, 0 off; since 4 Dec, absent before), `wl` the Workbench's Water light (1 on, 0 off), `wlc`, `wll`, `wlf`, `wls`, `wlr`, `wlp` its six dials (Caustics, Colour loss, Fog gradient, Sky and bed light, Rim light, Lures and lamps: 0 to 1.5; `wls` and `wlr` since 1 Dec, `wlp` since 1 Dec, branch `light3`, absent before), `water` the water look, `rings` the rings' look, `rift` the Workbench's Rift look (glow, darkness), `seal` the closed rift's look (shoal, glass), `light` Lighter picture (1 on) | object; `null` if the game handed in none |
 | `n` | frames counted | count |
 | `med` | the median frame time | ms |
 | `p95` | the 95th percentile: one frame in twenty is slower than this | ms |

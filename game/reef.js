@@ -29,6 +29,7 @@ import { make, geometry, tonesOf, swarmKit } from './npc.js';
 import { growing } from './kit.js';
 import { CLEAN, cleanReach, bodyIn, bodyMarks } from './world.js';
 import { clamp, lerp, damp, glowTexture } from './geo.js';
+import { reachK } from './reach.js'; // (small4) the render distance test
 
 // ---------------------------------------------------------------- every number, in one place
 export const REEF = {
@@ -208,7 +209,7 @@ export function createReef(scene, world, hooks) {
         if (d < 0.4) { f.do = 'hang'; f.t = 0; } else { f.pos.addScaledVector(D, Math.min(1, ((d > TR.far ? TR.homeFar : TR.home) * dt) / d)); yaw = Math.atan2(D.x, D.z); } }
       f.yaw += clamp(wrapPi(yaw - f.yaw), -3.5 * dt, 3.5 * dt); if (f.do === 'strike' || f.do === 'ride') f.yaw = damp(f.yaw, f.yaw + wrapPi(yaw - f.yaw), 12, dt);
       f.pitch = damp(f.pitch, pitch, 3, dt); f.roll = damp(f.roll, roll, 4, dt); f.curve = damp(f.curve, curve, 6, dt); f.mood = mood; f.phase = phase;
-      const shown = f.do === 'away' ? near < TR.gone : near < 70; f.a.object.visible = shown;
+      const shown = f.do === 'away' ? near < TR.gone * reachK() : near < 70 * reachK(); f.a.object.visible = shown; // (reachK: the render distance test, reach.js: never hidden inside the fog)
       if (shown) f.a.rig.update(dt, { x: f.pos.x + off.x, y: f.pos.y, z: f.pos.z + off.z, yaw: f.yaw, pitch: f.pitch, roll: f.roll, mood, curve: f.curve, phase });
       // the glint down its flank, while it hangs: a soft light that runs from its head to its tail now and then
       f.gt += dt; const G = TR.glint, gq = (f.gt % G.every) / G.run, lit = shown && f.do === 'hang' && gq < 1;
