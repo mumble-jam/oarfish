@@ -243,12 +243,15 @@ export function* buildLandmarkSteps(at, { tones, drawnY, shafts = 0 }) {
     solids.push({ x: at.x, z: at.z, r: K.tower.foot * 0.95, top: at.y + K.tower.height - K.tower.ruin * 0.5 }); // the tower (fluted: its flutes' hollows are 0.93 of its face)
     // the coil: a ball every 0.9 m or so along it, two where it stands taller than it is thick, all the way up and the head too (since the dome of
     // 4 Dec the fish can swim up to them; before it, only up to the band's ceiling, 15.5 m, and not the head)
-    const B = M.geo.userData.body; let last = null, headTop = -Infinity;
-    for (const b of B) { if (b.gone) continue; const [x, z] = W(b.x, b.z), y = at.y + b.y; if (b.head) headTop = Math.max(headTop, y + b.h);
-      if (last && Math.hypot(x - last[0], y - last[1], z - last[2]) < Math.max(0.9, b.w * 1.1)) continue; last = [x, y, z];
-      const lean = Math.max(0, b.h - b.w), [ux, uz] = [b.ux * cy + b.uz * sy, -b.ux * sy + b.uz * cy];
-      if (lean < 0.2) solids.push({ x, y, z, r: Math.max(b.w, b.h) });
-      else for (const sg of [1, -1]) solids.push({ x: x + ux * lean * sg, y: y + b.uy * lean * sg, z: z + uz * lean * sg, r: b.w + 0.05 }); }
+    const B = M.geo.userData.body; let last = null, lastHigh = null, headTop = -Infinity;
+    // (those over the band's ceiling, and the head's, carry `dome: true`: they came with the dome, and tools/dome_fn.mjs leaves them out to prove the
+    // band is otherwise as it was; `last` is kept as it was kept before, from the balls under the ceiling, so those are laid exactly as they were)
+    for (const b of B) { if (b.gone) continue; const [x, z] = W(b.x, b.z), y = at.y + b.y, high = b.head || y - b.h > 15.5; if (b.head) headTop = Math.max(headTop, y + b.h);
+      const prev = high ? lastHigh : last;
+      if (prev && Math.hypot(x - prev[0], y - prev[1], z - prev[2]) < Math.max(0.9, b.w * 1.1)) continue; if (high) lastHigh = [x, y, z]; else last = [x, y, z];
+      const lean = Math.max(0, b.h - b.w), [ux, uz] = [b.ux * cy + b.uz * sy, -b.ux * sy + b.uz * cy], tag = high ? { dome: true } : {};
+      if (lean < 0.2) solids.push({ x, y, z, r: Math.max(b.w, b.h), ...tag });
+      else for (const sg of [1, -1]) solids.push({ x: x + ux * lean * sg, y: y + b.uy * lean * sg, z: z + uz * lean * sg, r: b.w + 0.05, ...tag }); }
     for (const f of M.geo.userData.fallen) { const [dx, dz] = [f.dx * cy + f.dz * sy, -f.dx * sy + f.dz * cy]; for (const t of [-0.3, 0, 0.3]) { const [x, z] = W(f.x, f.z), px = x + dx * f.len * t, pz = z + dz * f.len * t; solids.push({ x: px, y: drawnY(px, pz) + f.w * 0.85, z: pz, r: Math.max(f.w, f.h) * 0.85 }); } }
     const g = M.gap, [gx, gz] = W(g.x, g.z); info.gap = { x: gx, y: at.y + g.y, z: gz, nx: g.nx * cy + g.nz * sy, nz: -g.nx * sy + g.nz * cy, tx: g.tx * cy + g.tz * sy, tz: -g.tx * sy + g.tz * cy };
     const hd = M.geo.userData.head, [hx, hz] = W(hd[0], hd[2]); info.head = { x: hx, y: at.y + hd[1], z: hz };
