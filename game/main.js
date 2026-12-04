@@ -1453,7 +1453,7 @@ export async function start(saved = {}) {
     if (hintT <= 0) {
       const next = hintQueue.shift();
       const el = $('toast');
-      if (next) { showing = next; showHint(next); hintT = hintHold = next.hold; upT = 0; logSaid(next); }
+      if (next) { showing = next; showHint(next); hintT = hintHold = next.hold; upT = 0; cutIn = false; logSaid(next); } // (a card that was waiting to cut in has come up in its turn: nothing waits now)
       else if (showing) { showing = null; el.classList.remove('on'); }
     }
     $('toast').style.setProperty('--left', (showing?.while ? 1 : clamp(hintT / hintHold, 0, 1)).toFixed(3));

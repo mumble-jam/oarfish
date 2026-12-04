@@ -85,7 +85,7 @@ s = await ev(() => { const g = window.__game, w = g.world, out = {}; const sc = 
   w.take(w.schools[1]); g.addFood(12); out.two = can(); out.afterTwo = g.tut.step; out.label2 = window.N.label(); out.segs = g.run.segs; out.big = window.N.toast();
   w.take(w.schools[5]); g.addFood(18); g.sim(0.2, window.N.none); out.afterBig = g.tut.step; out.label3 = window.N.label(); return out; });
 check('the swarms: the growth task first ("0 of 2"), the wrap keys over the small swarm; the bigger swarm cannot be taken until both small ones (12 fish each) are eaten, the count says "1 of 2" between, and then it can',
-  /Q.*E.*go round/.test(s.chip) && /teach\|Grow longer first\|Wrap the 2 small swarms/.test(s.task) && s.kick0 === '0 of 2' && s.n === '12,12,18' && s.start === '10' && s.one === '10' && s.afterOne === 3 && /small swarms/.test(s.label) && s.count === '1 of 2'
+  /Q.*E.*go round/.test(s.chip) && /teach held\|Grow longer first\|Wrap the 2 small swarms/.test(s.task) && s.kick0 === '0 of 2' && s.n === '12,12,18' && s.start === '10' && s.one === '10' && s.afterOne === 3 && /small swarms/.test(s.label) && s.count === '1 of 2'
   && s.two === '11' && s.segs === 14 && s.afterTwo === 4 && /bigger swarm/.test(s.label2) && /Long enough/.test(s.big) && s.afterBig === 5 && /the jar/.test(s.label3), JSON.stringify(s));
 await ev(() => { const g = window.__game, j = g.world.nursery.jar, n = g.world.nursery; g.rig.reset(g.rig.pos.clone().set(j.x - Math.sin(n.dir) * 6, j.y + 1.2, j.z - Math.cos(n.dir) * 6), n.dir); g.snap(); g.sim(0.5, window.N.none); });
 await snap('t-jar');
@@ -125,7 +125,7 @@ check('Skip tutorial ends it at once, unticks the setting, and the next dive has
 // ---- what the game says, and how it looks saying it
 s = await ev(() => { const g = window.__game; g.setTeach(true); g.startRun(4242); g.sim(0.2, window.N.none); const it = g.field.drop(g.rig.pos.x, g.rig.pos.z + 2, 'fan', 0.6); g.rig.reset(g.rig.pos.clone().set(it.x, it.y, it.z - 1.5), 0); g.sim(0.8, { ...window.N.none, dir: { x: 0, y: 0, z: 1 } });
   const el = document.getElementById('toast'), r = el.getBoundingClientRect(), foot = document.querySelector('.foot').getBoundingClientRect(); return { cls: el.className, kick: document.getElementById('toast-kick').textContent, title: document.getElementById('toast-title').textContent, text: document.getElementById('hint').textContent, tone: el.style.getPropertyValue('--tone'), above: r.bottom <= foot.top + 2, centred: Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2, w: Math.round(r.width) }; });
-check('picking up a shell says so in a card over the scale bar: its name as the title, its colour down the side', /on shell/.test(s.cls) && s.kick === 'A shell' && s.title === 'Fan' && /stamina/.test(s.text) && /Shed the segment/.test(s.text) && s.tone === '#f9cdd6' && s.above && s.centred && s.w <= 500, JSON.stringify(s));
+check('picking up a shell says so in a card over the scale bar: its name as the title, its colour down the side', /on shell/.test(s.cls) && s.kick === 'A shell' && s.title === 'Fan' && /stamina/.test(s.text) && /^Shed: /m.test(s.text) && s.tone === '#f9cdd6' && s.above && s.centred && s.w <= 500, JSON.stringify(s));
 await snap('t-toast');
 console.log(failures ? `${failures} check(s) failed` : 'all teaching checks passed');
 await browser.close(); server.close();
