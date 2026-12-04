@@ -240,9 +240,9 @@ export function domedTemple(K = TEMPLE) {
   // what fell from the break: curved chunks of the dome and rubble, under the hole
   const hx = Math.sin(K.hole.az) * Math.cos(K.hole.el) * D.r * 0.8, hz = Math.cos(K.hole.az) * Math.cos(K.hole.el) * D.r * 0.8;
   for (let i = 0; i < 6; i++) {
-    const x = hx * (0.3 + rand() * 0.8) + (rand() - 0.5) * 5 * kk, z = hz * (0.3 + rand() * 0.8) + (rand() - 0.5) * 5 * kk, s = (1 + rand() * 1.4) * ks; // (the things on the floor: spread as far as the temple is grown, but grown only by its root)
+    const x = hx * (0.3 + rand() * 0.8) + (rand() - 0.5) * 5 * kk, z = hz * (0.3 + rand() * 0.8) + (rand() - 0.5) * 5 * kk, s = 1 + rand() * 1.4; // (the chunks of dome: spread as far as the temple is grown, but no bigger: grown, they hung over the seats like sails)
     const g = new THREE.SphereGeometry(s * 2.2, 4, 2, 0, 0.9, 0, 0.6);
-    m.add(g, new THREE.Matrix4().compose(V(x, floorY + (1.2 + rand() * 1.5) * ks, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 3, rand() * 6, rand() * 3)), V(1, 1, 1)), grey(0.82));
+    m.add(g, new THREE.Matrix4().compose(V(x, floorY + 1.2 + rand() * 1.5, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 3, rand() * 6, rand() * 3)), V(1, 1, 1)), grey(0.82));
   }
   for (let i = 0; i < 12; i++) rubble(m, hx * rand() + (rand() - 0.5) * 7 * kk, hz * rand() + (rand() - 0.5) * 7 * kk, (0.3 + rand() * 0.5) * Math.sqrt(kk), rand);
   const geo = grounded(m.geometry(), 20 * kk);
