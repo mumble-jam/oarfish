@@ -141,8 +141,10 @@ async function turnVisit(dev, { front, note, secs = 11, tag }) {
     const d = await ev(() => { const b = document.querySelector('.early-note [data-early="dive"]'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
     if (d) { await t.down(92, d[0], d[1]); await t.up(92); }
   }
-  const at0 = Date.now(); let shot = 0;
-  while (Date.now() - at0 < secs * 1000) {
+  const at0 = Date.now(); let shot = 0, dive = 0, seen = false;
+  // (sampled for `secs` real seconds, and on until the dive's own clock has run 5 s or 70 s have passed: in this software renderer the dive's
+  // clock, which the band's title card runs on, goes about four times slower than the wall's)
+  while (Date.now() - at0 < secs * 1000 || (dive < 5 && Date.now() - at0 < 70000)) {
     const s = await ev(() => {
       const el = document.getElementById('turn-line') || document.getElementById('turn-chip'); const g = window.__game;
       const r = el?.getBoundingClientRect(), on = !!el && (el.classList.contains('on')) && getComputedStyle(el).display !== 'none';
@@ -154,8 +156,10 @@ async function turnVisit(dev, { front, note, secs = 11, tag }) {
       if (r && r.width) for (const [n, c] of cands) { if (!c) continue; const b = c.getBoundingClientRect(); if (b.width && hit(r, b) && +getComputedStyle(c).opacity > 0.05) over.push(n); }
       return { on, op: +op.toFixed(2), top: r ? Math.round(r.top) : null, bot: r ? Math.round(r.bottom) : null, over, run: g?.run?.time?.toFixed?.(1), state: g?.run?.state, paused: !!g?.paused, front: window.__front?.state || '-', card: document.getElementById('card')?.classList.contains('on'), W: innerWidth, H: innerHeight };
     });
+    dive = +s.run || 0;
     log.push(`${((Date.now() - at0) / 1000).toFixed(1)}s ${s.on ? 'ON ' : 'off'} op${s.op} y${s.top}-${s.bot} run ${s.run} ${s.state}${s.paused ? ' paused' : ''} front ${s.front}${s.card ? ' card' : ''}${s.over.length ? ' UNDER ' + s.over.join('+') : ''}`);
-    if ((shot === 0 && Date.now() - at0 > 600) || (shot === 1 && Date.now() - at0 > 3200) || (shot === 2 && Date.now() - at0 > 7600)) { await snap(o, `turn-${tag}-${shot}`); shot++; }
+    if ((shot === 0 && Date.now() - at0 > 600) || (shot === 1 && Date.now() - at0 > 3200)) { await snap(o, `turn-${tag}-${shot}`); shot++; }
+    if (s.on && s.op > 0.9 && !seen) { seen = true; await snap(o, `turn-${tag}-shown`); }
     await sleep(250);
   }
   console.log(`--- ${dev.name} ${o.w}x${o.h} dpr3 ${front ? 'from the front page' : '?title=0'}, ${note ? 'first visit (the note)' : 'returning (no note)'}:\n  ` + log.join('\n  '));
@@ -163,6 +167,7 @@ async function turnVisit(dev, { front, note, secs = 11, tag }) {
 }
 if (only === 'turn') {
   for (const dev of TURN_DEVS) for (const front of [false, true]) for (const note of [true, false]) {
+    if (process.env.TURN_ONE && dev !== TURN_DEVS[0]) continue;
     const tag = `${dev.w}-${front ? 'front' : 't0'}-${note ? 'note' : 'back'}`;
     const { o } = await turnVisit(dev, { front, note, tag, secs: dev === TURN_DEVS[0] ? 11 : 8 }); await o.ctx.close();
   }
