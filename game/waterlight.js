@@ -65,7 +65,11 @@ export const WLIGHT = {
   // so nothing hidden today shows); the fish's is `warm`; fish, hunters: their materials' own share of it (set with `near`, every half second)
   // groups: the library's groups (npc.js) whose components are creatures and take it; skip: components of those groups that are not a creature (the
   // fisherman's hook, the puffer's sand circle); bodyNot: components whose body is the bed (the burrow's sand: its goby and shrimp take it)
-  rim: { edge: 0.4, white: 0.35, albedo: 1, hold: 1, fish: 0.5, hunters: 2, warm: '#ffdcae', groups: ['The oarfish', 'Company', 'Rivals', 'Hunters', 'Keepers of the rifts', 'The Sum', 'Not yet in the dive'], skip: ['hook', 'sandcircle'], bodyNot: ['burrow'] },
+  rim: { edge: 0.4, white: 0.35, albedo: 1, hold: 1, fish: 0.5, hunters: 2,
+    // dark: a hunter near black, on the bands named (band index), has its own light (the kitefin's `deep` glow, npc.js) lifted by `glow` times while
+    // the water light is on, and given back as it was when it is off. The kitefin on the 3rd band read 3.2% worse with the water light on than off
+    // (waterlight_read.py, the upkeep of 4 Dec; its rim is its own near-black colour times the light, so more rim gives it almost nothing)
+    dark: { look: 'biter', bands: { 2: 1.3 } }, warm: '#ffdcae', groups: ['The oarfish', 'Company', 'Rivals', 'Hunters', 'Keepers of the rifts', 'The Sum', 'Not yet in the dive'], skip: ['hook', 'sandcircle'], bodyNot: ['burrow'] },
   caustics: {
     scale: 1.5, // the net's ridges per metre (1.5: a cell about two metres across)
     speed: 0.25, // how fast the warp drifts (radians a second)
@@ -313,9 +317,17 @@ export function createWaterLight(scene, store, game = {}) {
   let markIn = 0, markedWorld = null;
   function markHunters() { // the hunters' materials (the band's Tail-biters, Anglers, Leeches, packs and brought ones too), every half second or so
     const lists = game.hunters?.(); if (!lists) return;
-    for (const list of lists) for (const h of list || []) { const o = h.mesh || h.group || h.actor?.object; o?.traverse?.((x) => { const ms = x.material; if (!ms) return; for (const m of Array.isArray(ms) ? ms : [ms]) { if (m.userData.waterLightNear !== WLIGHT.near.hunters) near([m], WLIGHT.near.hunters); if (m.userData.waterLightRim) share(m, WLIGHT.rim.hunters); } }); }
+    const band = game.world?.()?.index;
+    for (const list of lists) for (const h of list || []) { const o = h.mesh || h.group || h.actor?.object; darken(h, band, state.on);
+      o?.traverse?.((x) => { const ms = x.material; if (!ms) return; for (const m of Array.isArray(ms) ? ms : [ms]) { if (m.userData.waterLightNear !== WLIGHT.near.hunters) near([m], WLIGHT.near.hunters); if (m.userData.waterLightRim) share(m, WLIGHT.rim.hunters); } }); }
     for (const m of game.fish?.() || []) if (m.userData.waterLightRim) share(m, WLIGHT.rim.fish);
   }
+  // the dark grade's own light lifted while the water light is on (WLIGHT.rim.dark), and as npc.js set it otherwise
+  const darkOf = new Set();
+  function darken(h, band, on) { const D = WLIGHT.rim.dark, a = h.actor, g = a?.body?.material?.userData?.glow, deep = a?.spec?.deep;
+    if (!D || !g || !deep || (h.grade?.look ?? a.spec.id) !== D.look) return; const base = deep[band] ?? 1, want = base * (on ? D.bands[band] ?? 1 : 1);
+    if (g.value !== want) g.value = want; if (on) darkOf.add(h); }
+  const undark = () => { const band = game.world?.()?.index; for (const h of darkOf) darken(h, band, false); darkOf.clear(); };
   const share = (m, k) => { m.userData.waterLightRim = k; if (m.__wlSaved) m.__wlSaved.own.value.z = k; }; // (a rim share: the fish's and the hunters')
   const lamps = createLamps(game);
   function frame(camera) {
@@ -341,7 +353,7 @@ export function createWaterLight(scene, store, game = {}) {
     else U.uWlRiftB.value.w = 0;
   }
   function set(k, v) {
-    if (k === 'on') { v = !!v; if (v === state.on) return; state.on = v; state.gen++; }
+    if (k === 'on') { v = !!v; if (v === state.on) return; state.on = v; state.gen++; if (!v) undark(); else markIn = 0; }
     else if (k in state) state[k] = num(v);
     keep();
   }

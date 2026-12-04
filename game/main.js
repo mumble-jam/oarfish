@@ -49,6 +49,7 @@ import { hintLook, cardTimer, installHintLook, cardSign, shellTypeOf, HINTLOOK }
 import { marks, mark, installKeywords } from './keywords.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { createAnalytics } from './analytics.js';
+import { buildName } from './build.js';
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
 import { createTouch, TOUCH } from './touch.js';
@@ -108,13 +109,13 @@ const ACTIONS = [
   ['sprint', 'Dash, hold to sprint'], ['wrap', 'Wrap or coil, side picked for you'], ['wrapL', 'Wrap or coil left'], ['wrapR', 'Wrap or coil right'],
   ['oarL', 'Left oar, on the beat'], ['oarR', 'Right oar, on the beat'],
   ['rise', 'Rise'], ['dive', 'Dive'], ['shed', 'Shed tail as bait'], ['interact', 'Interact: trade or bribe'], ['pause', 'Pause'], ['full', 'Full screen'], ['hide', 'Keys and tools on screen'],
-  ['view', 'Switch camera'], ['behind', 'Bring the view behind you'], ['zoomIn', 'Zoom in'], ['zoomOut', 'Zoom out'],
-];
+  ['view', 'Switch camera'], ['behind', 'Bring the view behind you'], ['lookL', 'Turn the view left'], ['lookR', 'Turn the view right'], ['zoomIn', 'Zoom in'], ['zoomOut', 'Zoom out'],
+]; // (lookL / lookR, upkeep 4 Dec: before them a keyboard alone could not turn the view in either camera)
 const STICK = new Set(['up', 'down', 'left', 'right']);
 const DEFAULT_BINDS = {
   keys: { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], sprint: ['ShiftLeft', 'ShiftRight'], wrap: [], wrapL: ['KeyQ'], wrapR: ['KeyE'], oarL: ['KeyJ', 'Digit1'], oarR: ['KeyK', 'Digit2'],
-    rise: ['Space'], dive: ['KeyC'], shed: ['KeyX'], interact: ['KeyR'], pause: ['KeyP'], full: ['KeyF'], hide: ['KeyH'], view: ['KeyV'], behind: [], zoomIn: [], zoomOut: [] },
-  pad: { sprint: 7, wrap: 6, wrapL: null, wrapR: null, oarL: 4, oarR: 5, rise: 0, dive: 1, shed: 2, interact: 3, pause: 9, full: null, hide: 8, view: null, behind: 11, zoomIn: 12, zoomOut: 13 },
+    rise: ['Space'], dive: ['KeyC'], shed: ['KeyX'], interact: ['KeyR'], pause: ['KeyP'], full: ['KeyF'], hide: ['KeyH'], view: ['KeyV'], behind: [], lookL: ['Comma'], lookR: ['Period'], zoomIn: [], zoomOut: [] },
+  pad: { sprint: 7, wrap: 6, wrapL: null, wrapR: null, oarL: 4, oarR: 5, rise: 0, dive: 1, shed: 2, interact: 3, pause: 9, full: null, hide: 8, view: null, behind: 11, lookL: null, lookR: null, zoomIn: 12, zoomOut: 13 },
 };
 // a clean copy of a set of bindings, with anything missing or malformed taken from the defaults
 function cleanBinds(b) {
@@ -349,7 +350,7 @@ export async function start(saved = {}) {
   }
   const session = { dives: 0, played: 0, frames: 0, clock: 0 }; // what this visit has been like, for a note of feedback
   // play analytics (analytics.js; ANALYTICS.md): the dive counted for the owner's store on the private preview. With no store (null: GitHub Pages, the checks) it does nothing at all
-  const ana = createAnalytics({ build: () => window.__build || document.querySelector('meta[name="oarfish-build"]')?.content, onStatus: (t) => { const el = document.getElementById('dev-record-state'); if (el) el.textContent = t; } });
+  const ana = createAnalytics({ build: () => buildName(), onStatus: (t) => { const el = document.getElementById('dev-record-state'); if (el) el.textContent = t; } });
   let anaCast = null; // (the creatures the band's frame found near, kept for the analytics' look)
   let early = null; // the early-access note (early.js), made once the game is
   const fb = { open: false, own: false }; // the feedback sheet. own: it opened over the end of a dive, with no pause menu under it
@@ -1152,8 +1153,8 @@ export async function start(saved = {}) {
   // view has really been turned by the player's own look input (turnView: LOOK.turn of yaw or LOOK.tilt of tilt from where it was, not a twitch);
   // then ticked off as a lesson is, and learned (`look`) for good. It holds nothing up: the hoops still count while it is up. After LOOK.patience s
   // without a look, as the movement lesson, the sentence (say 'look'), and the chip gives way to the nursery's own; a look later in the nursery still
-  // ticks it. While its chip is up the next hoop's patience waits. No input turns the camera from the keys alone ('behind' only swings it behind the
-  // fish, and is unset on the keys by default), so the keys' lesson is the mouse's. Every word of it is here.
+  // ticks it. While its chip is up the next hoop's patience waits. The keys turn it too since 4 Dec (Turn the view left / right, , and . as shipped),
+  // but the lesson still names the mouse (nothing new is taught; a key turn ticks it off as a mouse turn does). Every word of it is here.
   const LOOK = { turn: 0.6, tilt: 0.3, patience: 20 };
   // on a touch screen the controls are named as they are on the screen (touch.js): the thumbs (swapped for a left-handed player) and the buttons' own words
   const thumb = (looking) => ((looking !== tc.lefty) ? 'Right thumb' : 'Left thumb');
@@ -1188,7 +1189,7 @@ export async function start(saved = {}) {
     if (on && !teach.on) { teach.done = false; teach.learned = {}; } // asked for again: from the beginning
     teach.on = on; saveTeach();
     $('f-teach').checked = on;
-    if (!on && tut.on) { tut.on = false; if (world?.nursery) world.schools[5].shown = false; if (!quiet) tell('Teaching is off. Turn it back on in the pause menu.', 7); }
+    if (!on && tut.on) { ana.nursery('skipped', tut.step); tut.on = false; if (world?.nursery) world.schools[5].shown = false; if (!quiet) tell('Teaching is off. Turn it back on in the pause menu.', 7); }
     $('btn-skip').hidden = !tut.on;
   }
   // the nursery's last line, after the jar: said once the shell that was in it has been taken (its card first), or after 6 s if it is left lying.
@@ -1203,7 +1204,7 @@ export async function start(saved = {}) {
     tut.stall += dt;
     const L = LESSONS[tut.step], head = rig.snout, t = world.time.value;
     const next = () => { tut.step++; tut.stall = 0; tut.told = false; tut.was = 0; music.hit('catch', 0.8); buzz(0, 0.5, 120); pulse('grow');
-      if (tut.step >= LESSONS.length) { tut.on = false; teach.done = true; saveTeach(); $('btn-skip').hidden = true; tut.ending = 6; } }; // (its last line waits for the shell from the jar to be taken, or 6 s: see nurseryEnd)
+      if (tut.step >= LESSONS.length) { tut.on = false; teach.done = true; saveTeach(); $('btn-skip').hidden = true; tut.ending = 6; ana.nursery('finished', tut.step); } }; // (its last line waits for the shell from the jar to be taken, or 6 s: see nurseryEnd)
     if (L === 'hoop') {
       const h = N.hoops[tut.step], dx = wrapD(head.x - h.x), dz = wrapD(head.z - h.z), along = dx * h.ux + dz * h.uz, off = Math.hypot(dx - along * h.ux, dz - along * h.uz, head.y - h.y);
       h.mesh.material.emissiveIntensity = 0.3 + 0.25 * Math.sin(t * 3.2);
@@ -1856,7 +1857,7 @@ export async function start(saved = {}) {
   const noteByHand = (text, why) => { const o = $('note-out'); o.hidden = false; o.value = text; o.focus({ preventScroll: true }); o.select(); $('note-msg').textContent = `${why} The whole note is in the box below, selected: copy it from there.`; };
   // Send (feedback.js): what is sent is what the sheet shows: the note, the facts as the box shows them when it is ticked, the build and the address
   const sender = createSender({ $, ready: noteReady, facts: () => ($('note-facts').checked ? $('note-facts-text').textContent : ''),
-    build: () => window.__build || document.querySelector('meta[name="oarfish-build"]')?.content || (() => { const d = new Date(document.lastModified); return Number.isNaN(+d) ? 'not named' : `not named; the page is of ${d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`; })(), page: () => `${location.origin}${location.pathname}` });
+    build: () => buildName() || (() => { const d = new Date(document.lastModified); return Number.isNaN(+d) ? 'not named' : `not named; the page is of ${d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`; })(), page: () => `${location.origin}${location.pathname}` });
   $('btn-note').addEventListener('click', () => openNote(true));
   $('btn-note-end').addEventListener('click', () => openNote(true));
   $('note-back').addEventListener('click', () => openNote(false));
@@ -2039,6 +2040,8 @@ export async function start(saved = {}) {
     if (!paused && !ended()) { // zoom, from a controller button or a key
       const z = (pd('zoomOut') || kd('zoomOut') ? 1 : 0) - (pd('zoomIn') || kd('zoomIn') ? 1 : 0);
       if (z) cam.zoom = clamp(cam.zoom * Math.exp(z * 1.2 * dt), 0.4, 2.6);
+      const ky = (kd('lookR') ? 1 : 0) - (kd('lookL') ? 1 : 0); // turning the view from keys (, and . as shipped): the right stick's full turn, by the Look speed dial
+      if (ky) turnView(ky * dt, 0, 1.7);
     }
     if (!paused && !ended() && feel.mode === 'look' && look.free && look.over) {
       const edge = Math.sign(look.mx) * clamp((Math.abs(look.mx) - 0.78) / 0.2, 0, 1);
@@ -3005,7 +3008,8 @@ export async function start(saved = {}) {
   setMode(fp.mode || SHIPPED_FEEL.mode, true);
   setFull(ui.full === true, true);
   renderLegend();
-  if (Number.isFinite(saved.floor) && saved.floor > 0 && saved.floor < FLOORS.length) { run.segs = clamp(saved.segs | 0, MIN_SEGS, MAX_SEGS); run.debt = createDebt(run.segs); buildFish(run.segs); enterFloor(saved.floor, false); }
+  if (Number.isFinite(saved.floor) && saved.floor > 0 && saved.floor < FLOORS.length) { run.segs = clamp(saved.segs | 0, MIN_SEGS, MAX_SEGS); run.longest = Math.max(run.longest, run.segs); run.debt = createDebt(run.segs); buildFish(run.segs); enterFloor(saved.floor, false); }
+  if (Number.isFinite(saved.seed)) ana.back(saved.ana); // (analytics: a dive the viewer brought back on a new version of the page, not a jump: its band entered at second 0)
   for (const k of ['yaw', 'pitch', 'zoom']) if (Number.isFinite(saved[`cam_${k}`])) cam[k] = saved[`cam_${k}`];
   placeCamera(0);
   world.update(0, focus, rig.pos, camera);
@@ -3045,7 +3049,7 @@ export async function start(saved = {}) {
   });
 
   // keep the dive going when the page is republished under an open viewer
-  window.claude?.hot?.snapshot?.(() => ({ seed: run.seed, floor: run.floor, segs: run.segs, cam_yaw: cam.yaw, cam_pitch: cam.pitch, cam_zoom: cam.zoom, wire: show.wire, bones: show.bones }));
+  window.claude?.hot?.snapshot?.(() => ({ ana: ana.id, seed: run.seed, floor: run.floor, segs: run.segs, cam_yaw: cam.yaw, cam_pitch: cam.pitch, cam_zoom: cam.zoom, wire: show.wire, bones: show.bones }));
 
   // the Workbench tidied (bench.js): every button made above moved under its heading, a search box, the last few used; a button added later finds its place by itself
   const wlBench = waterLightButton(document, wlight, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(wlBench.button); // water light (waterlight.js): its switch with the others, its dials under it
@@ -3057,15 +3061,16 @@ export async function start(saved = {}) {
     ana.attach({
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
-        water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type) }),
+        water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
+        contact: CONTACT.on ? 'on' : 'off', hint: hintLook.name(), marks: marks.on ? 'on' : 'off', timer: cardTimer.name(), tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
-      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0 }),
+      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0 }), // (ct: contact shadows, since 4 Dec)
       screen: () => ({ w: canvas.width, h: canvas.height, dpr: window.devicePixelRatio || 1, pr: renderer.getPixelRatio() }),
       layout: () => tc.layout(),
       gpu: () => { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null; },
       places: () => anaPlaces(),
-      keeper: (k) => { const g = guard?.kind === k ? guard : k === 'mason' && mason ? mason : null, p = posOf(g); return g && { beaten: !!g.beaten, bribed: !!g.bribed, d: p ? Math.hypot(wrapD(p.x - rig.pos.x), wrapD(p.z - rig.pos.z)) : 0 }; },
+      keeper: (k) => { const g = k === 'mason' && mason ? mason : guard?.kind === k ? guard : null, p = posOf(g); /* (the Workbench's spare Mason first: he is the one being fought) */ return g && { beaten: !!g.beaten, bribed: !!g.bribed, d: p ? Math.hypot(wrapD(p.x - rig.pos.x), wrapD(p.z - rig.pos.z)) : 0 }; },
       bandKeeper: () => guard && { ref: guard, kind: guard.kind, bribed: !!guard.bribed },
       known: () => ({ lines: Object.keys(teach.learned || {}).filter((k) => k.startsWith('say:')).map((k) => k.slice(4)),
         features: [...Object.keys(nest.feats || {}).filter((k) => nest.feats[k]).map((k) => `feat:${k}`), ...(nest.shells || []).map((t) => `shell:${t}`)], places: Object.keys(nest.places || {}).filter((k) => nest.places[k]) }),

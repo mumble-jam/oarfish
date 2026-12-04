@@ -73,6 +73,7 @@ export function settleAncestor(scene, opts, build) {
   if (!applies(opts)) return build(scene, opts);
   const key = keyOf(seed, floor);
   if (!CHOSEN.has(key)) { const job = JOBS.get(key); if (!job) return settleNow(scene, opts, build); job.late = true; job.finish(); } // (the fish got there first: the rest at once)
+  else if (JOBS.has(key)) JOBS.delete(key); // (a second dive's plan not yet ready: laid on the band's first frame, as before, not twice)
   const k = CHOSEN.get(key), got = READY.get(key); READY.delete(key);
   const w = build(scene, { ...opts, ancestor: k }); // (k 0 is the band as built with no ancestor asked: his first spot)
   w.ride = got ? { seed, band: floor, pick: k, plan: got.plan, extras: got.extras, tried: got.tried, ms: got.ms, ahead: got.ahead } : { pick: k, known: true };
@@ -124,17 +125,29 @@ export function* chooseSteps(opts, steps) {
   }
   return { pick: -1, plan: null, extras: null, tried, ms: Math.round(spent) };
 }
+// A band already chosen in this page (a second dive in the same world: the same seed) has its spot, but its plan was handed to the first dive and
+// is gone: the band as built with that spot is laid again ahead, in a world of its own, as the first dive's was (upkeep, 4 Dec: the second dive
+// paid about 1.5 s on its first frame in the 2nd band). The spot is not chosen again: the laying is the one the page would make
+export function* planSteps(opts, steps, pick) {
+  opts = { ...opts, bake: false }; const floor = opts.floor ?? 0, seed = opts.seed ?? 1, scene = new THREE.Scene();
+  let spent = 0, t = performance.now(); const lap = () => { const n = performance.now(), d = n - t; t = n; return d; };
+  const timed = function* (it) { let r = { value: undefined }; for (;;) { spent += lap(); yield r.value; lap(); r = it.next(); if (r.done) return r.value; } };
+  const w = yield* timed(steps(scene, { ...opts, ancestor: pick }));
+  if (!w.landmark || !w.rift || w.hall) { w.dispose(); spent += lap(); return { pick, plan: null, extras: null, tried: [], ms: Math.round(spent) }; }
+  const j = yield* timed(judgeSteps(w, seed, floor)); w.dispose(); spent += lap();
+  return { pick, plan: j.plan, extras: j.extras, tried: [], ms: Math.round(spent), again: true };
+}
 
 // the choice for a band, made ahead (main.js, through world.js aheadOf): the job under way for it (made the first time it is asked for;
 // a job for another band or seed is dropped), or null where there is nothing to choose or it is chosen. job.step(ms) runs it on; when it
 // is done its spot is in CHOSEN and its plan in READY, for settleAncestor
 export function settleAhead(opts, steps) {
   const floor = opts.floor ?? 0, seed = opts.seed ?? 1, key = keyOf(seed, floor);
-  if (!applies(opts) || CHOSEN.has(key)) return null;
+  if (!applies(opts) || (CHOSEN.has(key) && (READY.has(key) || CHOSEN.get(key) < 0))) return null;
   let job = JOBS.get(key);
   if (!job) {
     for (const k of JOBS.keys()) JOBS.delete(k); for (const k of READY.keys()) if (k !== key) READY.delete(k); // (one at a time: what another dive left is dropped)
-    const run = slices(chooseSteps(opts, steps)), t0 = performance.now();
+    const again = CHOSEN.has(key), run = slices(again ? planSteps(opts, steps, CHOSEN.get(key)) : chooseSteps(opts, steps)), t0 = performance.now();
     job = { key, seed, floor, late: false, started: t0, frames: 0, worst: 0, times: [], stats: run.stats, // (times: what each frame's slice took, ms, for the checks)
       step(ms) { if (run.done) return true; const t = performance.now(); run.step(ms); const d = performance.now() - t; job.frames++; job.worst = Math.max(job.worst, d); if (job.times.length < 20000) job.times.push(d); if (run.done) job.land(); return run.done; },
       finish() { const t = performance.now(); run.finish(); job.lateMs = performance.now() - t; job.land(); },
