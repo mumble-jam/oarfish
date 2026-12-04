@@ -162,7 +162,7 @@ export function createCurrentsFx(scene, world, plan, hooks = {}) {
     time += dt; shownLook = waterLook.look; lookOf(shownLook);
     for (let i = 0; i < WATERLOOK.looks.length; i++) { const name = WATERLOOK.looks[i]; // the chosen look fades in, the others out (nothing pops: "nothing flashes")
       const L = looks[name]; if (!L) continue; fadeOf[name] = Math.max(0, Math.min(1, fadeOf[name] + (name === shownLook ? 1 : -1) * dt / WATERLOOK.fade));
-      const k = on ? fadeOf[name] : 0, U = L.mat.uniforms; U.uOn.value = k; U.uFar.value = CURFX.far * REACH.k; U.uTime.value = time; U.uCam.value.set(camera.position.x, camera.position.z); L.mesh.visible = k > 0.001; }
+      const k = on ? fadeOf[name] * (name === 'streaks' ? waterLook.streaks : 1) : 0, U = L.mat.uniforms; /* (the streaks at the Workbench's "Current streaks", half as shipped) */ U.uOn.value = k; U.uFar.value = CURFX.far * REACH.k; U.uTime.value = time; U.uCam.value.set(camera.position.x, camera.position.z); L.mesh.visible = k > 0.001; }
     lastNear = near(head.x, head.z);
     const s = on && !muted ? sound() : snd;
     if (s) { const T = s.ctx.currentTime, strong = lastNear.tier === 'strong', P = strong ? CURFX.sound.strong : CURFX.sound.weak, v = on ? lastNear.level * P.gain : 0;

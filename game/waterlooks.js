@@ -45,8 +45,15 @@ export const paletteFor = (band, over) => ({ ...(WATERLOOK.tones[band] || WATERL
 const KEY = 'oarfish.water';
 const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return WATERLOOK.looks.includes(v) ? v : WATERLOOK.looks[0]; } catch { return WATERLOOK.looks[0]; } };
 // the choice, for the whole page (the Workbench switch sets it; every band's water reads it each frame)
+// (small4) how strong the streaks are drawn, 0 to 1 (the owner, 4 Dec: 'streaks at about 50% opacity, with a handle'): `STREAKS.shipped` for a new
+// visitor, the Workbench's dial "Current streaks" beside the Water look switch; kept in localStorage['oarfish.streaks']. The streaks only: the other
+// three looks keep their own strength (each was tuned to read on its own, waterlooks_read.py)
+export const STREAKS = { shipped: 0.5, key: 'oarfish.streaks' };
+const readStreaks = () => { try { const v = JSON.parse(localStorage.getItem(STREAKS.key)); return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : STREAKS.shipped; } catch { return STREAKS.shipped; } };
 export const waterLook = {
   look: read(),
+  streaks: readStreaks(),
+  setStreaks(v) { this.streaks = Math.min(1, Math.max(0, Number.isFinite(+v) ? +v : STREAKS.shipped)); try { localStorage.setItem(STREAKS.key, JSON.stringify(this.streaks)); } catch { /* storage is a convenience only */ } return this.streaks; },
   set(v) { if (!WATERLOOK.looks.includes(v)) return this.look; this.look = v; try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* storage is a convenience only */ } return v; },
   next() { return this.set(WATERLOOK.looks[(WATERLOOK.looks.indexOf(this.look) + 1) % WATERLOOK.looks.length]); },
   name() { return WATERLOOK.names[this.look]; },

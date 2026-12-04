@@ -3120,6 +3120,9 @@ export async function start(saved = {}) {
     d.append(lab, r, l, h); return d; };
   // The render distance, a test (reach.js; the owner, 4 Dec): 0.5 to 3 times each band's own distance, 1 as shipped; live; kept. On the Workbench, beside
   // the frame time it changes (Measure and show, Frame time): Settings has no room for it on one page (see the job's report)
+  // "Current streaks" (waterlooks.js `waterLook.streaks`; the owner, 4 Dec: 'streaks at about 50% opacity, with a handle'): beside the Water look switch,
+  // in the 2nd band's currents row; 0 to 100%, 50 as shipped, live, kept. It sets the streaks only (the other three looks keep their own strength)
+  $('dev-water')?.after(benchDial('dev-streaks', 'Current streaks', { min: 0, max: 100, step: 5, value: Math.round(waterLook.streaks * 100), lo: 'none', hi: '', show: (v) => `${Math.round(v)}%` }, (v) => waterLook.setStreaks(v / 100)));
   $('dev-measure')?.after(benchDial('dev-reach', 'Render distance (a test)', { min: REACH.least, max: REACH.most, step: REACH.step, value: REACH.k, lo: 'near', hi: '', show: (v) => `far · × ${v.toFixed(2)}` }, (v) => setReach(v)));
   // ---- play analytics (analytics.js, ANALYTICS.md): what it reads of the dive, the Workbench's presses, the page going away, and its switch
   { const posOf = (g) => g && (g.worldPos || g.pos);
