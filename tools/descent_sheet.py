@@ -5,7 +5,7 @@
 import sys, json, base64, os
 from PIL import Image, ImageDraw, ImageFont
 data = json.load(open(sys.argv[1])); out = sys.argv[2]; os.makedirs(out, exist_ok=True)
-try: font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 11); big = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 15)
+try: font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 11); big = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 11)
 except Exception: font = big = ImageFont.load_default()
 for b in data:
     T = int(round(b['size'])); s = 4 if T <= 150 else 3; W = T * s
@@ -19,7 +19,10 @@ for b in data:
     P = lambda x, z: ((x % T) * s, (z % T) * s)
     for x, z, r in b['solids']:
         cx, cz = P(x, z); d.ellipse([cx - r * s, cz - r * s, cx + r * s, cz + r * s], outline=(90, 80, 70))
-    if b.get('rift'): d.line([P(x, z) for x, z in b['rift']] + [P(*b['rift'][0])], fill=(60, 60, 120), width=2)
+    if b.get('rift'):
+        pts = [P(x, z) for x, z in b['rift']] + [P(*b['rift'][0])]
+        for a, c in zip(pts, pts[1:]):
+            if abs(a[0] - c[0]) < W / 2 and abs(a[1] - c[1]) < W / 2: d.line([a, c], fill=(60, 60, 120), width=2)
     if b.get('hall'):
         x, z, R = b['hall']; cx, cz = P(x, z); d.ellipse([cx - R * s, cz - R * s, cx + R * s, cz + R * s], outline=(160, 120, 40), width=2)
     for key, col in (('way26', (20, 40, 110)), ('way', (60, 130, 220))):

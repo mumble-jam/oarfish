@@ -707,13 +707,9 @@ function* buildBandSteps(scene, { seed = 1, floor = 0, calm = false, nursery = f
     Object.assign(sh.uniforms, SAND_U, ripU); // (bed24, sand.js: the switches and the trails' texture are shared; the ripples' numbers are the band's)
     sh.vertexShader = 'varying vec2 vSea;\n' + BED_VERTEX.head + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSea = transformed.xz;' + BED_VERTEX.body);
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-  { // ripples the current has combed into the sand: fine, and fading with distance before they can shimmer
+  { // ripples the current has combed into the sand (bed24, sand.js): fine, crisp, and fading before they can shimmer
    if (uRipOn > 0.5) { ${BED_RIPPLES}
-   } else { // (the Workbench's "Sand ripples: off": the faint sine ripple there was before bed24)
-    float ph = dot(vSea, vec2(5.6, 4.1)) + 1.6 * sin(vSea.y * 0.61 - vSea.x * 0.37) + 0.9 * sin(vSea.x * 1.7 + vSea.y * 0.4);
-    float keep = clamp(1.0 - fwidth(ph) * 0.55, 0.0, 1.0);
-    diffuseColor.rgb *= 1.0 + 0.085 * keep * (smoothstep(-0.3, 0.95, sin(ph)) - 0.6);
-   }
+   } // (off: none. The faint sine ripple drawn everywhere before bed24, over built ground too, is gone: these replace it)
     if (uFlowOn > 0.5) { // a current over it (currentsfx.js): ripples combed across the water, steep on their downstream side, scour lines along it,
       // a pale line at each bank (the shear line), all bolder in strong water
       vec4 cf = texture2D(uFlow, vSea / uFlowSize);
@@ -811,7 +807,7 @@ float seaLight(vec2 p, float t) {
     const circle = (cx, cz, r, sk) => { const reach = r + sk; for (let j = Math.floor((cz - reach) / CELL); j <= Math.ceil((cz + reach) / CELL); j++) for (let i = Math.floor((cx - reach) / CELL); i <= Math.ceil((cx + reach) / CELL); i++) {
       const d = Math.hypot(wrapD(i * CELL - cx), wrapD(j * CELL - cz)); if (d < reach) cut(wrapI(j, NCELL) * NCELL + wrapI(i, NCELL), sm01((d - r) / sk)); } };
     for (const [x, z, r, what] of sites) if (!what || /^(puzzle|landmark|nursery|garden)$/.test(what)) circle(x, z, r * Mk.site, Mk.skirt); // (the bloom water and the quiet side's places are open sand: kept)
-    const P = shape?.plan; if (P) { for (const c of [...(P.level || []), ...(P.after || [])]) circle(c[0], c[1], c[2], Mk.skirt); for (const [x, z, cap] of P.keeps || []) if (cap === 0) circle(x, z, 0.2, Mk.paving); }
+    const P = shape?.plan; if (P) { for (const c of [...(P.level || []), ...(P.after || [])]) if (!(keeperW && floor === KEEPER_BASIN.band && Math.hypot(wrapD(c[0] - keeperW.x), wrapD(c[1] - keeperW.z)) < 3)) circle(c[0], c[1], c[2], Mk.skirt); // (the Keeper's basin is levelled, and is his sand: kept) for (const [x, z, cap] of P.keeps || []) if (cap === 0) circle(x, z, 0.2, Mk.paving); }
     const w = P?.wind || (() => { const dx = wrapD(goal.x - SPAWN.x), dz = wrapD(goal.z - SPAWN.z), l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; })();
     ripU.uRipB.value.z = w[0]; ripU.uRipB.value.w = w[1];
     return out;

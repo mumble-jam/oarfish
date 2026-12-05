@@ -178,7 +178,8 @@ export function createTrails(renderer) {
   const kAttr = new THREE.InstancedBufferAttribute(new Float32Array(most), 1); quad.setAttribute('aK', kAttr);
   const marks = new THREE.InstancedMesh(quad, stampMat, most); marks.count = 0; marks.frustumCulled = false; scene.add(marks);
   // the fade: a whole-tile quad taken away from what is there (dst - src), a step at a time
-  const fadeMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.ReverseSubtractEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+  const fadeMat = new THREE.ShaderMaterial({ uniforms: { uStep: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.ReverseSubtractEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float uStep; void main() { gl_FragColor = vec4(uStep, uStep, 0.0, 0.0); }' }); // (a raw shader: no colour-space step in the way of so small a number)
   const fadeScene = new THREE.Scene(), fq = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fadeMat); fq.position.set(0.5, 0.5, 0); fadeScene.add(fq);
   const M = new THREE.Matrix4(), save = { color: new THREE.Color(), alpha: 1 };
   function ensure() { if (rt) return rt; rt = new THREE.WebGLRenderTarget(N, N, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
@@ -207,7 +208,7 @@ export function createTrails(renderer) {
       if (wz > oz) clearStrip(oz + N, wz + N, true); else if (wz < oz) clearStrip(wz, oz, true); }
     ox = wx; oz = wz; SAND_U.uTrailC.value.set(focus.x, focus.z);
     flush();
-    if (young > 0) { young -= dt; fadeT += dt; if (fadeT >= R.every) { const step = fadeT / R.fade; fadeT = 0; fadeMat.color.setRGB(step, step, 0); into(() => renderer.render(fadeScene, cam)); stats.fades++; } }
+    if (young > 0) { young -= dt; fadeT += dt; if (fadeT >= R.every) { const step = fadeT / R.fade; fadeT = 0; fadeMat.uniforms.uStep.value = step; into(() => renderer.render(fadeScene, cam)); stats.fades++; } }
   }
   function read() { // the texture's red and green, for the checks (a readback: slow, never in play)
     if (!rt) return null; const buf = new Uint8Array(N * N * 4); renderer.readRenderTargetPixels(rt, 0, 0, N, N, buf); return buf; }

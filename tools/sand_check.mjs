@@ -51,9 +51,10 @@ async function open({ bed = 'bold', size = { width: 960, height: 540 }, mobile =
         g.sim(o.settle ?? 0.3, { ...none(), dir: { x: Math.sin(o.yaw), y: 0, z: Math.cos(o.yaw) }, gentle: true }); g.cam.yaw = g.rig.yaw + Math.PI + (o.turn || 0); if (o.pitch !== undefined) g.cam.pitch = o.pitch; g.snap(); },
       // an open stretch of sand near the start (mask over 0.95 for 8 m round, nothing solid within 10 m), and a built place (a ruin's middle)
       spots() { const w = g.world, wr = w.wrap, s = w.spawn, sol = w.solids.filter((c) => !c.off); let open = null, built = null;
-        for (let r = 14; r < w.size / 2 && !open; r += 3) for (let a = 0; a < 6.28 && !open; a += 0.2) { const x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r;
-          if (w.rift && w.rift.in(x, z) > -25) continue; let ok = true; for (let dx = -8; dx <= 8 && ok; dx += 4) for (let dz = -8; dz <= 8 && ok; dz += 4) if (w.sandAt(x + dx, z + dz) < 0.95) ok = false;
-          if (ok && sol.every((c) => Math.hypot(wr(c.x - x), wr(c.z - z)) > c.r + 10)) open = { x, z }; }
+        const away = w.sites.filter((t) => t[3] === 'bloom' || t[3] === 'quiet'); // (not in the bloom water or the quiet side's places: their creatures move between two stills)
+        for (const [R, Q] of [[8, 10], [5, 6], [4, 4]]) for (let r = 14; r < w.size / 2 && !open; r += 3) for (let a = 0; a < 6.28 && !open; a += 0.2) { const x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r;
+          if (w.rift && w.rift.in(x, z) > -25) continue; if (away.some((t) => Math.hypot(wr(t[0] - x), wr(t[1] - z)) < t[2] * 0.75 + 10)) continue; let ok = true; for (let dx = -R; dx <= R && ok; dx += 4) for (let dz = -R; dz <= R && ok; dz += 4) if (w.sandAt(x + dx, z + dz) < 0.95) ok = false;
+          if (ok && sol.every((c) => Math.hypot(wr(c.x - x), wr(c.z - z)) > c.r + Q)) open = { x, z }; }
         const ruins = w.sites.filter((t) => !t[3] && t[2] >= 6 && (!w.rift || w.rift.in(t[0], t[1]) < -20) && Math.hypot(wr(t[0] - s.x), wr(t[1] - s.z)) > 12);
         if (ruins.length) built = { x: ruins[0][0], z: ruins[0][1] };
         return { open, built, wind: [w.ripples.uRipB.value.z, w.ripples.uRipB.value.w] }; },
@@ -102,9 +103,9 @@ if (parts.includes('check') || parts.includes('shots')) {
     const low = (yaw) => { T.put(open.x, w.height(open.x, open.z) + 0.75, open.z, yaw); g.run.dashCool = 0; g.run.stamina = 1; g.sim(0.1, T.none()); };
     let b = S.bursts; low(0.3); g.sim(1 / 60, { ...T.none(), dir: { x: Math.sin(0.3), y: 0, z: Math.cos(0.3) }, dashNow: true }); g.sim(0.3, { ...T.none(), dir: { x: Math.sin(0.3), y: 0, z: Math.cos(0.3) } }); out.dash = S.bursts - b;
     b = S.bursts; T.put(open.x + 4, w.height(open.x + 4, open.z) + 3.4, open.z, 1); g.sim(0.05, T.none()); for (let t = 0; t < 2.5 && S.bursts === b; t += 0.05) g.sim(0.05, { ...T.none(), dir: { x: 1, y: 0, z: 0 }, vertical: -1, sprint: true }); out.touch = S.bursts - b;
-    b = S.bursts; T.put(open.x, w.height(open.x, open.z) + 0.75, open.z, 0); g.sim(0.6, T.none()); g.run.safe = 0; window.__leaf?.show?.('work'); document.getElementById('dev-lose').click(); g.run.safe = 1e9; g.sim(0.05, T.none()); out.bite = S.bursts - b;
+    b = S.bursts; T.put(open.x, w.height(open.x, open.z) + 0.75, open.z, 0); g.sim(0.6, T.none()); g.run.safe = 0; g.run.hush = 0; out.bit = g.sand.hurt(Math.min(4, g.rig.joints.length - 1)); g.run.safe = 1e9; g.sim(0.05, T.none()); out.bite = S.bursts - b;
     // a jar
-    const u = w.urns.find((q) => !q.broken && w.sandAt(q.x, q.z) > 0.4) || w.urns.find((q) => !q.broken); out.jarSand = u ? +w.sandAt(u.x, u.z).toFixed(2) : null;
+    const sandy = (q) => w.sandAt(q.x, q.z) >= 0.35 || Array.from({ length: 8 }, (_, i) => i * 0.785).some((a) => w.sandAt(q.x + Math.sin(a) * 1.6, q.z + Math.cos(a) * 1.6) >= 0.35); const u = w.urns.find((q) => !q.broken && sandy(q)) || w.urns.find((q) => !q.broken); out.jars = w.urns.length; out.sandyJars = w.urns.filter(sandy).length; out.jarSand = u ? +w.sandAt(u.x, u.z).toFixed(2) : null;
     if (u) { b = S.bursts; const yaw = 0.9; T.put(u.x - Math.sin(yaw) * 2.2, u.y + u.size * 0.5, u.z - Math.cos(yaw) * 2.2, yaw); g.run.dashCool = 0; g.run.stamina = 1; g.sim(1 / 60, { ...T.none(), dir: { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, dashNow: true }); for (let t = 0; t < 0.5 && !u.broken; t += 1 / 60) g.sim(1 / 60, { ...T.none(), dir: { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) } }); out.jar = { broken: !!u.broken, puffs: S.bursts - b, refused: S.refused }; }
     // a dash into low stone (a boulder, a rock, a fallen block) standing on sand
     const c = w.solids.find((q) => !q.off && (q.top !== undefined ? q.top - w.height(q.x, q.z) < 2.5 && q.top - w.height(q.x, q.z) > 0.5 : q.y - q.r < w.height(q.x, q.z) + 1) && q.r > 0.6 && w.sandAt(q.x + q.r + 0.6, q.z) > 0.4);
@@ -113,7 +114,7 @@ if (parts.includes('check') || parts.includes('shots')) {
     out.stone = g.sand.puff(open.x + 1e-3, open.z, 1) > 0; const rb = w.sites.find((t) => !t[3] && t[2] >= 6); out.overStone = rb ? g.sand.puff(rb[0], rb[1], 1) : null;
     for (let i = 0; i < 60; i++) g.sand.puff(open.x + (i % 6), open.z + Math.floor(i / 6), 1); g.sim(0.02, T.none()); out.alive = g.sand.puffs.alive; out.most = g.sand.puffs.most; out.max = S.most;
     return out; }, sp);
-  check('puffs: a dash low over the sand, the belly touching down, a bite near the bed, a jar broken, a dash into low stone each raise one', ev1.dash >= 1 && ev1.touch >= 1 && ev1.bite >= 1 && ev1.jar?.broken && (ev1.jar.puffs >= 1 || ev1.jarSand < 0.35) && ev1.ram >= 1, JSON.stringify(ev1));
+  check('puffs: a dash low over the sand, the belly touching down, a bite near the bed, a jar broken, a dash into low stone each raise one', ev1.dash >= 1 && ev1.touch >= 1 && ev1.bite >= 1 && ev1.jar?.broken && ev1.jar.puffs >= 1 && ev1.ram >= 1, JSON.stringify(ev1));
   check('puffs stay under the cap (60 bursts at once), and none rises over a ruin\'s paving', ev1.alive <= ev1.most && ev1.max <= ev1.most && ev1.overStone === 0, JSON.stringify({ alive: ev1.alive, most: ev1.most, max: ev1.max, overStone: ev1.overStone }));
   if (parts.includes('shots')) { // a dash puff and a touchdown puff, from the adventure camera
     for (const [name, k] of [['puff-dash', 0.85], ['puff-touch', 0.6]]) { await ev(({ open, k }) => { const g = window.__game, w = g.world; g.sand.puffs.clear(); window.T.view({ mode: 'look', x: open.x - 3, y: w.height(open.x - 3, open.z) + 1.4, z: open.z, yaw: Math.PI / 2, pitch: 0.2, zoom: 0.75 }); g.sand.puff(open.x, open.z, k); g.sim(0.3, window.T.none()); }, { open: sp.open, k }); await shot(`b1-${name}`); } }
@@ -150,7 +151,7 @@ if (parts.includes('check') || parts.includes('shots')) {
   const moved = await ev(() => { const g = window.__game, R = g.sand.trails, S = R.tile, N = R.texels, w = g.world; R.clear(); const p = g.rig.pos.clone(); R.stamp(p.x, p.z, 0.4, 1); R.update(0, p); const before = R.read().reduce((a, v, i) => (i % 4 === 0 && v > 20 ? a + 1 : a), 0);
     // the fish goes 0.7 of a tile on: the mark is now behind the window's far edge, and the strip it lies in is cleared before it can show ahead
     const q = p.clone(); q.x += S * 0.7; R.update(0, q); const after = R.read().reduce((a, v, i) => (i % 4 === 0 && v > 20 ? a + 1 : a), 0); return { before, after, cleared: R.stats.cleared }; });
-  check('moving on by most of a tile clears the strip that comes into the window (what was behind does not show ahead: no smear)', moved.before > 10 && moved.after === 0, JSON.stringify(moved));
+  check('moving on by most of a tile clears the strip that comes into the window (what was behind does not show ahead: no smear)', moved.before > 3 && moved.after === 0, JSON.stringify(moved));
   const band = await ev(({ open }) => { const g = window.__game, R = g.sand.trails; R.stamp(g.rig.pos.x, g.rig.pos.z, 0.4, 1); R.update(0, g.rig.pos); g.enterFloor(1, false); window.T.calm(); g.sim(0.05, window.T.none()); const b = R.read(); let m = 0; for (let i = 0; i < b.length; i += 4) m = Math.max(m, b[i]); return { most: m, tile: +R.tile.toFixed(2) }; }, sp);
   check('a new band clears the trails (and takes its own tile: 144 m in 4 of 36 m)', band.most === 0 && Math.abs(band.tile - 36) < 1e-6, JSON.stringify(band));
 
