@@ -906,12 +906,12 @@ export async function start(saved = {}) {
     if (run.longest > nest.record) { nest.record = run.longest; changed = true; }
     for (const sh of run.shells) if (!nest.shells.includes(sh.type)) { nest.shells.push(sh.type); changed = true; }
     if (changed) store.set('oarfish.nest', nest); }
-  // A feat, done for the first time in any dive, puts a new kind of shell in the pool for the dives after this one (shells.js, SHELL_FEATS).
+  // A feat, done for the first time in any descent, puts a new kind of shell in the pool from then on (shells.js, SHELL_FEATS; before the descent, for the dives after this one).
   function feat(kind) {
     if (nest.feats[kind]) return false;
-    nest.feats[kind] = true; store.set('oarfish.nest', nest); ana.feature(`feat:${kind}`);
+    nest.feats[kind] = true; store.set('oarfish.nest', nest); ana.feature(`feat:${kind}`); run.pool = shellPool(nest.feats); // (the descent: it can turn up from now on, not from a next dive)
     const type = Object.keys(SHELL_FEATS).find((t) => SHELL_FEATS[t] === kind), d = SHELLS[type];
-    if (d) tell(`${d.worn}\nIt can turn up from your next dive on.`, 9, { kind: 'shell', kick: 'A new kind of shell', title: d.name, tone: d.colour });
+    if (d) tell(`${d.worn}\nIt can turn up from now on.`, 9, { kind: 'shell', kick: 'A new kind of shell', title: d.name, tone: d.colour });
     return true;
   }
   function takeUp(f) { run.haul = f; f.held = true; moment('loop'); buzz(0.4, 0.4, 120); run.kick = Math.max(run.kick, 0.3); }
@@ -1142,6 +1142,7 @@ export async function start(saved = {}) {
   const descent = { id: null, snap: { band: 0, shells: [] }, waiting: [], heap: null, keepers: {}, finds: {}, time: 0, deaths: 0, longest: START_SEGS, testing: false, quiet: false,
     bandT: 0, respawnT: 0, due: Infinity, every: DESCENT_SAVE.every, hurtT: 0, heapN: 0, respawned: {}, saved: 0, over: false, lastSave: null, how: 'new' };
   const descentId = () => `d-${new Date().toISOString()}`;
+  const caughtAll = () => (descent.caughtBase || 0) + run.caught; // small fish caught in this descent, across lives and visits (the save's `caught`, since version 2)
   const shellsNow = () => [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => ({ type: x.type, seg: x.seg }));
   // which world the descent is played in: the frozen file, with its revision (`@e<hand edits>-<hash of where things stand>`: a hand edit, or the file
   // swapped for another, changes it), or one drawn from the seed. A save from another world, or from another revision of this one, is continued with
@@ -1154,7 +1155,7 @@ export async function start(saved = {}) {
   function descentBegin(from) { // a new descent, or the one being continued: what is kept between lives
     nestWaitClear();
     Object.assign(descent, { id: from?.id || descentId(), snap: { band: from?.snap?.band ?? 0, shells: from?.snap?.shells ? from.snap.shells.map((x) => ({ ...x })) : [] }, waiting: [], heap: null,
-      keepers: { ...(from?.keepers || {}) }, finds: from && from.world && worldBase(from.world) !== worldBase(worldId()) ? {} : JSON.parse(JSON.stringify(from?.finds || {})), /* (another world: its one-time finds were other things in other places) */ time: from?.time || 0, deaths: from?.deaths || 0, longest: Math.max(START_SEGS, from?.longest || 0),
+      keepers: { ...(from?.keepers || {}) }, finds: from && from.world && worldBase(from.world) !== worldBase(worldId()) ? {} : JSON.parse(JSON.stringify(from?.finds || {})), /* (another world: its one-time finds were other things in other places) */ time: from?.time || 0, deaths: from?.deaths || 0, longest: Math.max(START_SEGS, from?.longest || 0), caughtBase: from?.caught || 0, /* (the catch of the visits before this one: run.caught is this visit's) */
       testing: false, quiet: false, bandT: 0, respawnT: 0, due: Infinity, every: DESCENT_SAVE.every, hurtT: 0, heapN: 0, respawned: {}, over: false, how: from ? 'continue' : 'new', moved: null, heapGiven: 0, heapMoved: null });
   }
   const okShell = (x, segs) => x && SHELLS[x.type] && Number.isFinite(x.seg) && x.seg > 0 && x.seg % SLOT_EVERY === 0 && x.seg <= MAX_SEGS;
@@ -1341,7 +1342,7 @@ export async function start(saved = {}) {
         return { fish: { segs: START_SEGS, longest: run.longest, shells: sn.filter((x) => x.seg <= START_SEGS).map((x) => ({ ...x })), discs: [] }, waiting: sn.filter((x) => x.seg > START_SEGS).map((x) => ({ ...x })) }; })()
         : { fish: { segs: run.segs, longest: run.longest, shells: shellsNow(), discs: coatKinds }, waiting: [...descent.waiting.map((x) => ({ ...x }))] }),
       heap: descent.heap && heapKinds.length ? { band: descent.heap.band, x: descent.heap.x, y: descent.heap.y, z: descent.heap.z, kinds: heapKinds } : null,
-      keepers: { ...descent.keepers }, finds: JSON.parse(JSON.stringify(descent.finds)), time: Math.round(descent.time), deaths: descent.deaths, longest: descent.longest };
+      keepers: { ...descent.keepers }, finds: JSON.parse(JSON.stringify(descent.finds)), time: Math.round(descent.time), deaths: descent.deaths, longest: descent.longest, caught: caughtAll() };
   }
   function saveNow(why = 'tick') {
     descent.due = Infinity; descent.every = DESCENT_SAVE.every;
@@ -1394,7 +1395,7 @@ export async function start(saved = {}) {
     mk('dev-nestgo', 'Go to this band’s nest', () => { placeAtNest(); run.safe = 1.5; return null; });
     mk('dev-die', 'Die here', () => { die('bench'); return null; });
     mk('dev-savenow', 'Save now', () => !saveOn ? 'Saving is off on this page (a check drives it).' : descent.testing ? `Not saved: this visit used the Workbench (${descent.testedBy}), so the real save is kept as it was.` : saveNow('bench') ? `Saved: band ${run.floor + 1}, ${run.segs} segments, ${run.shells.length} shells, ${discs.count} discs.` : 'Not saved (the store refused).');
-    mk('dev-wipe', 'Wipe the save', () => { saver.clear(); return 'The save is wiped. The front page offers only a new descent now; this dive goes on, and is saved again at its next moment unless the Workbench was used.'; });
+    mk('dev-wipe', 'Wipe the save', () => { saver.clear(); return 'The save is wiped. The front page offers only a new descent now; this descent goes on, and is saved again at its next moment unless the Workbench was used.'; });
     $('dev-msg').before(row);
   }
   function markTesting(why) { if (descent.testing) return; descent.testing = true; descent.testedBy = why || 'workbench'; }
@@ -1493,7 +1494,7 @@ export async function start(saved = {}) {
     run.state = 'won'; run.stateT = 0; ana.won(end.kind);
     descent.over = true; if (saveOn && !descent.testing) saver.clear(); // the descent is done: nothing to continue (the title page offers a new one)
     const T = descent.time, m = Math.floor(T / 60), sec = String(Math.floor(T % 60)).padStart(2, '0');
-    endScreen('The descent is over', `It took ${m}:${sec}, ${descent.deaths === 1 ? '1 death' : `${descent.deaths} deaths`}.`, FLOORS[FLOORS.length - 1].depth);
+    endScreen('The descent is over', `It took ${m}:${sec}, ${descent.deaths === 1 ? '1 death' : `${descent.deaths} deaths`}.`);
   }
   // steer round a point at a set distance: how the fish circles the raft, and how it joins the ring
   function circling(cx, cz, radius, out) {
@@ -1521,10 +1522,10 @@ export async function start(saved = {}) {
     }
     rubbleMesh.instanceMatrix.needsUpdate = true;
   }
-  function endScreen(title, line, depth = world.floor.depth) {
+  function endScreen(title, line) {
     const done = (store.get('oarfish.descents', 0) | 0) + 1; store.set('oarfish.descents', done); // (the descent: the end card is only the ending's now; 'oarfish.best', the deepest dive, meant nothing once every ending is the deepest)
     $('end-title').textContent = title;
-    $('end-text').textContent = `${line} Longest body ${(Math.max(run.longest, descent.longest) * 0.312 + 0.5).toFixed(1)} m. ${run.caught} caught.${run.hauled ? ` ${run.hauled} ${run.hauled === 1 ? 'fragment' : 'fragments'} of the ruins given to the rift (${nest.fragments} in all).` : ''}`;
+    $('end-text').textContent = `${line} Longest body ${(Math.max(run.longest, descent.longest) * 0.312 + 0.5).toFixed(1)} m. ${caughtAll()} caught.${nest.fragments ? ` ${nest.fragments} ${nest.fragments === 1 ? 'fragment' : 'fragments'} of the ruins given to the rift in all.` : ''}`; // (the descent's catch; the fragments the nest's count, as this visit's alone meant nothing on a descent's end)
     $('end-best').textContent = done === 1 ? 'Your first descent' : `Descents finished: ${done}`;
     setTimeout(() => { $('end').classList.add('on'); $('btn-again').focus({ preventScroll: true });
       if (look.locked) { look.mine = true; document.exitPointerLock?.(); } // the end is a menu: the mouse is given back, so its pointer shows (George, 28 Nov). Dive again takes it once more
@@ -2280,7 +2281,7 @@ export async function start(saved = {}) {
     const built = new Date(document.lastModified), when = Number.isNaN(+built) ? '' : ` · build of ${built.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
     return [
       `Band ${run.floor + 1} of ${FLOORS.length}, ${world.floor.name.replace(/^The /, 'the ')}: ${run.state === 'won' ? 'finished' : run.state === 'dead' ? 'died there' : 'still diving'}`,
-      `This dive ${mins(run.time)}; ${mins(session.played)} played in ${session.dives} ${session.dives === 1 ? 'dive' : 'dives'}. Longest body ${(run.longest * 0.312 + 0.5).toFixed(1)} m, ${run.caught} caught`,
+      `This descent ${mins(Math.max(descent.time, run.time))}, ${descent.deaths === 1 ? '1 death' : `${descent.deaths} deaths`}; ${mins(session.played)} played this visit. Longest body ${(Math.max(run.longest, descent.longest) * 0.312 + 0.5).toFixed(1)} m, ${caughtAll()} caught`,
       `${feel.mode === 'look' ? 'Adventure camera' : 'Point and swim'}, ${hands}, ${ui.full ? 'keys and tools shown' : 'plain view'}`,
       `${browser} on ${system}, ${innerWidth}×${innerHeight}${session.clock > 2 ? `, ${Math.round(session.frames / session.clock)} frames a second` : ''}${when}`,
     ].join('\n');
@@ -2529,9 +2530,9 @@ export async function start(saved = {}) {
     showDev(`The small swarms here are eaten and you are six segments long, ${debtOwed()} owed. Swim ${FRY.away} m away from where one was: young fish come back there, one every ${FRY.back} s.`);
   }
   $('dev-fry').addEventListener('click', devFry);
-  $('dev-unlock').addEventListener('click', () => { for (const k of Object.values(SHELL_FEATS)) nest.feats[k] = true; store.set('oarfish.nest', nest); showDev('Every kind of shell can be found, from the next dive on.'); });
+  $('dev-unlock').addEventListener('click', () => { for (const k of Object.values(SHELL_FEATS)) nest.feats[k] = true; store.set('oarfish.nest', nest); run.pool = shellPool(nest.feats); showDev('Every kind of shell can be found from now on.'); });
   $('dev-forget').addEventListener('click', () => { nest.reef = null; }); // the reef's coral (reef.js) is forgotten with the rest
-  $('dev-forget').addEventListener('click', () => { Object.assign(nest, { record: 0, shells: [], fragments: 0, feats: {}, squid: null, kelp: null }); store.set('oarfish.nest', nest); showDev('The nest remembers nothing: no record, no shells, no fragments, nothing unlocked, no best with the squid or the box jelly. It shows from the next dive.'); });
+  $('dev-forget').addEventListener('click', () => { Object.assign(nest, { record: 0, shells: [], fragments: 0, feats: {}, squid: null, kelp: null }); store.set('oarfish.nest', nest); showDev('The nest remembers nothing: no record, no shells, no fragments, nothing unlocked, no best with the squid or the box jelly. It shows the next time the first band is laid.'); });
   $('dev-bloom').addEventListener('click', (e) => { if (ended()) return; if (run.floor !== 0) enterFloor(0, false); const b = world.bloom; if (!b) return; // to the edge of the bloom water, on the side toward the start, facing in
     const dx = b.x - world.spawn.x, dz = b.z - world.spawn.z, d = Math.hypot(dx, dz), x = b.x - (dx / d) * (b.R + 9), z = b.z - (dz / d) * (b.R + 9);
     rig.reset(new THREE.Vector3(x, world.height(x, z) + 3.3, z), Math.atan2(dx, dz)); focus.copy(rig.joints[0]); run.safe = 1.5; setPaused(false); if (e.isTrusted) grab(true); });
@@ -2594,7 +2595,7 @@ export async function start(saved = {}) {
     const tipText = () => `Tail tip: ${TAIL.tip === 'regrow' ? 'grows back' : 'stump stays'}`;
     const tip = document.createElement('button'); tip.type = 'button'; tip.id = 'dev-tip'; tip.textContent = tipText(); row.append(tip);
     tip.addEventListener('click', () => { TAIL.tip = TAIL.tip === 'regrow' ? 'stump' : 'regrow'; tip.textContent = tipText(); buildFish(run.segs); stir();
-      showDev(TAIL.tip === 'regrow' ? 'A lost tip grows back, last, once nothing is owed (young fry, a cleaning station); a tail shed or paid at the rift was not owed, so its tip buds back at once.' : 'A stump stays for the rest of the dive; new segments grow behind it.'); });
+      showDev(TAIL.tip === 'regrow' ? 'A lost tip grows back, last, once nothing is owed (young fry, a cleaning station); a tail shed or paid at the rift was not owed, so its tip buds back at once.' : 'A stump stays until the fish dies; new segments grow behind it.'); });
     $('dev-msg').before(row);
   }
   { // ---- testing tools for the discs (discs.js): fill the coat, knock it off, a disc of each kind to look at, and to the crabs' table
@@ -2609,7 +2610,7 @@ export async function start(saved = {}) {
     // the disc magnet a shell perk might give (discMagnet): range and pull, ×1, ×3, ×6 by turns; for this dive only, never saved
     const mag = document.createElement('button'); mag.type = 'button'; mag.id = 'dev-magnet'; mag.textContent = 'Disc magnet: ×1'; row.append(mag);
     mag.addEventListener('click', () => { magnetTry = (magnetTry + 1) % MAGNET_TRY.length; const m = MAGNET_TRY[magnetTry]; mag.textContent = `Disc magnet: ×${m.range}`;
-      showDev(magnetTry ? `Discs fly to you from ${(DISCS.magnet.range * m.range).toFixed(1)} m (${m.pull}× the pull), as a magnet shell might. For this dive only.` : 'The plain magnet: discs fly to you from about a metre.'); });
+      showDev(magnetTry ? `Discs fly to you from ${(DISCS.magnet.range * m.range).toFixed(1)} m (${m.pull}× the pull), as a magnet shell might. For this visit only.` : 'The plain magnet: discs fly to you from about a metre.'); });
     $('dev-msg').before(row);
   }
   { // ---- testing tools for the mural and the rift's toll (world.js, MURAL; LENGTH.toll): go to the stele, win its next carving, a fragment in hand by the rift
@@ -2666,7 +2667,7 @@ export async function start(saved = {}) {
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-currents-row';
     const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(b); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.appendChild(b); return b; };
     const label = () => `Currents on the 2nd band: ${curSwitch.on ? 'on' : 'off'}`;
-    const sw = mk('dev-currents', label(), (b) => { curSwitch.on = !curSwitch.on; try { localStorage.setItem('oarfish.currents', curSwitch.on ? '1' : '0'); } catch {} b.textContent = label(); curStep(0); return `Currents ${curSwitch.on ? 'on' : 'off'}${run.floor === 1 ? '' : ' (they are on the 2nd band only)'}. A new dive lays the band ${curSwitch.on ? 'with' : 'without'} them; hunters moved for them stay moved in this one.`; });
+    const sw = mk('dev-currents', label(), (b) => { curSwitch.on = !curSwitch.on; try { localStorage.setItem('oarfish.currents', curSwitch.on ? '1' : '0'); } catch {} b.textContent = label(); curStep(0); return `Currents ${curSwitch.on ? 'on' : 'off'}${run.floor === 1 ? '' : ' (they are on the 2nd band only)'}. A new descent or a Continue lays the band ${curSwitch.on ? 'with' : 'without'} them; hunters moved for them stay moved until then.`; });
     mk('dev-water', `Water look: ${waterLook.name()}`, (b) => { waterLook.next(); b.textContent = `Water look: ${waterLook.name()}`; // (how the moving water is drawn: waterlooks.js; it changes at once, fading)
       return { streaks: 'The water drawn as streaks, as before.', silk: 'The water drawn as silk threads of plankton bending with it.', bubbles: 'The water drawn as chains of bubbles riding it.', lines: 'The water drawn as an engraver’s flow lines, in the plate’s ink.' }[waterLook.look]; });
     const there = () => { if (!curSwitch.on) return 'The currents are switched off.'; if (run.floor !== 1) enterFloor(1, false); curStep(0); return cur ? null : 'This band has no currents.'; };
@@ -3562,7 +3563,7 @@ export async function start(saved = {}) {
   world.update(0, focus, rig.pos, camera);
   let last = performance.now();
   // the specimen library borrows the renderer: while it is open the dive is held and its own scene is drawn
-  const lib = createLibrary({ renderer, root: $('library'), onHear: (id) => music.audition(id), onClose(changed) { stage.classList.remove('lib'); if (changed) { paintFish(); kit.refresh(); shellsChanged(); $('pause-msg').textContent = 'The oarfish and the shells have changed already. Everything else shows from the next band or dive.'; } $('btn-library').focus({ preventScroll: true }); if (early?.pending) early.show(); } }); // (a #library link: the early-access note when the library is closed into the dive)
+  const lib = createLibrary({ renderer, root: $('library'), onHear: (id) => music.audition(id), onClose(changed) { stage.classList.remove('lib'); if (changed) { paintFish(); kit.refresh(); shellsChanged(); $('pause-msg').textContent = 'The oarfish and the shells have changed already. Everything else shows from the next band or a new descent.'; } $('btn-library').focus({ preventScroll: true }); if (early?.pending) early.show(); } }); // (a #library link: the early-access note when the library is closed into the dive)
   function openLibrary(id) { if (!paused && !ended()) setPaused(true); stage.classList.add('lib'); lib.open(id); }
   $('btn-library').addEventListener('click', () => openLibrary());
   if (/^#library/.test(location.hash)) openLibrary(location.hash.split('/')[1]);

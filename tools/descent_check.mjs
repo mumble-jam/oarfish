@@ -196,18 +196,23 @@ if (want('save')) {
     const S = Object.keys(g.SHELLS); g.run.shells = [{ type: S[0], seg: 3 }, { type: S[2], seg: 21 }]; g.buildFish(24); T.down(); T.hush(); // band 2, snapshot written
     g.discs.give(7); T.grow(18); g.run.shells.push({ type: S[7], seg: 6 }); g.buildFish(18); D.time = 777; g.guard.debug.fall(); T.idle(0.3);
     // a heap lying, a waiting shell: die once, then grow a little and carry 4 discs
-    g.die('check'); T.idle(g.DEATH.fade + g.DEATH.hold + 0.2); g.discs.give(4); T.idle(0.3);
+    g.die('check'); T.idle(g.DEATH.fade + g.DEATH.hold + 0.2); g.discs.give(4); T.idle(0.3); g.run.caught += 33; // (the catch: kept across a reload since version 2)
     const ok = g.saveNow('check'), st = JSON.parse(localStorage.getItem('oarfish.descent')); return { ok, st, live: g.descentState() }; });
   const s = a.st;
-  check('Save now writes one plain JSON state with every field: version, id, world, seed, band, snapshot, fish (length, longest, shells, discs), waiting shells, heap, keepers, finds, time, deaths, longest',
-    a.ok && s && s.v === 1 && /^d-/.test(s.id) && /^(gen|frozen):/.test(s.world) && s.band === 1 && s.snap.band === 1 && s.snap.shells.length > 0 && s.fish.segs === 10 && s.fish.discs.length === 4 && s.waiting.length >= 1 && s.heap?.kinds.length === 7 && s.keepers['1'] === 'beaten' && s.deaths === 1 && s.time >= 777 && s.longest >= 24 && typeof s.saved === 'string', JSON.stringify(s));
+  check('Save now writes one plain JSON state with every field: version, id, world, seed, band, snapshot, fish (length, longest, shells, discs), waiting shells, heap, keepers, finds, time, deaths, longest, caught',
+    a.ok && s && s.v === 2 && Number.isFinite(s.caught) && /^d-/.test(s.id) && /^(gen|frozen):/.test(s.world) && s.band === 1 && s.snap.band === 1 && s.snap.shells.length > 0 && s.fish.segs === 10 && s.fish.discs.length === 4 && s.waiting.length >= 1 && s.heap?.kinds.length === 7 && s.keepers['1'] === 'beaten' && s.deaths === 1 && s.time >= 777 && s.longest >= 24 && s.caught >= 33 && typeof s.saved === 'string', JSON.stringify(s));
   await shot('save-before-reload');
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForFunction('window.__ready === true', null, { timeout: 240000 }); await ev(helpers);
   const b = await ev(() => { const g = window.__game, T = window.T; T.idle(0.1); return { st: g.descentState(), nest: +T.d(g.rig.pos, g.world.nest).toFixed(1), guardDone: !!g.guard?.done, heapLeft: g.discs.heapLeft, waitMeshes: g.waitMeshes.length, state: g.run.state }; });
   const same = (k) => JSON.stringify(b.st[k]) === JSON.stringify(s[k]);
-  const fields = ['id', 'world', 'seed', 'band', 'snap', 'fish', 'waiting', 'heap', 'keepers', 'finds', 'deaths', 'longest'];
+  const fields = ['id', 'world', 'seed', 'band', 'snap', 'fish', 'waiting', 'heap', 'keepers', 'finds', 'deaths', 'longest', 'caught'];
   check('a reload continues it: every field read back the same, the fish at its band\'s nest, the beaten keeper down, the heap lying, the waiting shells in the nest',
     fields.every(same) && b.st.time >= s.time && b.nest < 6 && b.guardDone && b.heapLeft === 7 && b.waitMeshes === s.waiting.length && b.state === 'play', JSON.stringify({ differ: fields.filter((k) => !same(k)), b }));
+  // (seasons job, 5 Dec) a save made before version 2 (the same state as version 1: no catch count) still loads: the same descent, at its band, its catch from 0
+  await ev((t) => { window.__game.descent.testing = true; /* (so the page going does not write its own save over this one) */ const o = JSON.parse(t); delete o.caught; o.v = 1; localStorage.setItem('oarfish.descent', JSON.stringify(o)); }, JSON.stringify(s));
+  await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForFunction('window.__ready === true', null, { timeout: 240000 }); await ev(helpers);
+  const v1 = await ev(() => { const g = window.__game; return { id: g.descent.id, band: g.run.floor, segs: g.run.segs, deaths: g.descent.deaths, caught: g.descentState().caught, leaf: (g.descent.caughtBase || 0) + g.run.caught, state: g.run.state }; });
+  check('a version-1 save (made before the catch count) is brought forward and continued: the same descent at its band, its catch counted from 0', v1.id === s.id && v1.band === s.band && v1.segs === s.fish.segs && v1.deaths === s.deaths && v1.caught === 0 && v1.state === 'play', JSON.stringify(v1));
   // a reload in the middle of a keeper's fight: the fight is undone, the fish at the nest with its live build
   const c = await ev(() => { const g = window.__game, T = window.T; g.newDescent(); T.hush(); T.grow(20); T.down(); T.hush(); T.grow(17); const k = g.guard; k.state.hp -= 2; k.state.danger = 0.9; T.headAt(k.pos.x + 6, k.pos.z); T.idle(0.5); g.saveNow('fight'); return { hp: k.state.hp, segs: g.run.segs, band: g.run.floor }; });
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForFunction('window.__ready === true', null, { timeout: 240000 }); await ev(helpers);
