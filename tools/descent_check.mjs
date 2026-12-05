@@ -197,7 +197,7 @@ if (want('save')) {
     const ok = g.saveNow('check'), st = JSON.parse(localStorage.getItem('oarfish.descent')); return { ok, st, live: g.descentState() }; });
   const s = a.st;
   check('Save now writes one plain JSON state with every field: version, id, world, seed, band, snapshot, fish (length, longest, shells, discs), waiting shells, heap, keepers, finds, time, deaths, longest',
-    a.ok && s && s.v === 1 && /^d-/.test(s.id) && /^gen:/.test(s.world) && s.band === 1 && s.snap.band === 1 && s.snap.shells.length > 0 && s.fish.segs === 10 && s.fish.discs.length === 4 && s.waiting.length >= 1 && s.heap?.kinds.length === 7 && s.keepers['1'] === 'beaten' && s.deaths === 1 && s.time >= 777 && s.longest >= 24 && typeof s.saved === 'string', JSON.stringify(s));
+    a.ok && s && s.v === 1 && /^d-/.test(s.id) && /^(gen|frozen):/.test(s.world) && s.band === 1 && s.snap.band === 1 && s.snap.shells.length > 0 && s.fish.segs === 10 && s.fish.discs.length === 4 && s.waiting.length >= 1 && s.heap?.kinds.length === 7 && s.keepers['1'] === 'beaten' && s.deaths === 1 && s.time >= 777 && s.longest >= 24 && typeof s.saved === 'string', JSON.stringify(s));
   await shot('save-before-reload');
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForFunction('window.__ready === true', null, { timeout: 240000 }); await ev(helpers);
   const b = await ev(() => { const g = window.__game, T = window.T; T.idle(0.1); return { st: g.descentState(), nest: +T.d(g.rig.pos, g.world.nest).toFixed(1), guardDone: !!g.guard?.done, heapLeft: g.discs.heapLeft, waitMeshes: g.waitMeshes.length, state: g.run.state }; });

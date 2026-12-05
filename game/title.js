@@ -193,7 +193,6 @@ const MARKUP = `
     <p class="invite ink" role="status">Press any key, or touch the page</p>
     <nav class="menu ink" aria-label="Oarfish dive">
       <button type="button" class="dive" data-go="dive">Dive</button><span class="sep" aria-hidden="true">◆</span>
-      <button type="button" data-go="new" hidden>New descent</button><span class="sep" aria-hidden="true" hidden>◆</span>
       <button type="button" data-go="library">Specimen library</button><span class="sep" aria-hidden="true">◆</span>
       <button type="button" data-go="band">The band</button><span class="sep" aria-hidden="true">◆</span>
       <button type="button" data-go="settings">Settings and keys</button><span class="sep" aria-hidden="true">◆</span>
@@ -373,7 +372,7 @@ export async function openFront({ boot }) {
   const root = document.createElement('div'); root.id = 'front'; root.innerHTML = MARKUP; document.body.append(root);
   document.documentElement.classList.add('front');
   const $ = (s) => root.querySelector(s);
-  const canvas = $('canvas'), every = [...root.querySelectorAll('.menu button')], menu = every.filter((b) => !b.hidden);
+  const canvas = $('canvas'), every = [...root.querySelectorAll('.menu button')], menu = [...every];
   // ---- the descent (5 Dec): with a save in this browser the first item is Continue (the dive behind the page is that descent, at its band's nest) and
   // New descent follows it, asked once before the save is wiped; with none it is Dive, as before. Under automation no save is read unless the page asks
   // (?save=1, window.__save), as main.js does
@@ -382,9 +381,15 @@ export async function openFront({ boot }) {
   const NEWD = { word: 'New descent', ask: 'Wipe your descent? Again', wait: 4 };
   let newArmT = 0;
   function menuState() {
-    const has = hasSave(), dv = every.find((b) => b.dataset.go === 'dive'), nw = every.find((b) => b.dataset.go === 'new');
-    dv.textContent = has ? 'Continue' : 'Dive'; nw.hidden = !has; nw.nextElementSibling.hidden = !has; nw.textContent = NEWD.word; delete nw.dataset.armed;
-    menu.length = 0; menu.push(...every.filter((b) => !b.hidden)); F.saved = has;
+    const has = hasSave(), dv = every.find((b) => b.dataset.go === 'dive'); let nw = every.find((b) => b.dataset.go === 'new');
+    dv.textContent = has ? 'Continue' : 'Dive';
+    if (has && !nw) { // (made only when there is a save, so the page without one is exactly as it was: five items)
+      nw = document.createElement('button'); nw.type = 'button'; nw.dataset.go = 'new'; const sep = document.createElement('span'); sep.className = 'sep'; sep.setAttribute('aria-hidden', 'true'); sep.textContent = '◆';
+      dv.nextElementSibling.after(nw, sep); every.splice(1, 0, nw);
+      nw.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && F.touched && menu.includes(nw)) setCur(menu.indexOf(nw), false); }); }
+    if (!has && nw) { nw.nextElementSibling?.remove(); nw.remove(); every.splice(every.indexOf(nw), 1); nw = null; }
+    if (nw) { nw.textContent = NEWD.word; delete nw.dataset.armed; }
+    menu.length = 0; menu.push(...every); F.saved = has;
   }
   $('.early').textContent = FRONT.early.line;
   if (new URLSearchParams(location.search).get('name') === 'large') { root.classList.add('alt-name'); F.alt = true; } // the placing of the name that was not chosen (for the sheet)
