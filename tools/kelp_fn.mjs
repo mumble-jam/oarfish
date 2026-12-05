@@ -7,7 +7,7 @@ import { polished } from './keeper_ground_fn.mjs'; // (review polish: what it ch
 import { pathToFileURL } from 'node:url';
 
 export async function kelpLayout({ seeds = [1, 2, 3, 777, 4242], ref = '26b7785' } = {}) {
-  const now = await load(), was = await load({ ref }), out = [];
+  const now = await load({ bed: 'flat' }) /* (the flat bed: the bold bed moves every piece's height on purpose, bed1 4 Dec; stale until the full check of 5 Dec) */, was = await load({ ref }), out = [];
   const v = (o) => JSON.stringify(o, (k, x) => (typeof x === 'number' ? +x.toFixed(6) : x));
   let K = null; const off = (x, z) => !!K && K.reach(x, z, 3.1); // (review polish) the Keeper's ground, as the world now has it
   const ruin = (w) => { const T = w.quiet?.sandflat?.tables || [], M = w.quiet?.sandflat?.meadow; return (p) => T.some((t) => Math.hypot(p.x - t.x, p.z - t.z) < 2.6) || (M && Math.abs(Math.hypot(p.x - M.x, p.z - M.z) - M.r) < 0.9); }; // (and the cistern's rim round the garden eels, taken away on 29 Nov, batch2) // (the sand flat's three ruined market tables, garden2: laid again on purpose, the same numbers drawn)

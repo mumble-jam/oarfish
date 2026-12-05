@@ -11,7 +11,10 @@
 import { load } from './headless.mjs';
 import { pathToFileURL } from 'node:url';
 
-export async function garden2Audit({ worlds = 120, ref = 'a6de0e5', margin = 0.5 } = {}) {
+// (`ref` re-baselined in the full check of 5 Dec, from a6de0e5 (before garden2) to 460421e: two later jobs moved the garden on purpose, and it was found
+// 'not where it was' in a third of the worlds: the nursery's second pass (f222943, onboard2, 4 Dec: its stones and swarms in the first band, worlds with the
+// nursery) and the domed temple grown (460421e, temple2, 4 Dec: its wider ground). Bisected: nothing else moved it between a6de0e5 and now.)
+export async function garden2Audit({ worlds = 120, ref = '460421e', margin = 0.5 } = {}) {
   const now = await load(), was = ref ? await load({ ref }) : null;
   const [SF, GD, SH, IA] = await Promise.all(['sandflat.js', 'garden.js', 'shells.js', 'interact.js'].map(now.mod)), GW = was ? await was.mod('garden.js') : null, SW = was ? await was.mod('shells.js') : null;
   const fail = [], note = (kind, tag, text) => { if (fail.length < 60) fail.push(`${kind} ${tag}: ${text}`); }, worst = { stall: Infinity, line: Infinity, pick: Infinity, wall: Infinity, nursery: Infinity, edge: -Infinity };

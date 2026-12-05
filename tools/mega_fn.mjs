@@ -30,7 +30,7 @@ export const SWIM = { hold: 4, stuck: 4, dash: { near: 3.5, sprint: 1.0 }, flee:
 const STAMINA = { sprint: 5, regen: 3, pause: 0.7, dash: 0.3, cool: 0.55, linger: 1.5 }, MIN = 4;
 
 export async function layout({ worlds = 40, ref = '708b114' } = {}) {
-  const now = await load(), was = await load({ ref }), [Fn, Fw, Gn] = await Promise.all([now.mod('foes.js'), was.mod('foes.js'), now.mod('garden.js')]); const bad = [], count = {};
+  const now = await load({ bed: 'flat' }) /* (the flat bed: the bold bed (bed1, 4 Dec) moves every home's height on purpose; stale until the full check of 5 Dec) */, was = await load({ ref }), [Fn, Fw, Gn] = await Promise.all([now.mod('foes.js'), was.mod('foes.js'), now.mod('garden.js')]); const bad = [], count = {};
   // (The swap of 29 Nov laid the 3rd band again round the Keeper's basin, and the hunters with it: they are laid from the built world, which claims the basin,
   // and a home still within the basin's keep-clear is moved, `basin:<kind>` in foes.moved. So the 3rd band is compared here as it was just before the swap
   // (SWAP_BASE, tools/swap_fp.mjs), and today's 3rd band is held only to its moves: each from inside the basin's keep-clear to clear of it and of the

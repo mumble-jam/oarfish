@@ -7,6 +7,7 @@
 //                                                                     58001aa, are in `hunters`; everything else in it must still be the same)
 //   node tools/digest.mjs --leave tables 4242 0                      leaves out every piece and instance within 2.6 m of a sand-flat market table (the three
 //                                                                     nobody keeps were laid as ruins on 28 Nov, garden2; everything else must still be the same)
+//   node tools/digest.mjs --leave dome 4242 1                        leaves out the solids that came with the coiled ancestor's dome (`dome: true`, 2nd band; the job "dome", 4 Dec)
 //   node tools/digest.mjs --leave basin 4242 2                       leaves out every piece and instance within 28 m of the Keeper's basin on the 3rd band (the
 //                                                                     swap of 29 Nov); with --ref the old copy leaves out the same circle. What is laid after the
 //                                                                     basin claims its ground (puzzles, fragments, station, mural, hunters) moved: see --parts
@@ -87,7 +88,8 @@ for (const seed0 of FROZEN ? [0] : seeds) for (const band of bands) {
         everything.push(new Float32Array([count]), m); if (c) everything.push(c); }); }
     out.bed = text(hs) + bytes(meshes); out.instances = bytes(everything); }
   out.pieces = text(w.pieces().filter((p) => !skip(p.x, p.z)).map((p) => [p.name, p.x, p.y, p.z, p.sx, p.sy, p.sz, p.tilt])); // (how each is turned, and its tint, are in `instances`)
-  out.solids = text(solids.filter((c) => !LM || !skip(c.x, c.z)).map((c) => [c.x, c.y, c.z, c.r, c.top, !!c.off]));
+  const domeOut = (c) => leave.includes('dome') && c.dome; // (--leave dome: the solids that came with the coiled ancestor's dome on the 2nd band, `dome: true` (the job "dome", 4 Dec; tools/dome_fn.mjs proves they are all it added))
+  out.solids = text(solids.filter((c) => (!LM || !skip(c.x, c.z)) && !domeOut(c)).map((c) => [c.x, c.y, c.z, c.r, c.top, !!c.off]));
   out.sites = text(LM ? sites.filter((st) => !skip(st[0], st[1])) : sites);
   out.swarms = text(w.schools.map((s) => [s.tier, s.kind, s.n, s.hx, s.hz, s.hy, s.r, s.ph, s.clock, s.tone, s.ball, s.slack, s.tall, s.gap]));
   const R = w.react;
@@ -105,7 +107,7 @@ for (const seed0 of FROZEN ? [0] : seeds) for (const band of bands) {
   out.chance = text([w.rand(), w.rand(), w.rand(), w.openSpot(), w.openSpot(10)]);
   for (const k of without) delete out[k];
   const failed = Object.entries(out).filter(([, v]) => v.startsWith('could not')).map(([k, v]) => `${k} ${v}`);
-  console.log(`seed ${seed} band ${band + 1}  ${size} m  ${text(out)}  (${w.pieces().filter((p) => !skip(p.x, p.z)).length} pieces, ${LM ? solids.filter((c) => !skip(c.x, c.z)).length : solids.length} solid, ${w.schools.length} swarms)${failed.length ? `  NOT IN IT: ${failed.join('; ')}` : ''}`);
+  console.log(`seed ${seed} band ${band + 1}  ${size} m  ${text(out)}  (${w.pieces().filter((p) => !skip(p.x, p.z)).length} pieces, ${solids.filter((c) => (!LM || !skip(c.x, c.z)) && !domeOut(c)).length} solid, ${w.schools.length} swarms)${failed.length ? `  NOT IN IT: ${failed.join('; ')}` : ''}`);
   if (parts) console.log('   ' + Object.entries(out).map(([k, v]) => `${k} ${v}`).join('  '));
   w.dispose();
 }

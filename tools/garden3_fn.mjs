@@ -28,7 +28,12 @@ export async function garden3Audit({ worlds = 200, bands = [0, 1, 2, 3, 4] } = {
       const f = FO.createFoes(scene, w, { seed }, {});
       const homes = [...f.biters.filter((b) => !b.pack).map((b) => [b.grade.lay ? 'young' : 'grown', b.home]), ...f.packs.map((pk) => ['mega', pk.home]), ...f.leeches.map((l) => [l.grade.where === 'tip' ? 'swallower' : 'leech', l.home]), ...f.anglers.map((a) => ['angler', a.home]), ...f.hooks.map((h) => ['hook', { x: h.x, z: h.z }]), ...f.mines.map((m) => ['drifter', m.home])];
       for (const [kind, h] of homes) { const gap = d(h.x, h.z) - P.R - K[kind]; row.worst.home = Math.min(row.worst.home, gap); if (gap < 0) fail.push(`band ${band + 1} world ${seed}: a ${kind}'s home ${(-gap).toFixed(1)} m inside its keep-clear`); }
-      if (f.moved.length) { row.movedWorlds++; for (const m of f.moved) row.moved[m.kind] = (row.moved[m.kind] || 0) + 1; if (band === 0) fail.push(`band 1 world ${seed}: a hunter moved (${f.moved.map((m) => m.kind)})`); }
+      for (const m of f.moved) row.moved[m.kind] = (row.moved[m.kind] || 0) + 1;
+      // (the garden's own moves: a move made for the band's landmark ('landmark:<kind>', landmarks of 30 Nov) or the basin ('basin:<kind>') is theirs, not the
+      // garden's; since the temple grew (temple2, 4 Dec) the first band's landmark moves a young Tail-biter or a hook in about one world in ten, on purpose,
+      // and test_game's young Tail-biters' check holds where they go. Stale until the full check of 5 Dec, which made it count the garden's alone.)
+      const mine = f.moved.filter((m) => !/^(landmark|basin):/.test(m.kind));
+      if (mine.length) { row.movedWorlds++; if (band === 0) fail.push(`band 1 world ${seed}: a hunter moved (${mine.map((m) => m.kind)})`); }
       f.dispose(); w.dispose();
     }
     row.dist.sort((a, b) => a - b); out.push(row);

@@ -175,6 +175,9 @@ export function layYoung(w, seed) {
     }
   }
   out.eased = eased;
+  // (the full check of 5 Dec) the same rule for a young home moved later (the landmark's block in createFoes): every keep-off of a laid home at its
+  // strictest (the Keeper's first distance), and `apart` from the other laid homes but the one being moved (index `self`); `out` is kept up to date by the mover
+  out.free = (x, z, self = -1) => { kd = L.keeper[0]; return free(x, z) && out.every(([ox, oz], j) => j === self || far(x, z, ox, oz, L.apart)); };
   return out;
 }
 
@@ -847,14 +850,15 @@ export function createFoes(scene, world, { seed = 1, garden: laid0 } = {}, game)
   if (LM && LM.ground) {
     const KL = LANDMARKS.homes, lrand = rng((((seed | 0) * 977) + LANDMARKS.seed + world.index * 7919) >>> 0), HW = Math.min(F.home || T, T), s0 = world.spawn, KG = OCTOGARDEN.keep;
     const gapL = (x, z) => Math.min(...LM.ground.map(([gx, gz, r]) => Math.hypot(world.wrap(x - gx), world.wrap(z - gz)) - r));
+    let youngSelf = -1; // (the full check of 5 Dec: a young Tail-biter moved off the landmark keeps the rules it was laid by, layYoung's `free`: since the temple grew (temple2, 4 Dec) the move put one 23 m from the Keeper's ground or 12 m from another young one in about one generated world in ten; none in the frozen world)
     const free = (nx, nz, kind) => { const far = (cx, cz, r) => Math.hypot(world.wrap(nx - cx), world.wrap(nz - cz)) > r;
-      return gapL(nx, nz) > (KL[kind] ?? 6) + 1 && (!garden || far(garden.x, garden.z, garden.R + (KG[kind] ?? 8) + 1)) && (!kg0?.basin || far(kg0.x, kg0.z, kg0.ground.leash + kg0.ground.reach + BASIN_KEEP + 1))
+      return gapL(nx, nz) > (KL[kind] ?? 6) + 1 && (kind !== 'young' || !laid?.free || laid.free(nx, nz, youngSelf)) && (!garden || far(garden.x, garden.z, garden.R + (KG[kind] ?? 8) + 1)) && (!kg0?.basin || far(kg0.x, kg0.z, kg0.ground.leash + kg0.ground.reach + BASIN_KEEP + 1))
         && far(s0.x, s0.z, 20) && (world.sites || []).every(([sx, sz, r, what]) => far(sx, sz, what === 'landmark' ? r + (KL[kind] ?? 6) : r * 0.75 + 2)) && (!world.rift || world.rift.in(nx, nz) < -3); };
     const away = (x, z, kind) => { for (let t = 0; t < 160; t++) { const nx = s0.x - HW / 2 + lrand() * HW, nz = s0.z - HW / 2 + lrand() * HW; if (free(nx, nz, kind)) return [nx, nz]; }
       const [gx, gz, r] = LM.ground[0], dx = world.wrap(x - gx), dz = world.wrap(z - gz), d = Math.hypot(dx, dz) || 1, to = r + (KL[kind] ?? 6) + 30; return [gx + (dx / d) * to, gz + (dz / d) * to]; }; // (never needed in the worlds tried)
     const near = (x, z, kind) => gapL(x, z) <= (KL[kind] ?? 6);
     const lift = (v, x, z) => { const up = v.y - world.height(v.x, v.z); v.set(x, world.height(x, z) + up, z); };
-    biters.forEach((b, i) => { if (b.pack) return; const kind = b.grade === BITERS.young ? 'young' : 'grown'; if (!near(b.home.x, b.home.z, kind)) return; const [x, z] = away(b.home.x, b.home.z, kind); moved.push({ kind: `landmark:${kind}`, i, from: [b.home.x, b.home.z], to: [x, z] }); lift(b.home, x, z); b.pos.copy(b.home); b.wander.copy(b.home); b.mesh.position.copy(b.pos); });
+    biters.forEach((b, i) => { if (b.pack) return; const kind = b.grade === BITERS.young ? 'young' : 'grown'; if (!near(b.home.x, b.home.z, kind)) return; youngSelf = i; const [x, z] = away(b.home.x, b.home.z, kind); youngSelf = -1; if (kind === 'young' && laid?.[i]) { laid[i][0] = x; laid[i][1] = z; } moved.push({ kind: `landmark:${kind}`, i, from: [b.home.x, b.home.z], to: [x, z] }); lift(b.home, x, z); b.pos.copy(b.home); b.wander.copy(b.home); b.mesh.position.copy(b.pos); });
     packs.forEach((pk, i) => { if (!near(pk.home.x, pk.home.z, 'mega')) return; const [x, z] = away(pk.home.x, pk.home.z, 'mega'); moved.push({ kind: 'landmark:mega', i, from: [pk.home.x, pk.home.z], to: [x, z] }); rehome(pk, x, z); });
     leeches.forEach((l, i) => { const kind = l.grade === LEECHES.swallower ? 'swallower' : 'leech'; if (!near(l.home.x, l.home.z, kind)) return; const [x, z] = away(l.home.x, l.home.z, kind); moved.push({ kind: `landmark:${kind}`, i, from: [l.home.x, l.home.z], to: [x, z] }); lift(l.home, x, z); l.pos.copy(l.home); l.wander.copy(l.home); l.actor.object.position.copy(l.pos); });
     anglers.forEach((a, i) => { if (!near(a.home.x, a.home.z, 'angler')) return; const [x, z] = away(a.home.x, a.home.z, 'angler'); moved.push({ kind: 'landmark:angler', i, from: [a.home.x, a.home.z], to: [x, z] }); a.home.set(x, world.height(x, z) + 2, z); a.pos.copy(a.home); a.group.position.copy(a.pos); });

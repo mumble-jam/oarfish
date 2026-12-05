@@ -13,7 +13,10 @@
 import { execFileSync } from 'node:child_process'; import path from 'node:path';
 export const SWAP_BASE = '1526e02';
 const ROOT = path.resolve(import.meta.dirname, '..');
-const run = (a) => execFileSync('node', [path.join(ROOT, 'tools', 'digest.mjs'), ...a], { cwd: ROOT, maxBuffer: 1 << 24 }).toString().split('\n').filter((l) => l.startsWith('seed'));
+// The bed (bed1 and dome jobs, 4 Dec): the shaped bed (bold, as shipped) moves every piece's height on purpose, so these comparisons with older commits are
+// made on the flat bed (OARFISH_BED=flat, the old bed byte for byte; a copy from before bed.js ignores it), unless the caller set OARFISH_BED itself; and the
+// 2nd band (1) leaves out the dome's solids (`--leave dome`). Both were left stale by those jobs until the full check of 5 Dec.
+const run = (a) => execFileSync('node', [path.join(ROOT, 'tools', 'digest.mjs'), ...a], { cwd: ROOT, maxBuffer: 1 << 24, env: { ...process.env, OARFISH_BED: process.env.OARFISH_BED || 'flat' } }).toString().split('\n').filter((l) => l.startsWith('seed'));
 export const LANDMARK_BANDS = ['0', '1', '3'];
 function leaving(a, part) { const i = a.indexOf('--leave'); if (i < 0) return [...a, '--leave', part]; const b = [...a]; b[i + 1] = `${b[i + 1]},${part}`; return b; }
 function without(a, part) { const i = a.indexOf('--without'); if (i < 0) return [...a, '--without', part]; const b = [...a]; b[i + 1] = `${b[i + 1]},${part}`; return b; }
@@ -24,6 +27,7 @@ export function fpRun(all) {
     if (b === '0') a = without(a, 'keeper');
     if (b === '2' && !hasRef) a = ['--ref', SWAP_BASE, ...a];
     if (LANDMARK_BANDS.includes(b)) a = leaving(a, 'monuments');
+    if (b === '1') a = leaving(a, 'dome');
     byBand[b] = run([...a, seeds, b]);
   }
   const lines = []; for (const sd of String(seeds).split(',')) for (const b of bands) lines.push(...byBand[b].filter((l) => l.startsWith(`seed ${sd} band ${+b + 1} `)));
