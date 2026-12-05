@@ -392,7 +392,17 @@ export async function start(saved = {}) {
   const riftWay = { mode: (() => { try { return localStorage.getItem('oarfish.riftway') === 'before' ? 'before' : 'chase'; } catch { return 'chase'; } })() };
   const chaseOn = () => riftWay.mode === 'chase' && (!navigator.webdriver || window.__chase === true || /[?&]chase=1/.test(location.search));
   const _chaseC = new THREE.Color();
-  const riftChase = createChase(scene, { rig, wrap: (d) => wrapD(d),
+  // ---- the ancestors' gate (world.js ANCESTOR_GATE; the job "gate", 5 Dec; the owner's brief of 4 Dec, section 7, first bullet). Its carvings light
+  // once the band's keeper is beaten or bribed (`gateStep`). With the chase, the rift no longer opens the moment the keeper falls: its seal stays shut
+  // (guards.js and mason.js are handed `hold: sealHeld`) until the fish has come to the gate and the swarm has burst out of it and dived into the rift
+  // (chase.js mouthStep: `called`); then the seal goes as it went when the keeper fell, and the way down is open. Nothing of it is saved: a reload, or a
+  // band entered again, has the gate lit (the keeper is kept beaten or bribed) and the swarm waiting in it. "As before" keeps the old way: the seal
+  // opens as the keeper falls, and the gate only lights.
+  const gateCall = { world: null, called: false };
+  const gateCalled = () => gateCall.world === world && gateCall.called;
+  function sealHeld() { return chaseOn() && !!world?.gate && !gateCalled(); }
+  const GATE_WORDS = { mason: 'The Mason is beaten. The ancestors’ gate at the rift is lit.', paid: 'He takes the bribe back to his den. The ancestors’ gate at the rift is lit.' };
+  const riftChase = createChase(scene, { rig, wrap: (d) => wrapD(d), burst: () => moment('shed'),
     caught(at, n, i, of) { mote(at, n); music.gulp(Math.min(i - 1, 13), 14, 0.55 + 0.45 * (i / of)); buzz(0, 0.1, 25); } }); // a straggler eaten: a spark to the mouth that grows the body when it is in (addFood), a note up the scale
   let sum = null, arena = null, guard = null, basin = null; // guard: what keeps this band's rift // the last band's boss, and the band's collisions with the boss's body added
   // how the dive ends, once the Sum is dealt with: 'open' (its head ringed) or 'close' (its gap filled)
@@ -563,7 +573,7 @@ export async function start(saved = {}) {
   // Made with the band's keeper (only those in BRIBE.kinds take one: the Mason, the first band's), thrown away with it: so a new dive's Mason must be paid or beaten again
   let bribe = null;
   const bribeHooks = { rig, playing: () => run.state === 'play', purse: () => discs.count, kinds: () => discs.debug.coat.map((d) => d.kind), pay: (n, to) => discs.take(n, to), discMat: discs.material,
-    say: (id, text) => say(id, text, 9), tell: (t, h, o) => tell(t, h, o), moment: (k, v) => moment(k, v) };
+    say: (id, text) => say(id, text === BRIBE.words.paid && sealHeld() ? GATE_WORDS.paid : text, 9), tell: (t, h, o) => tell(t, h, o), moment: (k, v) => moment(k, v) };
   function bribeStep(dt) { if (bribe && (bribe.world !== world || bribe.guard !== guard)) { bribe.dispose(); bribe = null; }
     if (!bribe && guard && world && !guard.bribeTried) { guard.bribeTried = true; bribe = createBribe(scene, world, guard, bribeHooks); if (bribe) bribe.guard = guard; }
     bribe?.update(dt); }
@@ -596,7 +606,7 @@ export async function start(saved = {}) {
         if (pos) discs.burst(pos.x, (pos.y ?? world.height(pos.x, pos.z)) + 1.2, pos.z, DISCS.pay.keeper);
         const spare = run.pool.filter((t) => !run.shells.some((x) => x.type === t));
         if (field && spare.length && pos) field.drop(pos.x, pos.z, spare[(run.seed + run.floor * 7 + 3) % spare.length], 1.1);
-        say('mason-down', who()?.seal ? 'The Mason is beaten. The rift is open.' : 'The Mason is beaten. (This one was the Workbench’s: the rift is still the band’s own keeper’s.)', 7); }
+        say('mason-down', who()?.seal ? (sealHeld() ? GATE_WORDS.mason : 'The Mason is beaten. The rift is open.') : 'The Mason is beaten. (This one was the Workbench’s: the rift is still the band’s own keeper’s.)', 7); }
     },
   });
   const masonGame = masonGameOf(() => mason), bandMasonGame = masonGameOf(() => (guard?.kind === 'mason' ? guard : null));
@@ -604,7 +614,7 @@ export async function start(saved = {}) {
   function bandMason(index) {
     const kg = world.keeperGround, sp = world.spawn; if (!kg || !world.rift) return null;
     const plan = layMasonGround(world, { x: kg.x, z: kg.z, face: Math.atan2(wrapD(sp.x - kg.x), wrapD(sp.z - kg.z)) });
-    const m = createMason(scene, world, { plan, seal: { floor: index, look: devSee.seal } }, bandMasonGame); m.world = world; return m;
+    const m = createMason(scene, world, { plan, seal: { floor: index, look: devSee.seal }, hold: sealHeld }, bandMasonGame); m.world = world; return m;
   }
   // a body too short to coil round his jar, by him: the bait is the way in (said once, by either Mason)
   function masonShort(m) { const g = m.ring, S = m.state;
@@ -747,7 +757,7 @@ export async function start(saved = {}) {
     if (world.hall) sum = createSum(scene, world, { seed: run.wseed }, sumGame); // the palace: its wall is the Sum
     else if (index === 0) guard = bandMason(index); // every rift has its keeper: the first band's is the Mason (mason.js), on the band's keeper's ground
     else { if (world.keeperGround?.basin) { const bp = layBasin(world, run.wseed); basin = bp ? createBasin(scene, world, bp, basinHooks, { band: index }) : null; } // the 3rd band's: the Keeper in his basin (basin.js; no columns since 4 Dec)
-      guard = createGuard(scene, world, { seed: run.wseed, floor: index, seal: devSee.seal, cover: basin }, guardGame); } // the others' are guards.js's: the Shearer, the Keeper (the 3rd band), the Warden
+      guard = createGuard(scene, world, { seed: run.wseed, floor: index, seal: devSee.seal, cover: basin, hold: sealHeld }, guardGame); } // the others' are guards.js's: the Shearer, the Keeper (the 3rd band), the Warden
     yield 'keeper';
     arena = { height: world.height, ceiling: world.ceiling, ceilingAt: world.ceilingAt, pushOut(p, r, b, f) { world.pushOut(p, r, b, f); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); mason?.pushOut(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { world.bend?.(items, r); guard?.bend?.(items, r); } }; // (world.bend: the rocks as drawn turn the body aside too, the job "solid") // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
     Object.assign(end, { kind: null, swap: 0, quake: 0, vista: 0, burst: -9 }); cam.shake = 0;
@@ -1057,7 +1067,12 @@ export async function start(saved = {}) {
     if (segs - full >= LENGTH.toll.keep) return cut;
     return cut < full && segs - cut >= LENGTH.toll.keep && couldFeed() ? cut : 0; };
   const couldFeed = () => world.schools.some((sc) => sc.left > 0 && canWrap(bodyMetres() - 0.05, sc.least || sc.ball)); // is there still a swarm here this body could take
-  const overRift = () => world.rift && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.rift.in(rig.pos.x, rig.pos.z) > 0 && rig.pos.y < world.rift.y + 6;
+  // the gate lit while this band's keeper is beaten or bribed (at once for a band just entered, so a reload's gate is lit as it opens); the swarm's call kept for this band
+  function gateStep(dt) { const G = world?.gate; if (!G) return; const on = !guard || guard.done;
+    if (gateCall.world !== world) { gateCall.world = world; gateCall.called = false; G.light(on, 0, true); } else G.light(on, dt);
+    if (!gateCall.called && riftChase.mouth.called && riftChase.mouth.gate === G && run.state === 'play') gateCall.called = true; }
+  const riftOpen = () => (!guard || guard.done) && !sealHeld(); // the keeper dealt with, and (with the chase) the ancestors' gate has called
+  const overRift = () => world.rift && run.floor < FLOORS.length - 1 && riftOpen() && world.rift.in(rig.pos.x, rig.pos.z) > 0 && rig.pos.y < world.rift.y + 6;
   const tollHere = () => (run.state === 'play' && overRift() ? tollOf(run.segs) : 0);
   // Going down the rift. owed: the toll, as tollOf gave it at the rift (its size and rule are as they were). As before: the tail is cut and the water
   // closes at once. With the chase (chase.js): the fish falls after the swarm first, and the tail is cut and the water closes at the bottom; the
@@ -1308,7 +1323,7 @@ export async function start(saved = {}) {
   // a frame of its own before the fish is put back (`step`, the 'dead' branch), so the frame of the return is not also the frame he is made in
   function respawnKeeper() {
     if (run.keeperBack) return; run.keeperBack = true;
-    if (guard && !guard.done) { guard.dispose(); guard = run.floor === 0 ? bandMason(0) : createGuard(scene, world, { seed: run.wseed, floor: run.floor, seal: devSee.seal, cover: basin }, guardGame); }
+    if (guard && !guard.done) { guard.dispose(); guard = run.floor === 0 ? bandMason(0) : createGuard(scene, world, { seed: run.wseed, floor: run.floor, seal: devSee.seal, cover: basin, hold: sealHeld }, guardGame); }
     if (sum && !end.kind) { sum.dispose(); sum = createSum(scene, world, { seed: run.wseed }, sumGame); }
   }
   const hunters = () => [...foes.biters, ...foes.anglers, ...foes.leeches, ...(foes.mines || [])].filter((h) => !h.brought && h.home);
@@ -3280,7 +3295,8 @@ export async function start(saved = {}) {
     rig.update(dt, inp, riftChase.on ? riftChase.arena : arena); // (the chase: the shaft is its world, no bed and its walls)
     if (run.state === 'chase') { if (riftChase.after(dt)) endChase(); else { const k = riftChase.chase.k, A = FLOORS[run.floor], B = FLOORS[Math.min(run.floor + 1, FLOORS.length - 1)]; // the light goes from the band above's to the band below's (applyLook sets it whole on arrival)
       hemi.intensity = lerp(A.hemi, B.hemi, k); sun.intensity = lerp(A.sun, B.sun, k); lamp.intensity = lerp(A.lamp, B.lamp, k); hemi.color.set(A.sky).lerp(_chaseC.set(B.sky), k); } }
-    else if (run.state === 'play') riftChase.mouthStep(dt, { band: run.floor, on: chaseOn() && !!world.rift && run.floor < FLOORS.length - 1, open: !guard || guard.done, goal: world.goal, y: world.rift?.y ?? 0, fish: rig.pos });
+    else if (run.state === 'play') riftChase.mouthStep(dt, { band: run.floor, on: chaseOn() && !!world.rift && run.floor < FLOORS.length - 1, open: !guard || guard.done, gate: world.gate, fish: rig.pos });
+    gateStep(dt);
     tail.step(dt); // (tail.js) buds, the wound, the flinch and the calm sign, after the rig has posed the body
     sandFx(dt); // (bed24, sand.js) puffs and trails where the body and the Keeper's feet meet the sand
     discs.update(dt, { take: run.state === 'play' && !adrift.on, focus, time: world.time.value, visible: fish.mesh.visible }); // (discs.js) taken, drifting, and the coat laid on the body as it is posed
@@ -3392,7 +3408,7 @@ export async function start(saved = {}) {
           say('lighter', `Going down costs ${owed} segments, not ${full}: your mural carvings lighten it.${first ? ' The dark end of your scale is the toll.' : ''}`, 10);
           if (said.has('lighter') && first) { said.add('toll'); know('say:toll'); } }
         say('toll', 'Going down costs tail segments: the dark end of your scale.', 9); }
-      if (run.state === 'play' && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.atGoal(rig.pos)) { // the palace gate only leads into the hall
+      if (run.state === 'play' && run.floor < FLOORS.length - 1 && riftOpen() && world.atGoal(rig.pos)) { // the palace gate only leads into the hall
         const owed = tollOf(run.segs);
         if (!owed && couldFeed()) { run.state = 'refused'; run.stateT = 0; moment('burst'); pulse('hurt'); tell('Too short for the rift. Feed first.', 4, { kind: 'warn' }); } // it cannot spare the toll, and there is still food here
         else goDown(owed);
@@ -3447,7 +3463,7 @@ export async function start(saved = {}) {
 
     placeCamera(dt);
     body.joints = rig.joints; body.total = bodyMetres() - 0.05; body.assist = feel.assist; body.segs = run.segs; // (segs: a fry home shows no ring to a fish that snaps, world.js)
-    if (world.rift?.look) world.rift.look.open = !guard || !!(guard.state?.done || guard.state?.bribed); // the rift's dark look breathes once open (riftlooks.js)
+    if (world.rift?.look) world.rift.look.open = (!guard || !!(guard.state?.done || guard.state?.bribed)) && !sealHeld(); // the rift's dark look breathes once open (riftlooks.js)
     world.update(dt, focus, rig.pos, camera, body);
     if (world.react) for (const c of world.react.opened.splice(0)) openCache(c);
     if (world.react?.puzzles) world.react.puzzles.forEach((pz, i) => { if (pz.done && !pz.kept) { pz.kept = true; findTaken('caches', i); } }); // (the descent: a cache opened stays open)
@@ -3625,6 +3641,12 @@ export async function start(saved = {}) {
     rg.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.'); if (!world.rift || run.floor >= FLOORS.length - 1) return showDev('This band has no rift: it is the last.');
       const w = world.goal, R = world.rift; rig.reset(new THREE.Vector3(w.x, R.ledgeY - 5, w.z), Math.atan2(R.nx, R.nz)); focus.copy(rig.joints[0]); cam.murk = 1;
       goDown(tollOf(run.segs)); setPaused(false); if (e.isTrusted) grab(true); }); // (the keeper is passed by, as the Workbench's band jumps pass everything; the toll is the one the rift would take here)
+    // (the job "gate") put down 16 m inland of the band's ancestors' gate, facing it and the rift beyond: just outside where its swarm bursts out
+    const gg = document.createElement('button'); gg.type = 'button'; gg.id = 'dev-gatego'; gg.textContent = 'Go to this band’s gate'; $('dev-seal').parentElement.append(gg);
+    gg.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.'); const G = world.gate; if (!G) return showDev('This band has no ancestors’ gate: it has no rift.');
+      const x = G.x - G.fx * 16, z = G.z - G.fz * 16; rig.reset(new THREE.Vector3(x, world.height(x, z) + 2.4, z), G.yaw); focus.copy(rig.joints[0]); run.safe = 1.5; if (feel.mode === 'look') cam.ease = { yaw: G.yaw + Math.PI, pitch: cam.pitch, t: 1 };
+      stir(); setPaused(false); if (e.isTrusted) grab(true);
+      showDev(!(!guard || guard.done) ? 'The gate is dark: this band’s keeper still stands.' : !chaseOn() ? 'The gate is lit. (Rift: as before, so no swarm comes out: the rift is open as it always was.)' : gateCalled() ? 'The gate is lit and has called: the rift is open.' : 'The gate is lit: swim up to it and its swarm bursts out.'); });
   }
   descentBench(); // (the descent's four Workbench buttons, made before the Workbench is tidied so bench.js files them)
   const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
@@ -3724,7 +3746,7 @@ export async function start(saved = {}) {
   // now and not then, with nothing advanced: the front page asks for it while it holds the dive, so the release frame does not build them (title.js warmDive)
   Object.defineProperties(window.__game, { prepare: { value: () => { if (!world) return; fryStep(0); sandStep(0); gardenStep(0); bribeStep(0); warmPrograms(); } } });
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } });
-  Object.assign(window.__game, { finish, descent, saver, SAVE, saveOn, saveNow, descentState, newDescent, newDescentCalm, restarting: () => !!restart, restartLast: () => lastRestart, RESTART, respawn, respawnStep, RESPAWN, DEATH, DESCENT_SAVE, SNAP_AFTER_TOLL, riftChase, CHASE, riftWay, chaseOn, goDown, chasePrize, placeAtNest, waitMeshes, markTesting, worldId, frozenRev, heapFree, NEST_LOOK, arriveLook, hasSave: () => saveOn && saver.has(), continueSaved: () => { if (!saveOn) return false; const s0 = saver.load(); if (!s0) return false; startRun(s0.seed, s0); return true; } }); // (the descent, for the checks and title.js)
+  Object.assign(window.__game, { finish, descent, saver, SAVE, saveOn, saveNow, descentState, newDescent, newDescentCalm, restarting: () => !!restart, restartLast: () => lastRestart, RESTART, respawn, respawnStep, RESPAWN, DEATH, DESCENT_SAVE, SNAP_AFTER_TOLL, riftChase, CHASE, riftWay, chaseOn, gateCall, gateCalled, sealHeld, riftOpen, goDown, chasePrize, placeAtNest, waitMeshes, markTesting, worldId, frozenRev, heapFree, NEST_LOOK, arriveLook, hasSave: () => saveOn && saver.has(), continueSaved: () => { if (!saveOn) return false; const s0 = saver.load(); if (!s0) return false; startRun(s0.seed, s0); return true; } }); // (the descent, for the checks and title.js)
   Object.defineProperty(window.__game, 'nestMade', { get: () => nestMade }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)

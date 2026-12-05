@@ -17,7 +17,7 @@ export const BENCH = {
       ['Go to a band', ['#dev-bands']],
       ['The descent', ['dev-nestgo']],
       ['Places in the first band', ['dev-bloom', 'dev-sandflat', 'dev-reef', 'dev-kelpwood', 'dev-octogarden', 'dev-crabtable']],
-      ['By the rift', ['dev-riftgo', 'dev-mural-go', 'dev-keeperstone']],
+      ['By the rift', ['dev-riftgo', 'dev-gatego', 'dev-mural-go', 'dev-keeperstone']],
       ['The Mason', ['dev-mason-go', 'dev-mason-stone']],
       ['Landmarks', ['dev-lm-temple', 'dev-lm-ancestor', 'dev-lm-colonnade']],
       ['The 2nd band’s currents (a trial)', ['dev-cur-weak', 'dev-cur-strong', 'dev-cur-bonus', 'dev-cur-ride', 'dev-cur-cross', 'dev-currents', 'dev-water']],

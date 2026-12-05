@@ -107,7 +107,7 @@ export function benchSpot(world, from, avoid = []) {
 // game: bite(n, joint, from), daze(seconds, from, push), event(kind, pos), fed?
 // What of his ground stands on the bed (the den's drums, his jar): the band's dressing is not left growing through it (world.clearDressing, the job "solid")
 export function masonFoot(plan, world) { return [...plan.den.map((d) => ({ x: d.x, z: d.z, r: MASONLOOK.drum.r + 0.05, top: world.drawn(d.x, d.z) + (d.y + 1) * MASONLOOK.drum.h })), { x: plan.x, z: plan.z, r: MASON.jar.r + 0.1 }]; }
-export function createMason(scene, world, { plan, look = true, seal: sealOpts = null } = {}, game) {
+export function createMason(scene, world, { plan, look = true, seal: sealOpts = null, hold: held = () => false } = {}, game) { // (hold: as guards.js's, the job "gate")
   if (look) world.clearDressing?.(masonFoot(plan, world)); // (the job "solid")
   const M = MASON, T = world.size, rift = world.rift, root = new THREE.Group(); root.name = 'mason'; scene.add(root);
   const trash = [], keep = (o) => { trash.push(o); return o; };
@@ -174,7 +174,7 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
     if (bait) { spurned.add(bait); bait = null; }
     S.arm = null; S.wind = null; set('reel', M.naked.reel); return { kind: 'guard', pos: toWorld(pos), food: 0 };
   }
-  function fall() { S.done = true; S.danger = 0; S.arm = null; S.wind = null; S.shot = null; S.armour = 'none'; set('down'); seal?.update?.(0, {}, true); event('down'); note('down'); }
+  function fall() { S.done = true; S.danger = 0; S.arm = null; S.wind = null; S.shot = null; S.armour = 'none'; set('down'); if (!held()) seal?.update?.(0, {}, true); event('down'); note('down'); }
   function bare(how) { // the jar is broken (or the last shield gone): he panics, and runs for the next shell
     S.armour = 'none'; S.shields = 0; S.squeeze = 0; S.arm = null; S.wind = null; S.runHurt = false; S.runT = 0; S.jet = false; S.legT = M.naked.startle;
     if (bait) { spurned.add(bait); bait = null; }
@@ -235,7 +235,7 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
       if (S.wrap) { target.can = canWrap(ctx.total ?? 3.5, target.room); target.x += off.x; target.z += off.z; } // (handed over in the world's space)
     }
     if (!S.wrap) target.progress = 0;
-    seal?.update(dt, ctx, S.done || S.bribed);
+    seal?.update(dt, ctx, (S.done || S.bribed) && !held());
     draw(dt, ctx);
   }
 
@@ -344,7 +344,7 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
         if (q) { const dx = V.x - q.x, dz = V.z - q.z, d = Math.hypot(dx, dz), want = M.jar.solid + radius; if (d < want && d > 1e-4) { p.x = q.x + dx / d * want + off.x; p.z = q.z + dz / d * want + off.z; V.x = p.x - off.x; V.z = p.z - off.z; } } }
       for (const dd of plan.den) { const top = bedAt(dd.x, dd.z) + (dd.y + 1) * MASONLOOK.drum.h; if (V.y > top + radius) continue; const dx = V.x - dd.x, dz = V.z - dd.z, d = Math.hypot(dx, dz), want = MASONLOOK.drum.r + radius; if (d < want && d > 1e-4) { V.x = dd.x + dx / d * want; V.z = dd.z + dz / d * want; p.x = V.x + off.x; p.z = V.z + off.z; } }
     }
-    if (seal && !S.done && !S.bribed) { const top = rift.ledgeY + 0.5 + radius; if (p.y < top && rift.in(p.x, p.z) > rift.ledge - 0.3) p.y = top; } // (keeping a rift: as guards.js)
+    if (seal && ((!S.done && !S.bribed) || held())) { const top = rift.ledgeY + 0.5 + radius; if (p.y < top && rift.in(p.x, p.z) > rift.ledge - 0.3) p.y = top; } // (keeping a rift: as guards.js)
   }
   function dispose() { seal?.dispose(); scene.remove(root); for (const o of trash) o.dispose?.(); }
   // where his mouth is (bribe.js flies the discs to it)
@@ -359,7 +359,7 @@ export function createMason(scene, world, { plan, look = true, seal: sealOpts = 
   };
   // reseal: the Workbench's 'Closed rift: glass / shoal' (as guards.js); a rift already open stays open. bend: the rest of the body is never turned
   // aside by him (only the head, pushOut), so that a coil can lie close round the jar: there is nothing to do, and it is here for the band's keeper's surface
-  const reseal = (to) => { if (!seal) return; seal.dispose(); seal = createSeal(scene, world, { floor: sealOpts.floor || 0, look: to || SEAL.looks[0] }); if (S.done || S.bribed) seal.gone(); };
+  const reseal = (to) => { if (!seal) return; seal.dispose(); seal = createSeal(scene, world, { floor: sealOpts.floor || 0, look: to || SEAL.looks[0] }); if ((S.done || S.bribed) && !held()) seal.gone(); };
   const bend = () => {};
   return { update, ram, wrapped, pushOut, bribe, offer, dispose, mouth, reseal, bend, state: S, kind: 'mason', pos, rig, root, plan, world, debug,
     get worldPos() { return pos.clone().add(off); }, get yaw() { return yaw; }, get ring() { return S.wrap; }, get done() { return S.done || S.bribed; }, get beaten() { return S.done; }, get bribed() { return S.bribed; },

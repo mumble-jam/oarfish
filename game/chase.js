@@ -1,8 +1,8 @@
 // The rift as a place: a short chase down through the mist (the owner's brief of 4 Dec, section 7, second bullet: 'a short chase down through
 // the mist after that swarm. You catch fish as you fall, so you grow during the descent, and the more skilfully you swim the more you catch').
 //
-// What it is. Once the band's keeper is beaten or bribed, a swarm waits over the rift's cloud (the stand-in for the ancestors' gate, which is not
-// built). When the fish comes near it dives. The fish goes down after it: inside the rift it falls through a shaft of its own, below the band,
+// What it is. Once the band's keeper is beaten or bribed, the carvings on the ancestors' gate at the rift's edge light up (world.js), and when the
+// fish comes near the gate a swarm bursts out of it and dives into the rift (the job "gate"; until then a stand-in swarm waited over the cloud). The fish goes down after it: inside the rift it falls through a shaft of its own, below the band,
 // for about fifteen seconds. The swarm stays ahead, below; the stragglers it sheds hang in the water in clusters and in lines that lead on to the
 // next cluster. Steering through them eats them, and the body grows by the game's own rule (main.js's addFood, where every catch grows it). The
 // mist closes far things off, rock walls and ledges slide up past, streaks rush by, and the water's colour goes from the band above's cloud to
@@ -43,7 +43,10 @@ export const CHASE = {
   fog: { near: 0.35, cloud: 12, far: 26, end: 14 }, // near: a part of the camera's distance from the fish; the rest: metres beyond the fish
   streaks: 120,
   shaft: { ring: 32, every: 3, top: 9, depth: 96, rough: 0.16, ledge: 0.12 },
-  mouth: { r: 2.4, lift: 1.6, close: 8, seen: 2.5, wake: 22, back: 5, dive: 1.1 }, // over the shelf at the rift's middle; dives within `close` once seen `seen` s, or as the fish goes down in it
+  // the swarm in the ancestors' gate (the job "gate"): it bursts out when the head comes within `close` m of the gate (and no more than `over` m over its
+  // lintel), each fish leaving within `spread` s and taking `each` s to arc `rise` m over the lintel and dive `deep` m into the rift; `call` s in, its
+  // leaders are at the rift and the way down opens (main.js); it gathers again `back` s after the fish has gone `wake` m off without following
+  burst: { close: 12, over: 8, spread: 0.9, each: 2.5, rise: 1.4, deep: 7, call: 1.4, wake: 30, back: 5 },
 };
 
 const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1);
@@ -93,29 +96,41 @@ export function createChase(scene, hooks) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), d = new THREE.Vector3(), zero = new THREE.Vector3(), sc = new THREE.Vector3();
   const put = (K, i, p, dir, s) => { if (s <= 0.001) { K.mesh.setMatrixAt(i, m4.compose(zero, q.identity(), zero)); return; } d.copy(dir).normalize(); q.setFromUnitVectors(FWD, d); K.mesh.setMatrixAt(i, m4.compose(p, q, sc.setScalar(K.size * s))); };
 
-  // ---- the swarm at the rift's mouth: milling over the cloud between the walls once the keeper is dealt with; it dives as the fish comes near
-  const mouth = { K: null, dive: 1, away: 1e9, seen: 0, shown: false, t: 0 };
-  const swim = Array.from({ length: CHASE.swarm }, (_, i) => ({ a: hash(i, 1) * 6.283, r: 0.35 + 0.65 * Math.sqrt(hash(i, 2)), h: hash(i, 3) * 2 - 1, s: 0.7 + 0.6 * hash(i, 4) }));
-  // o: { band, open, goal {x,z}, y (the ledges' height), fish (head position), on (the chase is the way down here) }
+  // ---- the swarm in the ancestors' gate (world.js ANCESTOR_GATE; the owner's brief of 4 Dec, section 7, first bullet): once the band's keeper is dealt
+  // with, a fish that comes near the gate has the swarm burst out of it, arc out over the rift and dive into it, as if calling the fish to follow.
+  // Nothing of it shows before. Once its leaders reach the rift it has `called` (main.js then lets the seal go: the way down opens as they dive). It
+  // gathers in the gate again `burst.back` seconds after the fish has gone `burst.wake` metres off without following, and bursts again on the next
+  // approach. (Until the job "gate" a stand-in swarm milled over the shelf at the rift's middle: gone.)
+  const mouth = { K: null, gate: null, state: 'wait', t: 0, away: 0, called: false, shown: false, bursts: 0, at: new THREE.Vector3(), clock: 0 };
+  const swim = Array.from({ length: CHASE.swarm }, (_, i) => ({ a: hash(i, 1) * 6.283, r: 0.35 + 0.65 * Math.sqrt(hash(i, 2)), h: hash(i, 3) * 2 - 1, s: 0.7 + 0.6 * hash(i, 4),
+    l: (hash(i, 5) - 0.5) * 2, up: 0.2 + 0.6 * hash(i, 6), d: (i / CHASE.swarm) * CHASE.burst.spread + hash(i, 7) * 0.18 })); // (l, up, d: where in the gate's opening it comes out, and when)
+  const P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), P2 = new THREE.Vector3();
+  // o: { band, on (the chase is the way down here), open (the keeper is dealt with), gate (world.gate), fish (head position) }
   function mouthStep(dt, o) {
-    mouth.t += dt;
-    const want = o.on && o.open;
-    if (!want) { if (mouth.K && mouth.shown && !chase.on) mouth.K.mesh.visible = false; mouth.shown = false; mouth.dive = 1; mouth.away = 1e9; mouth.seen = 0; return; }
-    const K = kindOf(o.band); if (mouth.K && mouth.K !== K) mouth.K.mesh.visible = false; mouth.K = K;
-    const cx = o.fish.x + hooks.wrap(o.goal.x - o.fish.x), cz = o.fish.z + hooks.wrap(o.goal.z - o.fish.z), cy = o.y + CHASE.mouth.lift; // in the copy of the band the fish is in
-    // it rises as the keeper is dealt with; it dives when the fish drops into the rift near it, or comes right up to it once it has been seen a while
-    const hd = Math.hypot(o.fish.x - cx, o.fish.z - cz), near = (hd < CHASE.mouth.close && mouth.seen > CHASE.mouth.seen && o.fish.y < cy + 8) || (hd < CHASE.mouth.wake && o.fish.y < o.y - 1);
-    if (near) { mouth.dive = Math.min(1, mouth.dive + dt / CHASE.mouth.dive); mouth.away = 0; } // it dives
-    else if ((mouth.away += dt) > CHASE.mouth.back) mouth.dive = Math.max(0, mouth.dive - dt / 2.5); // and comes up again a while after the fish has gone off
-    if (mouth.dive < 0.05) mouth.seen += dt;
-    mouth.shown = mouth.dive < 0.999;
-    K.mesh.visible = mouth.shown || chase.on; if (!mouth.shown) return;
-    const k = ease(mouth.dive);
-    for (let i = 0; i < CHASE.swarm; i++) { const f = swim[i], a = f.a + mouth.t * 0.9 * f.s, r = CHASE.mouth.r * f.r * (1 - 0.6 * k);
-      v.set(cx + Math.cos(a) * r, cy + f.h * 0.6 - k * (7 + 3 * f.s), cz + Math.sin(a) * r);
-      d.set(-Math.sin(a), -k * 3, Math.cos(a)); put(K, i, v, d, 1 - ease(clamp((k - 0.55) / 0.45, 0, 1))); }
+    mouth.clock += dt;
+    const B = CHASE.burst, G = o.gate, want = o.on && o.open && !!G;
+    if (mouth.gate !== G) { mouth.gate = G; mouth.state = 'wait'; mouth.called = false; mouth.away = 0; } // (another band, or the same band laid again: a new gate)
+    if (!want) { if (mouth.K && mouth.shown && !chase.on) mouth.K.mesh.visible = false; mouth.shown = false; if (!o.open) { mouth.state = 'wait'; mouth.called = false; } return; }
+    const gx = o.fish.x + hooks.wrap(G.x - o.fish.x), gz = o.fish.z + hooks.wrap(G.z - o.fish.z), hd = Math.hypot(o.fish.x - gx, o.fish.z - gz); // in the copy of the band the fish is in
+    if (mouth.state === 'wait') { if (hd < B.close && o.fish.y < G.y + G.under + B.over) { mouth.state = 'burst'; mouth.t = 0; mouth.bursts++; mouth.K = kindOf(o.band); hooks.burst?.(); } }
+    else if (mouth.state === 'gone') { if (hd > B.wake) mouth.away += dt; else mouth.away = 0; if (mouth.away > B.back) { mouth.state = 'wait'; mouth.away = 0; } }
+    if (mouth.state !== 'burst') { if (mouth.K && mouth.shown && !chase.on) mouth.K.mesh.visible = false; mouth.shown = false; return; }
+    const K = mouth.K; mouth.t += dt; const T = mouth.t;
+    if (T > B.call) mouth.called = true;
+    if (T > B.spread + B.each + 0.2) { mouth.state = 'gone'; mouth.away = 0; mouth.shown = false; if (!chase.on) K.mesh.visible = false; return; }
+    mouth.shown = true; K.mesh.visible = true;
+    const ox = gx - G.x, oz = gz - G.z, out = G.out, base = G.y, under = G.under;
+    for (let i = 0; i < CHASE.swarm; i++) { const f = swim[i], s = clamp((T - f.d) / B.each, 0, 1);
+      if (s <= 0) { put(K, i, v, d, 0); continue; }
+      P0.set(gx + G.rx * f.l * G.span * 0.36 - G.fx * 0.5, base + under * f.up, gz + G.rz * f.l * G.span * 0.36 - G.fz * 0.5); // out of the opening
+      P1.set(gx + G.fx * (G.lip * 0.55 + 1) + G.rx * f.l * 2.2, base + under + B.rise * (0.7 + 0.5 * f.s), gz + G.fz * (G.lip * 0.55 + 1) + G.rz * f.l * 2.2); // up and out over the lip
+      P2.set(out.x + ox + G.rx * f.l * 1.6, out.y - B.deep * (0.8 + 0.3 * f.s), out.z + oz + G.rz * f.l * 1.6); // and down into the rift
+      const a = 1 - s; v.set(0, 0, 0).addScaledVector(P0, a * a).addScaledVector(P1, 2 * a * s).addScaledVector(P2, s * s);
+      const w = Math.sin(mouth.clock * 7 * f.s + f.a) * 0.18 * Math.sin(Math.PI * s); v.x += G.rx * w; v.z += G.rz * w;
+      d.copy(P1).sub(P0).multiplyScalar(2 * a).addScaledVector(P2, 2 * s).addScaledVector(P1, -2 * s);
+      put(K, i, v, d, clamp(s / 0.07, 0, 1) * (1 - ease(clamp((s - 0.8) / 0.2, 0, 1)))); }
     for (let i = CHASE.swarm; i < SLOTS; i++) put(K, i, v, d, 0);
-    K.mesh.instanceMatrix.needsUpdate = true; K.kit.material.userData.swim.value = mouth.t * K.kit.beat;
+    K.mesh.instanceMatrix.needsUpdate = true; K.kit.material.userData.swim.value = mouth.clock * K.kit.beat * 1.6;
   }
 
   // ---- the chase
@@ -139,7 +154,7 @@ export function createChase(scene, hooks) {
     Object.assign(chase, { on: true, t: 0, k: 0, x: o.x, y: o.y, z: o.z, from: o.from, to: o.to, eaten: 0, food: o.food, acc: 0, done: false });
     const tl = Math.hypot(o.tx, o.tz) || 1; chase.tx = o.tx / tl; chase.tz = o.tz / tl;
     const R = rnd(Math.round(o.x * 7.3 + o.z * 3.1) * 31 + o.from * 977 + 4021); // its own run of numbers: no band's stream is touched
-    chase.K = kindOf(o.from); if (mouth.K && mouth.K !== chase.K) mouth.K.mesh.visible = false; chase.K.mesh.visible = true;
+    chase.K = kindOf(o.from); if (mouth.K && mouth.K !== chase.K) mouth.K.mesh.visible = false; chase.K.mesh.visible = true; mouth.called = true;
     // the stragglers: a winding trail of groups down the shaft
     const G = CHASE.groups, per = CHASE.per, span = CHASE.fall - CHASE.first - 6;
     chase.groups = []; chase.fish = [];
@@ -166,7 +181,7 @@ export function createChase(scene, hooks) {
     streakMat.color.set(C0).lerp(new THREE.Color('#ffffff'), 0.5);
     for (let i = 0; i < N; i++) respawn(sp[i], true);
     chase.lead.set(chase.x, chase.y - 3, chase.z);
-    group.visible = true; mouth.dive = 1; mouth.shown = false;
+    group.visible = true; mouth.shown = false; if (mouth.state === 'burst') mouth.state = 'gone';
     hideBand(o.keep || []);
     for (const c of o.clouds || []) if (c.mesh) { hidden.push([c.mesh, c.mesh.visible]); c.mesh.visible = false; } // the rift's own cloud bank and its pale floor: from a camera above the fish they lay between the two, a white-out
     if (scene.onBeforeRender !== hook) { const was = scene.onBeforeRender; hook = function (...a) { if (chase.on) for (const [h] of hidden) h.visible = false; return was.apply(this, a); }; scene.onBeforeRender = hook; } // (and again just before every picture: the owners show some of them each frame)
@@ -246,6 +261,6 @@ export function createChase(scene, hooks) {
     f.near = d * F.near; f.far = d + (k < 0.1 ? lerp(F.cloud, F.far, ease(k / 0.1)) : k > 0.8 ? lerp(F.far, F.end, ease((k - 0.8) / 0.2)) : F.far);
     f.color.copy(chase.fogC); background.copy(chase.fogC);
   }
-  function stop() { for (const [h, was] of hidden) h.visible = was; hidden.length = 0; chase.on = false; group.visible = false; if (chase.K) chase.K.mesh.visible = false; mouth.shown = false; mouth.dive = 1; }
+  function stop() { for (const [h, was] of hidden) h.visible = was; hidden.length = 0; chase.on = false; group.visible = false; if (chase.K) chase.K.mesh.visible = false; mouth.shown = false; mouth.state = 'wait'; mouth.called = false; }
   return { CHASE, chase, mouth, keepIn, start, input, before, after, fog, stop, arena, mouthStep, group, kinds, get on() { return chase.on; }, stats: () => ({ fish: chase.eaten, of: chase.fish.length, secs: +chase.t.toFixed(2), food: chase.food, k: +chase.k.toFixed(3) }) };
 }

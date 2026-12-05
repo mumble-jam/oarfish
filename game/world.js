@@ -13,6 +13,7 @@ import { shellSpots } from './shells.js';
 import { FRY } from './fry.js';
 import { seeThrough } from './sight.js';
 import { gradeOf } from './foes.js';
+import { layStone, BRIBE } from './bribe.js';
 import { layLandmarkSteps, buildLandmarkSteps, heartOf, shaftGlow, LANDMARKS } from './landmarks.js';
 import { settleAncestor, settleAncestorSteps, settleAhead } from './ride.js';
 import { drain } from './steps.js';
@@ -93,6 +94,21 @@ export const KEEPER_GROUND = { leash: 13, edge: 5, reach: 6.6, grass: 1.1, back:
 // his claw breaks, are basin.js's.
 export const KEEPER_BASIN = { band: 2, scale: 1.4, leash: 17, edge: 7, reach: 9.3, grass: 0.9, claim: 24, back: [22, 26, 18], along: [30, 34, 26, 38], start: 14 };
 export const groundOf = (floor) => (floor === 0 ? KEEPER_GROUND : floor === KEEPER_BASIN.band ? KEEPER_BASIN : null);
+// The ancestors' gate at the rift's edge (the job "gate", 5 Dec; the owner's brief of 4 Dec, section 7, first bullet). A stone gate of the same people as
+// the mural, in the band's stone with a crown in its paint: two square posts on plinths, a lintel, and carvings like the mural's (dark until the band's
+// keeper is beaten or bribed, then lit in the band's paint, steadily). It stands on the shelf just back from the rift's line, its opening facing the
+// rift, so a fish coming from inland swims through it straight out over the rift. main.js lights it and has the swarm burst out of it (chase.js).
+// Where: laid last, after the whole band, by a fixed rule from the rift and nothing drawn (no run of chance is asked: no other thing moves); the first
+// of `along` x `back` on the near side (the start's), on the mural's end of the rift first, then the other end, then the far side, that is clear of the
+// rift, the keeper's ground, the basin, every claimed ground, everything solid and every piece of the band's stonework, and `stone` m clear of the
+// first band's bribe stone (bribe.js layStone, asked here of the band as main.js will lay it). Its solids are its own list (world.gateSolids), which the fish, the hunters and the keepers meet (pushOut, inStone,
+// topNear, steer, footing) and which nothing laid after the band reads, so no later placement can move because of it. The dressing under its feet is
+// taken out (world.clearDressing). Its id is `b<band>.gate`: tools/world_edit.mjs can move it (kind `gate`, 'm').
+//   span: between the posts' middles; post: the shaft's width, depth, height; plinth, cap: wider blocks under and over it; lintel: its height, depth and
+//   how far it reaches past the posts; crown: the painted steps on the lintel; sill: the low threshold between the posts; dark/glow: the carvings
+//   unlit and lit (emissive strength in the band's paint, more in the dark bands); ease: seconds to light
+export const ANCESTOR_GATE = { along: [22, 25, 28, 31, 19.5, 34], back: [3.4, 4.8, 6.4, 8.2], stone: [4], span: 6.1, post: [1.1, 1.0, 5.0], plinth: [1.7, 0.5, 1.6], cap: [1.5, 0.32, 1.4],
+  lintel: [0.9, 1.25, 1.2], crown: [[2.8, 0.42, 1.0], [1.4, 0.34, 0.7]], sill: [5.2, 0.16, 1.6], clear: 1.5, pieces: 1.4, dark: '#3a4a52', glow: [0.75, 1.15], ease: 2.4 };
 // The sand flat's market tables that nobody keeps (QUIET.sandflat.tables.roles; the crabs' stall is whole). fallen: the top slid `slide` of its
 // radius off the leg, tilted `tilt` and sunk `sink` m at its middle, the leg broken to `stump` of its height and leaning `lean`; buried: how deep the
 // coins of the others are sunk at their feet
@@ -1130,6 +1146,8 @@ float seaLight(vec2 p, float t) {
   for (const l of [drums, blocks, coins, hoops, coils, shafts, shaftEnds, stumps, bases, echini, flags, rubbles, shards, jars, jarsBroken]) L.register(l, 'item');
   L.register(grownFingers, 'grown'); L.register(grownBulbs, 'grown'); L.register(colliders, 'solid'); L.register(sites, 'site'); L.register(discSpots, 'disc'); L.register(chimeSets, 'chime');
   L.register(spots.biters, 'spot'); L.register(spots.anglers, 'spot'); L.register(spots.hooks, 'spot');
+  const gateSolids = []; L.register(gateSolids, 'solid'); // (the ancestors' gate's own solids: see ANCESTOR_GATE)
+  const standing = [colliders, gateSolids], standingBuilt = [colliders]; // what the fish, the hunters and the keepers meet; what a decision taken as the band is laid asks (the gate is not in it: nothing laid moves for it)
   const coinHeap = (cx, cz, r, n) => { discSpots.push({ k: 'heap', x: cx, z: cz, r }); for (let i = 0; i < n; i++) { const a = rand() * 6.28, d = Math.sqrt(rand()) * r, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d; coins.push({ x, y: drawnY(x, z, 0.12) + 0.06 + rand() * 0.2, z, q: qY(rand() * 6, rr(-0.6, 0.6), rr(-0.6, 0.6)), s: S(rr(0.8, 1.2)), color: rand() < 0.3 ? district : '#e9dfc0' }); } };
   const hoop = (x, z, s = 1, flat = 0) => hoops.push({ x, y: drawnY(x, z) + flat, z, q: flat ? qY(rand() * 6, Math.PI / 2) : qY(rand() * 6), s: S(s), color: flat ? pick(stoneTones) : district });
   // A hero's monument: a ring of columns, one for each segment of the hero's body, round a carved coil.
@@ -2022,6 +2040,14 @@ float seaLight(vec2 p, float t) {
         quad(P(-0.15, 0.06), P(0.15, 0.06), P(0.15, 0), P(-0.15, 0)); quad(P(-0.11, 0), P(0.11, 0), P(0.06, -0.08), P(-0.06, -0.08)); quad(P(-0.035, -0.08), P(0.035, -0.08), P(0.035, -0.13), P(-0.035, -0.13));
         gem(-0.01, -0.06, 0.04); gem(0.01, -0.18, 0.032); gem(0, -0.29, 0.024); }),
       // the crab's claw, for a keeper beaten: the sign in the nest's place for the Horn (the mural carried the keepers' own signs until the offering took their place)
+      // (the ancestors' gate) a swarm going down between the rift's two walls: five fish in a curve, heads down, the lowest deepest
+      dive: draw(({ tri, gem }) => { const fan = (pts) => { for (let k = 1; k < pts.length - 1; k++) tri(pts[0], pts[k], pts[k + 1]); };
+        for (const sd of [-1, 1]) fan([[0.44, -0.44], [0.44, 0.0], [0.2, 0.0], [0.25, -0.18], [0.2, -0.3], [0.3, -0.44]].map(([x, y]) => [x * sd, y]));
+        for (const [x, y, r] of [[-0.3, 0.36, 0.05], [-0.13, 0.31, 0.05], [0.02, 0.2, 0.048], [0.04, 0.03, 0.044], [0.0, -0.16, 0.04], [-0.02, -0.33, 0.034]]) gem(x, y, r, -1.25, 2.2); }),
+      // (the ancestors' gate) the long body following down: a wave of a body, its crest at the head, diving
+      follow: draw(({ bar, gem, tri }) => { const P = []; for (let i = 0; i <= 10; i++) { const t = i / 10; P.push([-0.32 + 0.5 * t + 0.1 * Math.sin(t * 9), 0.4 - 0.78 * t]); }
+        for (let i = 0; i < 10; i++) bar(P[i], P[i + 1], 0.09 - i * 0.005); gem(P[10][0], P[10][1] - 0.03, 0.06, -1.3, 1.6);
+        for (let i = 1; i < 6; i++) { const [x, y] = P[i]; tri([x, y], [x - 0.12, y + 0.08], [x - 0.04, y + 0.1]); } }),
       claw: draw(({ tri, quad }) => { quad([-0.36, -0.38], [-0.08, -0.4], [0.14, -0.06], [-0.14, 0.1]); tri([-0.14, 0.1], [0.12, 0.38], [0.32, 0.16]); tri([-0.14, 0.1], [0.32, 0.16], [0.06, 0.02]); tri([0.14, -0.06], [0.4, 0.02], [0.16, -0.24]); }),
     }; })();
   // The nest (NEST). One group, moved with the world as it comes round; everything in it is placed from the start point.
@@ -2174,6 +2200,81 @@ float seaLight(vec2 p, float t) {
   // ------------------------------------------------------------ what answers the fish as it goes by. No rule hangs on any of it
   // (the job "solid") what was laid after the dressing and stands on the bed (the jars): the dressing under it is taken out too, as the garden's is
   clearDressing(colliders.slice(dressEnd).filter((c) => !c.off && c.top !== undefined).map((c) => ({ x: c.x, z: c.z, r: c.r, top: c.top })));
+  // ---- the ancestors' gate (ANCESTOR_GATE): laid now that the whole band stands, by a rule and nothing drawn; heights by drawnPeek (the store of corners
+  // is not touched, so nothing asked after it moves by a hair)
+  let gate = null;
+  if (rift && !last) {
+    const Gt = ANCESTOR_GATE, half = Gt.span / 2, muralSide = mural ? Math.sign(wrapD(mural.x - rift.x) * rift.tx + wrapD(mural.z - rift.z) * rift.tz) || 1 : 1;
+    const frame = (u, side, back) => { const a = riftMid(u) + side * (riftW(u) + back), x = rift.x + rift.tx * u + rift.nx * a, z = rift.z + rift.tz * u + rift.nz * a, yaw = Math.atan2(-side * rift.nx, -side * rift.nz);
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw); return { x, z, yaw, posts: [[x - rx * half, z - rz * half], [x + rx * half, z + rz * half]], fx, fz }; };
+    const near = (lists, x, z, r) => lists.some((l) => l.some((p) => !farFrom(x, z, p.x, p.z, r)));
+    const stonework = [blocks, drums, shafts, shaftEnds, bases, stumps, echini, rubbles, flags, coins, hoops, coils, jars, jarsBroken, shards];
+    const ok = (g, strict) => { const pts = [...g.posts, [g.x, g.z], [g.x - g.fx * 1.2, g.z - g.fz * 1.2]];
+      if (pts.some(([x, z]) => riftIn(x, z) > -1.1)) return false;
+      const ys = g.posts.map(([x, z]) => drawnPeek(x, z)); if (Math.abs(ys[0] - ys[1]) > 1.1) return false;
+      if (!pts.every(([x, z]) => colliders.every((c) => c.off || farFrom(x, z, c.x, c.z, (c.hull ? c.hull.R : c.r) + Gt.clear)))) return false;
+      if (!pts.every(([x, z]) => sites.every(([sx, sz, r]) => farFrom(x, z, sx, sz, r * 0.75 + 2)))) return false;
+      if (keeperW && pts.some(([x, z]) => keeperReach(x, z, 2) || !farFrom(x, z, keeperW.x, keeperW.z, floor === 0 ? 16 : KEEPER_BASIN.claim + 2))) return false;
+      if (basinClaim && !farFrom(g.x, g.z, basinClaim[0], basinClaim[1], basinClaim[2] + 3)) return false;
+      if (mural && !farFrom(g.x, g.z, mural.x, mural.z, 9)) return false;
+      if (!farFrom(g.x, g.z, SPAWN.x, SPAWN.z, 20)) return false;
+      if (strict && pts.slice(0, 3).some(([x, z]) => near(stonework, x, z, Gt.pieces))) return false;
+      return true; };
+    let pick = null;
+    // the first band's bribe stone stands on the near bank, `along` 23 to 32 m from the middle (bribe.js layStone, laid by main.js once the band is
+    // built, from what the band holds then: asked here of the same, so the gate keeps `stone[0]` m off it)
+    const stone = floor === 0 && keeperW ? (() => { try { const left = new Set(dropped); return layStone({ keeperGround: { x: keeperW.x, z: keeperW.z }, rift: { ...rift, in: riftIn, w: riftW, mid: riftMid }, spawn: SPAWN, wrap: wrapD,
+      react: { mural, fragments }, solids: colliders.filter((c) => !left.has(c)), sites, urns }); } catch { return null; } })() : null;
+    const stoneR = BRIBE.top * BRIBE.scale;
+    const stoneBank = (u, side, back) => { if (!stone) return false; const g = frame(u, side, back); return [...g.posts, [g.x, g.z]].some(([x, z]) => !farFrom(x, z, stone.x, stone.z, stoneR + Gt.stone[0])); };
+    find: for (const strict of [true, false]) for (const side of [-1, 1]) for (const sg of [muralSide, -muralSide]) for (const s of Gt.along) for (const back of Gt.back) {
+      const u = sg * s; if (Math.abs(u) > rift.half - 6 || riftW(u) < 3 || stoneBank(u, side, back)) continue;
+      const g = frame(u, side, back); if (ok(g, strict)) { pick = { ...g, u, side, back }; break find; } }
+    if (!pick) pick = { ...frame(muralSide * Gt.along[0], -1, Gt.back[0]), u: muralSide * Gt.along[0], side: -1, back: Gt.back[0], forced: true }; // (never in 60 worlds tried: said by tools/gate_check.mjs)
+    L.begin('gate', { x: pick.x, z: pick.z, yaw: pick.yaw }, { id: 'gate' });
+    gate = { x: pick.x, z: pick.z, y: 0, yaw: pick.yaw, u: pick.u, side: pick.side, forced: !!pick.forced, lit: 0, want: false, mesh: null };
+    { const ys = pick.posts.map(([x, z]) => drawnPeek(x, z)); gate.y = Math.min(...ys, drawnPeek(pick.x, pick.z)) - 0.12; }
+    const topP = gate.y + Gt.plinth[1] + Gt.post[2] + Gt.cap[1], lintelY = topP + Gt.lintel[0] / 2;
+    for (const [x, z] of pick.posts) gateSolids.push({ x, z, r: 0.74, top: topP, gate: true });
+    { const rx = Math.cos(pick.yaw), rz = -Math.sin(pick.yaw), reach = half + Gt.lintel[2]; for (let i = -2; i <= 2; i++) gateSolids.push({ x: pick.x + rx * reach * i / 2, y: lintelY, z: pick.z + rz * reach * i / 2, r: 0.62, gate: true }); }
+    for (const c of gateSolids) c.thing = `b${floor + 1}.gate`;
+    L.obj(gate); { const f = L.end(); if (f && L.frozen) { const w = band.things.find((t) => t.id === f.id); if (w && w.yaw !== undefined && Math.abs(w.yaw - gate.yaw) > 6e-4) gate.yaw = w.yaw; } }
+    // where it stands now (moved by a hand edit, if one moved it), and where the rift's middle line is in front of it: the swarm dives there
+    { const fx = Math.sin(gate.yaw), fz = Math.cos(gate.yaw), rx = Math.cos(gate.yaw), rz = -Math.sin(gate.yaw); Object.assign(gate, { fx, fz, rx, rz, span: Gt.span, top: topP + Gt.lintel[0], under: topP - gate.y });
+      let k = 0; for (; k < 40; k += 0.5) if (riftIn(gate.x + fx * k, gate.z + fz * k) > 0) break; // the rift's line ahead
+      const u = wrapD(gate.x + fx * k - rift.x) * rift.tx + wrapD(gate.z + fz * k - rift.z) * rift.tz, dx = rift.x + rift.tx * u + rift.nx * riftMid(u), dz = rift.z + rift.tz * u + rift.nz * riftMid(u);
+      gate.out = { x: gate.x + wrapD(dx - gate.x), z: gate.z + wrapD(dz - gate.z), y: rift.y - rift.step, u }; gate.lip = k; }
+    // its dressing: what grows where its feet and its sill stand is taken out (as under the jars, the garden and the Mason's den)
+    gate.posts = [-1, 1].map((k) => [gate.x + gate.rx * half * k, gate.z + gate.rz * half * k]);
+    gate.cleared = clearDressing([...gate.posts.map(([x, z]) => ({ x, z, r: Gt.plinth[0] * 0.8 })), ...[-0.5, 0, 0.5].map((k) => ({ x: gate.x + gate.rx * half * k, z: gate.z + gate.rz * half * k, r: Gt.sill[2] / 2 + 0.3 }))]);
+    // drawn: all its stone one mesh, all its carvings one mesh (two draw calls, and the shadow); in its own frame, x across, +z toward the rift, y up from its foot
+    { const g = add(new THREE.Group()), st = mesher(), sg = mesher(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
+      const box = (w, h, d, x, y, z, colour) => st.add(G.block, m4.compose(v.set(x, y, z), q.identity(), s.set(w, h, d)), colour);
+      const [pw, ph, pd] = Gt.post, [bw, bh, bd] = Gt.plinth, [cw, chh, cd] = Gt.cap, [lh, lr, ld] = Gt.lintel, shade = new THREE.Color(stoneTones[0]).multiplyScalar(0.62);
+      const s0 = stoneTones[0], s1 = stoneTones[1 % stoneTones.length], s2 = stoneTones[2 % stoneTones.length], ly = bh + ph + chh, len = Gt.span + 2 * lr;
+      box(Gt.sill[0], Gt.sill[1], Gt.sill[2], 0, 0, 0, s1);
+      for (const k of [-1, 1]) { const x = k * half; box(bw, bh, bd, x, 0, 0, s1); box(pw, ph, pd, x, bh, 0, s0); box(cw, chh, cd, x, bh + ph, 0, s2);
+        box(pw * 0.82, pw * 0.82, 0.07, x, bh + ph * 0.52, -pd / 2 - 0.02, shade); } // the panel its carving stands proud of, on the side a fish comes from
+      box(len, lh, ld, 0, ly, 0, s0); for (const x of [-1.75, 0, 1.75]) box(0.86, 0.72, 0.06, x, ly + 0.09, -ld / 2 - 0.02, shade); box(0.86, 0.72, 0.06, 0, ly + 0.09, ld / 2 + 0.02, shade);
+      let cy = ly + lh; for (const [w, h, d] of Gt.crown) { box(w, h, d, 0, cy, 0, district); cy += h; } // the crown in the band's paint, as the quiet side's arches wear
+      const sign = (kind, x, y, z, rx, ry, k) => sg.add(SIGNS[kind], m4.compose(v.set(x, y, z), q.setFromEuler(e.set(rx, ry, 0, 'YXZ')), s.setScalar(k)), '#ffffff');
+      for (const k of [-1, 1]) sign('follow', k * half, bh + ph * 0.52 + pw * 0.41, -pd / 2 - 0.07, 0, Math.PI, pw * 0.74); // on the posts, facing inland
+      sign('swarm', -1.75, ly + 0.45, -ld / 2 - 0.07, 0, Math.PI, 0.66); sign('dive', 0, ly + 0.45, -ld / 2 - 0.07, 0, Math.PI, 0.7); sign('swarm', 1.75, ly + 0.45, -ld / 2 - 0.07, 0, Math.PI, 0.66);
+      sign('dive', 0, ly + 0.45, ld / 2 + 0.07, 0, 0, 0.7); // and the dive on the rift's side
+      // lying on the top, for a camera looking down: the swarms at the lintel's ends, the dive on the crown
+      sign('swarm', -(len / 2 - 0.62), ly + lh + 0.012, 0, -Math.PI / 2, Math.PI, 0.9); sign('swarm', len / 2 - 0.62, ly + lh + 0.012, 0, -Math.PI / 2, Math.PI, 0.9); sign('dive', 0, cy + 0.012, 0, -Math.PI / 2, Math.PI, 0.66);
+      const stoneGeo = st.geometry(), signGeo = sg.geometry(); owned.push({ dispose: () => { stoneGeo.dispose(); signGeo.dispose(); } });
+      const stoneM = new THREE.Mesh(stoneGeo, mat(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }))); stoneM.castShadow = stoneM.receiveShadow = true; stoneM.name = 'gate-stone';
+      const signMat = mat(new THREE.MeshLambertMaterial({ color: Gt.dark, vertexColors: true, side: THREE.DoubleSide, emissive: district, emissiveIntensity: 0 }));
+      const signM = new THREE.Mesh(signGeo, signMat); signM.name = 'gate-signs';
+      g.add(stoneM, signM); g.position.set(gate.x, gate.y, gate.z); g.rotation.y = gate.yaw; g.name = 'gate'; for (const o of [g, stoneM, signM]) o.frustumCulled = false;
+      gate.mesh = g; gate.material = signMat; single.push(gate);
+      const dark = new THREE.Color(Gt.dark), lit = new THREE.Color(district).lerp(new THREE.Color('#fff4dc'), 0.55), glow = Gt.glow[0] + (Gt.glow[1] - Gt.glow[0]) * (floor / 3);
+      // lit: the carvings come up in the band's paint over `ease` seconds once its keeper is dealt with, and stay so (no pulse); at once when `now`
+      gate.light = (on, dt = 0, now = false) => { gate.want = !!on; const was = gate.lit; gate.lit = now ? (on ? 1 : 0) : clamp(gate.lit + (on ? 1 : -1) * dt / Gt.ease, 0, 1);
+        if (gate.lit === was && !now) return; const k = gate.lit * gate.lit * (3 - 2 * gate.lit); signMat.color.copy(dark).lerp(lit, k); signMat.emissiveIntensity = glow * k; };
+      gate.light(false, 0, true); }
+  }
   zone('answers');
   // Silt: where a body moves close over the bed, puffs of it lift, spread and thin away. Close is as close as the fish can swim: it is
   // held about a metre and a half off the bed (rig.js), so a fish kept down against it trails silt, and one swimming free does not.
@@ -2656,7 +2757,7 @@ float seaLight(vec2 p, float t) {
   // tall to step up onto is put down beside it. p is changed: its height always, its place only in that last case.
   function footing(p, step = 1.25) {
     let base = height(p.x, p.z), y = base;
-    for (const c of colliders) {
+    for (const list of standing) for (const c of list) {
       if (c.off || c.gone) continue;
       const dx = wrapD(p.x - c.x), dz = wrapD(p.z - c.z), d2 = dx * dx + dz * dz;
       if (d2 >= c.r * c.r) continue;
@@ -2670,7 +2771,7 @@ float seaLight(vec2 p, float t) {
   }
   // Keeps a walker's body out of what is too tall for it to climb over. p is moved sideways only.
   function steer(p, radius, step = 1.25) {
-    for (const c of colliders) {
+    for (const list of standing) for (const c of list) {
       if (c.off || c.gone) continue;
       const dx = wrapD(p.x - c.x), dz = wrapD(p.z - c.z), R = c.r + radius, d2 = dx * dx + dz * dz;
       if (d2 >= R * R) continue;
@@ -2685,7 +2786,7 @@ float seaLight(vec2 p, float t) {
   // and not round them (the Shearer, guards.js).
   function topNear(x, z, radius) {
     let top = height(x, z);
-    for (const c of colliders) {
+    for (const list of standing) for (const c of list) {
       if (c.off || c.gone) continue;
       const dx = wrapD(x - c.x), dz = wrapD(z - c.z), R = c.r + radius;
       if (dx * dx + dz * dz < R * R) top = Math.max(top, c.top !== undefined ? c.top : c.y + c.r);
@@ -2694,7 +2795,7 @@ float seaLight(vec2 p, float t) {
   }
   // Is a point in something that stands at least `rise` above the bed: a column, a lintel, a big rock, and not a kerb or a jar?
   function inStone(p, radius, rise = 0) {
-    for (const c of colliders) {
+    for (const list of standing) for (const c of list) {
       if (c.off || c.gone) continue;
       const dx = wrapD(p.x - c.x), dz = wrapD(p.z - c.z), R = c.r + radius;
       if (dx * dx + dz * dz >= R * R) continue;
@@ -2709,7 +2810,7 @@ float seaLight(vec2 p, float t) {
   // fine: a rock is the rock as drawn (its hull, solidfit.js), not its old ball: for the fish (rig.js, the job "solid"); what else is pushed (the hunters,
   // the idle show's room) and what is asked as the band was built keep the ball, so nothing that was laid or how anything else moves has changed
   function pushOut(p, radius, built = false, fine = false) {
-    for (const c of colliders) {
+    for (const list of built ? standingBuilt : standing) for (const c of list) {
       if (c.off || (c.gone && !built)) continue; // a jar that has been broken; a coral dome the footprint rule left out (it stops nothing, see DRESS)
       if (fine && c.hull && !built) { hullPush(c.hull, p, radius, c.x, c.drawn.y, c.z, wrapD); continue; }
       const dx = wrapD(p.x - c.x), dz = wrapD(p.z - c.z);
@@ -3043,6 +3144,6 @@ float seaLight(vec2 p, float t) {
   // (load1) a hand edit (world/edits.js) whose id this build never made is an orphan: the builder changed under it, or the id is mistyped. Said, never dropped quietly
   const orphans = L.frozen && band.overrides ? L.missing() : [];
   if (orphans.length) console.warn(`world/edits.js: ${orphans.length} hand edit${orphans.length === 1 ? '' : 's'} of band ${floor + 1} name${orphans.length === 1 ? 's' : ''} nothing this build makes (an orphan; run node tools/frozen_check.mjs): ${orphans.join(', ')}`);
-  return { riftClouds: clouds, zones: zoneLog, orphans, sandAt, ripples: ripU, layout: L, restock, bandNest, nest: floor === 0 ? { x: SPAWN.x, z: SPAWN.z, yaw: NEST.yaw, start: true } : null, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, bend, clearDressing, dropped: droppedDress, dressMoved, dressGrown, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
+  return { gate, gateSolids, riftClouds: clouds, zones: zoneLog, orphans, sandAt, ripples: ripU, layout: L, restock, bandNest, nest: floor === 0 ? { x: SPAWN.x, z: SPAWN.z, yaw: NEST.yaw, start: true } : null, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, bend, clearDressing, dropped: droppedDress, dressMoved, dressGrown, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

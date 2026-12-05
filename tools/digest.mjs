@@ -23,7 +23,9 @@
 // drawn, from five places); every piece that is scattered, with its turn and its tint; every other instanced thing, cloud and swarm fish included;
 // what is solid; the ground that places claim; swarms, puzzles, fragments, cleaning stations, the mural, jars, pilot fish, chimes, hunters' seats;
 // the shells lying about; the hunters; where the keeper or the Sum starts; and where the run of chance has got to when all of it is made.
-// --parts prints the fingerprint of each of those too, to see which one moved.
+// --parts prints the fingerprint of each of those too, to see which one moved. (Since the job "gate", 5 Dec, a band with an ancestors' gate prints a
+// second line, `+ gate`: the gate is a new thing and is not in the first line; the dressing it takes out from under its feet is, in `instances`/`pieces`
+// (or `dress`/`dressPieces` with --split).)
 import crypto from 'node:crypto';
 import { load } from './headless.mjs';
 import { NATURAL } from './plan_survey.mjs';
@@ -120,5 +122,6 @@ for (const seed0 of FROZEN ? [0] : seeds) for (const band of bands) {
   const failed = Object.entries(out).filter(([, v]) => v.startsWith('could not')).map(([k, v]) => `${k} ${v}`);
   console.log(`seed ${seed} band ${band + 1}  ${size} m  ${text(out)}  (${w.pieces().filter((p) => !skip(p.x, p.z)).length} pieces, ${solids.filter((c) => (!LM || !skip(c.x, c.z)) && !domeOut(c)).length} solid, ${w.schools.length} swarms)${failed.length ? `  NOT IN IT: ${failed.join('; ')}` : ''}`);
   if (parts) console.log('   ' + Object.entries(out).map(([k, v]) => `${k} ${v}`).join('  '));
+  if (w.gate) console.log(`   + gate ${text({ at: [w.gate.x, w.gate.y, w.gate.z, w.gate.yaw], solids: (w.gateSolids || []).map((c) => [c.x, c.y, c.z, c.r, c.top]) })}  (the ancestors' gate, the job "gate": a new thing, not in the line above; its solids are its own list, world.gateSolids)`);
   w.dispose();
 }
