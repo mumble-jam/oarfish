@@ -217,7 +217,11 @@ if (want('dots')) {
 
 // ================================================================ 5. Shell words and tooltips
 // The owner undid change 5 on 4 Dec ('must be some misinterpretation'): shell words and labels are back as they were. This section only runs when asked for by name.
-if (process.argv.includes('shells')) {
+// (the full check of 5 Dec: asked for by name it failed six of six, as it must: it holds the words and labels REMOVED, and they are back on the owner's
+// word (05fc163). It is kept for the record and no longer runs: asked for, it says so and passes nothing. garden_cards_check holds the shells' words
+// word for word against 857c9bb, and test_library / test_quick hold the labels.)
+if (process.argv.includes('shells')) console.log('SKIP  shells: small4 change 5 (a shell\'s words only at the octopus) was undone on the owner\'s word on 4 Dec (05fc163); this section held them removed and is retired');
+if (false) {
   const { page, ctx, ev } = await open({ mode: 'point' });
   await batch2Helpers(ev);
   const s = await ev(async () => { const g = window.__game, SH = g.SHELLS, out = {}, words = Object.values(SH).flatMap((d) => [d.worn, d.shed]).filter(Boolean).map((w) => w.toLowerCase().slice(0, 18));

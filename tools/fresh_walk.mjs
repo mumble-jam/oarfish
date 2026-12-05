@@ -111,7 +111,7 @@ for (const [tag, opts] of SIZES) {
   await page.waitForFunction('window.__front?.ready === true && window.__ready === true', null, { timeout: 300000 }); await sleep(1500);
   await still('title-continue'); await look('title with save');
   const menu = await ev(() => [...document.querySelectorAll('#front .menu button')].filter((b) => !b.hidden).map((b) => b.textContent));
-  await ev(() => window.__front.choose('continue')); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 60000 }).catch(() => {});
+  await ev(() => window.__front.choose('dive')); // (with a save, the first item reads Continue and is still 'dive') await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 60000 }).catch(() => {});
   await sleep(2500); await still('continued'); await look('continued');
   const after = await ev(() => ({ band: window.__game.run.floor, state: window.__game.run.state, segs: window.__game.run.segs }));
   console.log(`== ${tag}: nursery ${JSON.stringify({ N, N2, N3 })} mason ${JSON.stringify(M)} garden ${JSON.stringify(Gd)} rift ${JSON.stringify(D)} menu ${JSON.stringify(menu)} after ${JSON.stringify(after)}`);
