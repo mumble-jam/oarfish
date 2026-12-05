@@ -36,9 +36,9 @@ for (const [tag, opts] of SIZES) {
   // 1. the front page, a clean profile, the shipped world, saving and the early note on (as a real visitor's page)
   await page.goto(url + '?title=1&save=1&early=1&world=frozen', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction('window.__front?.ready === true && window.__ready === true', null, { timeout: 300000 });
-  await sleep(1500); await still('title-nosave'); await look('title');
+  await sleep(800); if (tag === 'side') await page.touchscreen.tap(422, 200).catch(() => {}); else await page.keyboard.press('KeyQ'); await sleep(1500); await still('title-nosave'); await look('title'); // (the first touch inks the menu in)
   await ev(() => window.__front.choose('dive')); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 60000 }).catch(() => {});
-  await sleep(900); await still('early-note');
+  await sleep(900); if ((await ev(() => window.__front.state)) !== 'gone') { failures++; console.log(`FAIL  ${tag}: Dive did not take the front page away`); } await still('early-note');
   if (tag === 'side') await page.touchscreen.tap(422, 300).catch(() => {}); await page.keyboard.press('Enter'); await sleep(700);
   await ev(() => { window.__hold = true; }); await ev(() => window.__game.sim(1.5, { dir: null, amount: 1, vertical: 0, sprint: false }));
   await still('nursery-first-lesson'); await look('nursery start');
@@ -108,7 +108,7 @@ for (const [tag, opts] of SIZES) {
   await ev(() => window.__game.saveNow?.('walk'));
   // 9. a reload: the title page with Continue, then Continue
   await page.goto(url + '?title=1&save=1&world=frozen', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction('window.__front?.ready === true && window.__ready === true', null, { timeout: 300000 }); await sleep(1500);
+  await page.waitForFunction('window.__front?.ready === true && window.__ready === true', null, { timeout: 300000 }); await sleep(800); if (tag === 'side') await page.touchscreen.tap(422, 200).catch(() => {}); else await page.keyboard.press('KeyQ'); await sleep(1500);
   await still('title-continue'); await look('title with save');
   const menu = await ev(() => [...document.querySelectorAll('#front .menu button')].filter((b) => !b.hidden).map((b) => b.textContent));
   await ev(() => window.__front.choose('dive')); // (with a save, the first item reads Continue and is still 'dive') await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 60000 }).catch(() => {});
