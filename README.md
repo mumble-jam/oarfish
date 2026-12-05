@@ -28,6 +28,7 @@ then open http://localhost:8080. Any static server pointed at this folder does t
 | `game/main.js` | The game itself: the loop, input, camera, HUD, messages, teaching, settings. Start here. |
 | `game/world.js` | One depth band: seabed, the rift that leads down, ruins, plants, swarms. |
 | `game/layout.js` | The frozen world as the band's builder meets it: every layout thing put where `world/frozen.js` says. |
+| `game/sand.js` | The sand answers (bed24): ripples in the bed's material, puffs of sand from one pool, trails in one small off-screen texture; the Workbench's three switches. Every number in `SAND`. |
 | `world/frozen.js`, `world/bed-b*.js` | The frozen world (seed 130): what stands where, band by band, and each band's bed. `world/README.md` says what is in it; `tools/freeze_world.mjs` writes it, `tools/world_edit.mjs` edits it. |
 | `game/npc.js` | **The cast, as components.** How every creature and thing looks. See below. |
 | `game/critters.js` | The models those components are built from. |

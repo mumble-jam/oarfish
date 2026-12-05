@@ -85,7 +85,8 @@ for (const b of BANDS) {
     // inside a solid, or over the ceiling (a thing's own solid, which it is, is not counted: the measure is for what stands at its height)
     const inSolid = (x, y, z) => sol.find((c) => { const d = Math.hypot(wr(c.x - x), wr(c.z - z)); return c.top !== undefined ? d < c.r - 0.05 && y < c.top - 0.05 : Math.hypot(d, c.y - y) < c.r - 0.05; });
     for (const t of things) { const y = t.y ?? H(t.x, t.z) + 1.2; t.inside = t.y !== undefined && inSolid(t.x, y, t.z) ? 'in a solid' : null; t.over = y > C(t.x, t.z) + 0.01 ? `over the ceiling (${y.toFixed(1)} > ${C(t.x, t.z).toFixed(1)})` : null;
-      const s = reach(ways.small, t.x, t.z), L = reach(ways.big, t.x, t.z); t.r10 = s.d >= 0 ? s.d : null; t.r26 = L.d >= 0 ? L.d : null; t.k = s.k; t.k26 = L.k; }
+      const q = w.rift ? w.rift.in(t.x, t.z) : -9, rr = q > -1 ? q + 4 : 2.5; if (q > -1) t.overRift = true; // (a keeper over the rift's middle, the Shearer and the Warden: met from its edge)
+      const s = reach(ways.small, t.x, t.z, rr), L = reach(ways.big, t.x, t.z, rr); t.r10 = s.d >= 0 ? s.d : null; t.r26 = L.d >= 0 ? L.d : null; t.k = s.k; t.k26 = L.k; }
     // ---- the Mason's seat: nothing solid within 3 m (his own den's drums aside)
     let mason = null; if (G?.kind === 'mason') { const p = G.plan || G.worldPos; const near = sol.map((c) => ({ d: Math.hypot(wr(c.x - p.x), wr(c.z - p.z)) - c.r, c })).filter((q) => q.d < 3.5).sort((a, c) => a.d - c.d);
       mason = near.map((q) => ({ d: +q.d.toFixed(2), what: q.c.thing || q.c.kind || 'unnamed', top: q.c.top !== undefined ? +(q.c.top - H(q.c.x, q.c.z)).toFixed(2) : null })); }
