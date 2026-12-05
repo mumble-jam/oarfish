@@ -46,17 +46,18 @@ for (const world of ['11', 'frozen']) {
       const bed = W.height(bait.pos.x, bait.pos.z); let ring = 0; for (let a = 0; a < 8; a++) ring += W.height(bait.pos.x + Math.sin(a * 0.785) * 4, bait.pos.z + Math.cos(a * 0.785) * 4) / 8;
       // the dash, as test_game: from 3.2 m off at the bait's height, straight at it (here from the side the fish swam from)
       const ay = yaw + Math.PI, sx = bait.pos.x + Math.sin(ay) * 3.2, sz = bait.pos.z + Math.cos(ay) * 3.2; put(sx, bait.pos.y, sz, yaw); g.run.safe = 0;
-      const startY = g.rig.pos.y; let over = Infinity, near = Infinity; const tgt = chewing.map((b) => b.pos.clone());
-      const step = (dt, inp) => { g.sim(dt, inp); const s = g.rig.snout; for (const p of tgt) { const h = Math.hypot(s.x - p.x, s.z - p.z); if (h < near) { near = h; over = s.y - p.y; } } };
+      const startY = g.rig.pos.y; let over = Infinity, near = Infinity; const tgt = chewing.map((b) => b.pos.clone()), each = tgt.map(() => Infinity); // each: how near the snout came to each across
+      const step = (dt, inp) => { g.sim(dt, inp); const s = g.rig.snout; tgt.forEach((p, i) => { const h = Math.hypot(s.x - p.x, s.z - p.z); each[i] = Math.min(each[i], h); if (h < near) { near = h; over = s.y - p.y; } }); };
       step(1 / 60, { ...swim, dashNow: true }); for (let t = 0; t < 0.3; t += 1 / 60) step(1 / 60, swim); g.sim(0.9, none());
-      const dead = chewing.filter((b) => !b.alive).length;
-      out.push({ x: +x.toFixed(1), z: +z.toFixed(1), chewing: chewing.length, dead, gained: g.run.caught - caught, baitOver: +(bait.pos.y - bed).toFixed(2), hollow: +(ring - bed).toFixed(2), lift: +(startY - bait.pos.y).toFixed(2), near: +near.toFixed(2), over: +over.toFixed(2) });
+      const dead = chewing.filter((b) => !b.alive).length, wide = chewing.filter((b, i) => each[i] > 0.85).length, wideDead = chewing.filter((b, i) => each[i] > 0.85 && !b.alive).length; // (the control: biters the dash passed more than 0.85 m off across)
+      out.push({ x: +x.toFixed(1), z: +z.toFixed(1), chewing: chewing.length, dead, gained: g.run.caught - caught, baitOver: +(bait.pos.y - bed).toFixed(2), hollow: +(ring - bed).toFixed(2), lift: +(startY - bait.pos.y).toFixed(2), near: +near.toFixed(2), over: +over.toFixed(2), wide, wideDead, states: chewing.map((b) => b.state === 'dead' ? 'x' : b.state).join('') });
     }
     return out;
   }, { n, world, band });
   for (const r of rows) all.push({ world, ...r });
   const ok = rows.filter((r) => !r.skip && r.chewing > 0), miss = ok.filter((r) => r.dead === 0), part = ok.filter((r) => r.dead > 0 && r.dead < r.chewing);
   console.log(`world ${world}, band ${band + 1}: ${rows.length} cases, ${ok.length} with biters chewing at the dash; all of them broken in ${ok.length - miss.length - part.length}, some in ${part.length}, none (passed over or by) in ${miss.length}`);
+  console.log(`  control: ${ok.reduce((a, r) => a + r.wide, 0)} chewing biters passed more than 0.85 m off across, ${ok.reduce((a, r) => a + r.wideDead, 0)} of them broken`);
   for (const r of miss) console.log('  miss', JSON.stringify(r));
   for (const r of part) console.log('  part', JSON.stringify(r));
   const sk = rows.filter((r) => r.skip); if (sk.length) console.log('  skipped', sk.length, JSON.stringify(sk.slice(0, 3)));

@@ -21,9 +21,9 @@ const FROZEN = (await import(path.join(ROOT, 'world/frozen.js'))).default, Layou
 const [Garden, Shells, Mason, Rig] = await Promise.all(['garden.js', 'shells.js', 'mason.js', 'masonrig.js'].map((f) => game.mod(f).catch(() => null)));
 const bad = []; const ok = (m) => console.log(`  ok   ${m}`), fail = (m) => { bad.push(m); console.log(`  FAIL ${m}`); };
 
-function buildOf(world, band) {
-  if (world === 130) { const rec = LayoutMod.bandRecord(FROZEN.bands[band]); return { seed: rec.seed, B: game.build(rec.seed, band, { layout: rec, ...(rec.ancestor !== null && rec.ancestor !== undefined ? { ancestor: rec.ancestor } : {}) }) }; }
-  return { seed: world, B: game.build(world, band) };
+function buildOf(world, band, gm = game) {
+  if (world === 130) { const rec = LayoutMod.bandRecord(FROZEN.bands[band]); return { seed: rec.seed, B: gm.build(rec.seed, band, { layout: rec, ...(rec.ancestor !== null && rec.ancestor !== undefined ? { ancestor: rec.ancestor } : {}) }) }; }
+  return { seed: world, B: gm.build(world, band) };
 }
 const kindOf = (c) => (c.thing ? c.thing.split('.').pop().replace(/-\d+$/, '') : c.top !== undefined ? 'standing' : 'ball');
 // every solid of a band with its footprint: the world's own (a rock by its drawn hull, as world.js now has it), the landmark's shapes, the garden's
@@ -104,12 +104,12 @@ async function dressing() {
 // by its shaft's drums (0.525 m about the line its balls lie on, from end to end), a jar by its belly (0.42 of its size). The fish: its snout and
 // head (FISH.head, 0.15 m) and every joint by how thick the body is drawn there (fishRadius); a sink is how far that skin is inside the stone.
 const DT = 1 / 60, LIMIT_SINK = 0.15;
-async function sink() {
+async function sink(game, quiet = false) {
   const segsList = (segsArg || '10,26').split(',').map(Number);
   const O = await game.mod('oarfish.js'), { OarfishRig } = await game.mod('rig.js'), Sh = await game.mod('shapes.js');
   const rockPos = here.W.rockPlanes && (await import('three')) && null; // (unused)
   const geoPos = (() => { const B = here.build(4242, 0); let a = null; B.scene.traverse((o) => { if (!a && o.isInstancedMesh && o.userData.dress && o.geometry.attributes.position.count > 200 && o.geometry.attributes.position.count < 400) a = o.geometry.attributes.position.array.slice(); }); B.world.dispose(); return a; })();
-  console.log(`\n== the fish sunk into what is drawn (${game.name}), ${segsList.join(' and ')} segments; worlds 130 (frozen) and 4242, band 1 (jars also band 3)`);
+  if (!quiet) console.log(`\n== the fish sunk into what is drawn (${game.name}), ${segsList.join(' and ')} segments; worlds 130 (frozen) and 4242, band 1 (jars also band 3)`);
   const V = (x, y, z) => new THREE.Vector3(x, y, z), cp = new THREE.Vector3(), tri = new THREE.Triangle();
   // a drawn rock: its triangles in the world, and the signed distance of a point to it (inside: negative)
   function rockShape(p, c) { const q = new THREE.Quaternion(p.turn[0], p.turn[1], p.turn[2], p.turn[3]), m = new THREE.Matrix4().compose(V(p.x, p.y, p.z), q, V(p.sx, p.sy, p.sz)), T = [];
@@ -137,12 +137,15 @@ async function sink() {
     return out; }
   const results = {}, worst = {}, note = (k, v, at) => { if (!worst[k] || v > worst[k].v) worst[k] = { v, at }; };
   for (const [wd, band] of [[130, 0], [4242, 0], [4242, 2]]) {
-    const { B } = buildOf(wd, band), w = B.world, all = stones(B).filter((st) => band === 0 || st.kind === 'jar');
+    const { B } = buildOf(wd, band, game), w = B.world, all = stones(B).filter((st) => band === 0 || st.kind === 'jar');
     for (const segs of segsList) for (const st of all) {
       const rig = new OarfishRig(); const fish = O.buildOarfish({ bones: segs, merge: false, clip: false }); rig.attach(fish.group);
       const rad = (k) => (k === 0 ? Sh.FISH.head : Sh.fishRadius(rig.cum[k] / rig.length));
       const measure = (tag) => { let head = Math.max(Sh.FISH.head - st.sd(rig.snout), Sh.FISH.head - st.sd(rig.pos), 0), body = 0, at = -1; for (let k = 1; k < rig.joints.length; k++) { const d = rad(k) - st.sd(rig.joints[k]); if (d > body) { body = d; at = k; } }
-        const key = `${st.kind}|${segs}`; const r = results[key] || (results[key] = { head: 0, body: 0, headAt: '', bodyAt: '' }); if (head > r.head) { r.head = head; r.headAt = tag; } if (body > r.body) { r.body = body; r.bodyAt = `${tag} joint ${at}`; } };
+        const key = `${st.kind}|${segs}`; const r = results[key] || (results[key] = { head: 0, body: 0, headAt: '', bodyAt: '', jump: 0, jumpAt: '' });
+        if (prev && fresh-- <= 0 && tag !== 'lead') { const hm = rig.pos.distanceTo(prev[0]); let jumped = false; for (let k = 1; k < rig.joints.length; k++) { const j = rig.joints[k].distanceTo(prev[k]) - Math.max(hm, rig.speed * DT); if (j > r.jump) { r.jump = j; r.jumpAt = `${tag} joint ${k}`; } if (j > 0.15) jumped = true; } if (jumped) r.over = (r.over || 0) + 1; r.frames = (r.frames || 0) + 1; }
+        prev = rig.joints.map((v) => v.clone()); if (head > r.head) { r.head = head; r.headAt = tag; } if (body > r.body) { r.body = body; r.bodyAt = `${tag} joint ${at}`; } };
+      let prev = null, fresh = 0; const reset0 = rig.reset.bind(rig); rig.reset = (...a) => { prev = null; fresh = 10; return reset0(...a); };
       const go = (secs, input, tag) => { for (let t = 0; t < secs; t += DT) { rig.update(DT, typeof input === 'function' ? input(t) : input, w); measure(tag); } };
       const toward = (yaw, more = {}) => ({ dir: V(Math.sin(yaw), 0, Math.cos(yaw)), amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, ...more });
       const none = { dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0 };
@@ -160,14 +163,21 @@ async function sink() {
       for (const dir of [1, -1]) { rig.reset(V(st.x - st.R - 3, st.top + 0.3, st.z), Math.PI / 2); go(4, (t) => ({ ...toward(Math.PI / 2 + dir * 0.3 * Math.sin(t)), amount: 0.2, vertical: -0.3 }), `over ${dir}`);
         rig.reset(V(st.x + st.R + 0.6, Math.max(bed + 0.9, st.mid), st.z), 0); go(6, { ...none, coil: dir }, `coil ${dir}`); go(3, none, `coiled rest ${dir}`); }
     }
-    w.dispose(); console.log(`   world ${wd} band ${band + 1}: ${all.length} stones (${[...new Set(all.map((s) => s.kind))].join(', ')})`);
+    w.dispose(); if (!quiet) console.log(`   world ${wd} band ${band + 1}: ${all.length} stones (${[...new Set(all.map((s) => s.kind))].join(', ')})`);
   }
-  for (const [k, r] of Object.entries(results).sort()) console.log(`  ${k.replace('|', ' at ').padEnd(22)} head ${r.head.toFixed(2)} m (${r.headAt}); body ${r.body.toFixed(2)} m (${r.bodyAt})`);
-  if (!ref) for (const [k, r] of Object.entries(results)) if (/boulder|rock/.test(k)) (Math.max(r.head, r.body) <= LIMIT_SINK ? ok : fail)(`${k.replace('|', ' at ')} segments: deepest sink ${Math.max(r.head, r.body).toFixed(3)} m, under ${LIMIT_SINK}`);
-  if (jsonOut) fs.writeFileSync(jsonOut.replace(/\.json$/, '-sink.json'), JSON.stringify(results, null, 1));
   return results;
+}
+async function sinkBoth() {
+  const after = await sink(game), base = ref ? null : await sink(await load({ ref: '1e09298' }), true); // (against the commit this job began from)
+  console.log(`  (head and body: the deepest sink; jump: the worst one-frame move of a joint beyond the head's, and the frames with one over 0.15 m, of all measured)`);
+  for (const [k, r] of Object.entries(after).sort()) { const b = base && base[k];
+    console.log(`  ${k.replace('|', ' at ').padEnd(16)} head ${r.head.toFixed(2)}${b ? ` (was ${b.head.toFixed(2)})` : ''} m; body ${r.body.toFixed(2)}${b ? ` (was ${b.body.toFixed(2)})` : ''} m (${r.bodyAt || '-'}); jump ${r.jump.toFixed(2)}${b ? ` (was ${b.jump.toFixed(2)})` : ''} m, ${r.over || 0}${b ? ` (was ${b.over || 0})` : ''} of ${r.frames} frames over 0.15`); }
+  if (base) for (const [k, r] of Object.entries(after)) if (/boulder|rock/.test(k)) { const b = base[k], name = k.replace('|', ' at ') + ' segments';
+    (Math.max(r.head, r.body) <= LIMIT_SINK ? ok : fail)(`${name}: deepest sink into the drawn rock ${Math.max(r.head, r.body).toFixed(3)} m, under ${LIMIT_SINK} (was ${Math.max(b.head, b.body).toFixed(2)})`);
+    ((r.over || 0) <= (b.over || 0) * 1.25 + 5 && r.jump <= Math.max(0.15, b.jump * 1.2) ? ok : fail)(`${name}: no new jitter: ${r.over || 0} frames with a joint jump over 0.15 m (was ${b.over || 0}), worst ${r.jump.toFixed(2)} m (was ${b.jump.toFixed(2)}; the scripts hold the head against the stone)`); }
+  if (jsonOut) fs.writeFileSync(jsonOut.replace(/\.json$/, '-sink.json'), JSON.stringify({ after, base }, null, 1));
 }
 
 if (!what.length || what.includes('dressing')) await dressing();
-if (!what.length || what.includes('sink')) await sink();
+if (!what.length || what.includes('sink')) await sinkBoth();
 if (bad.length) { console.log(`\n${bad.length} FAIL`); process.exit(1); }

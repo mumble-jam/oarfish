@@ -7,7 +7,7 @@
 // band's 15.5 everywhere outside the dome's reach (flat + ease from his tower), on a 2 m grid.
 import { execFileSync } from 'node:child_process'; import path from 'node:path';
 import { load } from './headless.mjs';
-process.env.OARFISH_BED = 'flat';
+process.env.OARFISH_BED = 'flat'; process.env.OARFISH_DRESS = 'all'; // (the job "solid": the dressing as before the footprint rule, world.js DRESS)
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args[i + 1]; };
 const REF = opt('--ref', 'b6a2d0d'), SEEDS = opt('--seeds', '1,7,4242,11,31,2,3,5');
 let fails = 0; const check = (n, ok, d = '') => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${d ? '  ' + d : ''}`); };
