@@ -28,9 +28,10 @@ then open http://localhost:8080. Any static server pointed at this folder does t
 | `game/main.js` | The game itself: the loop, input, camera, HUD, messages, teaching, settings. Start here. |
 | `game/save.js` | The descent's save: one plain JSON state in this browser's storage (`load`, `save`, `clear`, `has`), versioned, with a step to bring an older shape forward; made narrow so a server can take its place later. What is in it and when it is written: `CLAUDE.md`, *The descent*. |
 | `game/world.js` | One depth band: seabed, the rift that leads down, ruins, plants, swarms. |
-| `game/layout.js` | The frozen world as the band's builder meets it: every layout thing put where `world/frozen.js` says. |
+| `game/layout.js` | The world as the band's builder meets it: the hand edits of `world/edits.js` laid on the band by id (and a whole baked file, for the tools). |
 | `game/sand.js` | The sand answers (bed24): ripples in the bed's material, puffs of sand from one pool, trails in one small off-screen texture; the Workbench's three switches. Every number in `SAND`. |
-| `world/frozen.js`, `world/bed-b*.js` | The frozen world (seed 130): what stands where, band by band, and each band's bed. `world/README.md` says what is in it; `tools/freeze_world.mjs` writes it, `tools/world_edit.mjs` edits it. |
+| `world/edits.js` | The world the game plays: each band's seed (130) and the hand edits on it (about 2 kB). `tools/world_edit.mjs` writes it; `world/README.md` says what is in it. |
+| `world/frozen.js` | The bake: the whole world written out, for plans, pictures and checks; the game does not load it. `tools/bake_world.mjs` writes it (world_edit does after every edit). |
 | `game/npc.js` | **The cast, as components.** How every creature and thing looks. See below. |
 | `game/critters.js` | The models those components are built from. |
 | `game/library.js` | The specimen library: a playground for every component. |
@@ -106,6 +107,6 @@ If you already have Chrome, `CHROME=/path/to/chrome npm test` uses it instead of
 ## Good to know
 
 - three.js comes from a CDN through the import map in `index.html`. The game needs a connection the first time it loads.
-- Every descent is laid in one world, the frozen one (`world/frozen.js`); the Workbench's "World" switch draws one from the dive's seed instead, for testing.
+- Every descent is laid in one world, the frozen one (world 130 from its seed, with the hand edits of `world/edits.js`); the Workbench's "World" switch draws one from the dive's seed instead, for testing.
 - The descent is kept in the browser's storage under `oarfish.descent` (`game/save.js`). Where storage is refused or empty, the game simply starts a new descent.
 - Settings, key bindings, library changes and what has been taught are kept in the browser's storage under keys starting `oarfish.`.
