@@ -44,13 +44,16 @@ if (parts.includes('dive')) {
       if (b === 0) { g.placeAtNest(); T.idle(0.5); return; }
       for (let i = 0; i < b; i++) { T.grow(22); g.run.shells = [{ type: S[0], seg: 3 }, { type: S[2], seg: 12 }, { type: S[4], seg: 18 }]; g.buildFish(22); g.guard?.debug?.fall?.(); const w = g.world.goal, r = g.world.rift;
         T.put(w.x + r.tx * 14 + r.nx * r.mid(14), r.y - 9, w.z + r.tz * 14 + r.nz * r.mid(14), 0); T.idle(0.1); if (i < b - 1) { T.idle(3); T.hush(); } }
-      T.idle(0.8 + 0.9); }, b);
+      T.idle(0.8 + 2.6); }, b);
     await shot(page, `nest-b${b + 1}`);
   }
   // death and the return: band 2, carrying discs, the snapshot with shells beyond 10 segments; the water closing in, then the nest
   await page.evaluate(() => { const g = window.__game, T = window.T; g.startRun(4242); T.hush(); const S = Object.keys(g.SHELLS); T.grow(26); g.run.shells = [{ type: S[0], seg: 3 }, { type: S[1], seg: 9 }, { type: S[2], seg: 15 }, { type: S[4], seg: 21 }]; g.buildFish(26); T.down(); T.idle(3); T.hush();
-    T.grow(22); g.discs.give(26); const n = g.world.nest; T.put(n.x + 14, g.world.height(n.x + 14, n.z + 10) + 1.6, n.z + 10, 2.4); T.idle(0.5); g.die('picture'); T.idle(0.45); });
-  await shot(page, 'death-moment');
+    T.grow(22); g.discs.give(26); const n = g.world.nest; T.put(n.x + 14, g.world.height(n.x + 14, n.z + 10) + 1.6, n.z + 10, 2.4); T.idle(0.5); });
+  await shot(page, 'death-before');
+  await page.evaluate(() => { const g = window.__game; g.die('picture'); g.sim(0.05, window.T.none()); });
+  await page.waitForTimeout(350); await page.screenshot({ path: path.join(dir, 'death-moment.png') }); console.log('shot death-moment');
+  await page.evaluate(() => window.T.idle(0.45));
   await page.evaluate(() => { const T = window.T; T.idle(1.2); });
   await shot(page, 'death-return');
   await page.evaluate(() => { window.T.idle(1.5); window.__game.rig.reset(window.__game.rig.pos.clone().setY(window.__game.rig.pos.y + 2), window.__game.rig.yaw + Math.PI * 0.85, -0.3); window.T.idle(0.4); });

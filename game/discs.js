@@ -28,7 +28,7 @@ export const DISCS = {
   pay: { cache: 8, keeper: 24, swarm: 5, mural: 8, haul: 6 },
   // ---- the descent: the coat dropped where the fish died, as a small heap on the bed (spread: metres from its middle to its edge; layer: discs to a layer,
   // the second and later lying `high` m over the first at its middle); glint: the light of its own each disc of it gives, a soft one, steady (nothing flashes)
-  heap: { spread: 0.55, layer: 14, high: 0.09, glint: 0.32 },
+  heap: { spread: 0.45, layer: 10, high: 0.16, glint: 0.32 },
   // ---- the crabs' price: the first shell bought in a dive, the second, ... (the last is repeated past the end). Measured against what the first
   // band holds: see PROGRESS.md
   price: [12, 18, 24, 30, 36, 40],
