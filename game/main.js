@@ -7,7 +7,7 @@ import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder, stoneOf } from './npc.js';
 import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap, START_LIFT } from './world.js';
-import { RIDE } from './ride.js';
+import { RIDE, primeAncestor } from './ride.js';
 import { LANDMARKS, roomPull, towerPull } from './landmarks.js';
 import { createFoes, gradeOf, BITERS } from './foes.js';
 import { createMusic } from './music.js';
@@ -190,7 +190,7 @@ export async function start(saved = {}) {
   const worldMode = () => { const q = new URLSearchParams(location.search).get('world'); if (WORLD.modes.includes(q)) return q; if (WORLD.modes.includes(window.__world)) return window.__world;
     if (navigator.webdriver === true) return 'generated'; const v = store.get(WORLD.key, 'frozen'); return WORLD.modes.includes(v) ? v : 'frozen'; };
   const frozenBand = (i) => (worldMode() === 'frozen' && FROZEN.bands[i] ? bandRecord(FROZEN.bands[i]) : null);
-  const worldOpts = (i) => { const fb = frozenBand(i); return fb ? { seed: fb.seed, layout: fb, ...(fb.ancestor !== null && fb.ancestor !== undefined ? { ancestor: fb.ancestor } : {}) } : { seed: run.seed }; };
+  const worldOpts = (i) => { const fb = frozenBand(i); if (fb && fb.ancestor !== null && fb.ancestor !== undefined) primeAncestor(fb.seed, i, fb.ancestor); return fb ? { seed: fb.seed, layout: fb } : { seed: run.seed }; }; // (the ancestor's spot handed to ride.js, which still lays the 2nd band's currents ahead, in slices, in the 1st)
   const worldSeed = (i) => worldOpts(i).seed; // the seed a band's world is laid from: the frozen file's for that band, or the dive's own
   BED.style = readBed(store); // the bed's shape (bed.js; the Workbench's "Bed: bold / gentle / flat"): read before any band is laid, taken by the next band laid
   CONTACT.on = readContact(store); // contact shadows, a trial (contact.js; the Workbench's switch beside the water light): read before any band is laid
