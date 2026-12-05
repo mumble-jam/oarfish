@@ -38,7 +38,7 @@ if (want('page')) {
         for (const off of [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.5, -0.5, 0.65, -0.65, 0.8, -0.8, 1, -1]) { a = f.yaw + off;
           const x = f.pos.x + Math.sin(a) * dist, z = f.pos.z + Math.cos(a) * dist, y = Math.max(g.world.height(x, z) + 1.6, f.pos.y - 1.2);
           g.rig.reset(new g.THREE.Vector3(x - Math.cos(a) * 1.2, y, z + Math.sin(a) * 1.2), a + Math.PI / 2); g.sim(0.05, T.none());
-          const J = g.rig.joints; if (!hid(f.pos, J[Math.floor((J.length - 1) / 2)])) { this.turned = off; break; } } // (the joint it looks at: the middle)
+          const J = g.rig.joints, m = Math.floor((J.length - 1) / 2); if (![-3, -2, -1, 0, 1, 2, 3].some((d) => hid(f.pos, J[m + d]))) { this.turned = off; break; } } // (the joint it looks at, the middle, and three either side: the body drifts while it is watched)
         g.discs.give(n, kind); if (style !== 'scattered') g.discs.restyle(style); B.readCoat(g.run.segs);
         g.run.safe = 0; f.lookT = 0; return f; },
       // step `secs`, the fish held (no input), recording the barracuda's state each 1/30 s; until(f) stops early
