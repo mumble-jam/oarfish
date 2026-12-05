@@ -32,7 +32,7 @@ const TOL = { // m. hang: how much more of a piece hangs over the bed than it di
 };
 const HOLD = /^(flag|coin|hoop|coil|jar|jarBroken|mural|station)$/, LOOSE = /^(rubble|shard|fragment)$/;
 let failures = 0; const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`); };
-const game = await load(); const Bm = await game.mod('bed.js'), B = Bm.BED;
+const game = await load({ dress: 'all' }); const Bm = await game.mod('bed.js'), B = Bm.BED; // (dress: the dressing as laid before the job "solid"'s footprint rule: what the bed moves is checked here against older commits and between beds, the rule itself by tools/solid_check.mjs; a rule that depends on a stone's height would move dressing between beds)
 const quiet = (fn) => { const w = console.warn; console.warn = () => {}; try { return fn(); } finally { console.warn = w; } };
 const build = (seed, band, on, opts) => { B.style = on === true ? STYLE : on === false ? 'flat' : on; return quiet(() => game.build(seed, band, opts)); }; // (on: true the style checked, false flat, or a style by name)
 

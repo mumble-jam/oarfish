@@ -5,7 +5,9 @@
 //        is, any not in the allowed table (world.js DRESS_ON) fails.
 //   node tools/solid_check.mjs sink [--ref <commit>] [--segs 10,26]   a scripted fish swum at every kind of big stone from the sides, from above and
 //        laid to rest on top: the deepest the head and any joint sink into the stone as it is drawn (its triangles)
-//   node tools/solid_check.mjs                    both, with their verdicts (exit 1 on a fault)
+//   node tools/solid_check.mjs layout [--seeds 1,7,130,4242]   digest.mjs --split with the rule on and off: every layout part the same
+//   node tools/solid_check.mjs cost               the collision's time a frame, before and after (not in the default run)
+//   node tools/solid_check.mjs                    dressing, layout and sink, with their verdicts (exit 1 on a fault); the dash cases are tools/bait_hollow.mjs (a browser)
 import path from 'node:path'; import fs from 'node:fs';
 import { load } from './headless.mjs';
 import { NATURAL } from './plan_survey.mjs';
@@ -197,7 +199,19 @@ async function cost() {
   for (const wd of [4242, 130]) console.log(`  world ${wd}: ${after[wd].us.toFixed(1)} us a frame in ${after[wd].calls.toFixed(0)} calls (was ${before[wd].us.toFixed(1)} us in ${before[wd].calls.toFixed(0)})`);
 }
 
+// ---------------------------------------------------------------- the layout to the bit
+// digest.mjs --split with the rule on and off (OARFISH_DRESS=all: the dressing as before it): every layout part the same, band by band
+async function layout() {
+  const { execFileSync } = await import('node:child_process'), seeds = take('--seeds') || '1,7,130,4242', LAY = ['frame', 'bed', 'instances', 'pieces', 'solids', 'sites', 'swarms', 'things', 'shells', 'hunters', 'keeper', 'chance'];
+  const run = (dress, extra) => execFileSync('node', [path.join(ROOT, 'tools/digest.mjs'), '--split', '--parts', ...extra], { env: { ...process.env, OARFISH_DRESS: dress }, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n').filter((l) => l.startsWith('   ')).map((l) => Object.fromEntries(l.trim().split(/\s+/).reduce((a, v, i, all) => (i % 2 ? a : [...a, [v, all[i + 1]]]), [])));
+  console.log(`\n== the layout with the rule on and off (digest.mjs --split; seeds ${seeds} and the frozen world, five bands)`);
+  for (const extra of [[seeds, '0,1,2,3,4'], ['--frozen', path.join(ROOT, 'world/frozen.js'), '0', '0,1,2,3,4']]) {
+    const on = run('on', extra), off = run('all', extra), diff = []; on.forEach((o, i) => { for (const k of LAY) if (o[k] !== off[i]?.[k]) diff.push(`#${i} ${k}`); });
+    (on.length && on.length === off.length && !diff.length ? ok : fail)(`${extra[0] === '--frozen' ? 'world 130 (frozen)' : `seeds ${seeds}`}: ${on.length} bands, every layout part the same (${diff.slice(0, 4).join(', ') || 'none differ'}); the dressing's parts differ in ${on.filter((o, i) => o.dress !== off[i]?.dress).length}`); }
+}
+
 if (!what.length || what.includes('dressing')) await dressing();
+if (!what.length || what.includes('layout')) await layout();
 if (what.includes('cost')) await cost();
 if (!what.length || what.includes('sink')) await sinkBoth();
 if (bad.length) { console.log(`\n${bad.length} FAIL`); process.exit(1); }

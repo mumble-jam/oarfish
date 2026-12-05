@@ -44,11 +44,11 @@ if (does('fish')) for (const segs of [10, 26]) for (const how of ['rest', 'coil'
     const top = Math.max(...W.solids.filter((c) => Math.hypot(c.x - x, c.z - z) < 0.05).map((c) => (c.drawn ? c.drawn.y + c.drawn.s.y : c.y + c.r * 0.6)));
     // rest: swum slowly in over its top from the side, low, and let be once the head is past its middle (the body lies across it); coil: coiled on its
     // top, as in the owner's picture (a ring of the body's own size: smaller than the boulder)
-    const go = { ...window.__none(), dir: { x: 1, y: 0, z: 0 }, amount: 0, gentle: true, vertical: -0.5 };
-    if (how === 'rest') { rig.reset(rig.pos.clone().set(x - R - rig.length * 0.8, top + 0.5, z), Math.PI / 2); g.snap?.(); for (let t = 0; t < 12 && rig.pos.x < x + R * 0.35; t += 1 / 60) g.sim(1 / 60, go); g.sim(3, window.__none()); }
-    else { rig.reset(rig.pos.clone().set(x - R - rig.length * 0.8, top + 0.5, z), Math.PI / 2); g.snap?.(); for (let t = 0; t < 12 && rig.pos.x < x; t += 1 / 60) g.sim(1 / 60, go); g.sim(5, { ...window.__none(), coil: 1, vertical: -0.5 }); g.sim(1.5, window.__none()); }
+    const go = { ...window.__none(), dir: { x: 1, y: 0, z: 0 }, amount: 0, gentle: true, vertical: -1 }, down = { ...window.__none(), vertical: -1 };
+    if (how === 'rest') { rig.reset(rig.pos.clone().set(x - R * 0.3, top + 1.2, z), Math.PI / 2); g.snap?.(); g.sim(1.2, go); g.sim(3, down); g.sim(1.5, window.__none()); } // (come down onto its top, held down, then let be)
+    else { rig.reset(rig.pos.clone().set(x, top + 1.2, z), Math.PI / 2); g.snap?.(); g.sim(6, { ...down, coil: 1 }); g.sim(1.5, window.__none()); } // (coiled on its top, held down)
     window.__clear(); }, [x, z, R, segs, how]);
-  await look(x, z, R * 1.6 + 2.2, R * 1.6 + 3.6, 0.9, 1.0); await snap(`fish-${how}-${segs}`);
+  await look(x, z, R * 1.3 + 2, R * 1.9 + 4, Math.PI + 0.35, 1.2); await snap(`fish-${how}-${segs}`); // (from the side the fish passes, looking down on the boulder's top)
 }
 if (does('shapes')) { // (this checkout only: the old ball, red, and the hull, yellow, over the drawn boulder)
   for (const [name, x, z, R] of STONES.slice(0, 3)) {
