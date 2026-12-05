@@ -3182,7 +3182,7 @@ export async function start(saved = {}) {
     // the Keeper's feet: a puff and a footprint where each comes down (legs.js: a step ends when its `t` goes back under 0)
     const W = guard?.kind === 'keeper' ? guard.rig?.walker : null;
     if (W && dt > 0) W.legs.forEach((l, i) => { if (i >= 8) return; const was = sandS.legT[i]; sandS.legT[i] = l.t; if (!(was >= 0 && l.t < 0) || l.gone) return; const f = l.foot, k = guard.scale || 1;
-      if (Math.hypot(wrapD(f.x - rig.pos.x), wrapD(f.z - rig.pos.z)) > 60) return; sandPuff(f.x, f.z, 0.5); if (trailsOn() && world.sandAt(f.x, f.z) > 0.3) trails.stamp(f.x, f.z, TR.foot * k, 0.8); });
+      if (Math.hypot(wrapD(f.x - rig.pos.x), wrapD(f.z - rig.pos.z)) > 60) return; sandPuff(f.x, f.z, 0.8); if (trailsOn() && world.sandAt(f.x, f.z) > 0.3) trails.stamp(f.x, f.z, TR.foot * k, 0.8); });
     puffs.update(dt, { current: cur ? (x, z, o) => { const w = cur.plan.field.at(x, z, sandS.cur); return w.k ? w : null; } : null });
     if (trailsOn()) trails.update(dt, rig.pos);
   }
