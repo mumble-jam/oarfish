@@ -32,7 +32,7 @@ const TOL = { // m. hang: how much more of a piece hangs over the bed than it di
 };
 const HOLD = /^(flag|coin|hoop|coil|jar|jarBroken|mural|station)$/, LOOSE = /^(rubble|shard|fragment)$/;
 let failures = 0; const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`); };
-const game = await load(); const Bm = await game.mod('bed.js'), B = Bm.BED;
+const game = await load({ dress: 'all' }); const Bm = await game.mod('bed.js'), B = Bm.BED; // (dress: the dressing as laid before the job "solid"'s footprint rule: what the bed moves is checked here against older commits and between beds, the rule itself by tools/solid_check.mjs; a rule that depends on a stone's height would move dressing between beds)
 const quiet = (fn) => { const w = console.warn; console.warn = () => {}; try { return fn(); } finally { console.warn = w; } };
 const build = (seed, band, on, opts) => { B.style = on === true ? STYLE : on === false ? 'flat' : on; return quiet(() => game.build(seed, band, opts)); }; // (on: true the style checked, false flat, or a style by name)
 
@@ -62,7 +62,7 @@ if (parts.includes('place')) {
   check(`place: the nursery's band 1 placed as at ${REF} (${ns} of ${Math.min(9, SEEDS.length)} worlds)`, ns === Math.min(9, SEEDS.length), bad.filter((b) => b.startsWith("nursery")).slice(0, 3).join(" | "));
   // the flat switch: the bed as it was, byte for byte (digest.mjs's fingerprint of every piece with its height, the bed, the drawn mesh)
   const { execFileSync } = await import('node:child_process'), dg = (env, extra) => execFileSync('node', ['tools/digest.mjs', ...extra, SEEDS.slice(0, 3).join(','), '0,2,3,4'], { cwd: game.dir + '/..', env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
-  const flat = dg({ OARFISH_BED: 'flat' }, []), old = dg({}, ['--ref', REF]);
+  const flat = dg({ OARFISH_BED: 'flat', OARFISH_DRESS: 'all' }, []), old = dg({}, ['--ref', REF]); // (OARFISH_DRESS=all: the dressing as before the job "solid"'s footprint rule)
   // (the 2nd band is left out: since the dome of 4 Dec its coiled ancestor has more solids; tools/dome_fn.mjs proves it otherwise the same)
   check(`place: the Workbench's "Bed: flat" lays bands 1, 3, 4 and 5 exactly as ${REF} did (digest.mjs, seeds ${SEEDS.slice(0, 3).join(', ')}; the 2nd band's dome: tools/dome_fn.mjs)`, flat === old && flat.split('\n').length === 12);
 }

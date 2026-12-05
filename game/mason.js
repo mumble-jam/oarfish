@@ -105,7 +105,10 @@ export function benchSpot(world, from, avoid = []) {
 // opts: plan (layMasonGround's); look (false: no model, for the Node tools); seal: a rift he keeps ({ floor, look }: he makes its seal and keeps the fish
 // out of the rift until he is beaten or bribed, as guards.js does; the first band's own has it; left out for the Workbench's spare).
 // game: bite(n, joint, from), daze(seconds, from, push), event(kind, pos), fed?
+// What of his ground stands on the bed (the den's drums, his jar): the band's dressing is not left growing through it (world.clearDressing, the job "solid")
+export function masonFoot(plan, world) { return [...plan.den.map((d) => ({ x: d.x, z: d.z, r: MASONLOOK.drum.r + 0.05, top: world.drawn(d.x, d.z) + (d.y + 1) * MASONLOOK.drum.h })), { x: plan.x, z: plan.z, r: MASON.jar.r + 0.1 }]; }
 export function createMason(scene, world, { plan, look = true, seal: sealOpts = null } = {}, game) {
+  if (look) world.clearDressing?.(masonFoot(plan, world)); // (the job "solid")
   const M = MASON, T = world.size, rift = world.rift, root = new THREE.Group(); root.name = 'mason'; scene.add(root);
   const trash = [], keep = (o) => { trash.push(o); return o; };
   const W = new THREE.Vector3(plan.x, world.height(plan.x, plan.z), plan.z), off = new THREE.Vector3(); // off: the copy of the band the fish is in

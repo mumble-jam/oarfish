@@ -18,7 +18,7 @@ export function polished(world) {
   return (p) => crown(p) || p.name === 'giantKelp' || ((p.name === 'stag' || p.name === 'table') && (cell.get(at(p.x, p.z)) || []).some((b) => Math.hypot(b.x - p.x, b.z - p.z) < 0.8 && p.y > b.y + 1.2));
 }
 export async function keeperGround({ seeds = [1, 2, 3, 777, 4242], ref = '2ff5016', margin = 1.5 } = {}) {
-  const now = await load({ bed: 'flat' }) /* (the flat bed: the bold bed moves every piece's height on purpose, bed1 4 Dec; stale until the full check of 5 Dec) */, was = await load({ ref }), out = [];
+  const now = await load({ bed: 'flat', dress: 'all' }) /* (dress: the dressing as before the job "solid"'s footprint rule, world.js DRESS) */ /* (the flat bed: the bold bed moves every piece's height on purpose, bed1 4 Dec; stale until the full check of 5 Dec) */, was = await load({ ref }), out = [];
   const v = (o) => JSON.stringify(o, (k, x) => (typeof x === 'number' ? +x.toFixed(6) : x));
   // (worlds without the nursery only: the nursery's way was turned away from the rift after this commit, so in a first dive what is laid after it moved with it)
   for (const seed of seeds) for (const nursery of [false]) {

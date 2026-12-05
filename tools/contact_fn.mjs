@@ -12,6 +12,7 @@ import { load } from './headless.mjs';
 
 const args = process.argv.slice(2), mode = args[0] || 'cost', take = (flag) => { const i = args.indexOf(flag); return i < 0 ? null : args.splice(i, 2)[1]; };
 const ref = take('--ref');
+process.env.OARFISH_DRESS ??= 'all'; // (the job "solid": compared with older commits, the dressing as before the footprint rule, world.js DRESS)
 const here = await load(), C = await here.mod('contact.js'), THREE = here.THREE;
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 const BANDS = [0, 1, 2, 3, 4];

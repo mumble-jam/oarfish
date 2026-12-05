@@ -14,7 +14,7 @@
 // Prints every difference; the last line is the count of failures (0: the frozen world is the generated one, as far as the file has not been edited).
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 import { load } from './headless.mjs';
-import { NATURAL } from './plan_survey.mjs';
+import { NATURAL, dressingThrough } from './plan_survey.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), args = process.argv.slice(2), take = (f) => { const i = args.indexOf(f); return i < 0 ? null : args.splice(i, 2)[1]; };
 const FILE = path.resolve(take('--file') || path.join(ROOT, 'world/frozen.js')), only = (take('--bands') || '1,2,3,4,5').split(',').map((b) => Number(b) - 1);
@@ -83,6 +83,7 @@ for (const b of only) {
   const dd = names.filter((n) => dg.out[n] !== df.out[n]);
   const line = `dressing by kind ${names.map((n) => `${n} ${dg.out[n] || 0}${dg.out[n] !== df.out[n] ? `/${df.out[n] || 0}` : ''}`).join(', ')}; by quarter generated [${dg.q}] frozen [${df.q}]`;
   if (!dd.length) ok(line); else (edits.length ? (m) => console.log(`  note ${m}`) : bad)(line);
+  { const th = dressingThrough(fw, fw.solids, wrap); (th.length ? bad : ok)(`dressing standing inside solids: ${th.length} (the job "solid"'s footprint rule; the freeze counted 30 / 15 / 4 / 6 / 0 per band)${th.length ? `: ${th.slice(0, 4).join(', ')}` : ''}`); }
   // 5. ceiling and keeper
   { let worst = 0; for (let x = 1; x < T; x += 4) for (let z = 1; z < T; z += 4) worst = Math.max(worst, Math.abs(gw.ceilingAt(x, z) - fw.ceilingAt(x, z)));
     (worst < 1e-9 ? ok : bad)(`ceiling on a 4 m grid: largest difference ${worst.toExponential(1)} m`);

@@ -5,7 +5,7 @@
 //   bands:  with it on, each of the five bands entered and drawn: no shader or console error, the same programs and draw calls as with it off
 //   feet:   the bed drawn darker by a column's foot (and only modestly), the stone's own models darker at the foot and underneath, the temple darker
 //           inside and under its dome, nothing darker than the floors
-//   stain:  the Keeper's basin: a column's skirt there while it stands, gone to the last bit when it is broken; the Mason's den has its own, his jars none
+//   stain:  the Mason's den has its skirt, his jars none; the Keeper's basin (no columns since 4 Dec): a fallen lintel block darkens the bed at its side
 //   shots:  each view of the sheet, off and then on, the same view (the switch is live): out/contact/<name>-off.png and -on.png
 // `python3 tools/contact_sheet.py <out.jpg> [dir]` lays the sheet out.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
@@ -171,12 +171,11 @@ if (PARTS.includes('shots')) {
   // band 2: the coiled ancestor's plinth
   await fresh(1);
   { const l = await ev(page, () => { const l = window.__game.world.landmark, w = window.__game.world, s = w.spawn; return { x: l.x, z: l.z, from: Math.atan2(w.wrap(l.x - s.x), w.wrap(l.z - s.z)) }; }); const d = 13, fx = l.x - Math.sin(l.from) * d, fz = l.z - Math.cos(l.from) * d; await view({ x: fx, y: (await H(fx, fz)) + 2, z: fz, yaw: l.from, pitch: 0.05, zoom: 1.1, turn: 0.25 }); await pair('b2-plinth'); }
-  // band 3: the Keeper's basin, before and after a column is broken
+  // band 3: the Keeper's basin and one of its fallen lintel blocks (its columns were taken out on 4 Dec, the job "dome")
   await fresh(2);
-  { const b = await ev(page, () => { const g = window.__game, B = g.basin, c = B.columns[0]; return { x: B.plan.x, z: B.plan.z, cx: c.x, cz: c.z }; });
+  { const b = await ev(page, () => { const g = window.__game, B = g.basin, f = B.fragments[0]; return { x: B.plan.x, z: B.plan.z, cx: f.x, cz: f.z }; });
     const a = Math.atan2(b.cx - b.x, b.cz - b.z) + 0.5, fx = b.cx + Math.sin(a) * 6, fz = b.cz + Math.cos(a) * 6, yaw = Math.atan2(b.cx - fx, b.cz - fz);
-    const v = { x: fx, y: (await H(fx, fz)) + 4, z: fz, yaw, turn: 0.35, pitch: 0.42, zoom: 1.0 }; await view(v); await pair('b3-basin');
-    await ev(page, (b) => { const g = window.__game, B = g.basin; B.smash(B.columns[0], { x: b.x, z: b.z }); g.sim(2.5, window.T.none()); }, b); await view(v); await pair('b3-basin-broken'); }
+    const v = { x: fx, y: (await H(fx, fz)) + 4, z: fz, yaw, turn: 0.35, pitch: 0.42, zoom: 1.0 }; await view(v); await pair('b3-basin'); }
   // band 4: the spiral colonnade's corridor
   await fresh(3);
   { const m = await ev(page, () => { const l = window.__game.world.landmark; return [0.3, 0.6].map((u) => l.mid(u)); }); const [a, b] = m; await view({ x: a.x, y: (await H(a.x, a.z)) + 2.2, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: 0.12, zoom: 1.1 }); await pair('b4-corridor'); }

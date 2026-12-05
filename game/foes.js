@@ -101,6 +101,7 @@ export const gradeOf = (floor) => { const g = (floor && floor.grade) || 'grown';
 // What the fish can do to either before it fastens on is the same: a snout ram, a loop closed round it or a blast fells it.
 // The plain Leech, fastened on, is thrown off by a dash and crushed by a tight coil. The black swallower is neither: a shed tail takes it away with it
 // (the tail is then its meal), and `scrape` takes it off (below).
+export const BAIT_UNDER = 1.6; // (the job "solid") how far under the snout a Tail-biter at a bait is still rammed by a dash: see `ram`
 export const LEECHES = {
   plain: { look: 'leech', count: [0, 2, 3, 4, 4], drawn: [0, 0, 3, 4, 4], seed: 61781, where: 'middle', sense: 10, dart: 5.6, roam: 1.4, first: 2, eat: 2.5 },
   // the black swallower (George, 28 Nov): one on the 4th band and two on the 5th, mixed in with the plain ones, from a run of their own. `take` 8 s: a fish that
@@ -767,7 +768,11 @@ export function createFoes(scene, world, { seed = 1, garden: laid0 } = {}, game)
     if (tusk) for (const a of anglers) if (a.alive && a.pos.distanceToSquared(snout) < 1.3 * 1.3) { fell(a); got.push({ kind: 'angler', pos: a.pos.clone(), food: 3, killed: true }); }
     for (const b of biters) if (b.alive && b.grade.stunOnly && !tusk && b.pos.distanceToSquared(snout) < b.grade.ram ** 2) { // without the Tusk a ram only stuns a Humboldt squid, as it does an angler
       if (out(b)) continue; daze(b, b.grade.stun.ram, forward); got.push({ kind: 'biter', pos: b.pos.clone(), food: 0, killed: false, stunned: true }); }
-    for (const b of biters) if (b.alive && !(b.grade.stunOnly && !tusk) && b.pos.distanceToSquared(snout) < (b.grade.ram || 0.85) ** 2) { b.alive = false; b.mesh.visible = false; got.push({ kind: 'biter', pos: b.pos.clone(), food: (b.lured ? 2 : 1) + tusk, killed: true, baited: !!b.lured }); b.lured = null; } // broken at the bait, it is worth more
+    // (the job "solid", 5 Dec) a Tail-biter (young or grown) chewing a bait (`chew` with the bait it was lured by, `lured`: a shed tail, the Pearl's bait;
+    // not one chewing what it bit off the body, nor one still closing on a bait) is rammed also when it lies under the snout, within its `ram` across and up to BAIT_UNDER below: a bait sunk in a hollow
+    // of the bed is chewed lower than a head kept 0.7 m off the bed can come (tools/bait_hollow.mjs). Any other state, and the Humboldt squid, as before
+    const under = (b) => b.lured && b.state === 'chew' && !b.grade.stunOnly && (() => { const dy = snout.y - b.pos.y, r = b.grade.ram || 0.85; return dy >= 0 && dy <= BAIT_UNDER && (b.pos.x - snout.x) ** 2 + (b.pos.z - snout.z) ** 2 < r * r; })();
+    for (const b of biters) if (b.alive && !(b.grade.stunOnly && !tusk) && (b.pos.distanceToSquared(snout) < (b.grade.ram || 0.85) ** 2 || under(b))) { b.alive = false; b.mesh.visible = false; got.push({ kind: 'biter', pos: b.pos.clone(), food: (b.lured ? 2 : 1) + tusk, killed: true, baited: !!b.lured }); b.lured = null; } // broken at the bait, it is worth more
     for (const a of anglers) if (a.alive && a.state !== 'stun' && a.pos.distanceToSquared(snout) < 1.3 * 1.3) { a.state = 'stun'; a.t = 3.2; a.vel.copy(forward).multiplyScalar(5); got.push({ kind: 'angler', pos: a.pos.clone(), food: 0, killed: false }); }
     return got;
   }

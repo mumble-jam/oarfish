@@ -161,7 +161,7 @@ export function* layGardenSteps(w, seed, band, shells = []) {
   const goalAngle = Math.atan2(w.goal.x - s0.x, w.goal.z - s0.z), R = G.R, need = R + G.room;
   const far = (x, z, cx, cz, d) => Math.hypot(wrap(x - cx), wrap(z - cz)) > d;
   const pieces = w.piecesSteps ? yield* w.piecesSteps() : w.pieces ? w.pieces() : []; // (the same list either way)
-  const clutter = (x, z) => pieces.reduce((n, p) => n + (Math.hypot(wrap(p.x - x), wrap(p.z - z)) < R ? 1 : 0), 0);
+  const clutter = (x, z) => pieces.reduce((n, p) => n + (Math.hypot(wrap(p.x - x), wrap(p.z - z)) < R ? 1 : 0), 0) + (w.dropped || []).reduce((n, p) => n + (Math.hypot(wrap(p[0] - x), wrap(p[1] - z)) < R ? 1 : 0), 0); // (and what the dressing's footprint rule left out, world.js DRESS: counted as it was before the rule, so no garden moves)
   const common = (x, z) => (w.sites || []).every((s) => far(x, z, s[0], s[1], s[2] + need))
     && (w.solids || []).every((c) => far(x, z, c.x, c.z, c.r + need))
     && (w.schools || []).every((sc) => far(x, z, sc.hx, sc.hz, (sc.ball || 1) * 2.6 + 2 + need))
@@ -291,7 +291,15 @@ function* layPlantsSteps(P, w, seed, hard, things) {
 //   hide(segs): the body's own shells on these segments not drawn (a Set; empty to show them all); shellAt(seg, out): where a shell rides, in the world;
 //   kit (the shells' meshes); purse() (discs carried); kinds() (their kinds); pay(n, to(i)): discs off the body to the world point to(i), false if too few;
 //   discMat; restyle(name); style(); say(id, text); tell(text, secs, o); moment(kind); gulp(i, n, v); make(id)
+// What of the garden stands on the bed (the hideout's walls, its column and stump, the cave): the band's dressing is not left growing through it
+// (world.clearDressing, the job "solid"; tools/solid_check.mjs asks the same). { x, z, r, top } each, in the band's own metres
+export function gardenFoot(P, world) { if (!P) return []; const out = [];
+  for (const w of P.wall || []) out.push({ x: w.x, z: w.z, r: Math.max(w.w, w.d) * 0.5 + 0.1, top: world.drawn(w.x, w.z) + w.h + (w.top ? 0.34 : 0) });
+  for (const q of [P.column, P.stump]) if (q) out.push({ x: q.x, z: q.z, r: 0.55, top: world.drawn(q.x, q.z) + q.tall + 0.3 });
+  if (P.cave) out.push({ x: P.cave.x, z: P.cave.z, r: Math.hypot(P.cave.wide, P.cave.deep) / 2 + 0.3 });
+  return out; }
 export function createGarden(scene, world, plan, hooks) {
+  world.clearDressing?.(gardenFoot(plan, world)); // (the job "solid")
   const G = OCTOGARDEN, P = plan, T = world.size, rig = hooks.rig, TAUf = Math.PI * 2;
   const root = new THREE.Group(); root.name = 'octogarden'; scene.add(root);
   const owned = [], own = (o) => { owned.push(o); return o; };

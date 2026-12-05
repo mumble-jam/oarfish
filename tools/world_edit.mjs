@@ -18,7 +18,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 import { load } from './headless.mjs';
 import { write } from './freeze_world.mjs';
-import { NATURAL } from './plan_survey.mjs';
+import { NATURAL, dressingThrough } from './plan_survey.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), args = process.argv.slice(2);
 const take = (f, n = 1) => { const i = args.indexOf(f); if (i < 0) return null; const v = args.slice(i + 1, i + 1 + n); args.splice(i, n + 1); return n === 1 ? v[0] : v; };
@@ -142,7 +142,7 @@ if (verb === 'list') {
     const wild = B.world.pieces().filter((p) => NATURAL.test(p.name) && !/^(pen|lantern)$/.test(p.name)).map((p) => ({ name: p.name, x: wrapP(p.x + fx, S), z: wrapP(p.z + fz, S), y: p.y }));
     const standing = laid.filter((c) => c.top !== undefined && c.r >= 0.5), through = [];
     const cell = new Map(), key = (x, z) => `${Math.floor(x / 6)},${Math.floor(z / 6)}`; for (const c of standing) { const k = key(c.x, c.z); if (!cell.has(k)) cell.set(k, []); cell.get(k).push(c); }
-    for (const p of wild) { const [i, j] = key(p.x, p.z).split(',').map(Number); for (let a = -1; a <= 1; a++) for (let c2 = -1; c2 <= 1; c2++) for (const c of cell.get(`${i + a},${j + c2}`) || []) if (Math.hypot(p.x - c.x, p.z - c.z) < c.r - 0.25 && p.y < c.top) through.push(`${p.name} in ${c.thing}`); }
+    through.push(...dressingThrough(B.world, B.world.solids, (d) => wrapD(d, S))); // (the job "solid": less what the world allows on purpose, plan_survey.mjs; the world's own frame)
     const pile = (p) => /^b\d\.(rock|boulder)-\d+ \+ b\d\.(rock|boulder)-\d+$/.test(p.k), all = [...pairs.values()].sort((a, c) => c.deep - a.deep), built = all.filter((p) => !pile(p)), piles = all.length - built.length;
     console.log(`\nband ${b + 1}: ${built.length} pairs of things whose solids overlap, stonework or places with anything${built.length ? ' (the deepest overlap of each pair, metres):' : ''}`);
     for (const p of built) console.log(`  ${p.k.padEnd(56)} ${p.deep.toFixed(2)} m  at (${r2(p.x)}, ${r2(p.z)})  ${p.a} / ${p.c}`);
