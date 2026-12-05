@@ -1,0 +1,194 @@
+// A new descent, a death, a continue and the first start: the worst single frame and the time from the key to the first playable frame, and the
+// shader programs compiled on the way. One page per part, under the lock as every browser run.
+//   node tools/restart_check.mjs [cases|programs|reset|all] [--runs 3] [--profile] [--out out/restart/<name>.json]   (GAME_ROOT=<another checkout>)
+// cases (the frozen world, saving on, as shipped):
+//   first     the page opened on the front page (?title=1), nothing saved: the key on Dive, to the dive let go
+//   continue  a save in the browser, the page opened on the front page: the key on Continue, to the dive let go
+//   end       the ending's card: Enter (New descent), to the new descent in play
+//   pause     the pause menu's New descent (pressed twice, as it asks), to the new descent in play
+//   death1    a death on band 1, to the fish back at the nest and in play (the fade, held and opened, is part of it by design: DEATH)
+//   death3    the same on band 3
+// The page's own loop runs (real frames). Measured in the page: every animation frame's start (a wrapper on requestAnimationFrame), the long tasks
+// (PerformanceObserver 'longtask'), the moment of the key (a capturing listener), and gl.createProgram / deleteProgram. "worst frame" is the
+// longest gap between two frames from the key to 1.5 s after playable (it holds whatever one frame spent: the key's own work and the draw);
+// "task" the longest task in that window. --profile: a CPU profile from the key to playable, the self time summed by file and by function.
+// programs: programs compiled per case, and on entering each band the first and the second time in the page (gl.createProgram calls).
+// reset: (when main.js resets band 1 instead of building it again) the world after a reset against the world built fresh: game.restartPrint().
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+import { chromium } from 'playwright';
+const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const PART = args.find((a, i) => !a.startsWith('--') && !(i > 0 && ['--runs', '--out'].includes(args[i - 1]))) || 'all';
+const RUNS = +arg('--runs', 3), PROFILE = args.includes('--profile');
+const ROOT = path.resolve(process.env.GAME_ROOT || path.join(import.meta.dirname, '..'));
+const NM = path.resolve(import.meta.dirname, '..', 'node_modules');
+const OUT = path.resolve(arg('--out', 'out/restart/run.json')); fs.mkdirSync(path.dirname(OUT), { recursive: true });
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
+const server = http.createServer((req, res) => {
+  let u = decodeURIComponent(req.url.split('?')[0]); if (u === '/') u = '/index.html';
+  const CDN = '/npm/three@0.170.0/';
+  const p = u.startsWith(CDN) ? path.resolve(NM, 'three', u.slice(CDN.length)) : path.join(ROOT, u);
+  if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
+  if (u === '/index.html') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync(p, 'utf8').replaceAll('https://cdn.jsdelivr.net', '')); }
+  res.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(res);
+});
+await new Promise((r) => server.listen(0, r));
+const url = `http://localhost:${server.address().port}/`;
+const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const result = { root: ROOT, cases: {}, programs: null, reset: null, errors: [] };
+let fails = 0; const check = (name, ok, info = '') => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
+const T = { frame: 100, play: 1000, title: 2000 }; // the targets: no frame over 100 ms; New descent playable within 1.0 s
+
+const init = () => {
+  window.__noNursery = true;
+  try { localStorage.setItem('oarfish.feel', JSON.stringify({ mode: 'look' })); } catch { /* refused */ }
+  const M = window.__m = { frames: [], long: [], key: null, play: null, cond: null, prog: { made: 0, gone: 0 }, log: [] };
+  const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (fn) => raf((t) => { const now = performance.now(); if (M.frames.length < 20000) M.frames.push(now);
+    if (M.cond && M.play === null && M.key !== null) { let ok = false; try { ok = M.cond(); } catch { /* not yet */ } if (ok) M.play = now; }
+    return fn(t); });
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) M.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch { /* none */ }
+  for (const ev of ['keydown', 'click']) addEventListener(ev, () => { if (M.armed) { M.key = performance.now(); M.armed = false; } }, true);
+  for (const proto of [window.WebGL2RenderingContext?.prototype, window.WebGLRenderingContext?.prototype]) { if (!proto) continue;
+    const cp = proto.createProgram, dp = proto.deleteProgram;
+    proto.createProgram = function () { M.prog.made++; return cp.call(this); };
+    proto.deleteProgram = function (p) { if (p && !p.__gone) { p.__gone = 1; M.prog.gone++; } return dp.call(this, p); }; }
+};
+
+async function open(query, { save = null } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => { result.errors.push(e.message); console.log('[pageerror]', e.message); });
+  page.on('console', (m) => { const t = m.text(); if ((m.type() === 'error' || /Shader Error|WebGLProgram|CONTEXT_LOST/.test(t)) && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(t)) { result.errors.push(t.slice(0, 300)); console.log('[console]', t.slice(0, 300)); } });
+  await page.addInitScript(init);
+  if (save) await page.addInitScript((s) => { try { if (!sessionStorage.getItem('__seeded')) { localStorage.setItem('oarfish.descent', s); sessionStorage.setItem('__seeded', '1'); } } catch { /* refused */ } }, save);
+  await page.goto(url + query, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction('window.__ready === true', null, { timeout: 300000 });
+  const cdp = await ctx.newCDPSession(page);
+  return { ctx, page, cdp, ev: (fn, a) => page.evaluate(fn, a) };
+}
+
+// one measured moment: arm, act (a key or a call), wait for playable, then 1.5 s more of frames
+async function measure(P, name, act, cond, { wait = 20000 } = {}) {
+  const { page, ev, cdp } = P;
+  await ev((cond) => { const M = window.__m; M.key = null; M.play = null; M.cond = new Function(`return (${cond})`); M.armed = true; M.p0 = { ...M.prog }; M.live0 = window.__game.renderer.info.programs.length; }, cond);
+  if (PROFILE) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); }
+  await act();
+  await page.waitForFunction('window.__m.play !== null', null, { timeout: wait, polling: 100 }).catch(() => {});
+  let prof = null; if (PROFILE) { prof = (await cdp.send('Profiler.stop')).profile; }
+  await sleep(1500);
+  const r = await ev(() => { const M = window.__m, k = M.key, end = (M.play ?? performance.now()) + 1500, f = M.frames.filter((t) => t >= k - 200 && t <= end + 400);
+    let worst = 0, at = 0; for (let i = 1; i < f.length; i++) { const g = f[i] - f[i - 1]; if (f[i] > k && f[i - 1] < end && g > worst) { worst = g; at = f[i - 1] - k; } }
+    const gaps = []; for (let i = 1; i < f.length; i++) if (f[i] > k && f[i - 1] < end) gaps.push(f[i] - f[i - 1]); gaps.sort((a, b) => a - b);
+    const tasks = M.long.filter(([s, d]) => s + d > k && s < end).map(([s, d]) => [Math.round(s - k), Math.round(d)]);
+    return { worst: Math.round(worst), worstAt: Math.round(at), median: Math.round(gaps[gaps.length >> 1] || 0), frames: gaps.length, task: Math.max(0, ...tasks.map((x) => x[1])), tasks: tasks.slice(0, 12),
+      play: M.play === null ? null : Math.round(M.play - k), made: M.prog.made - M.p0.made, gone: M.prog.gone - M.p0.gone, live: window.__game.renderer.info.programs.length - M.live0, keyed: k !== null }; });
+  if (prof) r.profile = summarise(prof);
+  console.log(`${name.padEnd(10)} worst frame ${String(r.worst).padStart(5)} ms (at +${r.worstAt})  longest task ${String(r.task).padStart(5)} ms  median ${r.median} ms  key→playable ${r.play ?? 'never'} ms  programs made ${r.made} deleted ${r.gone} (live ${r.live >= 0 ? '+' : ''}${r.live})`);
+  if (r.profile) { console.log('   by file  ', r.profile.files.map(([k, v]) => `${k} ${v}`).join(', ')); console.log('   by fn    ', r.profile.fns.map(([k, v]) => `${k} ${v}`).join(', ')); }
+  (result.cases[name] ||= []).push(r);
+  return r;
+}
+function summarise(prof) {
+  const by = new Map(), files = new Map(), dt = prof.timeDeltas, total = {}; const nodes = new Map(prof.nodes.map((n) => [n.id, n]));
+  const counts = new Map(); for (let i = 0; i < prof.samples.length; i++) counts.set(prof.samples[i], (counts.get(prof.samples[i]) || 0) + (dt[i] || 0) / 1000);
+  for (const [id, ms] of counts) { const n = nodes.get(id), cf = n.callFrame, file = (cf.url || '(' + (cf.functionName || 'native') + ')').replace(/^https?:\/\/[^/]+\//, '').replace(/^npm\/three@[^/]+\/build\//, 'three/');
+    const k = `${cf.functionName || '(anon)'}@${file}:${cf.lineNumber + 1}`; by.set(k, (by.get(k) || 0) + ms); files.set(file, (files.get(file) || 0) + ms); }
+  // inclusive time of named game functions (their whole subtree)
+  const parent = new Map(); for (const n of prof.nodes) for (const c of n.children || []) parent.set(c, n.id);
+  const incl = new Map(); for (const [id, ms] of counts) { const seen = new Set(); for (let p = id; p !== undefined; p = parent.get(p)) { const cf = nodes.get(p).callFrame; const k = `${cf.functionName || '(anon)'}@${(cf.url || '').replace(/^https?:\/\/[^/]+\//, '')}`; if (!cf.url.includes('/game/') || seen.has(k)) continue; seen.add(k); incl.set(k, (incl.get(k) || 0) + ms); } }
+  const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, Math.round(v)]);
+  return { files: top(files, 14), fns: top(by, 18), incl: top(incl, 40) };
+}
+const PLAY = 'window.__game.run.state === "play" && !(window.__front && window.__front.holds)';
+
+async function partCases() {
+  // first start: the front page, nothing saved
+  { const P = await open('?world=frozen&save=1&title=1');
+    await P.page.waitForFunction('window.__front && window.__front.warmed === true', null, { timeout: 240000 }); await sleep(800);
+    await P.page.keyboard.press('Space'); await sleep(1500); // (the first touch wakes the menu)
+    await measure(P, 'first', () => P.page.keyboard.press('Enter'), PLAY);
+    // a save to continue: a little play on band 1, saved
+    await sleep(2000); const save = await P.ev(() => { const g = window.__game; g.saveNow('restart'); return localStorage.getItem('oarfish.descent'); });
+    await P.ctx.close();
+    const Q = await open('?world=frozen&save=1&title=1', { save });
+    await Q.page.waitForFunction('window.__front && window.__front.warmed === true', null, { timeout: 240000 }); await sleep(800);
+    const has = await Q.ev(() => window.__front.saved); if (!has) console.log('   (no save seen by the front page)');
+    await Q.page.keyboard.press('Space'); await sleep(1500);
+    await measure(Q, 'continue', () => Q.page.keyboard.press('Enter'), PLAY);
+    await Q.ctx.close(); }
+  // the rest in one page: the frozen world, saving on, no front page
+  const P = await open('?world=frozen&save=1');
+  await sleep(3000);
+  for (let i = 0; i < RUNS; i++) {
+    await P.ev(() => window.__game.finish()); await sleep(1600);
+    await P.ev(() => document.getElementById('btn-again').focus());
+    await measure(P, 'end', () => P.page.keyboard.press('Enter'), 'window.__game.run.state === "play"');
+    await sleep(1500);
+    await P.ev(() => window.__game.setPaused(true)); await sleep(400);
+    await P.page.click('#btn-new'); await sleep(300);
+    await measure(P, 'pause', () => P.page.click('#btn-new'), 'window.__game.run.state === "play" && !window.__game.paused');
+    await sleep(1500);
+  }
+  for (const band of [0, 2]) {
+    if (band) { await P.ev((b) => { const g = window.__game; g.enterFloor(b, true); }, band); await P.page.waitForFunction('window.__game.run.state === "play"', null, { timeout: 30000 }); await sleep(2500); }
+    for (let i = 0; i < RUNS; i++) {
+      await measure(P, `death${band + 1}`, () => P.ev(() => window.__game.die('restart')), 'window.__game.run.state === "play"');
+      await sleep(1500);
+    }
+  }
+  await P.ctx.close();
+  // the verdicts
+  const worst = (k) => Math.max(...(result.cases[k] || []).map((r) => r.worst)), play = (k) => Math.max(...(result.cases[k] || []).map((r) => r.play ?? 1e9));
+  for (const k of ['first', 'continue', 'end', 'pause', 'death1', 'death3']) check(`${k}: no frame over ${T.frame} ms`, worst(k) <= T.frame, `worst ${worst(k)} ms`);
+  for (const k of ['end', 'pause']) check(`${k}: New descent playable within ${T.play} ms`, play(k) <= T.play, `slowest ${play(k)} ms`);
+  for (const k of ['death1', 'death3']) check(`${k}: no shader program compiled`, Math.max(...result.cases[k].map((r) => r.made)) === 0, result.cases[k].map((r) => r.made).join(','));
+  for (const k of ['end', 'pause']) check(`${k}: no shader program compiled on a new descent to band 1 (seen in this page)`, Math.max(...result.cases[k].map((r) => r.made)) === 0, result.cases[k].map((r) => r.made).join(','));
+}
+
+async function partPrograms() {
+  // entering each band the first and the second time in one page; a death on each band; a new descent. The page's own loop draws
+  const P = await open('?world=frozen&save=1'); await sleep(3000);
+  const rows = []; const at = async (label, fn, cond = 'window.__game.run.state === "play"') => {
+    const m0 = await P.ev(() => ({ ...window.__m.prog }));
+    await P.ev(fn); await sleep(300); await P.page.waitForFunction(cond, null, { timeout: 30000 }).catch(() => {}); await sleep(2500);
+    const m1 = await P.ev(() => ({ ...window.__m.prog, live: window.__game.renderer.info.programs.length }));
+    const row = { label, made: m1.made - m0.made, gone: m1.gone - m0.gone, live: m1.live }; rows.push(row);
+    console.log(`${label.padEnd(22)} programs made ${String(row.made).padStart(3)} deleted ${String(row.gone).padStart(3)}  live ${row.live}`); return row; };
+  for (const round of [1, 2]) for (const b of [1, 2, 3, 4, 0]) {
+    await at(`enter band ${b + 1} (${round === 1 ? 'first' : 'second'})`, `window.__game.enterFloor(${b}, true)`);
+    await at(`death band ${b + 1} (${round})`, `window.__game.die('restart')`);
+    rows.at(-2).band = b; rows.at(-1).band = b; }
+  for (let i = 1; i <= 2; i++) await at(`new descent ${i}`, 'window.__game.newDescent()');
+  result.programs = rows; await P.ctx.close();
+  const deaths = rows.filter((r) => /^death/.test(r.label)), nd = rows.filter((r) => /^new descent/.test(r.label)), second = rows.filter((r) => /second/.test(r.label));
+  check('no program compiled on any death', deaths.every((r) => r.made === 0), deaths.map((r) => r.made).join(','));
+  check('no program compiled on a new descent (band 1 seen in this page)', nd.every((r) => r.made === 0), nd.map((r) => r.made).join(','));
+  check('no program compiled on entering a band the second time', second.every((r) => r.made === 0), second.map((r) => r.made).join(','));
+}
+
+async function partReset() {
+  const P = await open('?world=frozen&save=1'); await sleep(2500);
+  const r = await P.ev(async () => { const g = window.__game; if (!g.restartPrint) return null;
+    const none = { dir: { x: 0.3, y: 0, z: 1 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
+    g.startRun(undefined, null, { fresh: true }); const fresh = g.restartPrint();
+    g.sim(20, none); g.die('restart'); g.sim(4, none); g.sim(10, none);
+    g.newDescent(); for (let i = 0; i < 400 && g.run.state !== 'play'; i++) await new Promise((ok) => requestAnimationFrame(ok)); const again = g.restartPrint();
+    return { fresh, again, how: g.restartHow?.() }; });
+  await P.ctx.close();
+  if (!r) { console.log('reset: no restartPrint in this copy'); return; }
+  result.reset = r;
+  const keys = Object.keys(r.fresh), diff = keys.filter((k) => JSON.stringify(r.fresh[k]) !== JSON.stringify(r.again[k]));
+  console.log('reset: how', JSON.stringify(r.how), 'parts', keys.length, 'differing', diff.join(', ') || 'none');
+  for (const k of diff) console.log('   ', k, JSON.stringify(r.fresh[k]).slice(0, 200), '|', JSON.stringify(r.again[k]).slice(0, 200));
+  check('a new descent\'s band 1 equals one built fresh (every part of its print)', diff.length === 0, `${keys.length} parts`);
+}
+
+try {
+  if (PART === 'cases' || PART === 'all') await partCases();
+  if (PART === 'programs' || PART === 'all') await partPrograms();
+  if (PART === 'reset' || PART === 'all') await partReset();
+} catch (e) { console.log('FAIL the run threw:', e.message); fails++; }
+fs.writeFileSync(OUT, JSON.stringify(result, null, 1));
+console.log(`errors ${result.errors.length}; ${fails} failed -> ${OUT}`);
+await browser.close(); server.close(); process.exit(fails ? 1 : 0);
