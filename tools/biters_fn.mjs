@@ -41,10 +41,12 @@ export async function youngLayout({ worlds = 60 } = {}) {
   return { bad, near, far, count, reach, want, worlds: worlds * 2, pairs, eased, easedWorlds, grade: { hunt: G.hunt, wake: G.wake, bite: G.bite, chase: G.chase, rest: G.rest, grownHunt: grown.hunt, swim: SPEED.swim, sprint: SPEED.sprint, firstPair: L.pairs[0] } };
 }
 
-export async function hooksAsBefore({ ref = '58001aa', seeds = 20 } = {}) {
-  const now = await load(), was = await load({ ref }), [Fn, Fw] = await Promise.all([now.mod('foes.js'), was.mod('foes.js')]); let same = 0, n = 0;
+// (the full check of 5 Dec: the nursery's second pass (f222943, onboard2, 4 Dec) laid the nursery's band anew, and its hooks with it, on purpose: a dive
+// that opens in the nursery is compared with that commit (`nurseryRef`), the plain band with `ref` as before)
+export async function hooksAsBefore({ ref = '58001aa', nurseryRef = 'f222943', seeds = 20 } = {}) {
+  const now = await load({ bed: 'flat' }) /* (the flat bed: the bold bed (bed1, 4 Dec) moves every hook's height on purpose; stale until the full check of 5 Dec) */, was = await load({ ref }), wasN = await load({ ref: nurseryRef }), [Fn, Fw, FwN] = await Promise.all([now.mod('foes.js'), was.mod('foes.js'), wasN.mod('foes.js')]); let same = 0, n = 0;
   for (let seed = 1; seed <= seeds; seed++) for (const nursery of [false, true]) {
-    const a = now.build(seed, 0, { nursery }), b = was.build(seed, 0, { nursery }), ha = Fn.createFoes(a.scene, a.world, { seed }, {}).hooks, hb = Fw.createFoes(b.scene, b.world, { seed }, {}).hooks;
+    const a = now.build(seed, 0, { nursery }), b = (nursery ? wasN : was).build(seed, 0, { nursery }), fa = Fn.createFoes(a.scene, a.world, { seed }, {}), lm = new Set((fa.moved || []).filter((m) => m.kind === 'landmark:hook').map((m) => m.i)), ha = fa.hooks.filter((_, i) => !lm.has(i)) /* (a hook the grown temple moves (temple2, 4 Dec; foes.js's landmark block, held to its own rule) is left out on both sides) */, hb = (nursery ? FwN : Fw).createFoes(b.scene, b.world, { seed }, {}).hooks.filter((_, i) => !lm.has(i));
     n++; if (JSON.stringify(ha.map((h) => [h.x, h.z, h.y0, h.ph])) === JSON.stringify(hb.map((h) => [h.x, h.z, h.y0, h.ph]))) same++;
     a.world.dispose(); b.world.dispose();
   }
