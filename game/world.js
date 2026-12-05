@@ -20,6 +20,7 @@ import { RIFTLOOK, riftLook } from './riftlooks.js';
 import { CONTACT, kitOf, aoSteps, boxSource, solidSource, skirt } from './contact.js';
 import { BED, planSteps, gridSteps, gridAt, fadeAfter } from './bed.js';
 import { createLayout, useQuat } from './layout.js';
+import { SAND, SAND_U, BED_VERTEX, BED_HEAD, BED_RIPPLES, BED_TRAILS, bandRipples } from './sand.js'; // (bed24) ripples and trails in the bed's material
 useQuat((a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a)); // (layout.js turns what the file turns)
 
 export const BASE = 144; // a band is this far across unless it says otherwise. What a band counts (rocks, kelp, the wave counts of its bed) is counted for a square of this size
@@ -697,16 +698,22 @@ function* buildBandSteps(scene, { seed = 1, floor = 0, calm = false, nursery = f
   tGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3));
   tGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
   tGeo.setAttribute('normal', new THREE.BufferAttribute(tNor, 3));
+  const tSand = new Float32Array(nTri * 3); tGeo.setAttribute('aSand', new THREE.BufferAttribute(tSand, 1)); // (bed24, sand.js) how much each corner is open sand: the ripples' mask
+  const ripU = bandRipples(floor, 0, 1); let sandC = null; // (the band's ripples: its wavelength, strength and the way its water runs, set when the bed is first drawn)
   const bedShade = { on: false, C: null, F: null }; // contact shadows (contact.js): each corner of the bed darkened by what stands near it, worked out once (`contactSteps`, below)
   const tMat = mat(new THREE.MeshLambertMaterial({ vertexColors: true }));
   tMat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = time; sh.uniforms.uSea = seaLight; sh.uniforms.uFlow = FLOW.map; sh.uniforms.uFlowOn = FLOW.on; sh.uniforms.uFlowSize = FLOW.size; // (FLOW: the currents, kit.js)
-    sh.vertexShader = 'varying vec2 vSea;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSea = transformed.xz;');
+    Object.assign(sh.uniforms, SAND_U, ripU); // (bed24, sand.js: the switches and the trails' texture are shared; the ripples' numbers are the band's)
+    sh.vertexShader = 'varying vec2 vSea;\n' + BED_VERTEX.head + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSea = transformed.xz;' + BED_VERTEX.body);
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   { // ripples the current has combed into the sand: fine, and fading with distance before they can shimmer
+   if (uRipOn > 0.5) { ${BED_RIPPLES}
+   } else { // (the Workbench's "Sand ripples: off": the faint sine ripple there was before bed24)
     float ph = dot(vSea, vec2(5.6, 4.1)) + 1.6 * sin(vSea.y * 0.61 - vSea.x * 0.37) + 0.9 * sin(vSea.x * 1.7 + vSea.y * 0.4);
     float keep = clamp(1.0 - fwidth(ph) * 0.55, 0.0, 1.0);
     diffuseColor.rgb *= 1.0 + 0.085 * keep * (smoothstep(-0.3, 0.95, sin(ph)) - 0.6);
+   }
     if (uFlowOn > 0.5) { // a current over it (currentsfx.js): ripples combed across the water, steep on their downstream side, scour lines along it,
       // a pale line at each bank (the shear line), all bolder in strong water
       vec4 cf = texture2D(uFlow, vSea / uFlowSize);
@@ -725,8 +732,9 @@ function* buildBandSteps(scene, { seed = 1, floor = 0, calm = false, nursery = f
         diffuseColor.rgb += vec3(0.11 + 0.07 * st) * bank;
       }
     }
+    ${BED_TRAILS}
   }`);
-    sh.fragmentShader = `uniform float uTime;
+    sh.fragmentShader = BED_HEAD + `uniform float uTime;
 uniform float uSea;
 uniform sampler2D uFlow;
 uniform float uFlowOn;
@@ -791,6 +799,25 @@ float seaLight(vec2 p, float t) {
   // three dimensions (pushOut asked from a height over the bed), so that the dunes move no decision; with the bed flat, the bed itself
   const drawnBuilt = (x, z) => (shape ? drawnY(x, z) - gridAt(shape.grid, NCELL, CELL, x, z) : drawnY(x, z));
   const heightBuilt = (x, z) => (shape ? height(x, z) - gridAt(shape.grid, NCELL, CELL, x, z) : height(x, z));
+  // (bed24, sand.js) how much of each corner of the bed is open sand, for the ripples and the puffs: none on built ground (a claimed place, its
+  // skirt), a levelled place, paving held exactly, the meadow's grass, near the rift. Worked out once, the first time the bed is drawn (it reads
+  // only what is laid: no number is drawn), from SAND.ripple.mask
+  const sm01 = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  function sandMask() {
+    const Mk = SAND.ripple.mask, out = new Float32Array(NCELL * NCELL).fill(1), cut = (k, v) => { if (v < out[k]) out[k] = v; };
+    for (let j = 0; j < NCELL; j++) for (let i = 0; i < NCELL; i++) { const x = i * CELL, z = j * CELL, k = j * NCELL + i;
+      if (rift) cut(k, 1 - sm01((riftIn(x, z) - Mk.rift[0]) / (Mk.rift[1] - Mk.rift[0])));
+      cut(k, 1 - sm01((meadow(x, z) - Mk.grass[0]) / (Mk.grass[1] - Mk.grass[0]))); }
+    const circle = (cx, cz, r, sk) => { const reach = r + sk; for (let j = Math.floor((cz - reach) / CELL); j <= Math.ceil((cz + reach) / CELL); j++) for (let i = Math.floor((cx - reach) / CELL); i <= Math.ceil((cx + reach) / CELL); i++) {
+      const d = Math.hypot(wrapD(i * CELL - cx), wrapD(j * CELL - cz)); if (d < reach) cut(wrapI(j, NCELL) * NCELL + wrapI(i, NCELL), sm01((d - r) / sk)); } };
+    for (const [x, z, r, what] of sites) if (!what || /^(puzzle|landmark|nursery|garden)$/.test(what)) circle(x, z, r * Mk.site, Mk.skirt); // (the bloom water and the quiet side's places are open sand: kept)
+    const P = shape?.plan; if (P) { for (const c of [...(P.level || []), ...(P.after || [])]) circle(c[0], c[1], c[2], Mk.skirt); for (const [x, z, cap] of P.keeps || []) if (cap === 0) circle(x, z, 0.2, Mk.paving); }
+    const w = P?.wind || (() => { const dx = wrapD(goal.x - SPAWN.x), dz = wrapD(goal.z - SPAWN.z), l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; })();
+    ripU.uRipB.value.z = w[0]; ripU.uRipB.value.w = w[1];
+    return out;
+  }
+  const sandAt = (x, z) => { if (!sandC) sandC = sandMask(); const fx = x / CELL, fz = z / CELL, i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j, g = (p, q) => sandC[wrapI(q, NCELL) * NCELL + wrapI(p, NCELL)];
+    return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b; };
   let tcx = 1e9, tcz = 1e9;
   function rebuildTerrain(fx, fz) {
     const cx = Math.round(fx / CELL), cz = Math.round(fz / CELL);
@@ -827,6 +854,7 @@ float seaLight(vec2 p, float t) {
         tNor[o] = n.x; tNor[o + 1] = n.y; tNor[o + 2] = n.z;
         const k = p === A ? kA : p === B ? kB : kQ; // (1, exactly, with contact shadows off)
         tCol[o] = col.r * k; tCol[o + 1] = col.g * k; tCol[o + 2] = col.b * k;
+        tSand[o / 3] = sandAt(p.x, p.z);
         o += 3;
       }
     };
@@ -843,6 +871,7 @@ float seaLight(vec2 p, float t) {
     tGeo.attributes.position.needsUpdate = true;
     tGeo.attributes.color.needsUpdate = true;
     tGeo.attributes.normal.needsUpdate = true;
+    tGeo.attributes.aSand.needsUpdate = true;
   }
 
   // ------------------------------------------------------------ stonework
@@ -2782,6 +2811,6 @@ float seaLight(vec2 p, float t) {
   const CEILING = 15.5, dome = landmark?.dome || null;
   const ceilingAt = !dome ? () => CEILING : (x, z) => { const d = Math.hypot(wrapD(x - dome.x), wrapD(z - dome.z)); if (d >= dome.flat + dome.ease) return CEILING;
     return CEILING + (dome.peak - CEILING) * (d <= dome.flat ? 1 : 1 - smooth((d - dome.flat) / dome.ease)); };
-  return { layout: L, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
+  return { sandAt, ripples: ripU, layout: L, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

@@ -56,6 +56,7 @@ import { createAnalytics } from './analytics.js';
 import { buildName } from './build.js';
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
+import { SAND, SAND_U, readSand, sandButtons, createPuffs, createTrails } from './sand.js'; // (bed24) ripples, puffs and trails in the sand
 import { BED, readBed, bedButton } from './bed.js';
 import FROZEN from '../world/frozen.js'; // (freeze, 5 Dec: the world as frozen to a file, world/README.md; tools/freeze_world.mjs writes it, tools/world_edit.mjs edits it)
 import { bandRecord } from './layout.js';
@@ -417,6 +418,7 @@ export async function start(saved = {}) {
         run.safe = 1; pulse('hurt'); moment('burst'); tell('It took that bite for you.', 4, { kind: 'warn', title: 'The Cap broke' });
         tail.hit(joint, null); // it flinches all the same
       } else lose(n, kind, joint);
+      if (Number.isInteger(joint) && rig.joints[joint]) { const j = rig.joints[joint]; if (j.y - world.height(j.x, j.z) < 1.6) sandPuff(j.x, j.z, 0.55); } // (bed24) a strike near the bed raises sand
       if (mods.thorns && kind === 'biter') spineDeath(foes.biters.find((b) => b.pos === from), 'worn'); // only the one that struck (it was foes.kill and two loose bits tumbling: now a death of its own, spinekill.js)
       return true;
     },
@@ -697,6 +699,7 @@ export async function start(saved = {}) {
     nestShells.length = 0; // the shells the nest has to show, each over its own place (the world made the places; the shells are this file's to make)
     if (world.react?.nest) for (const p of world.react.nest.places) if (p.found) { const m = kit.mesh(p.type, 0.95); m.position.set(p.x, p.y, p.z); world.react.nest.group.add(m); nestShells.push({ m, p, ph: nestShells.length * 1.7 }); }
     foes = createFoes(scene, foesWorld(world), { seed: run.wseed }, game);
+    sandBand(); // (bed24) the trails cleared, the puffs gone, the phone's frame-time watch begun again
     bloom?.dispose(); bloom = world.bloom ? createBloom(scene, world, bloomHooks) : null;
     reef = createReef(scene, world, reefHooks); // (it goes when the world does)
     barra?.dispose(); barra = index === 0 ? createBarracuda(scene, world, barraHooks, { seed: run.wseed }) : null; // the first band's barracuda and its slab
@@ -1120,6 +1123,7 @@ export async function start(saved = {}) {
     run.floor = index;
     run.wseed = worldSeed(index); world = createWorld(scene, { ...worldOpts(index), floor: index, calm });
     foes = createFoes(scene, foesWorld(world), { seed: run.wseed }, game);
+    sandBand();
     arena = world;
     applyLook(world.floor);
     const g = world.goal;
@@ -2913,11 +2917,12 @@ export async function start(saved = {}) {
     curStep(dt); // (the currents: carries the body before it swims, so its own swim is what is left)
     rig.update(dt, inp, arena);
     tail.step(dt); // (tail.js) buds, the wound, the flinch and the calm sign, after the rig has posed the body
+    sandStep(dt); // (bed24, sand.js) puffs and trails where the body and the Keeper's feet meet the sand
     discs.update(dt, { take: run.state === 'play' && !adrift.on, focus, time: world.time.value, visible: fish.mesh.visible }); // (discs.js) taken, drifting, and the coat laid on the body as it is posed
     if (adrift.on) rig.asked = SPEED.idle; // the show is not the player: nothing is asked for (sandflat.js's market reads a fish left alone as let be, whatever figure it swims)
     if (run.state === 'play' && rig.dashT > 0) for (const u of world.urns) { // a dash breaks a sealed jar open
       if (u.broken || Math.hypot(wrapD(rig.snout.x - u.x), wrapD(rig.snout.z - u.z)) > u.col.r + 0.85 || rig.snout.y > u.y + u.size + 0.4) continue;
-      world.breakUrn(u); moment('ram'); run.freeze = 0.06; cam.shake = Math.max(cam.shake, 0.35); rig.dashT = 0;
+      world.breakUrn(u); sandPuff(u.x, u.z, 0.75); moment('ram'); run.freeze = 0.06; cam.shake = Math.max(cam.shake, 0.35); rig.dashT = 0;
       const at = new THREE.Vector3(rig.pos.x + wrapD(u.x - rig.pos.x), u.y + u.size * 0.5, rig.pos.z + wrapD(u.z - rig.pos.z));
       if (u.prize === 'shell') field.drop(u.x, u.z, tut.prize || 'spire', 1.1); else for (let i = 0; i < 3; i++) mote(at.clone().add(new THREE.Vector3(Math.sin(i * 2.1) * 0.5, 0.3 * i, Math.cos(i * 2.1) * 0.5)), 1);
     }
@@ -3136,6 +3141,50 @@ export async function start(saved = {}) {
     music.update(dt, { speed: 0, coil: 0, danger: 0, low: false, alive: run.state !== 'dead' }); // the band idles
   }
 
+  // ---- (bed24, sand.js) the sand answers: puffs and trails. Every number in SAND; the ripples are the bed's own material (world.js), switched here
+  readSand(store);
+  const sandAuto = { trails: true, ft: 0, n: 0, t: 0, last: 0, told: false }; // (a touch device's frame-time rule for the trails: SAND.trail.phone)
+  const puffs = createPuffs(scene, { phone: !!(tc.phone || touch), calm }), trails = createTrails(renderer);
+  const sandS = { dashT: 0, touchT: 0, wasDash: false, lastY: null, lastAlt: 9, ram: false, marks: new Float32Array(256).fill(1e9), legT: new Float32Array(8).fill(-1), cur: { x: 0, z: 0, k: 0 } };
+  const trailsOn = () => SAND.on.trails && sandAuto.trails;
+  function sandPuff(x, z, k) { if (!SAND.on.puffs || !world) return 0; return puffs.burst(x, world.drawn(x, z), z, k, { world }); }
+  function sandBand() { if (!world) return; trails.setBand(world.size); puffs.clear(); sandS.marks.fill(1e9); sandS.legT.fill(-1); sandS.lastY = null; sandAuto.t = 0; sandAuto.n = 0; sandAuto.ft = 0; }
+  function sandStep(dt) {
+    if (!world) return;
+    SAND_U.uRipOn.value = SAND.on.ripples ? 1 : 0;
+    SAND_U.uRipCaus.value = wlight.on ? ((WLIGHT.bands[run.floor]?.caus || 0) / 0.55) * (wlight.state.caus ?? 1) : 0;
+    SAND_U.uTrailOn.value = trailsOn() && trails.on ? 1 : 0;
+    const playing = run.state === 'play' && dt > 0 && !adrift.on, P = SAND.puff, TR = SAND.trail;
+    // a touch device: after `after` s of play in a band, a frame slower than `ms` (real time, averaged) turns the trails off for this page, unless they were switched by hand
+    if (playing && (tc.phone || touch) && sandAuto.trails && store.get(SAND.keys.trails, null) === null) { const now = performance.now(); if (sandAuto.last) { sandAuto.ft += Math.min(200, now - sandAuto.last); sandAuto.n++; } sandAuto.last = now; sandAuto.t += dt;
+      if (sandAuto.t > TR.phone.after && sandAuto.n > 30) { if (sandAuto.ft / sandAuto.n > TR.phone.ms) { sandAuto.trails = false; trails.clear(); } sandAuto.t = -1e9; } }
+    if (playing) {
+      const h = rig.pos, alt = h.y - world.height(h.x, h.z); sandS.dashT -= dt; sandS.touchT -= dt;
+      if (SAND.on.puffs) {
+        const D = P.dash, dashNew = rig.dashT > 0 && !sandS.wasDash, hard = Math.abs(rig.yawRate) > D.turn && rig.speed > 2;
+        if ((dashNew || hard) && alt < 0.7 + D.near && sandS.dashT <= 0) { sandPuff(h.x - rig.forward.x * 0.6, h.z - rig.forward.z * 0.6, dashNew ? 0.85 : 0.45); sandS.dashT = D.gap; }
+        const vy = sandS.lastY === null ? 0 : (h.y - sandS.lastY) / dt, Tc = P.touch;
+        if (alt < Tc.alt && sandS.lastAlt >= Tc.alt && vy < -Tc.fall && sandS.touchT <= 0) { sandPuff(h.x, h.z, Math.min(1, 0.35 + (-vy - Tc.fall) / 3)); sandS.touchT = Tc.gap; }
+        // a dash into a boulder, a rock or a fallen block (low stone): once a dash
+        if (rig.dashT > 0 && !sandS.ram) for (const c of world.solids) { if (c.off) continue; const dx = wrapD(c.x - rig.snout.x), dz = wrapD(c.z - rig.snout.z), d = Math.hypot(dx, dz), bed = world.height(c.x, c.z);
+          const low = c.top !== undefined ? c.top - bed < 3.2 && rig.snout.y < c.top + 0.4 : c.y - c.r < bed + 1 && Math.abs(rig.snout.y - c.y) < c.r + 0.4; if (!low || d > c.r + 0.55) continue;
+          sandS.ram = true; const ux = dx / (d || 1), uz = dz / (d || 1); sandPuff(c.x - ux * (c.r + 0.3), c.z - uz * (c.r + 0.3), 0.9); break; }
+      }
+      if (rig.dashT <= 0) sandS.ram = false; sandS.wasDash = rig.dashT > 0; sandS.lastY = h.y; sandS.lastAlt = alt;
+      // the trails: a joint that drags on the sand leaves a mark every `gap` m
+      if (trailsOn()) { const J = rig.joints, w = TR.width[0] + (TR.width[1] - TR.width[0]) * clamp((run.segs - 6) / 20, 0, 1);
+        for (let i = 0; i < J.length && i < 128; i += (i < J.length - 3 ? 2 : 1)) { const j = J[i], a = j.y - world.height(j.x, j.z); if (a >= TR.touch) continue;
+          const mx = sandS.marks[i * 2], mz = sandS.marks[i * 2 + 1]; if (Math.hypot(j.x - mx, j.z - mz) < TR.gap) continue;
+          const sa = world.sandAt(j.x, j.z); if (sa < 0.3) continue; sandS.marks[i * 2] = j.x; sandS.marks[i * 2 + 1] = j.z;
+          trails.stamp(j.x, j.z, w * (i > J.length * 0.7 ? 0.75 : 1), TR.deep * sa * clamp((TR.touch - a) / 0.22, 0.3, 1)); } }
+    }
+    // the Keeper's feet: a puff and a footprint where each comes down (legs.js: a step ends when its `t` goes back under 0)
+    const W = guard?.kind === 'keeper' ? guard.rig?.walker : null;
+    if (W && dt > 0) W.legs.forEach((l, i) => { if (i >= 8) return; const was = sandS.legT[i]; sandS.legT[i] = l.t; if (!(was >= 0 && l.t < 0) || l.gone) return; const f = l.foot, k = guard.scale || 1;
+      if (Math.hypot(wrapD(f.x - rig.pos.x), wrapD(f.z - rig.pos.z)) > 60) return; sandPuff(f.x, f.z, 0.5); if (trailsOn() && world.sandAt(f.x, f.z) > 0.3) trails.stamp(f.x, f.z, TR.foot * k, 0.8); });
+    puffs.update(dt, { current: cur ? (x, z, o) => { const w = cur.plan.field.at(x, z, sandS.cur); return w.k ? w : null; } : null });
+    if (trailsOn()) trails.update(dt, rig.pos);
+  }
   startRun(Number.isFinite(saved.seed) ? saved.seed : undefined);
   setMode(fp.mode || SHIPPED_FEEL.mode, true);
   setFull(ui.full === true, true);
@@ -3186,6 +3235,7 @@ export async function start(saved = {}) {
   // the Workbench tidied (bench.js): every button made above moved under its heading, a search box, the last few used; a button added later finds its place by itself
   const wlBench = waterLightButton(document, wlight, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(wlBench.button); // water light (waterlight.js): its switch with the others, its dials under it
   $('dev-seal').parentElement.append(contactButton(document, () => world, store, () => stir(), (t) => showDev(t)).button); // contact shadows (contact.js), beside it
+  { const sb = sandButtons(document, store, (k, on) => { if (k === 'trails') { if (on) sandAuto.trails = true; else trails.clear(); } if (k === 'puffs' && !on) puffs.clear(); stir(); }, (t) => showDev(t)); for (const k of ['ripples', 'puffs', 'trails']) $('dev-seal').parentElement.append(sb[k].button); } // (bed24) the sand's three switches (sand.js)
   $('dev-seal').parentElement.append(bedButton(document, store, (t) => showDev(t)).button);
   { // (freeze) the Workbench's "World: frozen / generated (seed N)": taken by the next band entered; "New dive" or a band button shows it at once
     const b = document.createElement('button'); b.type = 'button'; b.id = 'dev-world';
@@ -3219,10 +3269,10 @@ export async function start(saved = {}) {
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
-        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? world.bed.plan.style || 'gentle' : 'flat', worldOf: world?.layout?.frozen ? 'frozen' : `generated ${run.wseed}`, hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), garden: gardenLabels.look, straight: feel.straight ? 'on' : 'off', slab: slabLook.look, tut: tut.on && world?.nursery ? tut.step : null }),
+        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? world.bed.plan.style || 'gentle' : 'flat', worldOf: world?.layout?.frozen ? 'frozen' : `generated ${run.wseed}`, hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), garden: gardenLabels.look, straight: feel.straight ? 'on' : 'off', slab: slabLook.look, ripples: SAND.on.ripples ? 'on' : 'off', puffs: SAND.on.puffs ? 'on' : 'off', trails: trailsOn() ? 'on' : SAND.on.trails ? 'auto-off' : 'off', tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
-      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0, rd: REACH.k }), // (rd: the render distance test, since small4) // (ct: contact shadows, since 4 Dec)
+      looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0, rd: REACH.k, rip: SAND.on.ripples ? 1 : 0, puf: SAND.on.puffs ? 1 : 0, trl: trailsOn() ? 1 : 0 }), // (rip, puf, trl: the sand's three, since bed24) // (rd: the render distance test, since small4) // (ct: contact shadows, since 4 Dec)
       screen: () => ({ w: canvas.width, h: canvas.height, dpr: window.devicePixelRatio || 1, pr: renderer.getPixelRatio() }),
       layout: () => tc.layout(),
       gpu: () => { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null; },
@@ -3291,6 +3341,7 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
   Object.defineProperties(window.__game, { analytics: { value: ana } });
+  Object.defineProperties(window.__game, { sand: { value: { SAND, SAND_U, puffs, trails, auto: sandAuto, puff: (x, z, k) => sandPuff(x, z, k), step: sandStep } } }); // (bed24) the sand, for the checks
   Object.defineProperties(window.__game, { wlight: { value: wlight }, WLIGHT: { value: WLIGHT }, CONTACT: { value: CONTACT } }); // water light (waterlight.js), for the checks // play analytics (analytics.js), for the checks
   Object.defineProperties(window.__game, { specimen: { value: specimen }, gardenCards: { value: gcards }, gardenLabels: { value: gardenLabels }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)
   window.__game.riftLook = riftLook; window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks

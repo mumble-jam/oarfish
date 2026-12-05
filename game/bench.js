@@ -39,6 +39,7 @@ export const BENCH = {
     { id: 'show', name: 'Measure and show', subs: [
       ['Switches', ['dev-shapes', 'dev-marker', 'dev-seal', 'dev-rings', 'dev-tip', 'dev-mousejumps', 'dev-magnet', 'dev-bed', 'dev-world', 'dev-slab']],
       ['Water light (a trial)', ['dev-wlight', 'dev-contact']],
+      ['The sand', ['dev-ripples', 'dev-puffs', 'dev-trails']], // (bed24, sand.js)
       ['This dive’s mix', ['dev-rest', 'dev-current']],
       ['Frame time', ['dev-frametime', 'dev-measure']]] },
   ],
