@@ -632,14 +632,14 @@ function* buildBandSteps(scene, opts = {}) { const { seed = 1, floor = 0, calm =
   // With `zones`, every zone starts its runs at its pin (taken from a build of the band without them, `pins`), and a zone named there from a seed of its own:
   // so a zone asked for anew changes only itself, and what after it must make way for the ground it claims.
   const zoneLog = [], pinOf = !zoneSeeds ? null : new Map((zonePins || legacyPins(opts)).map((p) => [p.name, p]));
-  const zone = (name) => { const at = { name, r: RS.n, d: DS.n, x: XS.n, site: sites ? sites.length : 0 };
-    if (pinOf) { const p = pinOf.get(name); if (!p) throw new Error(`no pin for zone ${name} of band ${floor + 1}`); Object.assign(at, { r: p.r, d: p.d, x: p.x, own: zoneSeeds[name] !== undefined });
+  const zone = (name) => { const at = { name, r: RS.n, d: DS.n, x: XS.n, site: sites ? sites.length : 0, thing: layoutNow ? layoutNow.things.length : 0, cap: capK };
+    if (pinOf) { const p = pinOf.get(name); if (!p) throw new Error(`no pin for zone ${name} of band ${floor + 1}`); Object.assign(at, { r: p.r, d: p.d, x: p.x, cap: p.cap, own: zoneSeeds[name] !== undefined }); capK = p.cap; // (capK: which capitals carry coral goes by the order they were made in, counted across the band: pinned too)
       if (at.own) { const z0 = zoneSeedOf(seed, floor, name, zoneSeeds[name]); RS = zoneStream(z0 + 13); DS = zoneStream(z0 + 4099); XS = zoneStream(z0 + 9001); }
       else { RS = zoneStream(RUNS.r, p.r); DS = zoneStream(RUNS.d, p.d); XS = zoneStream(RUNS.x, p.x); } }
     zoneLog.push(at); };
   // the seed a zone with runs of its own (the bloom, the quiet side, the nursery laid late) is laid from: the band's, or one of its own if asked for
   const ownSeed = (name) => (zoneSeeds && zoneSeeds[name] !== undefined ? zoneSeedOf(seed, floor, name, zoneSeeds[name]) % 2000003 : seed);
-  let sites = null; // (claimed ground, made below: a zone's pin also says how much was claimed before it)
+  let layoutNow = null, sites = null, capK = 0; // (layoutNow: the band's layout once it is made, so a zone knows which of its things are its own; claimed ground, made below: a zone's pin also says how much was claimed before it)
   zone('bones');
   const time = { value: 0 }, seaLight = { value: F.seaLight };
   const wake = { value: Array.from({ length: WAKE }, () => new THREE.Vector4()), bound: { value: new THREE.Vector3() } }; // where the fish's body is, and for a moment where its tail was: what grows leans from it or pulls in (kit.growing)
@@ -941,6 +941,7 @@ float seaLight(vec2 p, float t) {
   sites = [[goal.x, goal.z, 14]];
   // (freeze) every thing that matters to the layout is opened and closed round its making; on a frozen band it is put where the file says (layout.js)
   const L = createLayout({ floor, size: T, band, drawnY: (x, z) => drawnY(x, z) }), r2 = (v) => Math.round(v * 100) / 100;
+  layoutNow = L;
   const lateNursery = !!band && nursery && floor === 0; // (a frozen first band: the nursery is laid over the band as it is, not before its ruins: see layNursery)
   if (hall) {
     sites.push([hall.x, hall.z, (hall.R + 4) / 0.75]); // nothing grows or stands in the hall, or against its wall
@@ -968,7 +969,6 @@ float seaLight(vec2 p, float t) {
   // in the district's colour. Where it broke, the break is jagged; where it was sawn (the Narrowing) it is flat.
   // (review polish) coral on a capital sat dead centre on every one that had any. By the order it grew in (no number drawn): one in three is left
   // bare, one is a staghorn off to one side and leaning out over the edge, one a small table coral off to the other side
-  let capK = 0;
   const capCoral = (g) => { if (g.gone) return null; if (!g.cap || floor !== 0) return g; // (the first band only: the others stay as they were)
     const k = g.capK, a = k * 2.39996 + 0.7; if (k % 3 === 1) return null;
     const r = k % 3 === 0 ? 0.6 : 0.45; return { ...g, x: g.cx + Math.sin(a) * r, z: g.cz + Math.cos(a) * r, q: qY(a, k % 3 === 0 ? 0.5 : 0.08, 0), table: k % 3 === 2 }; };
@@ -1457,9 +1457,10 @@ float seaLight(vec2 p, float t) {
   const clearOfSites = (x, z, pad = 0) => sites.every(([sx, sz, r, what]) => what === 'landmark' || farFrom(x, z, sx, sz, r * 0.75 + pad)) && farFrom(x, z, SPAWN.x, SPAWN.z, 5 + pad) && riftClear(x, z, pad + 0.6);
 
   // ------------------------------------------------------------ swarms of small fish: the food, in four sizes
-  zone('swarms'); const fishKit = swarmKit(swarmFor(floor), { glow: F.fishGlow }); // this band's small fish, as their component gives them
+  const fishKit = swarmKit(swarmFor(floor), { glow: F.fishGlow }); // this band's small fish, as their component gives them
   const schools = [], schoolTones = fishKit.tones;
   [...F.schools].forEach((tier, s) => {
+    zone(`swarm-${s + 1}`); // (a zone each: a swarm that must look again for a home moves no other)
     const first = floor === 0 && s === 0, tease = floor === 0 && tier === 'h';
     let [hx, hz] = homeSpot();
     const kept = nurse ? nurse.keep[s] : null;
