@@ -34,10 +34,10 @@ export const SAND = {
   },
   puff: {
     most: 96, // flakes alive at once (the pool's size); a touch device uses half
-    per: [4, 9], // flakes in the smallest and the biggest puff
-    size: [0.09, 0.26], // a flake's size (m) in the smallest and biggest
+    per: [6, 14], // flakes in the smallest and the biggest puff
+    size: [0.16, 0.42], // a flake's size (m) in the smallest and biggest
     life: [1.0, 1.9], // seconds a flake lives
-    rise: [0.35, 1.0], // m/s up at the start
+    rise: [0.5, 1.3], // m/s up at the start
     out: [0.5, 1.6], // m/s outward at the start
     drag: 2.2, // how fast the water slows them
     sink: 0.35, // m/s down they settle at
@@ -54,9 +54,9 @@ export const SAND = {
     window: 0.42, // the square read round the fish: this part of a tile each side of it (the rest is where the strip ahead is cleared)
     touch: 0.92, // a joint lower than this over the bed is dragging (the head is kept at 0.7)
     gap: 0.18, // m a joint moves between two of its marks
-    width: [0.16, 0.34], // m: the groove's half width for a short and a long fish
+    width: [0.22, 0.42], // m: the groove's half width for a short and a long fish
     deep: 0.9, // how dark a full mark is (0..1 of the groove's tone)
-    tones: [0.2, 0.07], // the groove's shade and its rim's lift, at a full mark
+    tones: [0.3, 0.1], // the groove's shade and its rim's lift, at a full mark
     fade: 45, // s from a full mark to nothing
     every: 0.5, // s between two fade passes (only while something is fading)
     foot: 0.55, // m: the Keeper's footprint (times his scale)
@@ -120,7 +120,7 @@ export function bandRipples(index, wx, wz) {
 export function createPuffs(scene, { phone = false, calm = false } = {}) {
   const P = SAND.puff, most = Math.round(P.most * (phone ? 0.5 : 1));
   const geo = new THREE.OctahedronGeometry(1, 0); geo.scale(1, 0.45, 1); // eight faces: a flake, flat on the bed
-  const mat = new THREE.MeshLambertMaterial({ flatShading: true }); mat.userData.waterLightRim = 0;
+  const mat = new THREE.MeshLambertMaterial({ flatShading: true, emissive: new THREE.Color('#8f8a6c') }); mat.userData.waterLightRim = 0; // (lit a little from within: sand stirred up catches the light all round, so a flake's shaded faces do not go dark)
   const mesh = new THREE.InstancedMesh(geo, mat, most); mesh.count = 0; mesh.frustumCulled = false; mesh.name = 'sand-puffs'; mesh.castShadow = false; mesh.receiveShadow = false;
   const tones = P.tones.map((c) => new THREE.Color(c)); for (let i = 0; i < most; i++) mesh.setColorAt(i, tones[i % tones.length]);
   scene.add(mesh);
