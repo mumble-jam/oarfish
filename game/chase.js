@@ -39,7 +39,7 @@ export const CHASE = {
   glow: 0.6,         // and given at least this much light of their own
   look: 1.15,        // the camera tilts down to at least this pitch while falling (radians; 1.4 is straight down)
   draw: 6,           // a fish not steered is drawn toward the middle of the shaft, gently (metres for the full slowest swim)
-  fog: { near: 0.35, cloud: 5, far: 24, end: 12 }, // near: a part of the camera's distance from the fish; the rest: metres beyond the fish
+  fog: { near: 0.35, cloud: 12, far: 26, end: 14 }, // near: a part of the camera's distance from the fish; the rest: metres beyond the fish
   streaks: 120,
   shaft: { ring: 32, every: 3, top: 9, depth: 96, rough: 0.2, ledge: 0.28 },
   mouth: { r: 2.4, lift: 1.4, wake: 18, back: 7, dive: 1.1 },
@@ -121,6 +121,16 @@ export function createChase(scene, hooks) {
   const at = (u, w, y, out = new THREE.Vector3()) => out.set(chase.x + chase.tx * u - chase.tz * w, y, chase.z + chase.tz * u + chase.tx * w);
   const inside = (u, w, m = 0) => (u / (CHASE.room[0] - m)) ** 2 + (w / (CHASE.room[1] - m)) ** 2 <= 1;
   // o: { x, y, z (the head as the chase begins), tx, tz (along the rift), from, to (bands), food (what all the stragglers are worth together), murk (the cloud's colour) }
+  // What of the band above is drawn past the fog (lines: the swarms' rings, a current's threads; added light: the beam over the rift, the sun's
+  // shafts) would show through the mist far below it, out of place: it is kept hidden while falling, and put back as it was at the end.
+  // keep: things of the fish's own that are drawn past the fog and must stay (main.js: the sparks to the mouth, the catch's flash)
+  const hidden = []; let hook = null;
+  function hideBand(keep) {
+    hidden.length = 0; const near2 = 36, f = rig.pos, wp = new THREE.Vector3();
+    scene.traverse((o) => { if (o === group || keep.includes(o) || !o.visible) return; for (let p = o.parent; p; p = p.parent) if (p === group || keep.includes(p)) return;
+      const m = o.material, lineish = o.isLine || o.isLineSegments || o.isLineLoop, past = m && !Array.isArray(m) && m.fog === false && (o.isMesh || o.isSprite || o.isPoints);
+      if (!lineish && !past) return; if (past && !lineish && o.getWorldPosition(wp).distanceToSquared(f) < near2) return; // (what is right by the fish, its own glows, stays)
+      hidden.push([o, o.visible]); o.visible = false; }); }
   function start(o) {
     Object.assign(chase, { on: true, t: 0, k: 0, x: o.x, y: o.y, z: o.z, from: o.from, to: o.to, eaten: 0, food: o.food, acc: 0, done: false });
     const tl = Math.hypot(o.tx, o.tz) || 1; chase.tx = o.tx / tl; chase.tz = o.tz / tl;
@@ -147,12 +157,14 @@ export function createChase(scene, hooks) {
     chase.each = chase.food / chase.fish.length;
     shaft.position.set(chase.x, chase.y, chase.z); shaft.rotation.set(0, Math.atan2(-chase.tz, chase.tx), 0); shaft.updateMatrixWorld(true);
     const F0 = FLOORS[o.from], F1 = FLOORS[Math.min(o.to, FLOORS.length - 1)];
-    C0.set(o.murk || F0.water); C2.set(F1.water); C1.set(F0.water).lerp(C2, 0.5).lerp(C0, 0.18);
+    C0.set(o.murk || F0.water); C2.set(F1.water).lerp(new THREE.Color(F1.sky), 0.12); C1.set(F0.water).lerp(C2, 0.5).lerp(C0, 0.35); // (the mist glows a little: the deep bands' water alone is all but black)
     tint0.set(F0.bed).lerp(new THREE.Color('#c8d2d0'), 0.45); tint1.set(F1.bed).lerp(new THREE.Color('#9aa6b0'), 0.3);
     streakMat.color.set(C0).lerp(new THREE.Color('#ffffff'), 0.5);
     for (let i = 0; i < N; i++) respawn(sp[i], true);
     chase.lead.set(chase.x, chase.y - 3, chase.z);
     group.visible = true; mouth.dive = 1; mouth.shown = false;
+    hideBand(o.keep || []);
+    if (scene.onBeforeRender !== hook) { const was = scene.onBeforeRender; hook = function (...a) { if (chase.on) for (const [h] of hidden) h.visible = false; return was.apply(this, a); }; scene.onBeforeRender = hook; } // (and again just before every picture: the owners show some of them each frame)
   }
   const R2 = rnd(9137);
   function respawn(s, first) { const a = R2() * 6.283, r = 1.2 + Math.sqrt(R2()) * 11; // (below the fish: from a camera above, streaks between it and the fish would cross the whole picture)
@@ -216,8 +228,9 @@ export function createChase(scene, hooks) {
     sGeo.attributes.position.needsUpdate = true;
     shaftMat.color.copy(tint0).lerp(tint1, chase.k);
     // the water's colour: the cloud above, a mist between the two bands, the band below's water rising
-    const k = chase.k; if (k < 0.3) chase.fogC.copy(C0).lerp(C1, ease(k / 0.3)); else chase.fogC.copy(C1).lerp(C2, ease((k - 0.3) / 0.7));
+    const k = chase.k; if (k < 0.2) chase.fogC.copy(C0).lerp(C1, ease(k / 0.2)); else chase.fogC.copy(C1).lerp(C2, ease((k - 0.2) / 0.8));
     streakMat.opacity = 0.3 * (1 - 0.4 * k);
+    for (const [h] of hidden) h.visible = false; // (some are shown again each frame by their owners)
     chase.done = depth >= CHASE.fall || T >= CHASE.most;
     return chase.done;
   }
@@ -225,9 +238,9 @@ export function createChase(scene, hooks) {
   // d: how far the camera is from what it looks at
   function fog(f, background, d) {
     const k = chase.k, F = CHASE.fog;
-    f.near = d * F.near; f.far = d + (k < 0.15 ? lerp(F.cloud, F.far, ease(k / 0.15)) : k > 0.8 ? lerp(F.far, F.end, ease((k - 0.8) / 0.2)) : F.far);
+    f.near = d * F.near; f.far = d + (k < 0.1 ? lerp(F.cloud, F.far, ease(k / 0.1)) : k > 0.8 ? lerp(F.far, F.end, ease((k - 0.8) / 0.2)) : F.far);
     f.color.copy(chase.fogC); background.copy(chase.fogC);
   }
-  function stop() { chase.on = false; group.visible = false; if (chase.K) chase.K.mesh.visible = false; mouth.shown = false; mouth.dive = 1; }
+  function stop() { for (const [h, was] of hidden) h.visible = was; hidden.length = 0; chase.on = false; group.visible = false; if (chase.K) chase.K.mesh.visible = false; mouth.shown = false; mouth.dive = 1; }
   return { CHASE, chase, mouth, keepIn, start, input, before, after, fog, stop, arena, mouthStep, group, kinds, get on() { return chase.on; }, stats: () => ({ fish: chase.eaten, of: chase.fish.length, secs: +chase.t.toFixed(2), food: chase.food, k: +chase.k.toFixed(3) }) };
 }

@@ -125,7 +125,7 @@ if (shotsAt) { fs.mkdirSync(shotsAt, { recursive: true });
   for (const [band, mode] of [[0, 'point'], [0, 'look'], [3, 'point']]) {
     const p = mode === 'point' ? page : await open(mode);
     const name = (k) => path.join(shotsAt, `rift${band + 1}-${mode}-${k}.png`);
-    await p.evaluate(([b, m]) => { const g = window.__game, T = window.T; g.setMode?.(m); T.ready(b, 20); const w = g.world.goal, r = g.world.rift; T.put(w.x - r.nx * 26, r.y + 3.5, w.z - r.nz * 26, Math.atan2(r.nx, r.nz)); g.sim(0.6, { ...T.none(), dir: new g.THREE.Vector3(r.nx, 0, r.nz), amount: 0.5 }); }, [band, mode]);
+    await p.evaluate(([b, m]) => { const g = window.__game, T = window.T; g.setMode?.(m); T.ready(b, 20); const w = g.world.goal, r = g.world.rift; const yaw = Math.atan2(r.nx, r.nz); T.put(w.x - r.nx * 22, r.y + 4.5, w.z - r.nz * 22, yaw); g.cam.yaw = yaw + Math.PI; g.cam.pitch = 0.45; g.cam.ease = null; g.sim(0.4, { ...T.none(), dir: new g.THREE.Vector3(r.nx, 0, r.nz), amount: 0.3 }); g.cam.yaw = yaw + Math.PI; g.cam.pitch = 0.45; }, [band, mode]);
     await frame(p); await p.screenshot({ path: name('0mouth') });
     await p.evaluate(() => { const g = window.__game, T = window.T, w = g.world.goal, r = g.world.rift; T.put(w.x, r.ledgeY - 3.6, w.z, Math.atan2(r.nx, r.nz)); let n = 0; while (g.run.state === 'play' && n++ < 300) g.sim(1 / 60, { ...T.none(), vertical: -1 }); });
     for (const [k, t] of [['1early', 2], ['2middle', 7], ['3late', 12]]) { await p.evaluate((tt) => window.T.more('steer', tt), t); await frame(p); await p.screenshot({ path: name(k) }); }

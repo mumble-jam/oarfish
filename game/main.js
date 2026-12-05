@@ -1074,7 +1074,7 @@ export async function start(saved = {}) {
   function startChase() {
     const R = world.rift; run.chase = { band: run.floor, segs0: run.segs, fish: 0, of: 0, food: chasePrize(), grew: 0, secs: 0, toll: run.toll, pitch: cam.pitch };
     run.state = 'chase'; run.stateT = 0; moment('descend'); know('down');
-    riftChase.start({ x: rig.pos.x, y: rig.pos.y, z: rig.pos.z, tx: R.tx, tz: R.tz, from: run.floor, to: run.floor + 1, food: run.chase.food, murk: `#${R.murk.getHexString()}` });
+    riftChase.start({ x: rig.pos.x, y: rig.pos.y, z: rig.pos.z, tx: R.tx, tz: R.tz, from: run.floor, to: run.floor + 1, food: run.chase.food, murk: `#${R.murk.getHexString()}`, keep: [moteCloud, flash] });
     cam.ease = { yaw: cam.yaw, pitch: Math.max(cam.pitch, CHASE.look), t: 1.6, rate: 2.2 };
     say('chase', 'Follow the swarm down. Swim through the stragglers to eat them.', 6, 'teach', { now: true });
   }
