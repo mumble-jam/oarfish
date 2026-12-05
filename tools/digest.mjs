@@ -45,6 +45,7 @@ let CUmod = null; const moveFor = (w, f, seed) => { const homes = [...f.biters.f
   for (const m of CUmod.moveHomes(w.__curPlan, w, homes, seed)) for (const h of m.who || []) if (h.pos) { h.pos.x = m.to[0]; h.pos.z = m.to[1]; } };
 // --frozen <file>: each band built as the game builds it from the frozen file (its seed, its things put where the file says: game/layout.js); the seeds
 // given are then ignored (write 0). --nursery: the first band with the nursery laid (in a frozen band, over it; in a generated one, as a first dive)
+const zonesAsked = take('--zones'); // (worldgen) --zones '{"ruin-2":7}': those zones from seeds of their own, every other zone at its pin (world.js ZONES); '{}' pins every zone and must print the band as without it
 const frozenFile = take('--frozen'), nurseryOn = args.includes('--nursery'); if (nurseryOn) args.splice(args.indexOf('--nursery'), 1);
 const FROZEN = frozenFile ? (await import(new URL(`file://${path.resolve(frozenFile)}`).href)).default : null;
 const seeds = (args[0] || '4242').split(',').map(Number), bands = (args[1] || '0,1,2,3,4').split(',').map(Number);
@@ -62,7 +63,7 @@ const tried = (fn) => { try { return fn(); } catch (e) { return `could not be ma
 
 const LayoutMod = FROZEN ? await game.mod('layout.js') : null;
 for (const seed0 of FROZEN ? [0] : seeds) for (const band of bands) {
-  const rec = FROZEN && LayoutMod.bandRecord(FROZEN.bands[band]), seed = rec ? rec.seed : seed0, bopts = { ...(rec ? { layout: rec, ...(rec.ancestor !== null && rec.ancestor !== undefined ? { ancestor: rec.ancestor } : {}) } : {}), ...(nurseryOn && band === 0 ? { nursery: true } : {}) };
+  const rec = FROZEN && LayoutMod.bandRecord(FROZEN.bands[band]), seed = rec ? rec.seed : seed0, bopts = { ...(rec ? { layout: rec, ...(rec.ancestor !== null && rec.ancestor !== undefined ? { ancestor: rec.ancestor } : {}) } : {}), ...(nurseryOn && band === 0 ? { nursery: true } : {}), ...(zonesAsked ? { zones: JSON.parse(zonesAsked) } : {}) };
   if (ahead) { const R = await game.mod('ride.js'); R.forget?.(); const job = game.W.aheadOf?.({ seed, floor: band, nest: null }); if (job) while (!job.step(3)); }
   const { scene, world: w, size, spawn, solids, sites } = game.build(seed, band, bopts), r = w.rift, out = {};
   const wrapD = (d) => d - size * Math.round(d / size), skipAt = leave.includes('tables') ? (w.quiet?.sandflat?.tables || []).map((t) => [t.x, t.z]) : [];
