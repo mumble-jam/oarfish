@@ -25,6 +25,7 @@
 // --parts prints the fingerprint of each of those too, to see which one moved.
 import crypto from 'node:crypto';
 import { load } from './headless.mjs';
+import path from 'node:path';
 
 const args = process.argv.slice(2), take = (flag) => { const i = args.indexOf(flag); return i < 0 ? null : args.splice(i, 2)[1]; };
 const ahead = args.includes('--ahead'); if (ahead) args.splice(args.indexOf('--ahead'), 1); // (the 2nd band as the page builds it when ride.js settled its ancestor ahead, in slices: game/ride.js settleAhead)
@@ -41,6 +42,10 @@ const ref = take('--ref'), leave = (take('--leave') || '').split(',').filter(Boo
 let CUmod = null; const moveFor = (w, f, seed) => { const homes = [...f.biters.filter((b) => !b.pack).map((b) => ({ kind: 'biter', home: b.home, who: [b] })), ...f.packs.map((pk) => ({ kind: 'pack', home: pk.home, who: f.biters.filter((b) => b.pack === pk) })),
   ...f.leeches.map((l) => ({ kind: 'leech', home: l.home, who: [l] })), ...f.anglers.map((a) => ({ kind: 'angler', home: a.home, who: [a] })), ...f.mines.map((m) => ({ kind: 'drifter', home: m.home, who: [m] }))];
   for (const m of CUmod.moveHomes(w.__curPlan, w, homes, seed)) for (const h of m.who || []) if (h.pos) { h.pos.x = m.to[0]; h.pos.z = m.to[1]; } };
+// --frozen <file>: each band built as the game builds it from the frozen file (its seed, its things put where the file says: game/layout.js); the seeds
+// given are then ignored (write 0). --nursery: the first band with the nursery laid (in a frozen band, over it; in a generated one, as a first dive)
+const frozenFile = take('--frozen'), nurseryOn = args.includes('--nursery'); if (nurseryOn) args.splice(args.indexOf('--nursery'), 1);
+const FROZEN = frozenFile ? (await import(new URL(`file://${path.resolve(frozenFile)}`).href)).default : null;
 const seeds = (args[0] || '4242').split(',').map(Number), bands = (args[1] || '0,1,2,3,4').split(',').map(Number);
 const game = await load({ ref }), { THREE } = game;
 let GDmod = null; if (withCurrents) { CUmod = await game.mod('currents.js'); GDmod = await game.mod('garden.js'); } // (the page lays them with the hunters it has: no second set is made, so the run of chance is where it would be)
@@ -54,9 +59,11 @@ const v3 = (p) => p && [p.x, p.y, p.z];
 const plain = (o, skip = []) => Object.fromEntries(Object.entries(o).filter(([k, v]) => !skip.includes(k) && (v === null || ['number', 'string', 'boolean'].includes(typeof v))));
 const tried = (fn) => { try { return fn(); } catch (e) { return `could not be made here: ${e.message}`; } };
 
-for (const seed of seeds) for (const band of bands) {
+const LayoutMod = FROZEN ? await game.mod('layout.js') : null;
+for (const seed0 of FROZEN ? [0] : seeds) for (const band of bands) {
+  const rec = FROZEN && LayoutMod.bandRecord(FROZEN.bands[band]), seed = rec ? rec.seed : seed0, bopts = { ...(rec ? { layout: rec, ...(rec.ancestor !== null && rec.ancestor !== undefined ? { ancestor: rec.ancestor } : {}) } : {}), ...(nurseryOn && band === 0 ? { nursery: true } : {}) };
   if (ahead) { const R = await game.mod('ride.js'); R.forget?.(); const job = game.W.aheadOf?.({ seed, floor: band, nest: null }); if (job) while (!job.step(3)); }
-  const { scene, world: w, size, spawn, solids, sites } = game.build(seed, band), r = w.rift, out = {};
+  const { scene, world: w, size, spawn, solids, sites } = game.build(seed, band, bopts), r = w.rift, out = {};
   const wrapD = (d) => d - size * Math.round(d / size), skipAt = leave.includes('tables') ? (w.quiet?.sandflat?.tables || []).map((t) => [t.x, t.z]) : [];
   const basin = leave.includes('basin') && band === 2 && w.rift ? (w.keeperGround?.basin ? w.keeperGround : null) : null; // (--leave basin: the Keeper's basin on the 3rd band, the swap of 29 Nov: every piece and instance within 28 m of its middle, his leash and reach and a metre; in the old copy, where there is no basin, the same circle, found with this copy's world)
   const basinAt = leave.includes('basin') && band === 2 ? (basin || BASIN_AT.get(seed)) : null; if (basin) BASIN_AT.set(seed, { x: basin.x, z: basin.z });

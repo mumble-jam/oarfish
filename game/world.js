@@ -1386,7 +1386,7 @@ float seaLight(vec2 p, float t) {
       for (const k of [-1.3, 0, 1.3]) colliders.push({ x: x + Math.cos(yaw) * k, z: z - Math.sin(yaw) * k, r: 0.5, top: y + 3.2 });
       sites.push([x, z, 3, 'puzzle']);
       mural = { x, y, z, yaw, cx: x, cz: z, near: false, whole: false, glow: 0, wait: 0, signs: MURAL.signs.map((kind) => ({ kind, earned: false, lit: 0, on: false, mesh: null })) };
-      L.obj(mural); { const f = L.end(); if (f && L.frozen) { const w = band.things.find((t) => t.id === f.id); if (w && w.yaw !== undefined) mural.yaw = w.yaw; } }
+      L.obj(mural); { const f = L.end(); if (f && L.frozen) { const w = band.things.find((t) => t.id === f.id); if (w && w.yaw !== undefined && Math.abs(w.yaw - mural.yaw) > 6e-4) mural.yaw = w.yaw; } }
       break find; } }
   const clearOfSites = (x, z, pad = 0) => sites.every(([sx, sz, r, what]) => what === 'landmark' || farFrom(x, z, sx, sz, r * 0.75 + pad)) && farFrom(x, z, SPAWN.x, SPAWN.z, 5 + pad) && riftClear(x, z, pad + 0.6);
 
@@ -1401,8 +1401,8 @@ float seaLight(vec2 p, float t) {
     if (kept) { [hx, hz] = kept; pen(hx, hz, SWARMS[tier].r * 2.6 + 1.1); }
     if (tease) [hx, hz] = [teaseAt[0] + 3.2, teaseAt[1]]; // the great swarm, kept inside the greatest hero's ring, in plain sight long before it can be caught
     const penned = !kept && !first && !tease && (floor === 0 || (floor === 1 && s % 2 === 0)); // deeper down nobody keeps them
-    L.begin('swarm', { x: hx, z: hz }, { fields: { tier } }); // (its home: where it is first looked for, moved on by the rules below: `repose` once it has one)
-    if (penned) { for (let t = 0; t < 12 && !clearNow(hx, hz, 5); t++) [hx, hz] = homeSpot(); sites.push([hx, hz, 4]); pen(hx, hz, SWARMS[tier].r * 2.6 + 1.1); }
+    L.begin('swarm', { x: hx, z: hz }, { fields: { tier }, wait: true }); // (its home: where it is first looked for, moved on by the rules below: `repose` once it has one)
+    if (penned) { for (let t = 0; t < 12 && !clearNow(hx, hz, 5); t++) [hx, hz] = homeSpot(); L.repose(hx, hz); sites.push([hx, hz, 4]); pen(hx, hz, SWARMS[tier].r * 2.6 + 1.1); }
     if (hall) for (let t = 0; t < 20 && !farFrom(hx, hz, hall.x, hall.z, hall.R + 12); t++) [hx, hz] = homeSpot(); // no swarm drifts into the hall
     if (rift && !kept && !first && !tease) for (let t = 0; t < 20 && !riftClear(hx, hz, 5); t++) [hx, hz] = homeSpot(); // or lives in the rift
     L.repose(hx, hz);

@@ -201,7 +201,7 @@ export function createAnalytics(o = {}) {
       len: D.len, longest: D.longest, discs: D.discs, wb: D.wb ? 1 : 0, bench: D.bench, set: setDoc(D.set), bands, fights: D.fights.map(fightDoc),
       shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, gpu: D.gpu ?? null, lay: D.lay ?? null, ended: D.ended || null, nursery: D.nursery, back: D.back, from: D.from, barra: D.barra || null, trunc: 0 };
   }
-  function setDoc(S) { return { input: roundAll(S.input), cam: roundAll(S.cam), water: S.water, rings: S.rings, shed: S.shed, sound: S.sound, contact: S.contact, bed: S.bed, hint: S.hint, marks: S.marks, timer: S.timer, straight: S.straight, slab: S.slab || [] }; }
+  function setDoc(S) { return { input: roundAll(S.input), cam: roundAll(S.cam), water: S.water, rings: S.rings, shed: S.shed, sound: S.sound, contact: S.contact, bed: S.bed, world: S.world || [], hint: S.hint, marks: S.marks, timer: S.timer, straight: S.straight, slab: S.slab || [] }; }
   const roundAll = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, round(v)]));
   function ftDoc(f) { return { looks: f.looks, n: f.n, med: round(ftAt(f.h, f.n, 0.5, f.max)), p95: round(ftAt(f.h, f.n, 0.95, f.max)), max: round(f.max), over: round(f.over / f.n, 3), px: f.px, dpr: f.dpr, pr: f.pr }; }
   // a touch screen's layout as the dive began (touch.js): null elsewhere; undefined while the game has not handed in its layout yet (the first
@@ -240,7 +240,7 @@ export function createAnalytics(o = {}) {
       if (dive) { end('quit', null, 'new'); keep(); }
       const t = now(); closed = false;
       dive = { id: diveId(t), ms0: t, ms1: 0, seed: seed | 0, build: build(), play: 0, idle: 0, how: null, ended: null, by: null, deep: 0, len: 0, longest: 0, discs: 0, wb: false, bench: {}, bands: {}, fights: [], barra: null, shells: [], gone: [], worn: [], firsts: 0, written: false, folded: null,
-        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [], contact: [], bed: [], hint: [], marks: [], timer: [], straight: [], slab: [] }, gpu: gpuOf(), lay: layOf(), nursery: null, back: 0, from: null };
+        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [], contact: [], bed: [], world: [], hint: [], marks: [], timer: [], straight: [], slab: [] }, gpu: gpuOf(), lay: layOf(), nursery: null, back: 0, from: null };
       band = null; fight = null; water = null; lastDiscs = null; paidSince = 0; acc = 0; places = null; settled.clear();
       known();
     }),
@@ -361,7 +361,7 @@ export function createAnalytics(o = {}) {
     // settings in use, by time
     ftLooks();
     const S = dive.set; S.input[s.input] = (S.input[s.input] || 0) + k; S.cam[s.cam] = (S.cam[s.cam] || 0) + k;
-    for (const [key, v] of [['water', s.water], ['rings', s.rings], ['shed', s.shed], ['sound', s.sound], ['contact', s.contact], ['bed', s.bed], ['hint', s.hint], ['marks', s.marks], ['timer', s.timer], ['straight', s.straight], ['slab', s.slab]]) if (v !== undefined && v !== null && !(S[key] ||= []).includes(v) && S[key].length < 6) S[key].push(v);
+    for (const [key, v] of [['water', s.water], ['rings', s.rings], ['shed', s.shed], ['sound', s.sound], ['contact', s.contact], ['bed', s.bed], ['world', s.worldOf], ['hint', s.hint], ['marks', s.marks], ['timer', s.timer], ['straight', s.straight], ['slab', s.slab]]) if (v !== undefined && v !== null && !(S[key] ||= []).includes(v) && S[key].length < 6) S[key].push(v);
     // the nursery: begun when the game says a lesson is in hand; its step kept until it is finished or skipped
     if (Number.isFinite(s.tut)) { if (!dive.nursery) { dive.nursery = { out: 'open', step: s.tut, at: round(dive.play) }; changed(); } else if (dive.nursery.out === 'open' && dive.nursery.step !== s.tut) { dive.nursery.step = s.tut; changed(); } }
     // places

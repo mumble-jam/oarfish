@@ -26,7 +26,7 @@ const round = (v, k) => Math.round(v * k) / k;
 const wrapTo = (d, T) => d - T * Math.round(d / T);
 
 export function createLayout({ floor, size, band = null, drawnY = null }) {
-  const B = `b${floor + 1}`, things = [], stack = [], counts = new Map(), lists = [], seen = new Set();
+  const B = `b${floor + 1}`, order = [], things = [], stack = [], counts = new Map(), lists = [], seen = new Set();
   const file = new Map(); if (band) for (const t of band.things || []) file.set(t.id, t);
   const moved = []; // { id, before: [x, z, r], after: [x, z, r] } for every thing put somewhere else: the dressing gives way at its new spot
   // register(list, how): how an entry of that list is moved: 'item' {x,y,z,q} pieces, 'solid' {x,z,y?,top?}, 'site' [x,z,r], 'spot' [x,z,y?], 'disc' {x,z,y?,top?},
@@ -34,10 +34,10 @@ export function createLayout({ floor, size, band = null, drawnY = null }) {
   const register = (list, how) => { lists.push({ list, how }); };
   const name = (kind) => { const parent = stack.length ? stack[stack.length - 1].id : B, k = `${parent}|${kind}`, n = (counts.get(k) || 0) + 1; counts.set(k, n); return `${parent}.${kind}-${n}`; };
   // begin(kind, { x, z, yaw }, { id, fields }): a thing is being made at x, z (its middle), turned yaw
-  function begin(kind, at, { id = null, fields = null, fixed = false } = {}) {
+  function begin(kind, at, { id = null, fields = null, fixed = false, wait = false } = {}) { // (wait: its middle is not known yet: `repose` will say)
     const fid = id ? `${stack.length ? stack[stack.length - 1].id : B}.${id}` : name(kind);
     const f = { id: fid, kind, x: at.x, z: at.z, yaw: at.yaw ?? 0, fields: fields || {}, lens: lists.map((l) => l.list.length), objs: [], fixed: fixed || (stack.length > 0 && stack[stack.length - 1].fixed), xf: null };
-    stack.push(f); pose(f); return f;
+    stack.push(f); if (!wait) pose(f); order.push(fid); return f;
   }
   // where the file wants frame f, brought back through every thing it is part of; `repose` when a thing's middle is only known once it is part made
   function repose(x, z, yaw) { const f = stack[stack.length - 1]; f.x = x; f.z = z; if (yaw !== undefined) f.yaw = yaw; f.xf = null; stack.pop(); pose(f); stack.push(f); }
@@ -61,6 +61,7 @@ export function createLayout({ floor, size, band = null, drawnY = null }) {
     // the thing's solids: [x, z, r] each, for the overlaps report and the plans (written, never read back by the game)
     const sol = lists.find((l) => l.how === 'solid'), si = lists.indexOf(sol);
     if (sol) { const own = sol.list.slice(f.lens[si]).filter((c) => !c.thing); for (const c of own) c.thing = f.id; }
+    if (f.fixed && !(stack.length && stack[stack.length - 1].fixed)) rec.fixed = true; // (a group the game does not move by hand yet: the rift's stones, the quiet side, the nursery)
     things.push(rec); seen.add(f.id);
     if (!band || f.fixed) return rec;
     if (!file.has(f.id)) { if (can(f.kind, 'r')) drop(f); return rec; } // not in the file: taken out (a kind that may not be is left as laid)
@@ -88,10 +89,21 @@ export function createLayout({ floor, size, band = null, drawnY = null }) {
   // the things the file adds: made by `make(kind, rec)` (the builder world.js hands over), each with its own run of numbers
   function additions(make) { if (!band) return; for (const t of band.things || []) if (t.added && can(t.kind, 'a')) { const f = begin(t.kind, t, { fields: { added: true } }); f.id = t.id; f.xf = null; make(t.kind, t); end(); } }
   // what the file lists that this build never made (the builder changed under the file, or a typo in a hand edit): frozen_check prints them
-  const missing = () => (band ? (band.things || []).filter((t) => !t.added && !seen.has(t.id) && file.get(t.id)).map((t) => t.id) : []);
-  return { begin, repose, end, obj, register, additions, things, moved, missing, at, frozen: !!band, depth: () => stack.length };
+  const missing = () => { if (!band) return []; const opt = (band.things || []).filter((t) => t.optional).map((t) => `${t.id}.`), skip = (id) => opt.some((o) => id.startsWith(o) || `${id}.` === o);
+    return (band.things || []).filter((t) => !t.added && !seen.has(t.id) && !skip(t.id)).map((t) => t.id); };
+  return { order, begin, repose, end, obj, register, additions, things, moved, missing, at, frozen: !!band, depth: () => stack.length };
 }
 
 let Q = null; // (set by world.js: the quaternion maker, so this file needs no three.js of its own)
 export const useQuat = (make) => { Q = make; };
 const yawQ = (a) => Q(a);
+
+// the band's record as the game reads it: the file's metres are the band's frame (`frame`: how far it has been slid by hand, tools/world_edit.mjs
+// shift-band); the builder's are the square as generated. Every x, z of the things and the arrival is taken back by the frame (and wrapped)
+const inner = new WeakMap();
+export function bandRecord(rec) {
+  if (!rec) return null; if (inner.has(rec)) return inner.get(rec);
+  const T = rec.size, [fx, fz] = rec.frame || [0, 0], w = (v) => ((v % T) + T) % T;
+  const out = !fx && !fz ? rec : { ...rec, things: rec.things.map((t) => ({ ...t, x: w(t.x - fx), z: w(t.z - fz) })), arrival: rec.arrival && [w(rec.arrival[0] - fx), w(rec.arrival[1] - fz)] };
+  inner.set(rec, out); return out;
+}
