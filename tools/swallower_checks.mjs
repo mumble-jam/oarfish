@@ -73,7 +73,11 @@ export async function swallowerChecks(ev, check) {
     const crowded = w.solids.filter((c) => c.top !== undefined && c.r >= 0.5 && c.r <= 0.9 && c.top - w.height(c.x, c.z) > 3 && !lone(c)).slice(0, 4);
     return { need: S.need, res: pass(cols.slice(0, 3)), crowded: pass(crowded) }; });
   console.log('(swallower) straight past lone columns at 1 m', JSON.stringify(s));
-  check('a straight swim past a column at 1 m does not scrape a black swallower off', s.res.length >= 2 && s.res.every((o) => o.state === 'on' && o.most < s.need * 0.7), JSON.stringify(s));
+  // (the full check of 5 Dec: failing in 3 of 3 test_game runs, no longer by chance: on the bold bed (bed1, 4 Dec) the level swim past 4242's second lone
+  // column runs its tail over a round rock (r 1.02) a dune lifts into its way, and stone scrapes the swallower off, as it should. A pass whose tail touched
+  // a round solid rather than an upright is left out; the columns' passes are judged as before, and at least two must remain)
+  const byCols = s.res.filter((o) => !o.touched || o.touched[1] === 'upright');
+  check('a straight swim past a column at 1 m does not scrape a black swallower off', byCols.length >= 2 && byCols.every((o) => o.state === 'on' && o.most < s.need * 0.7), JSON.stringify(s));
 
   // the Workbench: its two buttons, in any band
   await ready(0);
