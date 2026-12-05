@@ -2,7 +2,11 @@
 // One browser run (under the lock, as every browser run). What it holds: the Workbench switch and its line; the game's own hooks reach the dive
 // document (places put the fish in, a swarm taken, a bite, a shed, a shell, a keeper's fight, a Workbench press, the end); the dive written to the
 // fake store; and the same page with no window.claude records nothing and says "no store here".
-//   CHROME=/usr/bin/google-chrome node tools/analytics_page.mjs
+// Since the descent (5 Dec) a death no longer ends a dive document (a play session of a descent): it is a life in `lives`, and the session ends with a
+// new descent, the front page, the page going or the ending. The checks below read `desc`, `start`, `deaths`, `lives[]` (and the heap's discs taken back
+// or lost), `snaps[]` (a scripted descent down the first rift) on purpose.
+//   CHROME=/usr/bin/google-chrome node tools/analytics_page.mjs [--dump <file.jsonl>]   (--dump: the scripted descent's document, one line as the store's
+//   dump has it, { data, id }, for the admin's reader: /home/claude/analytics-tab/build.mjs)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -53,8 +57,10 @@ async function open(withStore) {
     window.__leaf?.show?.('work'); document.getElementById('dev-grow').click(); g.sim(0.3, none());
     g.run.safe = 0; g.run.hush = 0; document.getElementById('dev-lose')?.click(); g.sim(0.3, none()); out.lose = !!document.getElementById('dev-lose');
     out.dive = A.debug.dive; out.wbBefore = out.dive?.wb; { const b = document.getElementById('dev-grow'), w = document.querySelector('#pause [data-ch="work"]'); out.diag = { disabled: b?.disabled, inWork: !!w?.contains(b), path: (() => { const a = []; for (let e = b; e; e = e.parentElement) a.push(e.id || e.className || e.tagName); return a.slice(0, 8).join(' < '); })() }; }
-    g.die(); await new Promise((r) => setTimeout(r, 300));
-    out.written = [...window.__fakeDb.docs.keys()]; out.doc = window.__fakeDb.docs.get(out.written.find((k) => k.startsWith('dives/')));
+    g.discs.give(8); out.id = A.id; g.die('check'); g.sim(g.DEATH.fade + g.DEATH.hold + 0.3, none()); out.back = g.run.state; // a death: a life, the dive goes on at the nest
+    const h = g.descent.heap; if (h) { g.rig.reset(g.rig.pos.clone().set(h.x, g.world.height(h.x, h.z) + 1.4, h.z), 0); g.snap(); g.sim(0.05, none()); const s = g.rig.snout; g.rig.reset(g.rig.pos.clone().set(g.rig.pos.x + h.x - s.x, g.rig.pos.y, g.rig.pos.z + h.z - s.z), 0); g.snap(); g.sim(2.5, none()); }
+    out.open = A.debug.dive?.how ?? null; g.startRun(4243); await new Promise((r) => setTimeout(r, 300)); // the session ends with a new descent
+    out.written = [...window.__fakeDb.docs.keys()]; out.doc = window.__fakeDb.docs.get(`dives/${out.id}`);
     out.seen = window.__fakeDb.docs.get('meta/seen'); out.totals = window.__fakeDb.docs.get('meta/totals');
     // a frame's cost in the page: frame() alone, timed over many calls between real frames
     const t0 = performance.now(); for (let i = 0; i < 20000; i++) A.frame(1 / 60000, true, false); out.perCall = (performance.now() - t0) / 20000;
@@ -63,13 +69,43 @@ async function open(withStore) {
   });
   check('the Workbench switch and its line', r.label === 'Record my play: on' && r.state === 'recording' && r.offLabel === 'Record my play: off' && r.offState === 'off', JSON.stringify({ label: r.label, state: r.state, off: [r.offLabel, r.offState] }));
   const d = r.doc, b = d?.bands?.[0], pl = Object.keys(b?.places || {});
-  check('the dive written, died, in band 1', !!d && d.how === 'died' && d.band === 0, JSON.stringify({ written: r.written, how: d?.how }));
+  check('the dive written, a death in it on band 1 as a life (the session went on at the nest, then ended quit by a new descent)', !!d && r.back === 'play' && (r.open === null || r.open === 'open') && d.how === 'quit' && d.ended === 'new' && d.band === 0 && d.deaths === 1 && d.lives?.length === 1 && d.lives[0].b === 0 && d.lives[0].by === 'check', JSON.stringify({ written: r.written, how: d?.how, ended: d?.ended, deaths: d?.deaths, lives: d?.lives, back: r.back, open: r.open }));
+  check('the descent\'s fields: desc (d-<ISO>), start new, the life\'s discs dropped and taken back', typeof d?.desc === 'string' && /^d-\d{4}-/.test(d.desc) && d.start === 'new' && d.lives?.[0]?.discs === 8 && d.lives[0].back === 8 && d.lives[0].lost === 0, JSON.stringify({ desc: d?.desc, start: d?.start, life: d?.lives?.[0] }));
   check('places put the fish in were visited', ['nest', 'bloom', 'sandflat', 'reef', 'kelpwood'].every((p) => pl.includes(p)), pl.join(', '));
   check('a bite (the Workbench\'s Hurt me) reaches the band\'s losses', !r.lose || Object.keys(b?.lost || {}).length > 0, JSON.stringify(b?.lost));
   check('a shed, the keeper\'s fight, the Workbench press', d?.fights?.length >= 1 && d.wb === 1 && d.bench['dev-grow'] === 1 && r.seen?.feature?.shed, JSON.stringify({ fights: d?.fights, bench: d?.bench, diag: r.diag }));
   check('meta/seen and meta/totals written', !!r.seen?.all && !!r.totals && r.totals.bench === 1, JSON.stringify({ seenKeys: Object.keys(r.seen || {}), totals: r.totals && { dives: r.totals.dives, bench: r.totals.bench } }));
   console.log(`  frame() in the page: ${(r.perCall * 1000).toFixed(2)} us a call (20000 calls of dt 1/60000 s: the quarter-second look about once in them; the look itself is measured by analytics_check.mjs)`);
   console.log(`  the dive document: ${JSON.stringify(d).length} bytes; places ${pl.join(', ')}`);
+  await ctx.close();
+}
+// ---- a scripted descent with the store stubbed: down the first rift (a snapshot), three deaths on the 2nd band (the first heap taken back, the
+// second lost to the third death), a new descent; the document is the one the admin's reader (/home/claude/analytics-tab/build.mjs) is proved on (--dump)
+{
+  const { page, ctx } = await open(true);
+  const r = await page.evaluate(async () => {
+    window.__hold = true; const g = window.__game, A = g.analytics, none = () => ({ dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false }), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const put = (x, y, z, yaw = 0) => { g.rig.reset(g.rig.pos.clone().set(x, y, z), yaw); g.snap(); };
+    const headAt = (x, z) => { put(x, g.world.height(x, z) + 1.4, z); g.sim(0.05, none()); const s = g.rig.snout; put(g.rig.pos.x + x - s.x, g.rig.pos.y, g.rig.pos.z + z - s.z); g.sim(0.05, none()); };
+    const S = Object.keys(g.SHELLS);
+    g.startRun(5150); g.sim(8, none()); g.run.segs = 22; g.run.longest = 22; g.buildFish(22); g.run.shells = [{ type: S[0], seg: 3 }, { type: S[2], seg: 12 }]; g.buildFish(22);
+    for (const list of [g.foes.biters, g.foes.anglers || [], g.foes.leeches || []]) for (const b of list) { b.alive = false; (b.mesh || b.group).visible = false; }
+    const w = g.world.goal, R = g.world.rift; if (g.guard && !g.guard.done) g.guard.debug.fall(); put(w.x, R.y + 3, w.z); g.sim(4.5, none());
+    put(w.x + R.tx * 14 + R.nx * R.mid(14), R.y - 9, w.z + R.tz * 14 + R.nz * R.mid(14)); let t = 0; while (g.run.floor !== 1 && t < 8) { g.sim(0.05, none()); t += 0.05; } g.sim(4, none());
+    const out = { floor: g.run.floor, id: A.id };
+    const n = g.world.nest; g.discs.give(10); headAt(n.x + 20, n.z + 6); g.sim(1, none()); g.die('biter'); g.sim(g.DEATH.fade + g.DEATH.hold + 0.3, none()); g.sim(2, none());
+    const h = { ...g.descent.heap }; headAt(h.x, h.z); g.sim(2.5, none()); out.left = g.discs.heapLeft; // the first heap swum over: taken back
+    g.sim(3, none()); g.discs.give(3); headAt(n.x - 15, n.z + 10); g.die('leech'); g.sim(g.DEATH.fade + g.DEATH.hold + 0.3, none()); g.sim(3, none()); // the second heap left lying
+    g.discs.give(2); headAt(n.x + 12, n.z - 14); g.die('hook'); g.sim(g.DEATH.fade + g.DEATH.hold + 0.3, none()); g.sim(20, none()); // ...and lost to a third death
+    out.dive = JSON.parse(JSON.stringify(A.debug.dive || null)); g.startRun(5151); await wait(300);
+    out.doc = window.__fakeDb.docs.get(`dives/${out.id}`); return out; });
+  const d = r.doc, L = d?.lives || [];
+  check('scripted descent: down the first rift a snapshot is written (snaps: band 1 with two shells), three deaths on the 2nd band: the first heap (10) taken back, the second (13) lost to the third death, ended quit (new)',
+    r.floor === 1 && d?.snaps?.length === 1 && d.snaps[0][0] === 1 && d.snaps[0][1].length === 2 && d.deaths === 3 && L[0]?.b === 1 && L[0].by === 'biter' && L[0].discs === 10 && L[0].back === 10 && L[0].lost === 0
+      && L[1]?.by === 'leech' && L[1].discs === 13 && L[1].back === 0 && L[1].lost === 13 && L[2]?.by === 'hook' && L[2].discs === 2 && d.how === 'quit' && d.ended === 'new' && typeof d.resp === 'object',
+    JSON.stringify({ floor: r.floor, snaps: d?.snaps, lives: L, how: d?.how, resp: d?.resp, left: r.left }));
+  const dump = (() => { const i = process.argv.indexOf('--dump'); return i > 0 ? process.argv[i + 1] : null; })();
+  if (dump && d) { fs.writeFileSync(dump, JSON.stringify({ data: d, id: d.id, updatedAt: new Date().toISOString(), version: 1 }) + '\n'); console.log(`  the scripted descent's document written to ${dump} (${JSON.stringify(d).length} bytes)`); }
   await ctx.close();
 }
 // ---- with no store (no window.claude)
@@ -103,8 +139,8 @@ async function openMirrored(q = '', o = {}) {
   const r = await M.page.evaluate(async () => {
     window.__hold = true; const g = window.__game, A = g.analytics, out = {}, none = () => ({ dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    // died
-    g.startRun(6101); g.sim(6, none()); g.die(); await wait(200);
+    // a death (since the descent a life, not an end: the session goes on, and the next startRun ends it quit, 'new')
+    g.startRun(6101); g.sim(6, none()); g.die(); g.sim(g.DEATH.fade + g.DEATH.hold + 0.3, none()); g.sim(1, none()); await wait(200);
     // won, scripted: to the last band, and its ending (the gap closed) played out
     g.startRun(6102); g.sim(6, none()); g.enterFloor(4, false); g.sim(0.5, none()); out.sum = !!g.sum;
     g.run.state = 'closing'; g.run.stateT = 0; g.end.kind = 'close'; let t = 0; while (g.run.state !== 'won' && t < 20) { g.sim(0.25, none()); t += 0.25; } out.won = g.run.state; await wait(200);
@@ -131,13 +167,13 @@ async function openMirrored(q = '', o = {}) {
   await M.page.goto('about:blank'); await M.page.waitForTimeout(800); // and the page really goes (what the binding hears from a page unloading is Playwright's, not the store's)
   const died = M.dive(6101), won = M.dive(6102), bribe = M.dive(6103), closed = M.dive(6104), T = r.totals;
   console.log(`  the page really navigated away: the store's last copy of the open dive reads ${closed?.how} (${closed?.ended})`);
-  check('page: a dive that dies is written died (ended death)', died?.how === 'died' && died.ended === 'death', JSON.stringify([died?.how, died?.ended]));
+  check('page: a dive with a death in it goes on (a life in lives, deaths 1) and is written quit (ended new) when a new descent is begun over it', died?.how === 'quit' && died.ended === 'new' && died.deaths === 1 && died.lives?.length === 1 && died.start === 'new' && typeof died.desc === 'string', JSON.stringify([died?.how, died?.ended, died?.deaths, died?.start]));
   check('page: a dive played to its ending (scripted: the last band, the gap closed) is written won (ended win)', r.won === 'won' && won?.how === 'won' && won.ended === 'win', JSON.stringify([r.won, won?.how, won?.ended, r.sum]));
   check('page: a dive left for a new one is written quit (ended new)', bribe?.how === 'quit' && bribe.ended === 'new', JSON.stringify([bribe?.how, bribe?.ended]));
   check('page: a dive open as the page goes away (hidden, then pagehide, in one task) lands as closed (ended pagehide), and in the totals', r.gone.how === 'closed' && r.gone.ended === 'pagehide', JSON.stringify(r.gone));
   check('page: one bribe is one fight (the Mason, bribed)', r.paid && r.bribed && r.fights.length === 1 && r.fights[0][0] === 'mason' && r.fights[0][2] === 'bribed' && bribe?.fights?.length === 1, JSON.stringify({ paid: r.paid, bribed: r.bribed, fights: r.fights, stone: r.stone }));
   check('page: contact shadows (ct), the hint look, marked words and the card timer are recorded', r.set.c.join() === `${r.setBefore.c[0]},${r.setBefore.c[0] === 'on' ? 'off' : 'on'}` && r.set.h.length === 2 && r.set.m.length === 2 && r.set.t.length === 2 && r.ct.includes(0) && r.ct.includes(1), JSON.stringify({ before: r.setBefore, after: r.set, ct: r.ct }));
-  check('page: the totals keep up: three real dives (died, won, closed as the page went) and the bribe\'s Workbench dive apart', T && T.dives === 3 && T.bench === 1 && T.died === 1 && T.won === 1 && T.closed === 1, JSON.stringify(T && { dives: T.dives, bench: T.bench, died: T.died, won: T.won, quit: T.quit, closed: T.closed, play: T.play }));
+  check('page: the totals keep up: three real dives (one with a death, quit by a new descent; won; closed as the page went) and the bribe\'s Workbench dive apart; none written died', T && T.dives === 3 && T.bench === 1 && T.died === 0 && T.quit === 1 && T.won === 1 && T.closed === 1, JSON.stringify(T && { dives: T.dives, bench: T.bench, died: T.died, won: T.won, quit: T.quit, closed: T.closed, play: T.play }));
   await M.ctx.close();
 }
 { // back to the front page from a dive: the dive ends there (quit, 'title'), not when the fresh one is made behind the page

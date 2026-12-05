@@ -5,7 +5,10 @@
 // shells, bought ones gone, the heap where it died, taken back, lost on a second death), worse (five deaths: never worse off than the band's start),
 // keepers (beaten stays beaten, a fight in hand starts again), respawn (a 20-minute stay: never more hunters than laid, food never runs out, nothing
 // back in sight), save (every field round a reload; a reload mid-fight; the Workbench's testing keeps the real save; Wipe), title (Continue / New
-// descent, ?title=0 with and without a save), bad (a broken, an old and a future save: no crash, a new descent).
+// descent, ?title=0 with and without a save), bad (a broken, an old and a future save: no crash, a new descent), world (descent2: a save from another
+// world, or another revision of the frozen one, continued: the heap's discs given back or the heap moved off anything solid), storage (descent2: the
+// browser's storage throwing or refusing: the game runs, starts a new descent each time and says nothing), first (descent2: a brand-new visitor from a
+// clean profile: the title page with no Continue, the nursery, a death on band 1 after it; stills of each step with --shots).
 // Saving is off under automation unless the page asks (?save=1): every page here asks.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -248,6 +251,131 @@ if (want('bad')) {
     const e0 = errors.length; await boot('?save=1');
     const r = await ev(() => ({ band: window.__game.run.floor, state: window.__game.run.state, segs: window.__game.run.segs })); rows.push({ name, ...r, errors: errors.length - e0, want: band }); }
   check('a broken, old, future or wrong save is passed over without an error (a new descent); a partial one is filled in and continued', rows.every((x) => x.errors === 0 && x.state === 'play' && x.band === x.want), JSON.stringify(rows));
+}
+// ================================================================ world: a save from another world, or another revision of the frozen one
+if (want('world')) {
+  // a descent on band 2 with a heap lying, a waiting shell, a one-time find and a beaten keeper, saved
+  const mk = async () => { await boot('?save=1', true); return ev(() => { const g = window.__game, T = window.T, D = g.descent; g.startRun(4242); T.hush(); T.grow(24);
+    const S = Object.keys(g.SHELLS); g.run.shells = [{ type: S[0], seg: 3 }, { type: S[2], seg: 21 }]; g.buildFish(24); T.down(); T.hush();
+    g.discs.give(7); T.grow(18); g.guard.debug.fall(); T.idle(0.3); D.finds[1] = { shells: [0], spots: [], caches: [] };
+    g.die('check'); T.idle(g.DEATH.fade + g.DEATH.hold + 0.2); g.discs.give(4); T.idle(0.3); g.saveNow('check');
+    return { st: JSON.parse(localStorage.getItem('oarfish.descent')), id: g.worldId(), rev: g.frozenRev() }; }); };
+  const reload = async (edit, arg) => { await page.goto(url + 'favicon.svg'); await ev(edit, arg); await boot('?save=1'); // (away first: the page going saves itself, over the edit)
+    return ev(() => { const g = window.__game, T = window.T, D = g.descent; T.idle(1.2); const st = JSON.parse(localStorage.getItem('oarfish.descent'));
+      return { moved: D.moved, given: D.heapGiven, heapMoved: D.heapMoved, band: g.run.floor, snap: D.snap, keepers: D.keepers, finds: D.finds, time: D.time, deaths: D.deaths, coat: g.discs.count, heapLeft: g.discs.heapLeft, heap: D.heap && { x: D.heap.x, z: D.heap.z },
+        waiting: D.waiting.length, waitMeshes: g.waitMeshes.length, nest: +T.d(g.rig.pos, g.world.nest).toFixed(1), state: g.run.state, savedWorld: st?.world, worldNow: g.worldId(), free: D.heap ? (() => { const p = g.heapFree(D.heap.x, D.heap.z); return Math.hypot(p.x - D.heap.x, p.z - D.heap.z) < 0.01; })() : null }; }); };
+  const a = await mk(); const s = a.st;
+  console.log(`      (the world's id here: ${a.id}; the frozen file's revision: ${a.rev})`);
+  check('the save names the world with the frozen file\'s revision (frozen:<name>@e<edits>-<hash>) or the generated seed', WQ ? /^frozen:130@e\d+-[0-9a-z]+$/.test(s.world) : s.world === 'gen:4242', s.world);
+  // 1. another world: generated against frozen (or the reverse)
+  const other = s.world.startsWith('gen:') ? 'frozen:130@e0-zzzz' : 'gen:4242';
+  const b = await reload((w) => { const t = JSON.parse(localStorage.getItem('oarfish.descent')); t.world = w; localStorage.setItem('oarfish.descent', JSON.stringify(t)); }, other);
+  check(`a save from another world (${other}) continued here: band, snapshot, keepers, time and deaths kept; the heap's 7 discs given back to the fish (4 + 7 on the coat, no heap); the waiting shell still waiting; one-time finds forgotten; at the nest; saved again with this world's id`,
+    b.moved === 'other' && b.given === 7 && b.band === 1 && JSON.stringify(b.snap) === JSON.stringify(s.snap) && b.keepers['1'] === 'beaten' && b.time >= s.time && b.deaths === s.deaths && b.coat === 11 && b.heapLeft === 0 && !b.heap
+      && b.waiting === s.waiting.length && b.waitMeshes === s.waiting.length && Object.keys(b.finds).length === 0 && b.nest < 6 && b.state === 'play' && b.savedWorld === b.worldNow, JSON.stringify({ other, b }));
+  // 2. another revision of the same world, the heap where it was free: kept where it was
+  await mk();
+  const c = await reload(() => { const t = JSON.parse(localStorage.getItem('oarfish.descent')); t.world = t.world.split('@')[0] + '@e0-old'; localStorage.setItem('oarfish.descent', JSON.stringify(t)); });
+  check('a save from another revision (a hand edit) with its heap on free bed: the heap stays where it lay (moved 0 m), its 7 discs lying; everything else as saved',
+    c.moved === 'edited' && c.heapMoved === 0 && c.heapLeft === 7 && c.coat === 4 && c.keepers['1'] === 'beaten' && JSON.stringify(c.finds) === JSON.stringify(s.finds) && c.savedWorld === c.worldNow, JSON.stringify(c));
+  // 3. another revision, the heap now inside something solid (the nearest standing thing of the band) and then in the rift: moved to the nearest free bed
+  for (const where of ['solid', 'rift']) {
+    await mk();
+    const pos = await ev((where) => { const g = window.__game, w = g.world, h = g.descent.heap;
+      if (where === 'rift') { const R = w.rift; return { x: w.goal.x, z: w.goal.z, inRift: R.in(w.goal.x, w.goal.z) }; }
+      const c = w.solids.filter((c) => !c.off && c.top !== undefined && (c.r || 0) > 0.5).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; return c ? { x: c.x, z: c.z, r: c.r } : null; }, where);
+    const d = await reload((p) => { const t = JSON.parse(localStorage.getItem('oarfish.descent')); t.world = t.world.split('@')[0] + '@e1-moved'; t.heap.x = p.x; t.heap.z = p.z; localStorage.setItem('oarfish.descent', JSON.stringify(t)); }, pos);
+    check(`a save from another revision with its heap now ${where === 'solid' ? 'inside a standing thing' : 'in the rift'}: moved to the nearest free bed (${d.heapMoved} m), its 7 discs lying there`,
+      !!pos && d.moved === 'edited' && d.heapMoved > 0.4 && d.free === true && d.heapLeft === 7 && d.coat === 4, JSON.stringify({ pos, d }));
+  }
+}
+
+// ================================================================ storage: the browser's storage throwing or refusing (the private preview's hosted page)
+if (want('storage')) {
+  const rows = [];
+  for (const [name, init] of [
+    ['localStorage itself throws', () => { Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } }); }],
+    ['every read and write throws', () => { for (const m of ['getItem', 'setItem', 'removeItem', 'key', 'clear']) Storage.prototype[m] = function () { throw new DOMException('denied', 'SecurityError'); }; }],
+    ['writes refused (full), reads empty', () => { Storage.prototype.setItem = function () { throw new DOMException('quota', 'QuotaExceededError'); }; Storage.prototype.getItem = function () { return null; }; }],
+  ]) {
+    const c2 = await browser.newContext({ viewport: { width: 1280, height: 760 } }); const errs = [];
+    await c2.addInitScript(() => { window.__noNursery = true; }); await c2.addInitScript(init);
+    const p2 = await c2.newPage(); p2.on('pageerror', (e) => errs.push(e.message)); p2.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(m.text())) errs.push(m.text().slice(0, 200)); });
+    const ids = [];
+    for (let visit = 0; visit < 2; visit++) {
+      await p2.goto(url + (visit ? '?title=1&save=1' : '?save=1') + WQ, { waitUntil: 'domcontentloaded' }); await p2.waitForFunction('window.__ready === true', null, { timeout: 240000 });
+      if (visit) { await p2.waitForFunction('window.__front?.ready === true', null, { timeout: 60000 }).catch(() => {}); await p2.keyboard.press('KeyQ'); await new Promise((r) => setTimeout(r, 1200)); }
+      const r = await p2.evaluate((visit) => { window.__hold = true; const g = window.__game, none = () => ({ dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false });
+        const menu = visit ? [...document.querySelectorAll('#front .menu button')].filter((b) => !b.hidden).map((b) => b.textContent) : null;
+        if (visit && window.__front?.choose) { window.__front.choose('dive'); }
+        g.sim(2, none()); const saved = g.saveNow('check'); g.discs.give(3); g.die('check'); g.sim(g.DEATH.fade + g.DEATH.hold + 0.5, none());
+        const said = (g.saidLog || []).map((x) => x.text || x).join(' | '), toast = document.getElementById('hint')?.textContent || '';
+        return { id: g.descent.id, band: g.run.floor, state: g.run.state, saved, has: g.hasSave(), menu, heap: g.discs.heapLeft, said: /sav(e|ing)|storage/i.test(said + toast) ? said + toast : '' }; }, visit);
+      ids.push(r.id); rows.push({ name, visit, ...r });
+    }
+    rows.push({ name, errors: errs.length, err: errs.slice(0, 2).join(' | '), newEach: ids[0] !== ids[1] });
+    await c2.close();
+  }
+  console.log(`      (${JSON.stringify(rows)})`);
+  const plays = rows.filter((x) => x.visit !== undefined), ends = rows.filter((x) => x.visit === undefined);
+  check('storage that throws or refuses: the page boots with no error, a dive runs, a death comes back at the nest with the heap, nothing is saved (and nothing said about it), the title page offers Dive (no Continue), and each visit is a new descent',
+    plays.every((x) => x.state === 'play' && x.band === 0 && x.saved === false && x.has === false && x.heap === 3 && !x.said && (x.visit === 0 || (x.menu && x.menu[0] === 'Dive' && !x.menu.includes('Continue')))) && ends.every((x) => x.errors === 0 && x.newEach), JSON.stringify(rows));
+}
+
+// ================================================================ first: a brand-new visitor from a clean profile (teaching on, the nursery, no save)
+if (want('first')) {
+  const c3 = await browser.newContext({ viewport: { width: 1280, height: 760 } }); const errs = [], steps = [];
+  const p3 = await c3.newPage(); p3.on('pageerror', (e) => errs.push(e.message)); p3.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(m.text())) errs.push(m.text().slice(0, 200)); });
+  const still = async (name) => { if (!shotDir) return; await p3.evaluate(() => new Promise((r) => { window.__game?.snap?.(); requestAnimationFrame(() => requestAnimationFrame(r)); })); await new Promise((r) => setTimeout(r, 900)); await p3.screenshot({ path: path.join(shotDir, `first-${name}.png`) }); };
+  // the shipped world, the front page, the early note, saving on (a real visitor's page; the checks' webdriver turns each of them off unless asked)
+  await p3.goto(url + '?title=1&save=1&early=1&world=frozen', { waitUntil: 'domcontentloaded' }); await p3.waitForFunction('window.__front?.ready === true && window.__ready === true', null, { timeout: 240000 });
+  await p3.keyboard.press('KeyQ'); await new Promise((r) => setTimeout(r, 1500));
+  const s1 = await p3.evaluate(() => ({ menu: [...document.querySelectorAll('#front .menu button')].filter((b) => !b.hidden).map((b) => b.textContent), save: localStorage.getItem('oarfish.descent'), teach: window.__game.teach?.on }));
+  steps.push(['1. the front page, a clean profile', s1]); await still('1-title');
+  await p3.evaluate(() => window.__front.choose('dive')); await p3.waitForFunction('window.__front.state === "gone"', null, { timeout: 60000 }).catch(() => {});
+  await new Promise((r) => setTimeout(r, 800));
+  const s2 = await p3.evaluate(() => ({ note: !!window.__game.early?.open, paused: window.__game.paused }));
+  steps.push(['2. Dive: the early-access note, the dive paused under it', s2]); await still('2-note');
+  await p3.keyboard.press('Enter'); await new Promise((r) => setTimeout(r, 600));
+  await p3.evaluate(() => { window.__hold = true; });
+  const s3 = await p3.evaluate(() => { const g = window.__game; g.sim(1, { dir: null, amount: 1, vertical: 0, sprint: false }); return { note: !!g.early?.open, nursery: !!g.world.nursery, tut: g.tut.on, step: g.tut.step, band: g.run.floor, snap: g.descent.snap, id: g.descent.id, segs: g.run.segs }; });
+  steps.push(['3. the dive begins in the nursery, on band 1, the snapshot empty', s3]); await still('3-nursery');
+  // the nursery, played through quickly by script (as onboard2_check walks it, with no waits)
+  const s4 = await p3.evaluate(() => { const g = window.__game, none = { dir: null, amount: 1, vertical: 0, sprint: false }, step = (dt, i = none) => g.sim(dt, i);
+    const put = (x, y, z, yaw = 0) => { g.rig.reset(g.rig.pos.clone().set(x, y, z), yaw); g.snap(); };
+    const to = (p, { seconds = 25, vertical = true, through = null } = {}) => { const s0 = g.tut.step; let lined = null;
+      for (let t = 0; t < seconds && g.tut.step === s0 && g.tut.on; t += 0.1) { const h = g.rig.snout; let tx = p.x, tz = p.z;
+        if (through) { const dx = h.x - p.x, dz = h.z - p.z, along = dx * through.ux + dz * through.uz, side = Math.hypot(dx - along * through.ux, dz - along * through.uz);
+          if (lined !== p) { if (along < -2 && along > -7 && side < 1.2) lined = p; else { tx = p.x - through.ux * 5; tz = p.z - through.uz * 5; } }
+          if (lined === p) { tx = p.x + through.ux * 4; tz = p.z + through.uz * 4; if (along > 3.5) { lined = null; break; } } }
+        const dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz) || 1; step(0.1, { ...none, dir: { x: dx / d, y: 0, z: dz / d }, vertical: vertical ? Math.max(-1, Math.min(1, (p.y - h.y) * 1.5)) : 0 }); } };
+    const hoop = (i, v) => { const h = g.world.nursery.hoops[i]; to(h, { vertical: v, through: h }); if (g.tut.step === i) g.tut.step = i + 1; };
+    const wrap = (sc, secs = 14) => { const r = (g.rig.length + 0.8) / (Math.PI * 2); put(sc.x - r, Math.max(sc.y, g.world.height(sc.x, sc.z) + 1.6), sc.z, 0); step(0.3); for (let t = 0; t < secs && sc.left > 0; t += 0.1) step(0.1, { ...none, coil: 1 }); };
+    hoop(0, false); g.tut.yaw = 1; step(0.2); hoop(1, true); hoop(2, true); step(1);
+    const w = g.world; for (const i of [0, 1, 5]) { wrap(w.schools[i]); step(2); }
+    const n = w.nursery, j = n.jar, a = n.dir, f = { ...none, dir: { x: Math.sin(a), y: 0, z: Math.cos(a) } }; put(j.x - Math.sin(a) * 4, j.y + 1.2, j.z - Math.cos(a) * 4, a); step(0.2, f); step(1 / 60, { ...f, dashNow: true }); for (let i = 0; i < 8; i++) step(0.1, f);
+    for (let t = 0; t < 20 && g.tut.on; t += 0.5) step(0.5); step(6);
+    return { tutOn: g.tut.on, done: g.teach.done, jar: j.broken, segs: g.run.segs, shells: g.run.shells.map((x) => `${x.type}@${x.seg}`), discs: g.discs.count, snap: g.descent.snap, band: g.run.floor, saved: !!localStorage.getItem('oarfish.descent') }; });
+  steps.push(['4. the nursery played through (hoops, the look, three swarms, the jar)', s4]); await still('4-after-nursery');
+  // a few discs on the body if the nursery gave none (the death's heap is what is checked), then a death on band 1, away from the start
+  const s5 = await p3.evaluate(() => { const g = window.__game, none = { dir: null, amount: 1, vertical: 0, sprint: false }; const given = g.discs.count ? 0 : 6; if (given) g.discs.give(given);
+    const sp = g.world.spawn, x = sp.x + 22, z = sp.z + 9; g.rig.reset(g.rig.pos.clone().set(x, g.world.height(x, z) + 1.6, z), 1.2); g.snap(); g.sim(0.5, none);
+    const carried = g.discs.count, at = { x: g.rig.pos.x, z: g.rig.pos.z }; g.die('first'); g.sim(0.4, none); return { given, carried, at, state: g.run.state, shells: g.run.shells.length }; });
+  steps.push(['5. a death on band 1, 24 m from the start, carrying discs', s5]); await still('5-death');
+  const s6 = await p3.evaluate(() => { const g = window.__game, none = { dir: null, amount: 1, vertical: 0, sprint: false }; g.sim(g.DEATH.fade + g.DEATH.hold + 1.2, none);
+    const sp = g.world.spawn, D = g.descent; return { state: g.run.state, segs: g.run.segs, shells: g.run.shells.length, waiting: D.waiting.length, waitMeshes: g.waitMeshes.length, fromStart: +Math.hypot(g.rig.pos.x - sp.x, g.rig.pos.z - sp.z).toFixed(1), nestStart: !!g.nestMade?.start,
+      heap: g.discs.heapLeft, coat: g.discs.count, said: (g.saidLog || []).slice(-3).map((x) => x.text || x), deaths: D.deaths, saved: JSON.parse(localStorage.getItem('oarfish.descent') || 'null')?.deaths }; });
+  steps.push(['6. back at the start nest: short, no shells (the snapshot is empty on band 1), the discs in a heap where it died', s6]); await still('6-back');
+  const s7 = await p3.evaluate(() => { const g = window.__game, h = g.descent.heap, none = { dir: null, amount: 1, vertical: 0, sprint: false }; const a = 0.7; g.rig.reset(g.rig.pos.clone().set(h.x - Math.sin(a) * 8, g.world.height(h.x, h.z) + 1.6, h.z - Math.cos(a) * 8), a); g.cam.yaw = a + Math.PI; g.sim(0.3, none); return { heap: g.discs.heapLeft }; });
+  steps.push(['7. the heap where the fish died', s7]); await still('7-heap');
+  for (const [k, v] of steps) console.log(`      ${k}: ${JSON.stringify(v)}`);
+  check('first visit: the front page offers Dive and no Continue (no save), teaching on', s1.menu[0] === 'Dive' && !s1.menu.includes('Continue') && !s1.menu.includes('New descent') && s1.save === null, JSON.stringify(s1));
+  check('first visit: Dive opens the nursery on band 1 (the early note first), with an empty snapshot', s2.note && s3.nursery && s3.tut && s3.band === 0 && s3.snap.band === 0 && s3.snap.shells.length === 0, JSON.stringify({ s2, s3 }));
+  check('first visit: the nursery played through ends the teaching, on band 1, the snapshot still empty', !s4.tutOn && s4.band === 0 && s4.snap.shells.length === 0, JSON.stringify(s4));
+  check('first visit: a death on band 1 after it comes back at the start nest, at the starting length, with no shells and none waiting, the discs carried lying in a heap where it died, the death saved',
+    s6.state === 'play' && s6.nestStart && s6.fromStart < 3 && s6.shells === 0 && s6.waiting === 0 && s6.waitMeshes === 0 && s6.heap === s5.carried && s6.coat === 0 && s6.deaths === 1 && s6.saved === 1, JSON.stringify({ s5, s6 }));
+  check('first visit: no page error', !errs.length, errs.slice(0, 3).join(' | '));
+  await c3.close();
 }
 check('no page error or console error in the whole run', !errors.length, errors.slice(0, 5).join(' | '));
 console.log(`${failures ? `${failures} check(s) failed` : 'all passed'} in ${Math.round((Date.now() - t0) / 1000)} s`);

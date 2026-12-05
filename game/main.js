@@ -1086,12 +1086,21 @@ export async function start(saved = {}) {
     bandT: 0, respawnT: 0, due: Infinity, every: DESCENT_SAVE.every, hurtT: 0, heapN: 0, respawned: {}, saved: 0, over: false, lastSave: null, how: 'new' };
   const descentId = () => `d-${new Date().toISOString()}`;
   const shellsNow = () => [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => ({ type: x.type, seg: x.seg }));
-  const worldId = () => (worldMode() === 'frozen' ? `frozen:${FROZEN.name || FROZEN.seed || 130}` : `gen:${run.seed}`); // which world the descent is played in (the frozen file, or one drawn from the seed)
+  // which world the descent is played in: the frozen file, with its revision (`@e<hand edits>-<hash of where things stand>`: a hand edit, or the file
+  // swapped for another, changes it), or one drawn from the seed. A save from another world, or from another revision of this one, is continued with
+  // what is bound to a place put right (`descentArrive`)
+  let frozenRevMemo = null;
+  const frozenRev = () => frozenRevMemo ??= (() => { let h = 2166136261 >>> 0, edits = 0;
+    for (const b of FROZEN.bands || []) { edits += (b.edits || []).length; const t = JSON.stringify([b.seed, b.size, b.frame, b.arrival, b.goal, b.rift, b.places, b.modules, b.things]);
+      for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } }
+    return `e${edits}-${h.toString(36)}`; })();
+  const worldId = () => (worldMode() === 'frozen' ? `frozen:${FROZEN.name || FROZEN.seed || 130}@${frozenRev()}` : `gen:${run.seed}`);
+  const worldBase = (id) => String(id || '').split('@')[0]; // the world without its revision: 'frozen:130', 'gen:4242'
   function descentBegin(from) { // a new descent, or the one being continued: what is kept between lives
     nestWaitClear();
     Object.assign(descent, { id: from?.id || descentId(), snap: { band: from?.snap?.band ?? 0, shells: from?.snap?.shells ? from.snap.shells.map((x) => ({ ...x })) : [] }, waiting: [], heap: null,
-      keepers: { ...(from?.keepers || {}) }, finds: JSON.parse(JSON.stringify(from?.finds || {})), time: from?.time || 0, deaths: from?.deaths || 0, longest: Math.max(START_SEGS, from?.longest || 0),
-      testing: false, quiet: false, bandT: 0, respawnT: 0, due: Infinity, every: DESCENT_SAVE.every, hurtT: 0, heapN: 0, respawned: {}, over: false, how: from ? 'continue' : 'new' });
+      keepers: { ...(from?.keepers || {}) }, finds: from && from.world && worldBase(from.world) !== worldBase(worldId()) ? {} : JSON.parse(JSON.stringify(from?.finds || {})), /* (another world: its one-time finds were other things in other places) */ time: from?.time || 0, deaths: from?.deaths || 0, longest: Math.max(START_SEGS, from?.longest || 0),
+      testing: false, quiet: false, bandT: 0, respawnT: 0, due: Infinity, every: DESCENT_SAVE.every, hurtT: 0, heapN: 0, respawned: {}, over: false, how: from ? 'continue' : 'new', moved: null, heapGiven: 0, heapMoved: null });
   }
   const okShell = (x, segs) => x && SHELLS[x.type] && Number.isFinite(x.seg) && x.seg > 0 && x.seg % SLOT_EVERY === 0 && x.seg <= MAX_SEGS;
   function descentBuild(from) { // the live build as last saved, laid on the fish before its band is entered
@@ -1104,12 +1113,34 @@ export async function start(saved = {}) {
   }
   function descentArrive(from) { // at the band's nest, as after a reload: the fight undone, the heap where it was left
     placeAtNest();
-    if (from.heap && from.heap.band === run.floor && from.heap.kinds?.length) { discs.heap(from.heap.x, from.heap.z, from.heap.kinds); descent.heap = { ...from.heap }; descent.heapN = from.heap.kinds.length; }
+    // a save from another world (generated against frozen, another seed, another frozen file's name: `moved` 'other'): the descent is kept (band,
+    // snapshot, build, keepers, time) and what is bound to a place is not: the heap's discs are given back to the fish, the one-time finds forgotten
+    // (descentBegin); the waiting shells wait at this nest. From another revision of the same frozen world (a hand edit: 'edited') places may have
+    // moved: the heap stays where it was unless that is now in something solid, in the rift or off the bed, and then lies on the nearest free bed
+    const now = worldId(); descent.moved = !from.world || from.world === now ? null : worldBase(from.world) === worldBase(now) ? 'edited' : 'other';
+    let h = from.heap && from.heap.band === run.floor && from.heap.kinds?.length ? { ...from.heap, kinds: [...from.heap.kinds] } : null;
+    if (h && descent.moved === 'other') { for (const k of h.kinds) discs.give(1, k); descent.heapGiven = h.kinds.length; h = null; }
+    else if (h && descent.moved === 'edited') { const p = heapFree(h.x, h.z); descent.heapMoved = +Math.hypot(wrapD(p.x - h.x), wrapD(p.z - h.z)).toFixed(2); h.x = p.x; h.z = p.z; h.y = world.height(p.x, p.z); }
+    if (h) { discs.heap(h.x, h.z, h.kinds); descent.heap = h; descent.heapN = h.kinds.length; }
     nestWaitMake();
+    if (descent.moved) saveSoon(); // (kept as it now is, with this world's id)
+  }
+  // where a heap may lie: on the band's bed (its square round the start), out of the rift, in nothing solid; else the nearest such place, rings of
+  // half a metre outward (12 directions a ring), up to 30 m
+  function heapFree(x0, z0) {
+    const sp = world.spawn, wx = sp.x + wrapD(x0 - sp.x), wz = sp.z + wrapD(z0 - sp.z), R = world.rift, P = { x: 0, y: 0, z: 0 };
+    const free = (x, z) => { const y = world.height(x, z); if (!Number.isFinite(y)) return false; if (R && run.floor < FLOORS.length - 1 && R.in(x, z) > -1.5) return false;
+      if (world.hall && Math.hypot(wrapD(x - world.hall.x), wrapD(z - world.hall.z)) < world.hall.R + 1) return false; P.x = x; P.y = y + 0.3; P.z = z; return !world.inStone(P, 0.6); };
+    if (free(wx, wz)) return { x: wx, z: wz };
+    for (let r = 0.5; r <= 30; r += 0.5) for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2 + r, x = wx + Math.sin(a) * r, z = wz + Math.cos(a) * r; if (free(x, z)) return { x, z }; }
+    return { x: wx, z: wz };
   }
   // ---- the band's nest: where it is, laid on level ground, and the fish put there
   const NEST_WORDS = { nest: 'The nest: after a death, you come back here.', died: 'Your discs lie where you died. Your shells wait at the nest.' };
   let nestMade = null; // this band's nest: { x, y, z, yaw, places: [{ x, y, z }] } in the band's own metres
+  // (descent2) the beat on the nest after coming down a rift: for `T` seconds the point the camera looks at is drawn `pull` of the way from the fish
+  // to the nest (a little over its middle), easing back to the fish over the last `out` seconds; any look input ends it
+  const NEST_LOOK = { T: 4.2, pull: 0.5, out: 1.4, over: 0.4 }, arriveLook = { t: 0 };
   function nestEnter(index, fromAbove) {
     nestWaitClear(); descent.bandT = 0; descent.respawnT = RESPAWN.tick; descent.discGone = new Map();
     if (descent.heap && descent.heap.band !== index) { ana.heap(descent.heapN, true); descent.heap = null; descent.heapN = 0; } // (the heap stays in its band: left behind, it is gone)
@@ -1128,7 +1159,9 @@ export async function start(saved = {}) {
       const places = Array.from({ length: 8 }, (_, i) => { const x = sp.x + fw[0] * 2.6 + rt[0] * (i - 3.5) * 0.8, z = sp.z + fw[1] * 2.6 + rt[1] * (i - 3.5) * 0.8; return { x, z, y: world.height(x, z) + 0.45 }; });
       nestMade = { x: sp.x, z: sp.z, y: world.height(sp.x, sp.z), yaw, places, start: true }; }
     world.nest = { x: nestMade.x, y: nestMade.y, z: nestMade.z, yaw: nestMade.yaw };
-    if (fromAbove && !nestMade.start) { rig.reset(rig.pos.clone(), Math.atan2(wrapD(nestMade.x - rig.pos.x), wrapD(nestMade.z - rig.pos.z)), -0.5); focus.copy(rig.joints[0]); cam.ease = { yaw: rig.yaw + Math.PI, pitch: cam.pitch, t: 1 }; } // coming down, it faces its nest, and the view comes round behind it
+    if (fromAbove && !nestMade.start) { rig.reset(rig.pos.clone(), Math.atan2(wrapD(nestMade.x - rig.pos.x), wrapD(nestMade.z - rig.pos.z)), -0.5); focus.copy(rig.joints[0]); cam.ease = { yaw: rig.yaw + Math.PI, pitch: cam.pitch, t: 1 }; // coming down, it faces its nest, and the view comes round behind it
+      arriveLook.t = NEST_LOOK.T; } // (descent2) ...and holds on the nest for a beat: the view rests between the fish and the nest, so the nest is in the middle of the picture, clear of the band's title above it and the message card below
+    else arriveLook.t = 0;
     // a keeper beaten or bribed in this descent stays so: put down again, quietly (nothing paid twice)
     const kept = descent.keepers[index];
     if (kept && guard && !guard.done) { descent.quiet = true; try { if (kept === 'bribed' && guard.bribe) guard.bribe(); else guard.debug?.fall?.(); } catch { /* left standing */ } finally { descent.quiet = false; } }
@@ -1963,7 +1996,7 @@ export async function start(saved = {}) {
     const y0 = cam.yaw, p0 = cam.pitch;
     cam.yaw -= dx * kx * lookK();
     cam.pitch = clamp(cam.pitch + dy * ky * lookK(), VIEW[feel.mode].low, 1.4);
-    cam.ease = null;
+    cam.ease = null; if (arriveLook.t > 0.4) arriveLook.t = 0.4; // (the beat on the nest lets go, quickly and softly)
     if (tut.look === 1 || tut.look === 2) { tut.yaw += cam.yaw - y0; tut.pitch += cam.pitch - p0; } // the camera lesson: how far the player has turned the view
   }
   const behind = (pitch = cam.pitch) => { cam.ease = { yaw: rig.yaw + Math.PI, pitch, t: 1 }; };
@@ -2956,6 +2989,10 @@ export async function start(saved = {}) {
     const N = rig.joints.length - 1, V = VIEW[feel.mode];
     want.copy(rig.joints[0]).lerp(rig.joints[Math.min(5, N)], 0.5).addScaledVector(rig.forward, rig.speed * 0.32);
     if (adrift.on) want.copy(adrift.focus); // performing in place, it is not followed: the view rests on the figure
+    else if (arriveLook.t > 0 && nestMade && !nestMade.start) { // (descent2) the beat on the nest after coming down a rift (NEST_LOOK)
+      const L = NEST_LOOK, e = Math.min(1, arriveLook.t / L.out), k = L.pull * e * e * (3 - 2 * e);
+      want.x += wrapD(nestMade.x - want.x) * k; want.z += wrapD(nestMade.z - want.z) * k; want.y += (nestMade.y + L.over - want.y) * k;
+      if (run.state === 'play' || run.state === 'arrive') arriveLook.t -= dt; }
     focus.lerp(want, dt ? 1 - Math.exp(-3.4 * dt) : 1);
     if (cam.ease) { // a move the game asked for, such as swinging in behind the fish; any look input cancels it
       const k = dt ? 1 - Math.exp(-(cam.ease.rate || 5) * dt) : 1;
@@ -3574,7 +3611,7 @@ export async function start(saved = {}) {
   // now and not then, with nothing advanced: the front page asks for it while it holds the dive, so the release frame does not build them (title.js warmDive)
   Object.defineProperties(window.__game, { prepare: { value: () => { if (!world) return; fryStep(0); sandStep(0); gardenStep(0); bribeStep(0); } } });
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } });
-  Object.assign(window.__game, { finish, descent, saver, SAVE, saveOn, saveNow, descentState, newDescent, respawn, respawnStep, RESPAWN, DEATH, DESCENT_SAVE, SNAP_AFTER_TOLL, placeAtNest, waitMeshes, markTesting, hasSave: () => saveOn && saver.has(), continueSaved: () => { if (!saveOn) return false; const s0 = saver.load(); if (!s0) return false; startRun(s0.seed, s0); return true; } }); // (the descent, for the checks and title.js)
+  Object.assign(window.__game, { finish, descent, saver, SAVE, saveOn, saveNow, descentState, newDescent, respawn, respawnStep, RESPAWN, DEATH, DESCENT_SAVE, SNAP_AFTER_TOLL, placeAtNest, waitMeshes, markTesting, worldId, frozenRev, heapFree, NEST_LOOK, arriveLook, hasSave: () => saveOn && saver.has(), continueSaved: () => { if (!saveOn) return false; const s0 = saver.load(); if (!s0) return false; startRun(s0.seed, s0); return true; } }); // (the descent, for the checks and title.js)
   Object.defineProperty(window.__game, 'nestMade', { get: () => nestMade }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)

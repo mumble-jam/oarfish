@@ -1938,7 +1938,14 @@ float seaLight(vec2 p, float t) {
   // palace hall and anything solid, and that `avoid(x, z)` (main.js: the octopus's garden, the hunters' homes) lets be; `bandNest.lay(at)` builds it
   // there (main.js levels the bed under it first, as it does for the garden), in the band's stone and paint: a kerb with eight dishes in two rows,
   // one for each shell slot of the longest body, and a painted stone standing at each end so it is seen from the water above.
-  const BAND_NEST = { R: 2.6, rings: [7, 8.5, 10, 12, 14.5, 17], turns: 16, rows: [-0.55, 0.55], gap: 0.95, per: 4, stand: 1.25, lift: 0.3 };
+  // ring: the pale standing stones round it (n spaced round, those within `gap` rad of the start's side left out; `f`, `r` the ellipse's half-axes across
+  // and along the kerb; `tall` front to back, m; `pale` how far the stone's tone goes toward bone-white; `paint` every second stone this far to the band's
+  // paint). glow: the light the dishes and stones give of their own (`dishLit`, `stoneLit`: [band 2's, more by band 5]), steady. pool: the soft light
+  // on the bed under it, `r` m, [band 2's strength, more by band 5]
+  const BAND_NEST = { R: 2.6, rings: [7, 8.5, 10, 12, 14.5, 17], turns: 16, rows: [-0.55, 0.55], gap: 0.95, per: 4, stand: 1.25, lift: 0.3,
+    ring: { n: 12, gap: 0.6, f: 2.05, r: 3.05, tall: [1.1, 2.1], pale: 0.6, paint: 0.35 },
+    glow: { light: '#ffe6b0', dish: '#f2e6cc', dishLit: [0.35, 0.45], stoneLit: [0.08, 0.3] },
+    pool: { r: 3.8, light: [0.12, 0.28] } };
   const bandNest = floor === 0 ? null : (() => {
     const N = BAND_NEST, away = Math.atan2(wrapD(SPAWN.x - goal.x), wrapD(SPAWN.z - goal.z));
     const clear = (x, z) => sites.every(([sx, sz, r]) => farFrom(x, z, sx, sz, r + N.R)) && riftClear(x, z, N.R + 3) && (!basinClaim || farFrom(x, z, basinClaim[0], basinClaim[1], basinClaim[2] + N.R + 2))
@@ -1958,10 +1965,24 @@ float seaLight(vec2 p, float t) {
       const places = [], dishes = [], blocks = [], ends = [];
       N.rows.forEach((f, row) => { const [bx, bz] = P(f, 0); blocks.push({ p: here(bx, drawnY(bx, bz) - 0.06, bz), q: turned, s: new THREE.Vector3(N.per * N.gap + 0.5, 0.2, 0.9), color: stoneTones[0] });
         for (let i = 0; i < N.per; i++) { const [x, z] = P(f, (i - (N.per - 1) / 2) * N.gap), top = drawnY(x, z) + 0.12;
-          dishes.push({ p: here(x, top, z), s: new THREE.Vector3(0.62, 0.07, 0.62), color: stoneTones[1 % stoneTones.length] });
+          dishes.push({ p: here(x, top, z), s: new THREE.Vector3(0.62, 0.07, 0.62), color: N.glow.dish });
           places.push({ x: x - C.x, y: top + 0.07 + N.lift, z: z - C.z, top: top + 0.07, slot: row * N.per + i }); } });
-      for (const side of [-1, 1]) { const [x, z] = P(0, side * (N.per / 2 * N.gap + 0.55)); ends.push({ p: here(x, drawnY(x, z) - 0.03, z), q: turned, s: new THREE.Vector3(0.3, N.stand, 0.3), color: district }); }
-      lay1(G.drum, dishes); lay1(G.block, blocks); lay1(G.pebble, ends);
+      // (descent2) the nest reads on every band from where a fish arrives: a ring of pale standing stones round the kerb, open toward the start (the way
+      // the fish comes in), the dishes and the stones giving a steady soft light of their own (deeper bands more), and a soft pool of light on the bed
+      // under it (one draw call). Nothing in it moves or pulses. The stones are not solid, as the painted end stones before them were not
+      const k = floor / 4, pale = new THREE.Color(stoneTones[0]).lerp(new THREE.Color('#f4ecdc'), N.ring.pale), tall = N.ring.tall;
+      for (let i = 0; i < N.ring.n; i++) { const a = (i + 0.5) / N.ring.n * Math.PI * 2; if (Math.cos(a) > Math.cos(N.ring.gap)) continue; // (open toward the start: +fw)
+        const f = Math.cos(a) * N.ring.f, r = Math.sin(a) * N.ring.r, [x, z] = P(f, r), h = tall[0] + (tall[1] - tall[0]) * (0.5 - 0.5 * Math.cos(a)) * (0.85 + 0.15 * ((i * 7) % 3) / 2);
+        ends.push({ p: here(x, drawnY(x, z) - 0.05, z), q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw + a), s: new THREE.Vector3(0.42, h, 0.3), color: pale.clone().lerp(new THREE.Color(district), N.ring.paint * ((i % 2) ? 0 : 1)) }); }
+      const glowMat = (base, add) => { const m = mat(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, emissive: new THREE.Color(N.glow.light), emissiveIntensity: base + add * k })); return m; };
+      const dishM = lay1(G.drum, dishes); dishM.material = glowMat(N.glow.dishLit[0], N.glow.dishLit[1]); lay1(G.block, blocks);
+      const ringM = lay1(G.block, ends); ringM.material = glowMat(N.glow.stoneLit[0], N.glow.stoneLit[1]);
+      { const R = N.pool.r, seg = 40, pos = [0, 0, 0], col = [1, 1, 1], idx = [], c0 = new THREE.Color(N.glow.light);
+        for (let j = 0; j < seg; j++) { const a = (j / seg) * Math.PI * 2; pos.push(Math.sin(a) * R * 0.45, 0, Math.cos(a) * R * 0.45, Math.sin(a) * R, 0, Math.cos(a) * R); col.push(0.55, 0.55, 0.55, 0, 0, 0); }
+        for (let j = 0; j < seg; j++) { const a = 1 + j * 2, b = 1 + ((j + 1) % seg) * 2; idx.push(0, b, a, a, b, a + 1, a + 1, b, b + 1); }
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
+        const pm = new THREE.Mesh(geo, mat(new THREE.MeshBasicMaterial({ color: c0.multiplyScalar(N.pool.light[0] + N.pool.light[1] * k), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+        pm.position.set(0, drawnY(C.x, C.z) + 0.04, 0); pm.renderOrder = 1; pm.frustumCulled = false; g.add(pm); owned.push({ dispose: () => geo.dispose() }); }
       built = { x: C.x, y: 0, z: C.z, yaw, mesh: g, group: g, places, band: floor }; single.push(built); // (moved with the world as it comes round, as the first band's nest is)
       return built;
     }

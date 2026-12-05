@@ -2,7 +2,7 @@
 
 **Play it:** https://mumble-jam.github.io/oarfish/ (this is whatever is on `main`; it updates by itself a minute or two after a merge).
 
-A low-poly roguelike played as an oarfish in sunken ruins. You swim down through five depth bands, growing by wrapping your body round swarms of small fish. Your length is your health, your reach and your currency: hunters bite it off, and you can shed your own tail as bait. Each band's well is kept by a guard; at the bottom is the palace, and the Sum.
+A low-poly game played as an oarfish in sunken ruins: one descent through five depth bands, growing by wrapping your body round swarms of small fish. Your length is your health, your reach and your currency: hunters bite it off, and you can shed your own tail as bait. Each band's rift down is kept by a keeper; at the bottom is the palace, and the Sum. Every band has a nest, the checkpoint: a death sends you back to it, short, with the shells you arrived on the band with, and your discs lie where you died. The descent is saved in the browser, and the front page offers Continue.
 
 It runs in a browser from plain files. There is no build step and nothing to compile.
 
@@ -26,6 +26,7 @@ then open http://localhost:8080. Any static server pointed at this folder does t
 | `game/title.js` | The front page: the old plate come alive before the first dive, its menu, and its music (the Lullaby, `game/titlemusic.js`). |
 | `game/titlemusic.js` | The front page's music, generated as it plays with the band's voices, and its hand-over onto the band's first chord and beat at Dive. |
 | `game/main.js` | The game itself: the loop, input, camera, HUD, messages, teaching, settings. Start here. |
+| `game/save.js` | The descent's save: one plain JSON state in this browser's storage (`load`, `save`, `clear`, `has`), versioned, with a step to bring an older shape forward; made narrow so a server can take its place later. What is in it and when it is written: `CLAUDE.md`, *The descent*. |
 | `game/world.js` | One depth band: seabed, the rift that leads down, ruins, plants, swarms. |
 | `game/layout.js` | The frozen world as the band's builder meets it: every layout thing put where `world/frozen.js` says. |
 | `game/sand.js` | The sand answers (bed24): ripples in the bed's material, puffs of sand from one pool, trails in one small off-screen texture; the Workbench's three switches. Every number in `SAND`. |
@@ -98,12 +99,13 @@ npx playwright install chromium
 npm test
 ```
 
-Five suites drive the real game in a headless browser: the dive itself, the Sum and the endings, controls, the teaching, and the library. `npm run shots` photographs every model into `out/shots/`; `node tools/shot_rift.mjs` photographs each band's rift; `node tools/shot_react.mjs` photographs the world answering the fish (plants pulling in, silt, pilot fish, chimes); `node tools/shot_puzzles.mjs` the body puzzles; `node tools/perf.mjs` counts triangles and times a frame in each band, for comparing before and after; `node tools/shot_map.mjs <seed> <band> <out.jpg>` draws a whole band from above, to scale, which is the only way to see one at once (bands count from 0); `node tools/digest.mjs` prints a fingerprint of everything each band is built of, to prove that a change has moved nothing. `thumbnail.jpg` is the picture a shared link shows; `node tools/shot_thumbnail.mjs && python3 tools/thumbnail.py out/shots/thumbnail.png thumbnail.jpg` takes it again from the running game. The favicon is drawn by `tools/favicon.py` (`favicon.svg`); `node tools/shot_favicon.mjs` renders `favicon.ico` and `apple-touch-icon.png` from it.
+`npm test` runs six suites that drive the real game in a headless browser: the dive itself, the keepers, the Sum and the endings, controls, the teaching, the library, and the pause menu (the leaf); `node tools/test_title.mjs` is the seventh, the front page. `node tools/descent_check.mjs` drives the descent (nests, the snapshot, death, respawns, the save). `npm run shots` photographs every model into `out/shots/`; `node tools/shot_rift.mjs` photographs each band's rift; `node tools/shot_react.mjs` photographs the world answering the fish (plants pulling in, silt, pilot fish, chimes); `node tools/shot_puzzles.mjs` the body puzzles; `node tools/perf.mjs` counts triangles and times a frame in each band, for comparing before and after; `node tools/shot_map.mjs <seed> <band> <out.jpg>` draws a whole band from above, to scale, which is the only way to see one at once (bands count from 0); `node tools/digest.mjs` prints a fingerprint of everything each band is built of, to prove that a change has moved nothing. `thumbnail.jpg` is the picture a shared link shows; `node tools/shot_thumbnail.mjs && python3 tools/thumbnail.py out/shots/thumbnail.png thumbnail.jpg` takes it again from the running game. The favicon is drawn by `tools/favicon.py` (`favicon.svg`); `node tools/shot_favicon.mjs` renders `favicon.ico` and `apple-touch-icon.png` from it.
 
 If you already have Chrome, `CHROME=/path/to/chrome npm test` uses it instead of downloading one.
 
 ## Good to know
 
 - three.js comes from a CDN through the import map in `index.html`. The game needs a connection the first time it loads.
-- Every dive draws a new world. There is nothing to copy or paste: the number a world is built from is not shown to players.
+- Every descent is laid in one world, the frozen one (`world/frozen.js`); the Workbench's "World" switch draws one from the dive's seed instead, for testing.
+- The descent is kept in the browser's storage under `oarfish.descent` (`game/save.js`). Where storage is refused or empty, the game simply starts a new descent.
 - Settings, key bindings, library changes and what has been taught are kept in the browser's storage under keys starting `oarfish.`.
