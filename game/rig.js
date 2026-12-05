@@ -44,7 +44,7 @@ export const SNOUT = 0.45; // metres from the neck to the tip of the nose
 //          each other where the body climbs and turns (and flip past straight up)
 //   shove  a head moved sideways more than this many times as far as it swims forward (shoved by the water or a wall) drags the front of the body
 //          with it instead of laying its trail round a corner; moved back past its trail, it pushes the whole body back
-export const BEND = { most: 1.05, lean: 0.85, back: 1.7, roll: 0.3, reach: 2, squeeze: 0.6, upright: 0.3, steep: [0.5, 0.85], shove: 1.0, rest: { slow: 0.9, still: 0.3, rate: 60, passes: 3, calm: 0.8, sharp: 0.15, sharpRate: 30, swing: 0.6 } };
+export const BEND = { fromShow: 0.95, most: 1.05, lean: 0.85, back: 1.7, roll: 0.3, reach: 2, squeeze: 0.6, upright: 0.3, steep: [0.5, 0.85], shove: 1.0, rest: { slow: 0.9, still: 0.3, rate: 60, passes: 3, calm: 0.8, sharp: 0.15, sharpRate: 30, swing: 0.6 } };
 
 const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _ax = new THREE.Vector3(), _sd = new THREE.Vector3();
 const _m = new THREE.Matrix4();
@@ -149,7 +149,7 @@ export class OarfishRig {
     this.yaw = yaw; this.pitch = pitch; this.roll = 0; this.yawRate = 0; this.speed = SPEED.idle; this.asked = SPEED.idle; this.boost = 0; this.dashT = 0;
     this.forward.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     this.snout.copy(this.pos).addScaledVector(this.forward, SNOUT);
-    this.trail = []; this.lean.w = 0; this.calm = 1; this.led = false;
+    this.trail = []; this.lean.w = 0; this.calm = 1; this.led = false; this.wasLed = false;
     const up = this._natural(new THREE.Vector3(1, 0, 0)); // (the side an upright fish has, as every point of a trail carries when nothing else is asked for)
     for (let i = 1; i <= TRAIL_POINTS; i++) this.trail.push({ p: pos.clone().addScaledVector(this.forward, -i * DS), roll: 0, s: up.clone(), w: 0 });
     this._pose(0);
@@ -337,7 +337,7 @@ export class OarfishRig {
   }
 
   _led(dt, L, world) {
-    this.led = true;
+    this.led = true; this.wasLed = true;
     const h = Math.hypot(L.dir.x, L.dir.z), was = this.yaw;
     if (h > 0.05) this.yaw = Math.atan2(L.dir.x, L.dir.z); else if (L.yaw !== undefined) this.yaw = L.yaw;
     const turn = h > 0.3 && dt > 0 ? wrapPi(this.yaw - was) / dt : 0;
@@ -425,7 +425,11 @@ export class OarfishRig {
     this.joints[0].copy(at);
     const bent = world && world.bend, one = this._one || (this._one = [{ p: new THREE.Vector3() }]);
     const ra = this._a, wv = this._wv || (this._wv = new THREE.Vector3()), end = (this.trail.length - 1) * DS; let reach = 0;
-    const play = !this.led; // (the idle show's figures, figures.js, were polished against the chain as it was: led, it is as it was, tools/idle_motion.mjs)
+    if (this.wasLed && !this.led && this.calm >= BEND.fromShow) this.wasLed = false;
+    // (the full check of 5 Dec: a swim of the idle show starting right after a figure, a hang most of all, had the body still lying in the figure's shape
+    // put through the play passes at once, which pinched it back-in to 0.65 of what the mesh takes for a tenth of a second, idle_motion's whole show; so the
+    // chain is as it was until the wave has come back (`calm`, which the show keeps low through a swim's first seconds) to `fromShow`)
+    const play = !this.led && !this.wasLed; // (the idle show's figures, figures.js, were polished against the chain as it was: led, it is as it was, tools/idle_motion.mjs)
     for (let k = 0; k < N; k++) {
       d.subVectors(targets[k + 1].p, at);
       // a trail squeezed shorter than the body (water pushing the tail on toward the head) puts the next target nearer than a bone's length: the bone

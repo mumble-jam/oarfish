@@ -372,7 +372,7 @@ s = await ev(() => { const g = window.__game; const look = () => { const w = g.w
   const snapOf = (seed) => { g.startRun(seed); const a = look(); g.enterFloor(2, false); const b = look(); g.enterFloor(4, false); const c = [g.world.hall.x, g.world.hall.z].map((v) => +v.toFixed(3)).join(); return a + '|' + b + '|' + c; };
   const one = snapOf(4242), again = snapOf(4242), other = snapOf(4243); g.startRun(4242);
   const seeds = new Set(); for (let i = 0; i < 4; i++) { g.startRun(); seeds.add(g.run.seed); } g.startRun(4242);
-  return { same: one === again, differs: one !== other, fresh: seeds.size, menu: !!document.getElementById('seed-copy') || /seed/i.test(document.getElementById('pause').textContent), stored: localStorage.getItem('oarfish.world') }; });
+  return { same: one === again, differs: one !== other, fresh: seeds.size, menu: !!document.getElementById('seed-copy') || /seed/i.test([...document.getElementById('pause').querySelectorAll('*')].filter((e) => !e.closest('.dev') && !e.children.length).map((e) => e.textContent).join(' ')) /* (the Workbench, a testing chapter, names the generated world's seed on its World switch since the freeze, 5 Dec, on purpose: left out; stale until the full check of 5 Dec) */, stored: localStorage.getItem('oarfish.world') }; });
 check('the same number builds the same world in every band, each new dive draws a new one, and nothing about seeds is shown or kept', s.same && s.differs && s.fresh > 1 && !s.menu && s.stored === null, JSON.stringify(s));
 await page.keyboard.press('KeyV'); await ev(() => window.__game.sim(0.3));
 
