@@ -3,8 +3,8 @@
 // For each of the four rifts (bands 1>2 … 4>5), at 20 segments, three fish go down: one that steers at the stragglers ('steer'), one that does
 // nothing ('idle'), one that steers away from them, at the walls ('away'). Each: the chase's seconds, the stragglers eaten, the segments grown on
 // the way down, the toll, the length it arrives with, that it arrives in the next band at its nest's side and the snapshot is written after the
-// toll. Then: with the switch on "as before" the old way is untouched (the cut, the toll at once, no chase); the swarm waits at the mouth once the
-// keeper is down and dives as the fish comes near; real keys steer it in both cameras and with "Keep the oarfish straight"; a straggler eaten
+// toll. Then: with the switch on "as before" the old way is untouched (the cut, the toll at once, no chase); the swarm stays in the ancestors' gate
+// until the keeper is down and the fish comes to the gate, then bursts out (the job "gate"); real keys steer it in both cameras and with "Keep the oarfish straight"; a straggler eaten
 // grows the body through addFood; no console error. --shots: stills along one chase for rifts 1>2 (both cameras) and 4>5.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -40,7 +40,7 @@ async function open(mode = 'point', chase = true) {
       hush() { for (const list of [g.foes.biters, g.foes.anglers || [], g.foes.leeches || []]) for (const b of list) { b.alive = false; (b.mesh || b.group).visible = false; } for (const h of g.foes.hooks) h.y0 += 500; },
       // a band, the fish at `segs`, its keeper down, the fish over the rift's middle
       ready(band, segs = 20) { g.startRun(4242); if (band) g.enterFloor(band, false); this.hush(); g.run.segs = segs; g.run.longest = segs; g.run.debt.whole = segs; g.run.food = 0; g.buildFish(segs); g.run.safe = 1e9;
-        if (g.guard && !g.guard.done) g.guard.debug.fall(); this.idle(3.5); },
+        if (g.guard && !g.guard.done) g.guard.debug.fall(); this.idle(3.5); g.gateCall.world = g.world; g.gateCall.called = true; }, // (the job "gate": the ancestors' gate has called, so the rift is open; its own check is tools/gate_check.mjs)
       // in at the rift's middle, as a fish diving between its walls; then stepped with `how` until the next band is in play
       down(how) { const w = g.world.goal, r = g.world.rift, out = { band: g.run.floor, segs0: g.run.segs };
         this.put(w.x, r.ledgeY - 3.6, w.z, Math.atan2(r.nx, r.nz)); g.sim(1 / 60, none());
@@ -93,13 +93,14 @@ check('steering away from them eats the fewest', [0, 1, 2, 3].every((b) => by('a
     g.riftWay.mode = 'chase'; return out; });
   check('with the switch on "as before": the cut and the old toll at once, no chase, the next band in 3 s', s.s1 === 'descend' && !s.chaseOn && s.toll === 5 && s.floor === 1 && s.segs === 15 && s.state === 'play' && !s.shown, JSON.stringify(s)); }
 
-// ---- 3. the swarm at the mouth
-{ const s = await page.evaluate(() => { const g = window.__game, T = window.T; g.startRun(4242); T.hush(); g.run.safe = 1e9; const w = g.world.goal, r = g.world.rift, M = g.riftChase.mouth;
-    const far = [w.x - r.nx * 40, w.z - r.nz * 40]; T.put(far[0], g.world.height(far[0], far[1]) + 3, far[1], 0); T.idle(1); const sealed = M.shown;
-    g.guard.debug.fall(); T.idle(10); const waits = M.shown, dive0 = M.dive;
-    T.put(w.x - r.nx * 5, r.y + 3, w.z - r.nz * 5, Math.atan2(r.nx, r.nz)); T.idle(1.5); const dived = M.dive;
-    return { sealed, waits, dive0: +dive0.toFixed(2), dived: +dived.toFixed(2) }; });
-  check('the swarm is not at the mouth while the keeper stands; waits there once he is down; dives as the fish comes near', !s.sealed && s.waits && s.dive0 < 0.05 && s.dived > 0.95, JSON.stringify(s)); }
+// ---- 3. the swarm in the ancestors' gate (the job "gate": it replaced the swarm that waited at the mouth)
+{ const s = await page.evaluate(() => { const g = window.__game, T = window.T; g.startRun(4242); T.hush(); g.run.safe = 1e9; const G = g.world.gate, M = g.riftChase.mouth;
+    const at = (d) => { const x = G.x - G.fx * d, z = G.z - G.fz * d; T.put(x, g.world.height(x, z) + 2.2, z, G.yaw); };
+    at(8); T.idle(1); const sealed = M.state;
+    g.guard.debug.fall(); at(40); T.idle(5); const waits = M.state, hidden = !M.shown;
+    at(8); T.idle(0.6); const burst = M.state, shown = M.shown; T.idle(2); const called = g.gateCalled();
+    return { sealed, waits, hidden, burst, shown, called }; });
+  check('the swarm does not come out while the keeper stands, nor once he is down until the fish comes to the gate; then it bursts out and the way opens', s.sealed === 'wait' && s.waits === 'wait' && s.hidden && s.burst === 'burst' && s.shown && s.called, JSON.stringify(s)); }
 
 // ---- 4. real keys steer it: both cameras, and with "Keep the oarfish straight"
 for (const [mode, straight] of [['point', false], ['look', false], ['look', true]]) {
