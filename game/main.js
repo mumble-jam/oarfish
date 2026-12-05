@@ -795,7 +795,8 @@ export async function start(saved = {}) {
     buildFish(run.segs);
     yield 'fish';
     yield* enterFloorSteps(from ? from.band : 0, false, o);
-    if (from) descentArrive(from); // at this band's nest, the snapshot's shells waiting there, the heap where it lies
+    if (from) descentArrive(from);
+    if (o.calm) { yield 'entered'; fryStep(0); yield 'fry'; sandStep(0); yield 'sandflat'; gardenStep(0); yield 'garden'; bribeStep(0); yield 'bribe'; placeCamera(0); world.update(0, focus, rig.pos, camera); yield 'dressed'; } // (behind the water: what the dive's first step would build, as title.js's warmDive has it made behind the front page: g.prepare) // at this band's nest, the snapshot's shells waiting there, the heap where it lies
     moment('start');
   }
 
@@ -1337,9 +1338,12 @@ export async function start(saved = {}) {
     if (!R.job.step(RESTART.slice)) return;
     restart = null; const S = R.job.stats;
     lastRestart = { frames: R.frames, ms: Math.round(performance.now() - R.t0), spent: Math.round(S.spent), longest: +S.longest.toFixed(1), at: S.at, worstStep: Math.round(S.worstStep) };
-    fade(false, world.floor.water, RESTART.open); stir();
+    openAfter = 2; stir(); // (the water opens once the new band's first frames are drawn under it)
   }
-  let lastRestart = null;
+  let lastRestart = null, openAfter = 0; // openAfter: frames drawn under the water before it opens (the first frame of a new band sends it all to the card)
+  // (perf2) every material the dive has, compiled: what is out of sight too (a far jelly, the rings' halo copies), which a draw would leave to the frame it
+  // first comes into view (title.js warmDive draws what is in view; the release frame compiled the other 7). Programs are kept for the page (keep.js)
+  function warmPrograms() { try { ringsStep(0); ringsBefore(); try { renderer.compile(scene, camera); } finally { ringsAfter(); } } catch { /* drawn as before */ } }
   // the Workbench's four for the descent (bench.js files them: Go to a place, The descent; Try an effect, The descent). None of them marks the visit as testing
   function descentBench() {
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-descent';
@@ -3537,6 +3541,7 @@ export async function start(saved = {}) {
     if (!window.__hold) { tick(dt); rideAhead(); }
     if (still() && owed <= 0 && now > drawUntil && now - drewAt < QUIET.beat * 1000) return; // nothing has moved: what is on the screen stays there
     owed--; drewAt = now; ringsBefore(); renderer.render(scene, camera); ringsAfter(); // (review polish: rings fade in and read two pixels wide)
+    if (openAfter > 0 && --openAfter === 0) fade(false, world.floor.water, RESTART.open); // (perf2: a new descent's water opens on its second frame drawn)
   });
 
   // keep the dive going when the page is republished under an open viewer
@@ -3652,7 +3657,7 @@ export async function start(saved = {}) {
   if (!window.__front && !Number.isFinite(saved.seed)) early.start({ library: lib.isOpen });
   // what a dive makes for itself the first time it is stepped (the sand flat's creatures, the octopus's garden, the Mason's stone, the fry's homes), made
   // now and not then, with nothing advanced: the front page asks for it while it holds the dive, so the release frame does not build them (title.js warmDive)
-  Object.defineProperties(window.__game, { prepare: { value: () => { if (!world) return; fryStep(0); sandStep(0); gardenStep(0); bribeStep(0); } } });
+  Object.defineProperties(window.__game, { prepare: { value: () => { if (!world) return; fryStep(0); sandStep(0); gardenStep(0); bribeStep(0); warmPrograms(); } } });
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } });
   Object.assign(window.__game, { finish, descent, saver, SAVE, saveOn, saveNow, descentState, newDescent, newDescentCalm, restarting: () => !!restart, restartLast: () => lastRestart, RESTART, respawn, respawnStep, RESPAWN, DEATH, DESCENT_SAVE, SNAP_AFTER_TOLL, placeAtNest, waitMeshes, markTesting, worldId, frozenRev, heapFree, NEST_LOOK, arriveLook, hasSave: () => saveOn && saver.has(), continueSaved: () => { if (!saveOn) return false; const s0 = saver.load(); if (!s0) return false; startRun(s0.seed, s0); return true; } }); // (the descent, for the checks and title.js)
   Object.defineProperty(window.__game, 'nestMade', { get: () => nestMade }); // the Spine's kill (spinekill.js)

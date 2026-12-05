@@ -73,27 +73,31 @@ async function open(query, { save = null } = {}) {
   await page.goto(url + query, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction('window.__ready === true', null, { timeout: 300000 });
   const cdp = await ctx.newCDPSession(page);
+  await page.evaluate(() => { const R = window.__game.renderer, rd = R.render.bind(R), M = window.__m; M.renders = []; R.render = (s, c) => { const t = performance.now(); const out = rd(s, c); if (M.renders.length < 20000) M.renders.push([t, performance.now() - t]); return out; }; });
   return { ctx, page, cdp, ev: (fn, a) => page.evaluate(fn, a) };
 }
 
 // one measured moment: arm, act (a key or a call), wait for playable, then 1.5 s more of frames
 async function measure(P, name, act, cond, { wait = 20000 } = {}) {
   const { page, ev, cdp } = P;
-  await ev((cond) => { const M = window.__m; M.key = null; M.play = null; M.cond = new Function(`return (${cond})`); M.armed = true; M.p0 = { ...M.prog }; M.live0 = window.__game.renderer.info.programs.length; }, cond);
+  await ev((cond) => { const M = window.__m; M.key = null; M.play = null; M.cond = new Function(`return (${cond})`); M.armed = true; M.p0 = { ...M.prog }; M.had = new Set(window.__game.renderer.info.programs); M.live0 = window.__game.renderer.info.programs.length; }, cond);
   if (PROFILE) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); }
   await act();
   await page.waitForFunction('window.__m.play !== null', null, { timeout: wait, polling: 100 }).catch(() => {});
-  let prof = null; if (PROFILE) { prof = (await cdp.send('Profiler.stop')).profile; }
+  let prof = null; if (PROFILE) { await sleep(700); prof = (await cdp.send('Profiler.stop')).profile; } // (and the first frames after it)
   await sleep(1500);
   const r = await ev(() => { const M = window.__m, k = M.key, end = (M.play ?? performance.now()) + 1500, f = M.frames.filter((t) => t >= k - 200 && t <= end + 400);
     let worst = 0, at = 0; for (let i = 1; i < f.length; i++) { const g = f[i] - f[i - 1]; if (f[i] > k && f[i - 1] < end && g > worst) { worst = g; at = f[i - 1] - k; } }
     const gaps = []; for (let i = 1; i < f.length; i++) if (f[i] > k && f[i - 1] < end) gaps.push(f[i] - f[i - 1]); gaps.sort((a, b) => a - b);
     const tasks = M.long.filter(([s, d]) => s + d > k && s < end).map(([s, d]) => [Math.round(s - k), Math.round(d)]);
     const pre = []; for (let i = 1; i < M.frames.length; i++) if (M.frames[i] < k - 50 && M.frames[i] > k - 4000) pre.push(M.frames[i] - M.frames[i - 1]); pre.sort((a, b) => a - b); const base = pre[pre.length >> 1] || 0;
-    return { worst: Math.round(worst), base: Math.round(base), over: Math.round(worst - base), worstAt: Math.round(at), median: Math.round(gaps[gaps.length >> 1] || 0), frames: gaps.length, task: Math.max(0, ...tasks.map((x) => x[1])), tasks: tasks.slice(0, 12),
-      play: M.play === null ? null : Math.round(M.play - k), made: M.prog.made - M.p0.made, gone: M.prog.gone - M.p0.gone, live: window.__game.renderer.info.programs.length - M.live0, keyed: k !== null }; });
+    const rs = M.renders.filter(([t]) => t >= at + k - 5 && t < at + k + worst); const inRender = Math.round(rs.reduce((a, [, d]) => a + d, 0));
+    return { inRender, worst: Math.round(worst), base: Math.round(base), over: Math.round(worst - base), worstAt: Math.round(at), median: Math.round(gaps[gaps.length >> 1] || 0), frames: gaps.length, task: Math.max(0, ...tasks.map((x) => x[1])), tasks: tasks.slice(0, 12),
+      play: M.play === null ? null : Math.round(M.play - k), made: M.prog.made - M.p0.made, gone: M.prog.gone - M.p0.gone, live: window.__game.renderer.info.programs.length - M.live0, keyed: k !== null, fresh: window.__game.renderer.info.programs.filter((p) => !M.had.has(p)).map((p) => `${p.name || '?'}:${p.cacheKey.split(',')[0]}…${p.cacheKey.slice(-28).replace(/\s+/g, ' ')}`) }; });
   if (prof) r.profile = summarise(prof);
-  console.log(`${name.padEnd(10)} worst frame ${String(r.worst).padStart(5)} ms (at +${r.worstAt}; a plain frame before it ${r.base} ms, over it by ${r.over})  longest task ${String(r.task).padStart(5)} ms  median ${r.median} ms  key→playable ${r.play ?? 'never'} ms  programs made ${r.made} deleted ${r.gone} (live ${r.live >= 0 ? '+' : ''}${r.live})`);
+  console.log(`${name.padEnd(10)} worst frame ${String(r.worst).padStart(5)} ms (at +${r.worstAt}, ${r.inRender} ms of it drawing; a plain frame before it ${r.base} ms, over it by ${r.over})  longest task ${String(r.task).padStart(5)} ms  median ${r.median} ms  key→playable ${r.play ?? 'never'} ms  programs made ${r.made} deleted ${r.gone} (live ${r.live >= 0 ? '+' : ''}${r.live})`);
+  if (r.fresh.length) console.log('   new programs:', r.fresh.join(' | '));
+  const rl = await ev(() => window.__game.restartLast?.()); if (rl && /end|pause/.test(name)) { console.log('   made behind the water:', JSON.stringify(rl)); r.restart = rl; }
   if (r.profile) { console.log('   by file  ', r.profile.files.map(([k, v]) => `${k} ${v}`).join(', ')); console.log('   by fn    ', r.profile.fns.map(([k, v]) => `${k} ${v}`).join(', ')); }
   (result.cases[name] ||= []).push(r);
   return r;
@@ -133,11 +137,11 @@ async function partCases() {
   for (let i = 0; i < RUNS && (want('end') || want('pause')); i++) {
     await P.ev(() => window.__game.finish()); await sleep(1600);
     await P.ev(() => document.getElementById('btn-again').focus());
-    await measure(P, 'end', () => P.page.keyboard.press('Enter'), 'window.__game.run.state === "play"');
+    await measure(P, 'end', () => P.page.keyboard.press('Enter'), 'window.__game.run.state === "play" && !window.__game.restarting?.()');
     await sleep(1500);
     await P.ev(() => window.__game.setPaused(true)); await sleep(400);
     await P.page.click('#btn-new'); await sleep(300);
-    await measure(P, 'pause', () => P.page.click('#btn-new'), 'window.__game.run.state === "play" && !window.__game.paused');
+    await measure(P, 'pause', () => P.page.click('#btn-new'), 'window.__game.run.state === "play" && !window.__game.paused && !window.__game.restarting?.()');
     await sleep(1500);
   }
   for (const band of [0, 2]) { if (!want(`death${band + 1}`)) continue;
@@ -165,11 +169,11 @@ async function partPrograms() {
   // entering each band the first and the second time in one page; a death on each band; a new descent. The page's own loop draws
   const P = await open('?world=frozen&save=1'); await sleep(3000);
   const rows = []; const at = async (label, fn, cond = 'window.__game.run.state === "play"') => {
-    const m0 = await P.ev(() => ({ ...window.__m.prog }));
+    const m0 = await P.ev(() => { window.__m.had = new Set(window.__game.renderer.info.programs); return { ...window.__m.prog }; });
     await P.ev(fn); await sleep(300); await P.page.waitForFunction(cond, null, { timeout: 30000 }).catch(() => {}); await sleep(2500);
-    const m1 = await P.ev(() => ({ ...window.__m.prog, live: window.__game.renderer.info.programs.length }));
-    const row = { label, made: m1.made - m0.made, gone: m1.gone - m0.gone, live: m1.live }; rows.push(row);
-    console.log(`${label.padEnd(22)} programs made ${String(row.made).padStart(3)} deleted ${String(row.gone).padStart(3)}  live ${row.live}`); return row; };
+    const m1 = await P.ev(() => ({ ...window.__m.prog, live: window.__game.renderer.info.programs.length, fresh: window.__game.renderer.info.programs.filter((p) => !window.__m.had.has(p)).map((p) => `${p.name || '?'}:${p.cacheKey.split(',')[0]}…${p.cacheKey.slice(-28).replace(/\s+/g, ' ')}`) }));
+    const row = { label, made: m1.made - m0.made, gone: m1.gone - m0.gone, live: m1.live, fresh: m1.fresh }; rows.push(row);
+    console.log(`${label.padEnd(22)} programs made ${String(row.made).padStart(3)} deleted ${String(row.gone).padStart(3)}  live ${row.live}${row.fresh.length && row.fresh.length < 12 ? '   new: ' + row.fresh.join(' | ') : ''}`); return row; };
   for (const round of [1, 2]) for (const b of [1, 2, 3, 4, 0]) {
     await at(`enter band ${b + 1} (${round === 1 ? 'first' : 'second'})`, `window.__game.enterFloor(${b}, true)`);
     await at(`death band ${b + 1} (${round})`, `window.__game.die('restart')`);
@@ -188,21 +192,41 @@ async function partPrograms() {
   check('no program compiled on entering a band the second time', second.every((r) => r.made === 0), second.map((r) => r.made).join(','));
 }
 
+// the band a new descent opens on, written down part by part as it stands the moment it is made (nothing stepped): the world (bed, pieces, what is solid,
+// claimed ground, swarms, puzzles, fragments, stations, the landmark, the bed's plan), the hunters and hooks, the shells lying, the discs laid, the keeper,
+// the bloom, the reef and kelp forest, the nest and the fish. Numbers to 1e-4
+const PRINT = () => { const g = window.__game, w = g.world, r4 = (v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v);
+  const J = (o) => JSON.stringify(o, (k, v) => (typeof v === 'number' ? r4(v) : v)), P = {};
+  const hs = []; for (let x = 0.7; x < w.size; x += 6.1) for (let z = 1.1; z < w.size; z += 6.1) hs.push(w.height(x, z), w.drawn(x, z)); P.bed = J(hs);
+  P.pieces = J((w.pieces?.() || []).map((q) => [q.name, q.x, q.y, q.z])); P.solids = J((w.solids || []).map((c) => [c.x, c.y, c.z, c.r, c.top]));
+  P.sites = J(w.sites); P.schools = J(w.schools.map((sc) => [sc.kind, sc.n, sc.left, sc.hx, sc.hz, sc.hy]));
+  P.react = J({ frags: (w.react?.fragments || []).map((f) => [f.x, f.y, f.z, !!f.gone, !!f.held]), stations: (w.react?.stations || []).map((st) => [st.x, st.z, st.uses]), puzzles: (w.react?.puzzles || []).map((q) => [q.kind, q.x, q.z, !!q.done, !!q.open]) });
+  P.landmark = J(w.landmark && { kind: w.landmark.kind, x: w.landmark.x, z: w.landmark.z, y: w.landmark.y, yaw: w.landmark.yaw }); P.bedplan = J(w.bed && { style: w.bed.plan.style, n: w.bed.plan.features?.length, loaded: w.bed.loaded });
+  P.bedgrid = J(w.bed && [...w.bed.grid].filter((_, i) => i % 7 === 0));
+  const F = g.foes; P.hunters = J([...F.biters, ...F.anglers, ...F.leeches, ...(F.mines || [])].map((h) => [h.kind || h.grade || '', h.home?.x, h.home?.z, h.alive, h.pos?.x, h.pos?.y, h.pos?.z])); P.hooks = J(F.hooks.map((h) => [h.x, h.z, h.y0]));
+  P.shells = J(g.field.items.map((it) => [it.type, it.x, it.z, !!it.taken])); P.discs = J([g.discs.placedCount?.(), g.discs.count]);
+  P.keeper = J(g.guard && [g.guard.kind, g.guard.done, g.guard.state?.hp, g.guard.pos?.x, g.guard.pos?.z]);
+  P.bloom = J(g.bloom && g.world.bloom && [g.world.bloom.x, g.world.bloom.z]); P.nest = J(w.nest); P.run = J([g.run.floor, g.run.segs, g.run.state, g.run.shells.length, g.run.wseed]);
+  P.fish = J(g.rig.pos); P.scene = String(g.scene.children.length);
+  let tri = 0, objs = 0; const per = {}; g.scene.traverse((o) => { objs++; const n = o.geometry?.index ? o.geometry.index.count : o.geometry?.attributes?.position ? o.geometry.attributes.position.count : 0; tri += n; if (n) { let k = o.name || o.type; for (let q = o.parent; q && q !== g.scene && k.length < 80; q = q.parent) k = `${q.name || q.type}/${k}`; per[k] = (per[k] || 0) + n; } }); P.drawn = J([objs, tri]); P.drawnBy = J(per);
+  return P; };
 async function partReset() {
   const P = await open('?world=frozen&save=1'); await sleep(2500);
-  const r = await P.ev(async () => { const g = window.__game; if (!g.restartPrint) return null;
-    const none = { dir: { x: 0.3, y: 0, z: 1 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
-    g.startRun(undefined, null, { fresh: true }); const fresh = g.restartPrint();
-    g.sim(20, none); g.die('restart'); g.sim(4, none); g.sim(10, none);
-    g.newDescent(); for (let i = 0; i < 400 && g.run.state !== 'play'; i++) await new Promise((ok) => requestAnimationFrame(ok)); const again = g.restartPrint();
-    return { fresh, again, how: g.restartHow?.() }; });
+  const r = await P.ev(async (src) => { const g = window.__game, print = eval(src), none = { dir: { x: 0.3, y: 0, z: 1 }, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
+    const frame = () => new Promise((ok) => requestAnimationFrame(ok));
+    window.__hold = true; await frame(); await frame();
+    const mr = Math.random; Math.random = () => 0.4242; g.startRun(); g.prepare(); const fresh = print(); Math.random = mr; // (both with the same dive seed: the hermits' shells are drawn from it) // a fresh start, drained at once (the sync path every check uses), what the first step builds made with it
+    window.__hold = false; for (let i = 0; i < 20; i++) await frame(); // a little play: the fish swims, hunters move, a death, discs
+    g.sim(6, none); g.discs.give?.(5); g.die('restart'); g.sim(4, none); g.sim(3, none);
+    window.__hold = true; Math.random = () => 0.4242; g.newDescentCalm(); for (let i = 0; i < 600 && g.restarting(); i++) await frame(); Math.random = mr; const calm = print(); // the new descent as a player asks for it: made in slices behind the water
+    window.__hold = false; return { fresh, calm, how: g.restartLast() }; }, `(${PRINT.toString()})`);
   await P.ctx.close();
-  if (!r) { console.log('reset: no restartPrint in this copy'); return; }
   result.reset = r;
-  const keys = Object.keys(r.fresh), diff = keys.filter((k) => JSON.stringify(r.fresh[k]) !== JSON.stringify(r.again[k]));
-  console.log('reset: how', JSON.stringify(r.how), 'parts', keys.length, 'differing', diff.join(', ') || 'none');
-  for (const k of diff) console.log('   ', k, JSON.stringify(r.fresh[k]).slice(0, 200), '|', JSON.stringify(r.again[k]).slice(0, 200));
-  check('a new descent\'s band 1 equals one built fresh (every part of its print)', diff.length === 0, `${keys.length} parts`);
+  const keys = Object.keys(r.fresh), diff = keys.filter((k) => r.fresh[k] !== r.calm[k]);
+  console.log('new descent made behind the water:', JSON.stringify(r.how));
+  console.log('parts compared', keys.length, keys.join(' '), '| differing:', diff.join(', ') || 'none');
+  for (const k of diff) { if (k === 'drawnBy') { const a = JSON.parse(r.fresh[k]), b = JSON.parse(r.calm[k]); for (const n of new Set([...Object.keys(a), ...Object.keys(b)])) if (a[n] !== b[n]) console.log('    drawn by', n, a[n], '|', b[n]); continue; } console.log('   ', k, r.fresh[k].slice(0, 160), '|', r.calm[k].slice(0, 160)); }
+  check('a new descent made in slices behind the water equals one made at once (every part of its print)', diff.length === 0, `${keys.length} parts`);
 }
 
 try {
