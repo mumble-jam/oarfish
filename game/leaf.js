@@ -135,6 +135,12 @@ export function mountLeaf() {
   const saidCap = document.createElement('div'); saidCap.className = 'grp lf-said-cap'; saidCap.textContent = 'Said this dive';
   const saidList = document.createElement('ul'); saidList.id = 'lf-said';
   { const ch = leaf.querySelector('.ch[data-ch="dive"]'), after = $('shell-list') || $('lf-shells'); if (ch) { after.after(saidCap, saidList); } }
+  // ---- the descent (5 Dec): This dive is this descent's page: the same rows, the time and the longest body the descent's, and two rows more, the band
+  // the fish is in and the deaths (made here, so index.html is untouched; the chapter's id stays 'dive')
+  { const ch = leaf.querySelector('.ch[data-ch="dive"]'), w = $('ch-dive')?.querySelector('.w'), h = ch?.querySelector('h3'), row = $('lf-time')?.closest('.rw');
+    if (w) w.textContent = 'This descent'; if (h) h.textContent = 'This descent.';
+    if (row) { const mk = (id, name) => { const r = row.cloneNode(true); r.querySelector('.nm').textContent = name; const v = r.querySelector('.vl'); v.id = id; v.textContent = ''; return r; };
+      row.after(mk('lf-band', 'Band'), mk('lf-deaths', 'Deaths')); } }
   if (!document.getElementById('lf-said-style')) { const st = document.createElement('style'); st.id = 'lf-said-style'; st.textContent = SAID_CSS; document.head.appendChild(st); }
 
   // ---- which chapter shows
@@ -258,7 +264,7 @@ export function mountLeaf() {
     const dev = stage.dataset.dev, hasPad = [...(navigator.getGamepads?.() || [])].some(Boolean);
     const muted = $('music-mute').getAttribute('aria-pressed') !== 'true';
     const said = g.saidLog || [];
-    const sig = [said.length, said[0]?.at, said[0]?.text, run.segs, run.caught, g.discs?.count, run.longest, Math.floor(run.time / 60), shells.map((s) => s.type + s.seg).join(), dev, hasPad, muted, $('btn-resume').textContent, pause.dataset.ch].join('|');
+    const D = g.descent || {}, sig = [D.deaths, run.floor, Math.floor((D.time || 0) / 60), D.longest, said.length, said[0]?.at, said[0]?.text, run.segs, run.caught, g.discs?.count, run.longest, Math.floor(run.time / 60), shells.map((s) => s.type + s.seg).join(), dev, hasPad, muted, $('btn-resume').textContent, pause.dataset.ch].join('|');
     if (!force && sig === lastSig) return;
     lastSig = sig;
     pause.classList.toggle('has-pad', hasPad);
@@ -269,10 +275,11 @@ export function mountLeaf() {
     $('lf-hints').innerHTML = pause.classList.contains('single') ? '' : dev === 'pad'
       ? `<span>${cap(g.pad.name(9) || 'Options')} resume</span><span>${cap(g.pad.name(0) || '✕')} choose</span><span>${cap(g.pad.name(1) || '○')} back</span>`
       : `<span>${cap('Esc')} resume</span><span>${cap('↑')}${cap('↓')} choose</span><span>${cap('Enter')} open</span>`;
-    $('lf-time').textContent = minutes(run.time);
+    $('lf-time').textContent = minutes(D.time ?? run.time); // (the descent's, across lives and visits)
+    if ($('lf-band')) $('lf-band').textContent = `${run.floor + 1} of 5`; if ($('lf-deaths')) $('lf-deaths').textContent = String(D.deaths ?? 0);
     $('lf-caught').textContent = String(run.caught);
     if ($('lf-discs')) $('lf-discs').textContent = String(g.discs?.count ?? 0);
-    $('lf-longest').textContent = `${(run.longest * 0.312 + 0.5).toFixed(1)} m`;
+    $('lf-longest').textContent = `${(Math.max(run.longest, D.longest || 0) * 0.312 + 0.5).toFixed(1)} m`;
     $('lf-len').textContent = `${(g.rig.length + 0.5).toFixed(1)} m`;
     $('lf-ruler').innerHTML = ruler(run.segs, shells, SH);
     leaf.querySelector('.lf-th').classList.toggle('none', !shells.length);

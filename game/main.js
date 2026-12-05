@@ -54,6 +54,7 @@ import { marks, mark, installKeywords } from './keywords.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { createAnalytics } from './analytics.js';
 import { buildName } from './build.js';
+import { createSave, SAVE } from './save.js'; // the descent's save (5 Dec): one plain JSON state, this browser's storage for now
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
 import { BED, readBed, bedButton } from './bed.js';
@@ -549,6 +550,7 @@ export async function start(saved = {}) {
     bite: (n, joint, from) => game.bite(n, joint, from, 'guard'),
     daze(t, dir, push) { ana.keeper('mason', 'daze'); masonDaze = t; rig.dashT = 0; rig.yaw = Math.atan2(dir.x, dir.z); rig.speed = push; rig.yawRate = 0; cam.shake = Math.max(cam.shake, 0.35); }, // bounced off his jar: turned away, pushed off, nothing asked of it is done for a moment
     event(kind, pos) {
+      if (descent.quiet) return; // (as guardGame's)
       ana.keeper('mason', kind); // (analytics: the fight, and how it ends)
       if (kind === 'clang') { moment('clang'); say('mason-bounce', MASON.words.bounce, 8, 'teach'); }
       else if (kind === 'clunk') moment('ram');
@@ -710,6 +712,7 @@ export async function start(saved = {}) {
     rig.reset(new THREE.Vector3(world.spawn.x, y, world.spawn.z), fromAbove ? rig.yaw : world.nursery ? world.nursery.dir : NEST.yaw, fromAbove ? -0.5 : 0);
     if (world.nursery) { cam.yaw = world.nursery.dir + Math.PI; cam.ease = null; rig.speed = SPEED.idle; } // looking down the paved way at the first hoop, and at rest: the first move is the player's
     focus.copy(rig.joints[0]);
+    nestEnter(index, fromAbove); // (the descent: this band's nest, the checkpoint; a keeper beaten before put down quietly; one-time finds taken before gone)
     run.state = fromAbove ? 'arrive' : 'play'; run.stateT = 0; run.safe = 1.5;
     $('zone').textContent = world.floor.name;
     $('zone-depth').textContent = `${world.floor.depth} m down`;
@@ -735,13 +738,15 @@ export async function start(saved = {}) {
   const dotV = new THREE.Vector3(), dotAt = [0, 0];
   const growDots = createGrowDots(stage, { shown: () => run.state === 'play' && !paused && !window.__front?.holds && !stage.classList.contains('cine'),
     from: () => { dotV.copy(rig.snout).project(camera); if (dotV.z > 1) return null; const r = canvas.getBoundingClientRect(); dotAt[0] = r.left + (dotV.x * 0.5 + 0.5) * r.width; dotAt[1] = r.top + (-dotV.y * 0.5 + 0.5) * r.height; return dotAt; } });
-  function startRun(seed = (Math.random() * 1e6) | 0) {
+  function startRun(seed = (Math.random() * 1e6) | 0, from = null) { // from: a saved descent to continue (save.js), or nothing for a new one
+    if (!Number.isFinite(seed)) seed = (Math.random() * 1e6) | 0;
     session.dives++; track.reset(); growDots.clear(); ana.dive(seed);
     masonClear(); // (the Workbench's Mason goes with the dive)
     if (end.kind) { cam.zoom = 1; cam.pitch = feel.mode === 'look' ? LOOK_LEVEL : PLATE_LEVEL; cam.ease = null; } // an ending leaves the camera somewhere odd
     Object.assign(run, { seed, segs: START_SEGS, food: 0, charge: 0, toll: 0, spared: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, caches: [], haul: null, hauled: 0, cleaned: 0, caught: 0, longest: START_SEGS, time: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, shells: [], noRoom: -9, debt: createDebt(START_SEGS), snapT: 0 });
     run.favour = false; run.favoured = 0; // the puffer's favour is the dive's (favour.js): none carried into the next
     run.pool = shellPool(nest.feats); // the kinds of shell this dive can turn up: what has been unlocked by now, and no more until the next
+    descentBegin(from); ana.descent(descent.id, from ? 'continue' : 'new');
     shellsChanged();
     said.clear(); hintQueue.length = 0; hintT = 0; saidLog.length = 0; cutIn = false;
     motes.length = 0; // a catch still on its way to the mouth belongs to the dive that made it
@@ -749,8 +754,10 @@ export async function start(saved = {}) {
     tail.dive(); // whole again
     discs.reset(); // discs are for this dive only
     magnetTry = 0; { const b = document.getElementById('dev-magnet'); if (b) b.textContent = 'Disc magnet: ×1'; } // the Workbench's stronger magnet is not kept into a new dive
+    if (from) descentBuild(from); // its live build as last saved: length, shells, discs (laid on the fish before the band is entered)
     buildFish(run.segs);
-    enterFloor(0, false);
+    enterFloor(from ? from.band : 0, false);
+    if (from) descentArrive(from); // at this band's nest, the snapshot's shells waiting there, the heap where it lies
     moment('start');
   }
 
@@ -929,7 +936,7 @@ export async function start(saved = {}) {
     { const how = tail.markOf(kind === 'guard' ? guard?.kind : kind); tail.hit(joint, how); // (tail.js) the flinch from where it was hit, and the mark of what hit it;
       if (run.segs - n >= MIN_SEGS) tail.cut(n, how, null, run.shells.filter((s) => s.seg > run.segs - n)); } // what is lost leaves as one piece of the body, its shells on it
     pulse('hurt'); run.chain = 0; run.chainT = 0; run.harmony = Math.max(0, run.harmony - 2); run.drive = 0; letGo('bite');
-    if (run.segs - n < MIN_SEGS) { discs.scatterAll(); return die(); }
+    if (run.segs - n < MIN_SEGS) return die(kind); // (the coat drops as a heap where it died: die)
     discs.bite(joint, run.segs - n); // the discs where it landed, and on what is lost, burst off (discs.js, DISCS.bite)
     run.segs -= n; run.safe = 1.5;
     { const g = trimShells(); if (g.length) { ana.shellGone(g.map((x) => x.type), kind); tell('It rode on the segment you lost.', 4, { kind: 'warn', title: 'A shell is gone' }); } }
@@ -1015,14 +1022,14 @@ export async function start(saved = {}) {
   }
   function trimShells() { // shells whose segment is no longer there
     const gone = run.shells.filter((s) => s.seg > run.segs);
-    if (gone.length) { run.shells = run.shells.filter((s) => s.seg <= run.segs); shellsChanged(); }
+    if (gone.length) { run.shells = run.shells.filter((s) => s.seg <= run.segs); shellsChanged(); saveSoon(); }
     return gone;
   }
   function giveShell(type) { // onto the rearmost free place: every third segment can carry one
     let seg = 0;
     for (let s = SLOT_EVERY; s <= run.segs; s += SLOT_EVERY) if (!run.shells.some((x) => x.seg === s)) seg = s;
     if (!seg) return false;
-    run.shells.push({ type, seg }); shellsChanged(); buildFish(run.segs); remember(); ana.shell(type);
+    run.shells.push({ type, seg }); shellsChanged(); buildFish(run.segs); remember(); ana.shell(type); saveSoon();
     return true;
   }
   function throwShell(piece, type) {
@@ -1034,11 +1041,224 @@ export async function start(saved = {}) {
     else if (type === 'lamp') { foes.stun(piece.pos, 12, 3.5, 'angler'); pulse('grow'); }
     else if (type === 'coil') piece.push = new THREE.Vector3(piece.pos.x - rig.pos.x, 0, piece.pos.z - rig.pos.z).setLength(2.2);
   }
-  function die() {
-    run.state = 'dead'; run.stateT = 0; ana.died();
-    moment('dead');
-    endScreen('Taken by the deep', `You reached ${world.floor.name.replace(/^The /, 'the ')}, ${world.floor.depth} metres down.`);
+  // ================================================================ THE DESCENT (5 Dec; the brief of 4 Dec, §1 and §4, and its addendum on death)
+  // The game is one descent from the first band to the last, with a checkpoint on every band: the band's nest. Nothing here ends a dive any more but the
+  // ending. In order, what a death does (`die`, then `respawn`): the coat drops as a small heap of discs where the fish died (a heap still lying from a
+  // death before is gone); the screen goes calmly to the band's water; the fish comes back at this band's nest, at the starting length, with the
+  // shells of the snapshot (what it arrived on this band with), those whose slots a short body has settled on at once and the rest waiting in the nest's
+  // dishes, each flying to the body as its slot comes into being; the band's hunters are sent home and those killed come back (out of sight of the
+  // nest), every swarm eaten comes back whole; a keeper's fight in hand starts again, the keeper whole and at home; a keeper beaten or bribed stays so.
+  //   SNAP_AFTER_TOLL  the snapshot is what the fish ARRIVES with, after the rift's toll (George was told this reading, 4 Dec: else dying on arrival
+  //                    would undo the toll). false: what it went down with, before the toll. Only going down a rift writes it.
+  //   DEATH            seconds: the water closes in (`fade`), is held (`hold`) while the band is put right, and opens on the nest (`open`)
+  //   RESPAWN          everything a band spends comes back on its own, except its keeper, one thing at a time, each a while after it was spent and
+  //                    only out of the fish's sight (`sight` m from the head), never while a keeper's fight is hot: swarms `swarm` seconds (each its
+  //                    own time between the two), hunters `hunter` (at their own home; the same one comes back, so never more than the band laid),
+  //                    the band's own discs lying in its ruins `discs`, a cleaning station's use `station`, a sale of the crabs' `crabs`. On a death
+  //                    every swarm comes back at once, and every hunter whose home is more than `nestClear` m from the nest (the rest on their time).
+  //                    One-time finds never come back: the shells laid in a band, the caches' prizes, the colossus's shell, the mural's carvings, jars.
+  const SNAP_AFTER_TOLL = true;
+  const DEATH = { fade: 0.9, hold: 0.5, open: 1.1, safe: 2.5, back: 4 }; // back: metres from the nest's middle the fish comes back at, toward the start
+  const RESPAWN = { tick: 1, sight: 45, swarm: [180, 300], hunter: [360, 480], discs: 600, station: 480, crabs: 600, nestClear: 25 };
+  const DESCENT_SAVE = { every: 60, soon: 0.5, hurt: 2 }; // seconds: a save every minute of play, one half a second after a shell is won or lost, and at most every 2 s while length is being lost
+  const saver = createSave();
+  // Saving is on for every player. Under automation it is off (no older check's page writes or reads a save) unless the page asks: ?save=1 or window.__save
+  const saveOn = navigator.webdriver !== true || /[?&]save=1\b/.test(location.search) || window.__save === true;
+  const descent = { id: null, snap: { band: 0, shells: [] }, waiting: [], heap: null, keepers: {}, finds: {}, time: 0, deaths: 0, longest: START_SEGS, testing: false, quiet: false,
+    bandT: 0, respawnT: 0, due: Infinity, every: DESCENT_SAVE.every, hurtT: 0, heapN: 0, respawned: {}, saved: 0, over: false, lastSave: null, how: 'new' };
+  const descentId = () => `d-${new Date().toISOString()}`;
+  const shellsNow = () => [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => ({ type: x.type, seg: x.seg }));
+  const worldId = () => `gen:${run.seed}`; // (the frozen world, once merged, names itself here: 'frozen:<name>')
+  function descentBegin(from) { // a new descent, or the one being continued: what is kept between lives
+    nestWaitClear();
+    Object.assign(descent, { id: from?.id || descentId(), snap: { band: from?.snap?.band ?? 0, shells: from?.snap?.shells ? from.snap.shells.map((x) => ({ ...x })) : [] }, waiting: [], heap: null,
+      keepers: { ...(from?.keepers || {}) }, finds: JSON.parse(JSON.stringify(from?.finds || {})), time: from?.time || 0, deaths: from?.deaths || 0, longest: Math.max(START_SEGS, from?.longest || 0),
+      testing: false, quiet: false, bandT: 0, respawnT: 0, due: Infinity, every: DESCENT_SAVE.every, hurtT: 0, heapN: 0, respawned: {}, over: false, how: from ? 'continue' : 'new' });
   }
+  const okShell = (x, segs) => x && SHELLS[x.type] && Number.isFinite(x.seg) && x.seg > 0 && x.seg % SLOT_EVERY === 0 && x.seg <= MAX_SEGS;
+  function descentBuild(from) { // the live build as last saved, laid on the fish before its band is entered
+    const F = from.fish || {};
+    run.segs = clamp(Number.isFinite(F.segs) ? F.segs : START_SEGS, MIN_SEGS, MAX_SEGS); run.longest = Math.max(run.segs, F.longest || 0); run.debt = createDebt(run.segs);
+    const seen = new Set(); run.shells = (F.shells || []).filter((x) => okShell(x) && x.seg <= run.segs && !seen.has(x.seg) && seen.add(x.seg)).map((x) => ({ type: x.type, seg: x.seg }));
+    for (const k of F.discs || []) discs.give(1, k);
+    descent.waiting = (from.waiting || []).filter((x) => okShell(x) && !run.shells.some((y) => y.seg === x.seg)).map((x) => ({ type: x.type, seg: x.seg }));
+    shellsChanged();
+  }
+  function descentArrive(from) { // at the band's nest, as after a reload: the fight undone, the heap where it was left
+    placeAtNest();
+    if (from.heap && from.heap.band === run.floor && from.heap.kinds?.length) { discs.heap(from.heap.x, from.heap.z, from.heap.kinds); descent.heap = { ...from.heap }; descent.heapN = from.heap.kinds.length; }
+    nestWaitMake();
+    if (descent.waiting.length) say('nest', NEST_WORDS.nest, 9);
+  }
+  // ---- the band's nest: where it is, laid on level ground, and the fish put there
+  const NEST_WORDS = { nest: 'The nest is your checkpoint. Die, and you come back here.', died: 'Your discs lie where you died. Your shells wait at the nest.' };
+  let nestMade = null; // this band's nest: { x, y, z, yaw, places: [{ x, y, z }] } in the band's own metres
+  function nestEnter(index, fromAbove) {
+    nestWaitClear(); descent.bandT = 0; descent.respawnT = RESPAWN.tick;
+    if (descent.heap && descent.heap.band !== index) { ana.heap(descent.heapN, true); descent.heap = null; descent.heapN = 0; } // (the heap stays in its band: left behind, it is gone)
+    nestMade = null;
+    if (world.hall || index > 0) {
+      const bn = world.bandNest;
+      if (bn) { // clear of the octopus's garden, the hunters' homes and the basin, which main.js knows and the world does not
+        const gp = (() => { try { return layGarden(world, run.seed, run.floor, shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 })); } catch { return null; } })();
+        const homes = [...foes.biters, ...foes.anglers, ...foes.leeches].filter((h) => h.home).map((h) => h.home);
+        const avoid = (x, z) => (gp && Math.hypot(wrapD(x - gp.x), wrapD(z - gp.z)) < (gp.extent || 8) + 5) || homes.some((h) => Math.hypot(wrapD(x - h.x), wrapD(z - h.z)) < 16) || (basin?.plan && Math.hypot(wrapD(x - basin.plan.x), wrapD(z - basin.plan.z)) < 30);
+        const at = bn.at(avoid); world.level?.(at.x, at.z, 3.4); const built = bn.lay(at);
+        nestMade = { x: at.x, z: at.z, y: world.height(at.x, at.z), yaw: at.yaw, places: built.places.map((p) => ({ x: at.x + p.x, y: p.y, z: at.z + p.z })) };
+      }
+    }
+    if (!nestMade) { const sp = world.spawn, yaw = NEST.yaw, fw = [Math.sin(yaw), Math.cos(yaw)], rt = [Math.cos(yaw), -Math.sin(yaw)]; // the first band's: its start (the record nest stands round it)
+      const places = Array.from({ length: 8 }, (_, i) => { const x = sp.x + fw[0] * 2.6 + rt[0] * (i - 3.5) * 0.8, z = sp.z + fw[1] * 2.6 + rt[1] * (i - 3.5) * 0.8; return { x, z, y: world.height(x, z) + 0.45 }; });
+      nestMade = { x: sp.x, z: sp.z, y: world.height(sp.x, sp.z), yaw, places, start: true }; }
+    world.nest = { x: nestMade.x, y: nestMade.y, z: nestMade.z, yaw: nestMade.yaw };
+    if (fromAbove && !nestMade.start) { rig.reset(rig.pos.clone(), Math.atan2(wrapD(nestMade.x - rig.pos.x), wrapD(nestMade.z - rig.pos.z)), -0.5); focus.copy(rig.joints[0]); } // coming down, it faces its nest
+    // a keeper beaten or bribed in this descent stays so: put down again, quietly (nothing paid twice)
+    const kept = descent.keepers[index];
+    if (kept && guard && !guard.done) { descent.quiet = true; try { if (kept === 'bribed' && guard.bribe) guard.bribe(); else guard.debug?.fall?.(); } catch { /* left standing */ } finally { descent.quiet = false; } }
+    // one-time finds taken before (a reload): the band's own shells, a named spot's, the caches opened
+    const f = descent.finds[index];
+    if (f) { const own = world.hall ? 2 : 3;
+      for (const i of f.shells || []) { const it = field?.items[i]; if (it && i < own && !it.taken) field.take(it); }
+      for (const sp of f.spots || []) { const it = field?.items.find((x) => x.spot === sp && !x.taken); if (it) field.take(it); }
+      for (const i of f.caches || []) { const pz = world.react?.puzzles?.[i]; if (pz && !pz.done) { pz.done = true; pz.kept = true; pz.k = 1; if (pz.cache) pz.cache.open = 1; } } }
+    if (index === 1 && fromAbove) say('nest', NEST_WORDS.nest, 9);
+  }
+  function placeAtNest() { // the fish at the nest, a little toward the start, facing out; the camera behind it
+    const n = nestMade || { x: world.spawn.x, z: world.spawn.z, yaw: NEST.yaw, start: true };
+    let x = n.x, z = n.z, yaw = n.yaw;
+    if (!n.start) { x = n.x + Math.sin(n.yaw) * DEATH.back; z = n.z + Math.cos(n.yaw) * DEATH.back; }
+    const y = Math.min(world.height(x, z) + START_LIFT, world.ceiling - 1);
+    rig.reset(new THREE.Vector3(x, y, z), yaw, 0); focus.copy(rig.joints[0]); rig.speed = SPEED.idle;
+    cam.ease = feel.mode === 'look' ? { yaw: yaw + Math.PI, pitch: cam.pitch, t: 1 } : null;
+  }
+  // ---- the snapshot's shells waiting in the nest, and flying to the body as each slot comes into being
+  const waitMeshes = []; // { type, seg, m, at: { x, y, z }, fly: null | { t, T, x0, y0, z0 } }
+  const flyTo = new THREE.Vector3();
+  function nestWaitClear() { for (const w of waitMeshes) scene.remove(w.m); waitMeshes.length = 0; }
+  function nestWaitMake() {
+    nestWaitClear(); if (!nestMade) return;
+    descent.waiting.sort((a, b) => a.seg - b.seg).forEach((w, i) => { const pl = nestMade.places[(w.seg / SLOT_EVERY - 1) % nestMade.places.length] || nestMade.places[i % nestMade.places.length];
+      const m = kit.mesh(w.type, 0.95); scene.add(m); waitMeshes.push({ type: w.type, seg: w.seg, m, at: { x: pl.x, y: pl.y, z: pl.z }, fly: null, ph: i * 1.7 }); });
+  }
+  function nestStep(dt) {
+    if (!waitMeshes.length) return;
+    const fx = rig.pos.x, fz = rig.pos.z, t = world.time.value;
+    for (let i = waitMeshes.length - 1; i >= 0; i--) { const w = waitMeshes[i];
+      if (!w.fly) { // in its dish, turning; once its slot is there (and free), it goes
+        w.m.position.set(fx + wrapD(w.at.x - fx), w.at.y + 0.05 * Math.sin(t * 1.3 + w.ph), fz + wrapD(w.at.z - fz)); w.m.rotation.y += dt * 0.5;
+        if (run.state === 'play' && run.segs >= w.seg && !run.shells.some((x) => x.seg === w.seg) && !waitMeshes.some((o) => o !== w && o.fly && o.seg === w.seg)) {
+          const far = Math.hypot(wrapD(rig.pos.x - w.m.position.x), wrapD(rig.pos.z - w.m.position.z)); w.fly = { t: 0, T: clamp(0.9 + far * 0.012, 0.9, 2.6), x0: w.m.position.x, y0: w.m.position.y, z0: w.m.position.z };
+          music.chime?.(2, 0.45); }
+        continue; }
+      const F = w.fly; F.t += dt; const k = clamp(F.t / F.T, 0, 1), e = k * k * (3 - 2 * k);
+      gardenHooks.shellAt(w.seg, flyTo); const tx = F.x0 + wrapD(flyTo.x - F.x0), tz = F.z0 + wrapD(flyTo.z - F.z0);
+      w.m.position.set(F.x0 + (tx - F.x0) * e, F.y0 + (flyTo.y - F.y0) * e + Math.sin(Math.PI * k) * 2.2, F.z0 + (tz - F.z0) * e); w.m.rotation.y += dt * 6; w.m.scale.setScalar(lerp(1, 0.6, e));
+      if (k >= 1) { scene.remove(w.m); waitMeshes.splice(i, 1); descent.waiting = descent.waiting.filter((x) => !(x.seg === w.seg && x.type === w.type));
+        if (run.segs >= w.seg && !run.shells.some((x) => x.seg === w.seg)) { run.shells.push({ type: w.type, seg: w.seg }); shellsChanged(); buildFish(run.segs); remember(); }
+        else descent.waiting.push({ type: w.type, seg: w.seg }); // (lost its slot on the way: a bite; it waits again)
+        if (!waitMeshes.some((o) => o.seg === w.seg)) nestWaitMake();
+        moment('grow', 0.5); pulse('grow'); music.chime?.(4, 0.6); buzz(0.1, 0.3, 80); if (tc.on && dev !== 'pad') tc.buzz('shell'); saveSoon(); }
+    }
+  }
+  // ---- death
+  const heapAt = (x, z) => { const R = world.rift; if (!R || run.floor >= FLOORS.length - 1 || R.in(x, z) < -1.5) return { x, z }; // out of the rift, onto the bank it is nearest
+    for (let d = 0.5; d < 40; d += 0.5) for (const sg of [-1, 1]) { const px = x + R.nx * sg * d, pz = z + R.nz * sg * d; if (R.in(px, pz) < -1.5) return { x: px, z: pz }; } return { x, z }; };
+  function die(cause = null) {
+    if (run.state === 'dead' || run.state === 'won') return;
+    letGo('end');
+    const kinds = discs.drop(), at = heapAt(rig.pos.x, rig.pos.z);
+    if (descent.heap && descent.heapN > 0) ana.heap(discs.heapLeft, true); // the heap from the death before, not taken back: gone
+    discs.clearHeap(); descent.heap = null; descent.heapN = 0;
+    if (kinds.length) { discs.heap(at.x, at.z, kinds); descent.heap = { band: run.floor, x: at.x, y: world.height(at.x, at.z), z: at.z, kinds }; descent.heapN = kinds.length; }
+    ana.life({ b: run.floor, by: cause, len: run.segs, shells: shellsNow().map((x) => x.type), discs: kinds.length });
+    descent.deaths++;
+    run.state = 'dead'; run.stateT = 0; run.haul = null;
+    moment('dead');
+    fade(true, world.floor.water, DEATH.fade);
+    saveNow('death'); // (as it will come back: a page closed now opens at the nest, short, the heap lying)
+  }
+  // back at the nest: short, the snapshot's shells (settled where a slot is, the rest waiting in the nest), the band put right but its beaten keeper
+  function respawn() {
+    if (run.state !== 'dead') return;
+    Object.assign(run, { segs: START_SEGS, food: 0, charge: 0, chain: 0, chainT: 0, harmony: 0, drive: 0, stamina: 1, winded: false, hunted: 0, rest: 9, dashCool: 0, kick: 0, freeze: 0, snapT: 0, noRoom: -9, debt: createDebt(START_SEGS), haul: null, favour: false });
+    favourMark.set(false); motes.length = 0; tail.dive();
+    const snap = descent.snap.band === run.floor ? descent.snap.shells : [];
+    run.shells = snap.filter((x) => x.seg <= START_SEGS).map((x) => ({ ...x })); descent.waiting = snap.filter((x) => x.seg > START_SEGS).map((x) => ({ ...x }));
+    shellsChanged(); buildFish(run.segs);
+    // the keeper's fight in hand starts again: the keeper whole and at home (one beaten or bribed stays so)
+    if (guard && !guard.done) { guard.dispose(); guard = run.floor === 0 ? bandMason(0) : createGuard(scene, world, { seed: run.seed, floor: run.floor, seal: devSee.seal, cover: basin }, guardGame); }
+    if (sum && !end.kind) { sum.dispose(); sum = createSum(scene, world, { seed: run.seed }, sumGame); }
+    // the band's hunters sent home and calmed; those killed back at once where their home is out of the nest's sight; every swarm whole
+    const n = nestMade || world.spawn, farNest = (h) => Math.hypot(wrapD(h.x - n.x), wrapD(h.z - n.z)) > RESPAWN.nestClear;
+    let hb = 0, sw = 0;
+    for (const h of hunters()) { if (!h.alive && !farNest(h.home)) continue; if (foes.revive(h, true)) hb++; h.goneAt = null; }
+    for (const sc of world.schools) if (sc.n > 0 && !sc.bloom && sc.kind !== 'half' && (sc.left < sc.n || (sc.twin && sc.split))) { if (world.restock(sc)) sw++; sc.goneAt = null; }
+    if (hb) ana.respawn('death-hunter', hb); if (sw) ana.respawn('death-swarm', sw);
+    placeAtNest(); nestWaitMake();
+    run.state = 'play'; run.stateT = 0; run.safe = DEATH.safe;
+    fade(false, world.floor.water, DEATH.open);
+    say('nest', NEST_WORDS.nest, 9); say('died', NEST_WORDS.died, 10);
+    saveNow('death');
+  }
+  const hunters = () => [...foes.biters, ...foes.anglers, ...foes.leeches, ...(foes.mines || [])].filter((h) => !h.brought && h.home);
+  // ---- what a band spends comes back (RESPAWN): a check a second, one thing at a time where it is due
+  const hashK = (i) => (((Math.sin(i * 12.9898 + 78.233) * 43758.5453) % 1) + 1) % 1;
+  function respawnStep(dt, force = false) {
+    if (!world || (run.state !== 'play' && !force)) return 0;
+    descent.bandT += dt; descent.respawnT -= dt; if (descent.respawnT > 0 && !force) return 0; descent.respawnT = RESPAWN.tick;
+    if ((guard && !guard.done && guard.state.danger > 0.05) || (sum && sum.state.danger > 0)) return 0; // never while a keeper's fight is hot
+    const T = descent.bandT, far = (x, z) => Math.hypot(wrapD(x - rig.pos.x), wrapD(z - rig.pos.z)) > RESPAWN.sight, got = (k, m = 1) => { descent.respawned[k] = (descent.respawned[k] || 0) + m; ana.respawn(k, m); };
+    let n = 0;
+    world.schools.forEach((sc, i) => { if (!(sc.n > 0) || sc.bloom || sc.kind === 'half') return; const gone = sc.left <= 0 && (!sc.twin || sc.twin.left <= 0);
+      if (!gone) { sc.goneAt = null; return; } if (sc.goneAt == null) { sc.goneAt = T; return; }
+      if (T - sc.goneAt >= lerp(RESPAWN.swarm[0], RESPAWN.swarm[1], hashK(i)) && far(sc.hx, sc.hz)) { if (world.restock(sc)) { got('swarm'); n++; } sc.goneAt = null; } });
+    hunters().forEach((h, i) => { if (h.alive) { h.goneAt = null; return; } if (h.goneAt == null) { h.goneAt = T; return; }
+      if (T - h.goneAt >= lerp(RESPAWN.hunter[0], RESPAWN.hunter[1], hashK(i + 50)) && far(h.home.x, h.home.z)) { if (foes.revive(h)) { got('hunter'); n++; } h.goneAt = null; } });
+    { const d = discs.respawn(RESPAWN.discs, far); if (d) { got('discs', d); n += d; } }
+    for (const st of world.react?.stations || []) { if (st.uses >= CLEAN.uses) { st.backAt = null; continue; } st.backAt ??= T; if (T - st.backAt >= RESPAWN.station) { st.uses++; st.backAt = null; got('station'); n++; } }
+    if (sand?.state?.market) { const m = sand.state.market; if (m.trades <= 0) sand.backAt = null; else { sand.backAt ??= T; if (T - sand.backAt >= RESPAWN.crabs && sand.back?.()) { sand.backAt = null; got('crabs'); n++; } } }
+    return n;
+  }
+  // ---- one-time finds taken (kept in the save, so a reload does not lay them again)
+  function findTaken(kind, v) { const f = (descent.finds[run.floor] ??= { shells: [], spots: [], caches: [] }); if (!f[kind].includes(v)) { f[kind].push(v); saveSoon(); } }
+  function findShell(it) { const i = field.items.indexOf(it), own = world.hall ? 2 : 3; if (it.spot) findTaken('spots', it.spot); else if (i >= 0 && i < own) findTaken('shells', i); }
+  // ---- the save (save.js): when, and what. Never while the Workbench has been used for a jump or a gift (`testing`): the real save stays as it was
+  function descentState() {
+    const coatKinds = discs.debug.coat.map((d) => d.kind), heapKinds = discs.debug.loose.filter((l) => l.heap && l.mode !== 'pull').map((l) => l.kind);
+    return { id: descent.id, world: worldId(), seed: run.seed, band: run.floor, snap: { band: descent.snap.band, shells: descent.snap.shells.map((x) => ({ ...x })) },
+      ...(run.state === 'dead' ? (() => { const sn = descent.snap.band === run.floor ? descent.snap.shells : []; // (dead, it is saved as it will come back: the nest's build)
+        return { fish: { segs: START_SEGS, longest: run.longest, shells: sn.filter((x) => x.seg <= START_SEGS).map((x) => ({ ...x })), discs: [] }, waiting: sn.filter((x) => x.seg > START_SEGS).map((x) => ({ ...x })) }; })()
+        : { fish: { segs: run.segs, longest: run.longest, shells: shellsNow(), discs: coatKinds }, waiting: [...descent.waiting.map((x) => ({ ...x }))] }),
+      heap: descent.heap && heapKinds.length ? { band: descent.heap.band, x: descent.heap.x, y: descent.heap.y, z: descent.heap.z, kinds: heapKinds } : null,
+      keepers: { ...descent.keepers }, finds: JSON.parse(JSON.stringify(descent.finds)), time: Math.round(descent.time), deaths: descent.deaths, longest: descent.longest };
+  }
+  function saveNow(why = 'tick') {
+    descent.due = Infinity; descent.every = DESCENT_SAVE.every;
+    if (!saveOn || descent.testing || descent.over || !world) return false;
+    if (!['play', 'arrive', 'refused', 'dead'].includes(run.state)) return false;
+    const st = descentState(); descent.lastSave = { why, at: performance.now() };
+    if (saver.save(st)) { descent.saved++; return true; } return false;
+  }
+  const saveSoon = (t = DESCENT_SAVE.soon) => { descent.due = Math.min(descent.due, t); };
+  function descentStep(dt) { // every step: the descent's clock, the save's timers, the heap taken back, a keeper beaten or bribed
+    if (run.state === 'play') { descent.time += dt; descent.longest = Math.max(descent.longest, run.segs); descent.every -= dt; descent.due -= dt; descent.hurtT -= dt; if (descent.due <= 0 || descent.every <= 0) saveNow(descent.due <= 0 ? 'soon' : 'tick'); }
+    if (descent.heap) { const left = discs.heapLeft; if (left < descent.heapN) { ana.heap(descent.heapN - left); descent.heapN = left; saveSoon(2); } if (left <= 0) { descent.heap = null; descent.heapN = 0; } }
+    if (guard && guard.done && !descent.keepers[run.floor] && !descent.quiet) { descent.keepers[run.floor] = guard.bribed ? 'bribed' : 'beaten'; saveSoon(); }
+    nestStep(dt);
+  }
+  // a new descent: the save forgotten, a fresh one begun (the title page's New descent, the pause menu's, the ending's)
+  function newDescent() { saver.clear(); startRun(); }
+  // the Workbench's four for the descent (bench.js files them: Go to a place, The descent; Try an effect, The descent). None of them marks the visit as testing
+  function descentBench() {
+    const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-descent';
+    const mk = (id, text, fn) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.textContent = text; b.addEventListener('click', (e) => { if (run.state !== 'play') return showDev('Only in a dive.'); const said = fn(); stir(); if (said) return showDev(said); setPaused(false); if (e.isTrusted) grab(true); }); row.append(b); return b; };
+    mk('dev-nestgo', 'Go to this band’s nest', () => { placeAtNest(); run.safe = 1.5; return null; });
+    mk('dev-die', 'Die here', () => { die('bench'); return null; });
+    mk('dev-savenow', 'Save now', () => !saveOn ? 'Saving is off on this page (a check drives it).' : descent.testing ? `Not saved: this visit used the Workbench (${descent.testedBy}), so the real save is kept as it was.` : saveNow('bench') ? `Saved: band ${run.floor + 1}, ${run.segs} segments, ${run.shells.length} shells, ${discs.count} discs.` : 'Not saved (the store refused).');
+    mk('dev-wipe', 'Wipe the save', () => { saver.clear(); return 'The save is wiped. The front page offers only a new descent now; this dive goes on, and is saved again at its next moment unless the Workbench was used.'; });
+    $('dev-msg').before(row);
+  }
+  function markTesting(why) { if (descent.testing) return; descent.testing = true; descent.testedBy = why || 'workbench'; }
   // ---- the Sum, and the two ways the dive can end. Nothing here is said in words: the player rings the
   // head or fills the gap, and the world answers.
   // the keeper of a rift: when it falls the veil goes, and it leaves a shell the fish is not wearing
@@ -1046,6 +1266,7 @@ export async function start(saved = {}) {
     bite: (n, joint, from) => game.bite(n, joint, from, 'guard'),
     fed: (pos, food) => mote(pos, food), // a leg the Keeper has lost, eaten
     event(kind, pos) {
+      if (descent.quiet) return; // (a keeper beaten in this descent, put down again as the band is entered: nothing paid twice)
       ana.keeper(guard?.kind, kind); // (analytics: the fight, and how it ends)
       if (kind === 'clang') moment('burst');
       else if (kind === 'windup') music.flourish(guard?.kind, 'fill'); // the wind-up of its biggest blow: its instrument plays a fill (seldom: music.js sees to that)
@@ -1130,8 +1351,9 @@ export async function start(saved = {}) {
   }
   function finish() {
     run.state = 'won'; run.stateT = 0; ana.won(end.kind);
-    const m = Math.floor(run.time / 60), sec = String(Math.floor(run.time % 60)).padStart(2, '0');
-    endScreen('The dive is over', `It took ${m}:${sec}.`, FLOORS[FLOORS.length - 1].depth);
+    descent.over = true; if (saveOn && !descent.testing) saver.clear(); // the descent is done: nothing to continue (the title page offers a new one)
+    const T = descent.time, m = Math.floor(T / 60), sec = String(Math.floor(T % 60)).padStart(2, '0');
+    endScreen('The descent is over', `It took ${m}:${sec}, ${descent.deaths === 1 ? '1 death' : `${descent.deaths} deaths`}.`, FLOORS[FLOORS.length - 1].depth);
   }
   // steer round a point at a set distance: how the fish circles the raft, and how it joins the ring
   function circling(cx, cz, radius, out) {
@@ -1163,7 +1385,7 @@ export async function start(saved = {}) {
     const best = Math.max(store.get('oarfish.best', 0), depth);
     store.set('oarfish.best', best);
     $('end-title').textContent = title;
-    $('end-text').textContent = `${line} Longest body ${(run.longest * 0.312 + 0.5).toFixed(1)} m. ${run.caught} caught.${run.hauled ? ` ${run.hauled} ${run.hauled === 1 ? 'fragment' : 'fragments'} of the ruins given to the rift (${nest.fragments} in all).` : ''}`;
+    $('end-text').textContent = `${line} Longest body ${(Math.max(run.longest, descent.longest) * 0.312 + 0.5).toFixed(1)} m. ${run.caught} caught.${run.hauled ? ` ${run.hauled} ${run.hauled === 1 ? 'fragment' : 'fragments'} of the ruins given to the rift (${nest.fragments} in all).` : ''}`;
     $('end-best').textContent = `Deepest dive so far: ${best} m`;
     setTimeout(() => { $('end').classList.add('on'); $('btn-again').focus({ preventScroll: true });
       if (look.locked) { look.mine = true; document.exitPointerLock?.(); } // the end is a menu: the mouse is given back, so its pointer shows (George, 28 Nov). Dive again takes it once more
@@ -1600,7 +1822,7 @@ export async function start(saved = {}) {
   const ui = store.get('oarfish.ui', {});
   const fp = store.get('oarfish.feel', {});
   let paused = false, pausedAt = 0, fsMine = false, side = 1, wasWrap = false, navY = 0, padText = null, padGreeted = false, newT = 0;
-  const ended = () => run.state === 'dead' || run.state === 'won';
+  const ended = () => run.state === 'won'; // (the descent: a death is a short way back to the nest, not an end)
   // going quiet: while the dive is paused nothing in the picture moves, so it is drawn once and left standing. It is drawn again when anything is pressed, clicked or changed,
   // and once a second in case. An end card left alone for a while goes the same way, until somebody comes back.
   const QUIET = { after: 0.35, beat: 1, away: 90 };
@@ -1843,7 +2065,7 @@ export async function start(saved = {}) {
   function newDive(arm) { // leaving a dive takes two presses
     clearTimeout(newT);
     const b = $('btn-new');
-    b.dataset.armed = arm ? '1' : ''; b.textContent = arm ? 'Leave this dive? Press again' : 'New dive';
+    b.dataset.armed = arm ? '1' : ''; b.textContent = arm ? 'Wipe this descent? Press again' : 'New descent'; // (the descent: it forgets the save)
     if (arm) newT = setTimeout(() => newDive(false), 4000);
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); else stir(); });
@@ -1979,7 +2201,7 @@ export async function start(saved = {}) {
     music.unlock();
     if (e.metaKey || e.ctrlKey || e.altKey || (typing(e) && e.target.type !== 'range' && e.target.type !== 'checkbox')) return; // text being typed is not for the game
     setDev('keys');
-    if (ended() && (e.code === 'Enter' || e.code === 'KeyR')) { startRun(); grab(true); return; } // by key as by the button: the mouse, given back at the end, is taken again
+    if (ended() && (e.code === 'Enter' || e.code === 'KeyR')) { newDescent(); grab(true); return; } // by key as by the button: the mouse, given back at the end, is taken again
     const act = actionOf(e.code);
     if (act === 'pause' || e.code === 'Escape') { // Esc always pauses, whatever else is bound
       if (e.repeat || ended()) return;
@@ -2058,7 +2280,7 @@ export async function start(saved = {}) {
   canvas.addEventListener('pointerleave', () => { look.over = false; });
   canvas.addEventListener('click', (e) => {
     if (feel.mode !== 'look' || e.pointerType === 'touch') return;
-    if (ended() && look.locked && run.stateT > 1.2) return startRun(); // the mouse is the game's, so the button on the end card is out of reach: a click dives again
+    if (ended() && look.locked && run.stateT > 1.2) return newDescent(); // the mouse is the game's, so the button on the end card is out of reach: a click dives again
     if (!look.locked) grab(true);
   });
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(e.deltaY * 0.0011), 0.4, 2.6); }, { passive: false });
@@ -2094,7 +2316,7 @@ export async function start(saved = {}) {
         if (go) early.at(early.cur + go);
         if (hit(BTN.cross) || hit(BTN.options)) early.press(); else if (hit(BTN.circle)) early.dive();
       } else if (pp('pause') && !ended()) setPaused(!paused);
-      else if (ended() && run.stateT > 1 && (pad.pressed(BTN.options) || pp('pause'))) startRun();
+      else if (ended() && run.stateT > 1 && (pad.pressed(BTN.options) || pp('pause'))) newDescent();
       const menu = fb.open || early?.open ? null : paused ? $('pause') : ended() && $('end').classList.contains('on') ? $('end') : null;
       if (menu) { // in a menu the D-pad, Cross and Circle are fixed, whatever they are bound to in the dive
         const go = (pad.pressed(BTN.down) || (P.ly > 0.6 && navY <= 0.6) ? 1 : 0) - (pad.pressed(BTN.up) || (P.ly < -0.6 && navY >= -0.6) ? 1 : 0);
@@ -2138,13 +2360,14 @@ export async function start(saved = {}) {
   }
   $('btn-shed').addEventListener('click', (e) => { shed(); if (e.detail > 0) e.currentTarget.blur(); });
   $('btn-act').addEventListener('click', (e) => { interact(); if (e.detail > 0) e.currentTarget.blur(); });
-  $('btn-again').addEventListener('click', (e) => { startRun(); if (e.isTrusted) grab(true); });
+  $('btn-again').addEventListener('click', (e) => { newDescent(); if (e.isTrusted) grab(true); }); // (the end card after the ending: a new descent)
+  $('btn-again').textContent = 'New descent'; $('btn-new').textContent = 'New descent';
   $('btn-pause').addEventListener('click', (e) => { setPaused(!paused); if (!paused) { if (e.isTrusted) grab(true); if (e.detail > 0) e.currentTarget.blur(); } });
   $('btn-resume').addEventListener('click', (e) => { setPaused(false); if (e.isTrusted) grab(true); });
   for (const id of ['btn-fs', 'btn-full']) $(id).addEventListener('click', (e) => { fullscreen(e.isTrusted); if (id === 'btn-fs' && e.detail > 0) e.currentTarget.blur(); });
   $('btn-new').addEventListener('click', (e) => {
     if (!$('btn-new').dataset.armed) return newDive(true);
-    setPaused(false); startRun();
+    setPaused(false); newDescent();
     if (e.isTrusted) grab(true);
   });
   $('mode-point').addEventListener('click', () => setMode('point'));
@@ -2857,6 +3080,7 @@ export async function start(saved = {}) {
     ana.frame(dt, run.state === 'play', adrift.on); // (analytics: a number added; every quarter second a look at where the fish is)
     scripted.sprint = false; scripted.gentle = false;
     if (run.state === 'play') petStep(dt);
+    descentStep(dt); respawnStep(dt); // (the descent: its clock and save, the heap, the waiting shells; what the band spends coming back)
     if (run.state === 'arrive') { // sinking in from the band above
       scripted.dir.copy(rig.forward).setY(0).normalize(); scripted.vertical = -0.9; scripted.amount = 0.6;
       inp = scripted;
@@ -2864,7 +3088,8 @@ export async function start(saved = {}) {
     } else if (run.state === 'descend') {
       scripted.dir.copy(rig.forward).setY(0).normalize(); scripted.vertical = -1; scripted.amount = 0.3;
       inp = scripted;
-      if (run.stateT > 0.8) { const owed = run.toll, spared = run.spared; run.toll = run.spared = 0; enterFloor(run.floor + 1, true); $('fade').classList.remove('on'); payToll(owed, spared); }
+      if (run.stateT > 0.8) { const owed = run.toll, spared = run.spared, before = shellsNow(); run.toll = run.spared = 0; enterFloor(run.floor + 1, true); $('fade').classList.remove('on'); payToll(owed, spared);
+        descent.snap = { band: run.floor, shells: SNAP_AFTER_TOLL ? shellsNow() : before }; descent.waiting = []; ana.snap(run.floor, descent.snap.shells.map((x) => x.type)); saveNow('arrive'); } // the checkpoint: only the rift writes it
     } else if (run.state === 'refused') { // too short for the rift: it is carried back up out of it
       scripted.dir.copy(rig.forward).setY(0).normalize(); scripted.vertical = 1; scripted.amount = 0.5;
       inp = scripted;
@@ -2888,7 +3113,8 @@ export async function start(saved = {}) {
       inp = scripted;
       end.vista = Math.min(1, run.stateT / 5); cam.zoom = damp(cam.zoom, 2.6, 0.5, dt);
       if (run.stateT > 11) finish();
-    } else if (run.state === 'dead' || run.state === 'won') inp = idle;
+    } else if (run.state === 'dead') { inp = idle; if (run.stateT > DEATH.fade + DEATH.hold) respawn(); } // the water closed in: back at the nest
+    else if (run.state === 'won') inp = idle;
     cam.shake = calm ? 0 : 0.16 * end.quake + 0.22 * run.kick;
     if (jolt.t > 0) { const k = jolt.t / FEEL.bite.shake.time; jolt.t = Math.max(0, jolt.t - dt); if (!calm) cam.shake = Math.max(cam.shake, FEEL.bite.shake.amp * k * k); } // a bite's shake (FEEL.bite.shake), dying away
     stage.classList.toggle('cine', cine()); // the endings play with the help put away
@@ -2930,7 +3156,7 @@ export async function start(saved = {}) {
     hauling(dt);
     if (run.state === 'play' && !tut.on && !(tut.ending > 0) && run.time - (tut.ended ?? -99) > 16 && run.time > 16 && rig.speed > 2) say('oars', /* (not over the nursery's last line: it waits 16 s after it) */ dev === 'pad' ? `${pb('oarL')} and ${pb('oarR')} are your oars. Pull them in turn, on the beat, for speed.` : `${kb('oarL')} and ${kb('oarR')} are your oars. Pull them in turn, on the beat, for speed.`, 10);
     if (pulse3.at < 1.25) { pulse3.at += dt * pulse3.pace; fishPulse.value.x = pulse3.at; fishPulse.value.y = pulse3.k * clamp((1.25 - pulse3.at) / 0.3, 0, 1); } else fishPulse.value.y = 0;
-    fish.mesh.visible = run.state === 'dead' ? run.stateT < 0.2 || Math.floor(run.stateT * 9) % 2 === 0 : true; // it no longer blinks while it cannot be hurt: tail.js shows that calmly
+    fish.mesh.visible = true; // (the descent: a death is the water closing in, calmly; it used to blink here) // it no longer blinks while it cannot be hurt: tail.js shows that calmly
 
     // going most of the way round something catches it
     let wrapBest = 0;
@@ -2941,7 +3167,7 @@ export async function start(saved = {}) {
       const lying = field?.at(rig.snout);
       if (lying) { // a shell under the head
         const d = SHELLS[lying.type];
-        if (giveShell(lying.type)) { field.take(lying); moment('grow'); pulse('grow'); if (tc.on && dev !== 'pad') tc.buzz('shell'); tell(`${d.worn}\nShed: ${d.shed}`, 10, { kind: 'shell', kick: 'A shell', title: d.name, tone: d.colour }); }
+        if (giveShell(lying.type)) { findShell(lying); field.take(lying); moment('grow'); pulse('grow'); if (tc.on && dev !== 'pad') tc.buzz('shell'); tell(`${d.worn}\nShed: ${d.shed}`, 10, { kind: 'shell', kick: 'A shell', title: d.name, tone: d.colour }); }
         else if (run.time - run.noRoom > 6) { run.noRoom = run.time; tell('Grow longer first. Each shell needs 3 segments to ride on.', 5, { kind: 'warn', title: 'No room yet' }); }
       }
       for (const p of foes.pieces) if (p.fx === 'pearl' && !p.dead && p.age > 1.5 && p.life > 0.2 && p.pos.distanceTo(rig.snout) < 1.1) { // the Pearl's bait, taken back
@@ -3066,6 +3292,7 @@ export async function start(saved = {}) {
     if (world.rift?.look) world.rift.look.open = !guard || !!(guard.state?.done || guard.state?.bribed); // the rift's dark look breathes once open (riftlooks.js)
     world.update(dt, focus, rig.pos, camera, body);
     if (world.react) for (const c of world.react.opened.splice(0)) openCache(c);
+    if (world.react?.puzzles) world.react.puzzles.forEach((pz, i) => { if (pz.done && !pz.kept) { pz.kept = true; findTaken('caches', i); } }); // (the descent: a cache opened stays open)
     for (const sh of nestShells) { sh.m.rotation.y += dt * 0.5; sh.m.position.y = sh.p.y + 0.05 * Math.sin(world.time.value * 1.3 + sh.ph); } // the nest's shells turn over their places
     // the mural at the rift (world.js, MURAL) lights a carving as the fish comes up to it: a note each, rising, and when all three are lit the band answers
     if (world.react) for (const c of world.react.carved.splice(0)) {
@@ -3121,7 +3348,10 @@ export async function start(saved = {}) {
     music.update(dt, { speed: 0, coil: 0, danger: 0, low: false, alive: run.state !== 'dead' }); // the band idles
   }
 
-  startRun(Number.isFinite(saved.seed) ? saved.seed : undefined);
+  // the descent (save.js): with a save in this browser the page opens on it (the title page's Continue, ?title=0), at its band's nest; a dive the viewer
+  // brings back (the hot snapshot) is as it was. A save that cannot be read (or from a version this code cannot bring forward) is passed over: a new descent
+  const loaded = saveOn && !Number.isFinite(saved.seed) ? saver.load() : null;
+  startRun(Number.isFinite(saved.seed) ? saved.seed : loaded && Number.isFinite(loaded.seed) ? loaded.seed : undefined, loaded && Number.isFinite(loaded.seed) ? loaded : null);
   setMode(fp.mode || SHIPPED_FEEL.mode, true);
   setFull(ui.full === true, true);
   renderLegend();
@@ -3176,7 +3406,13 @@ export async function start(saved = {}) {
     const sb = document.createElement('button'); sb.type = 'button'; sb.id = 'dev-slab'; const sbText = () => `Slab discs: ${slabLook.name()}`; sb.textContent = sbText(); $('dev-seal').parentElement.append(sb);
     sb.addEventListener('click', () => { slabLook.next(); sb.textContent = sbText(); stir();
       showDev({ mosaic: 'The discs on the Mason’s stone are inlaid flush in the stone, stone-toned with a thin rim of their metal.', ghost: 'The discs on the Mason’s stone are pale ghosts hovering over it, slowly fading in and out.', engraved: 'The discs on the Mason’s stone are outlines cut into it, their kind told by small cut dots.', before: 'The discs on the Mason’s stone are real coins, as before.' }[slabLook.look]); }); }
+  descentBench(); // (the descent's four Workbench buttons, made before the Workbench is tidied so bench.js files them)
   const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
+  addEventListener('pagehide', () => saveNow('pagehide')); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow('hidden'); }); // (the descent: kept as the page goes)
+  { // a Workbench jump or gift marks this visit as testing: the real save is no longer written (the descent's own four buttons and the switches do not)
+    const work = document.querySelector('#pause .set.dev')?.closest('.ch'), TEST = new Set(['go', 'bring', 'give', 'try']), FREE = new Set(['dev-die', 'dev-savenow', 'dev-wipe', 'dev-nestgo', 'dev-record', 'dev-forget']);
+    work?.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (!b || b.classList.contains('b-head') || b.classList.contains('b-proxy') || FREE.has(b.id)) return;
+      const grp = b.closest('[data-g]')?.dataset.g || (b.closest('#dev-bands') ? 'go' : null); if (TEST.has(grp)) markTesting(b.id || (b.dataset.band != null ? `band:${b.dataset.band}` : 'bench')); }, true); }
   wlBench.dials();
   // (small4) a dial on the Workbench, made as the water light's are (a `.dial` beside its row's buttons, the leaf's own look): its words set as text
   const benchDial = (id, name, { min, max, step, value, lo, hi, show }, onInput) => {
@@ -3267,7 +3503,9 @@ export async function start(saved = {}) {
   // what a dive makes for itself the first time it is stepped (the sand flat's creatures, the octopus's garden, the Mason's stone, the fry's homes), made
   // now and not then, with nothing advanced: the front page asks for it while it holds the dive, so the release frame does not build them (title.js warmDive)
   Object.defineProperties(window.__game, { prepare: { value: () => { if (!world) return; fryStep(0); sandStep(0); gardenStep(0); bribeStep(0); } } });
-  Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } }); // the Spine's kill (spinekill.js)
+  Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } });
+  Object.assign(window.__game, { finish, descent, saver, SAVE, saveOn, saveNow, descentState, newDescent, respawn, respawnStep, RESPAWN, DEATH, DESCENT_SAVE, SNAP_AFTER_TOLL, placeAtNest, waitMeshes, markTesting, hasSave: () => saveOn && saver.has(), continueSaved: () => { if (!saveOn) return false; const s0 = saver.load(); if (!s0) return false; startRun(s0.seed, s0); return true; } }); // (the descent, for the checks and title.js)
+  Object.defineProperty(window.__game, 'nestMade', { get: () => nestMade }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
   Object.defineProperties(window.__game, { analytics: { value: ana } });

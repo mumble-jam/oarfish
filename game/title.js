@@ -21,6 +21,7 @@ import { buildOarfish, PALETTE } from './oarfish.js';
 import { EARLY } from './early.js'; // the early-access line's words, and the note's (shown at the dive's start: early.js)
 import { OarfishRig, SPEED } from './rig.js';
 import { createTitleMusic, DREAM } from './titlemusic.js';
+import { createSave } from './save.js'; // (the descent: whether there is one to continue)
 
 // ---------------------------------------------------------------- every number of the page
 export const FRONT = {
@@ -101,6 +102,7 @@ html.front, html.front body { background: ${FRONT.colours.paper}; }
 #front .invite::before, #front .invite::after { content: "\\2009\\2014\\2009"; opacity: 0.6; }
 #front.awake .invite { opacity: 0; pointer-events: none; }
 #front .plate-foot > * { grid-area: 1 / 1; }
+#front .menu [hidden] { display: none !important; } /* (the descent: New descent and its lozenge, shown only with a save) */
 #front .menu { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 0.2em clamp(10px, 2.1vw, 34px); visibility: hidden; align-content: center; padding: 0 calc(24px + 0.35 * clamp(22px, 2.4vw, 36px) - 0.35 * clamp(12px, 1.15vw, 16px)) 0 24px; }
 #front.awake .menu { visibility: visible; }
 #front .menu button { all: unset; box-sizing: border-box; cursor: pointer; position: relative; padding: 0.32em 0.15em 0.42em; font: 400 clamp(12px, 1.15vw, 16px)/1 "Front Fell SC", serif; letter-spacing: 0.2em; color: inherit;
@@ -191,6 +193,7 @@ const MARKUP = `
     <p class="invite ink" role="status">Press any key, or touch the page</p>
     <nav class="menu ink" aria-label="Oarfish dive">
       <button type="button" class="dive" data-go="dive">Dive</button><span class="sep" aria-hidden="true">◆</span>
+      <button type="button" data-go="new" hidden>New descent</button><span class="sep" aria-hidden="true" hidden>◆</span>
       <button type="button" data-go="library">Specimen library</button><span class="sep" aria-hidden="true">◆</span>
       <button type="button" data-go="band">The band</button><span class="sep" aria-hidden="true">◆</span>
       <button type="button" data-go="settings">Settings and keys</button><span class="sep" aria-hidden="true">◆</span>
@@ -370,7 +373,19 @@ export async function openFront({ boot }) {
   const root = document.createElement('div'); root.id = 'front'; root.innerHTML = MARKUP; document.body.append(root);
   document.documentElement.classList.add('front');
   const $ = (s) => root.querySelector(s);
-  const canvas = $('canvas'), menu = [...root.querySelectorAll('.menu button')];
+  const canvas = $('canvas'), every = [...root.querySelectorAll('.menu button')], menu = every.filter((b) => !b.hidden);
+  // ---- the descent (5 Dec): with a save in this browser the first item is Continue (the dive behind the page is that descent, at its band's nest) and
+  // New descent follows it, asked once before the save is wiped; with none it is Dive, as before. Under automation no save is read unless the page asks
+  // (?save=1, window.__save), as main.js does
+  const saveRead = () => !navigator.webdriver || /[?&]save=1\b/.test(location.search) || window.__save === true;
+  const hasSave = () => (game?.hasSave ? game.hasSave() : saveRead() && createSave().has());
+  const NEWD = { word: 'New descent', ask: 'Wipe your descent? Again', wait: 4 };
+  let newArmT = 0;
+  function menuState() {
+    const has = hasSave(), dv = every.find((b) => b.dataset.go === 'dive'), nw = every.find((b) => b.dataset.go === 'new');
+    dv.textContent = has ? 'Continue' : 'Dive'; nw.hidden = !has; nw.nextElementSibling.hidden = !has; nw.textContent = NEWD.word; delete nw.dataset.armed;
+    menu.length = 0; menu.push(...every.filter((b) => !b.hidden)); F.saved = has;
+  }
   $('.early').textContent = FRONT.early.line;
   if (new URLSearchParams(location.search).get('name') === 'large') { root.classList.add('alt-name'); F.alt = true; } // the placing of the name that was not chosen (for the sheet)
 
@@ -510,6 +525,7 @@ export async function openFront({ boot }) {
 
   // ---- the dive is built behind the page, after its first picture, and waits there (main.js holds its loop while F.holds)
   let game = null;
+  menuState(); // (the descent: Continue and New descent when a save is here)
   F.gameReady = new Promise((res) => setTimeout(() => Promise.resolve(boot()).then(() => { game = window.__game; hookGame(); res(game); last = performance.now(); }), 60));
 
   // ---- the music: generated as it plays, on the band's own clock
@@ -539,13 +555,15 @@ export async function openFront({ boot }) {
   async function choose(i) {
     const go = menu[i].dataset.go; setCur(i);
     if (F.state !== 'menu') return;
-    if (go === 'dive' && phoneFull()) { if (game?.fullscreen) game.fullscreen(true); else { const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen; try { Promise.resolve(req?.call(el, { navigationUI: 'hide' })).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch { /* refused */ } } }
+    if (go === 'new' && !menu[i].dataset.armed) { const b = menu[i]; b.dataset.armed = '1'; b.textContent = NEWD.ask; clearTimeout(newArmT); newArmT = setTimeout(() => { delete b.dataset.armed; b.textContent = NEWD.word; }, NEWD.wait * 1000); return; } // asked once
+    if ((go === 'dive' || go === 'new') && phoneFull()) { if (game?.fullscreen) game.fullscreen(true); else { const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen; try { Promise.resolve(req?.call(el, { navigationUI: 'hide' })).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch { /* refused */ } } }
     if (!game) { menu[i].classList.add('wait'); await F.gameReady; menu[i].classList.remove('wait'); }
     if (go === 'dive') return dive();
+    if (go === 'new') { clearTimeout(newArmT); game.newDescent(); warmDive(); return dive(); } // the save wiped and a fresh descent made behind the page, then dived into as Dive does
     overGame(go);
   }
-  menu.forEach((b, i) => {
-    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && F.touched) setCur(i, false); });
+  every.forEach((b) => {
+    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && F.touched && menu.includes(b)) setCur(menu.indexOf(b), false); });
   });
 
   // Input. While the page is up it has every key, click and touch first: the dive behind it must not see them (the game's own
@@ -674,6 +692,7 @@ export async function openFront({ boot }) {
     end.after(back2);
     back2.addEventListener('click', () => comeBack());
     music.duck(0);
+    menuState(); if (F.state === 'menu' && F.touched) setCur(Math.min(cur, menu.length - 1), false);
     warmDive();
   }
   // ---- the dive's picture made ready behind the page (the owner, 29 Nov: 'a short freeze closer to the end of the animation'). Nothing of the
@@ -783,7 +802,9 @@ export async function openFront({ boot }) {
     setTimeout(() => {
       F.holds = true; g.look.ever = false;
       if (g.paused) g.setPaused(false);
-      g.startRun(); // a fresh dive, waiting behind the page
+      try { g.saveNow?.('title'); } catch {} // (the descent: kept, and continued behind the page from its save; with none, or saving off, a fresh one as before)
+      if (!g.continueSaved?.()) g.startRun();
+      menuState();
       warmDive(); // (its picture made ready behind the page: see warmDive)
       root.style.transition = ''; F.state = 'menu'; root.classList.add('awake');
       F.music.start(); setCur(0); last = performance.now(); wake(); padStart();
