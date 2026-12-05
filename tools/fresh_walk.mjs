@@ -39,7 +39,8 @@ for (const [tag, opts] of SIZES) {
   await sleep(800); if (tag === 'side') await page.touchscreen.tap(422, 200).catch(() => {}); else await page.keyboard.press('KeyQ'); await sleep(1500); await still('title-nosave'); await look('title'); // (the first touch inks the menu in)
   await ev(() => window.__front.choose('dive')); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 60000 }).catch(() => {});
   await sleep(900); if ((await ev(() => window.__front.state)) !== 'gone') { failures++; console.log(`FAIL  ${tag}: Dive did not take the front page away`); } await still('early-note');
-  if (tag === 'side') await page.touchscreen.tap(422, 300).catch(() => {}); await page.keyboard.press('Enter'); await sleep(700);
+  if (tag === 'side') { const b = await page.evaluateHandle(() => [...document.querySelectorAll('#pause button')].find((x) => x.offsetParent && /^\s*Dive\s*$/.test(x.textContent)) || null); const box = b ? await b.boundingBox?.() : null; if (box) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); else await page.keyboard.press('Enter'); } else await page.keyboard.press('Enter');
+  await sleep(700); if (await ev(() => !!window.__game.early?.open)) { failures++; console.log(`FAIL  ${tag}: the early note did not go away`); }
   await ev(() => { window.__hold = true; }); await ev(() => window.__game.sim(1.5, { dir: null, amount: 1, vertical: 0, sprint: false }));
   await still('nursery-first-lesson'); await look('nursery start');
   // 2. the nursery, by script (as descent_check's first visit), with a still at the swarm lesson
