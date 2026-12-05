@@ -116,7 +116,7 @@ await page.evaluate(() => window.__game.setMode?.('point'));
 
 // ---- 5. a straggler eaten grows the body the normal way, and nothing hurts in the chase
 { const s = await page.evaluate(() => { const g = window.__game, T = window.T; T.ready(1, 12); const caught0 = g.run.caught; const r = T.down('steer'); return { ate: r.stats.fish, caught: g.run.caught - caught0, food: r.stats.food, grew: r.grew, safe: g.game?.safe?.() }; });
-  check('what is eaten goes through addFood (the dive\'s caught count rises by the stragglers\' worth)', s.caught >= Math.floor(s.food * s.ate / 56) - 1 && s.ate > 0, JSON.stringify(s)); }
+  check('what is eaten goes through addFood (the dive\'s caught count rises by the stragglers\' worth)', s.caught >= Math.floor(s.food * s.ate / 60) - 1 && s.ate > 0, JSON.stringify(s)); }
 
 check('no console error through all of it', !errors.length, errors.slice(0, 5).join(' | '));
 
@@ -125,7 +125,7 @@ if (shotsAt) { fs.mkdirSync(shotsAt, { recursive: true });
   for (const [band, mode] of [[0, 'point'], [0, 'look'], [3, 'point']]) {
     const p = mode === 'point' ? page : await open(mode);
     const name = (k) => path.join(shotsAt, `rift${band + 1}-${mode}-${k}.png`);
-    await p.evaluate(([b, m]) => { const g = window.__game, T = window.T; g.setMode?.(m); T.ready(b, 20); const w = g.world.goal, r = g.world.rift; T.put(w.x - r.nx * 13, r.y + 3.5, w.z - r.nz * 13, Math.atan2(r.nx, r.nz)); g.sim(0.6, { ...T.none(), dir: new g.THREE.Vector3(r.nx, 0, r.nz), amount: 0.5 }); }, [band, mode]);
+    await p.evaluate(([b, m]) => { const g = window.__game, T = window.T; g.setMode?.(m); T.ready(b, 20); const w = g.world.goal, r = g.world.rift; T.put(w.x - r.nx * 26, r.y + 3.5, w.z - r.nz * 26, Math.atan2(r.nx, r.nz)); g.sim(0.6, { ...T.none(), dir: new g.THREE.Vector3(r.nx, 0, r.nz), amount: 0.5 }); }, [band, mode]);
     await frame(p); await p.screenshot({ path: name('0mouth') });
     await p.evaluate(() => { const g = window.__game, T = window.T, w = g.world.goal, r = g.world.rift; T.put(w.x, r.ledgeY - 3.6, w.z, Math.atan2(r.nx, r.nz)); let n = 0; while (g.run.state === 'play' && n++ < 300) g.sim(1 / 60, { ...T.none(), vertical: -1 }); });
     for (const [k, t] of [['1early', 2], ['2middle', 7], ['3late', 12]]) { await p.evaluate((tt) => window.T.more('steer', tt), t); await frame(p); await p.screenshot({ path: name(k) }); }

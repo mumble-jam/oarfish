@@ -3109,6 +3109,7 @@ export async function start(saved = {}) {
     }
     cam.pull = dt ? damp(cam.pull, clear, clear < cam.pull ? 12 : 2, dt) : clear;
     if (cam.pull < 0.999) { camPos.lerpVectors(focus, camPos, cam.pull); camPos.y = Math.max(camPos.y, bedH(camPos.x, camPos.z) + 1.2); }
+    if (riftChase.on) riftChase.keepIn(camPos); // (the chase: the camera stays inside the shaft's walls)
     const shook = cam.shake * feel.shake; cam.shook = shook; // every shake in the game, scaled by the Settings dial "Screen shake" (feel.shake: 0 off to 1 full)
     if (shook) { camPos.x += (Math.random() - 0.5) * shook; camPos.y += (Math.random() - 0.5) * shook; camPos.z += (Math.random() - 0.5) * shook; }
     camera.position.copy(camPos);
@@ -3125,7 +3126,7 @@ export async function start(saved = {}) {
       scene.fog.color.set(F.water); if (R) scene.fog.color.lerp(R.murk, cam.murk);
       scene.background.copy(scene.fog.color); cam.murky = cam.murk > 0.002;
     }
-    if (riftChase.on) { riftChase.fog(scene.fog, scene.background); cam.murky = true; } // the chase's mist: the cloud above, the band below's water rising
+    if (riftChase.on) { riftChase.fog(scene.fog, scene.background, d); cam.murky = true; } // the chase's mist: the cloud above, the band below's water rising
     { const far = Math.max(REACH.camFar * REACH.k, scene.fog.far + REACH.margin, crater.on ? REACH.camFar : 0); // the far plane goes with the render distance (the crater's dome, 200 m off, kept while it is on)
       if (Math.abs(camera.far - far) > 1) { camera.far = far; camera.updateProjectionMatrix(); } }
     crater.update(camera, world, cam.murk || 0, end.vista || 0, scene.fog.color); // (after the fog and the camera: it fades with the rift's cloud)

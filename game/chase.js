@@ -23,22 +23,23 @@ export const CHASE = {
   fall: 50,          // metres from where the chase begins to where the next band opens
   rate: 3.4,         // the least the fish falls, m/s: the water carries it down whatever it does (a sprint falls faster)
   most: 20,          // seconds at most: the next band opens then wherever the fish has got to
-  room: [12, 7.5],   // the shaft's half-widths, along the rift and across it (an ellipse round where the fish went in), metres
+  room: [15, 10],     // the shaft's half-widths, along the rift and across it (an ellipse round where the fish went in), metres
   edge: 1.3,         // the fish is held this far inside the walls
   groups: 7, per: 8, // the stragglers: seven groups of eight; even ones a cluster, odd ones a line leading down and across to the next cluster
+  lead: 12,          // the first cluster has this many: it hangs on the way down, so a fish let be eats it
   first: 6,          // metres below the start of the first group (it hangs right on the way down: a fish that does nothing still eats it)
   step: [3, 5.5],    // metres sideways from one group to the next
   off: 3.6,          // every group after the first, and the way between two, keeps this far from the middle of the shaft (where a fish let be drifts)
   ball: 1.3,         // a cluster's radius
   catch: 1.6,        // a straggler within this of the snout or the head's first joints is eaten
   prize: 1.0,        // all the stragglers together are worth this much of what growing back the rift's full toll costs (main.js)
-  ahead: 17,         // the swarm keeps this far below the fish
+  ahead: 12,         // the swarm keeps this far below the fish
   swarm: 28,         // fish in the swarm that dives ahead (and waits at the mouth)
-  size: 1.45,        // the small fish drawn this much bigger than in their band, to read in the mist
-  glow: 0.4,         // and given at least this much light of their own
-  look: 0.95,        // the camera tilts down to at least this pitch while falling
+  size: 2.3,         // the small fish drawn this much bigger than in their band, to read in the mist
+  glow: 0.6,         // and given at least this much light of their own
+  look: 1.15,        // the camera tilts down to at least this pitch while falling (radians; 1.4 is straight down)
   draw: 6,           // a fish not steered is drawn toward the middle of the shaft, gently (metres for the full slowest swim)
-  fog: { near: 2.2, cloud: 13, far: 32, end: 22 },
+  fog: { near: 0.35, cloud: 5, far: 24, end: 12 }, // near: a part of the camera's distance from the fish; the rest: metres beyond the fish
   streaks: 120,
   shaft: { ring: 32, every: 3, top: 9, depth: 96, rough: 0.2, ledge: 0.28 },
   mouth: { r: 2.4, lift: 1.4, wake: 18, back: 7, dive: 1.1 },
@@ -81,7 +82,7 @@ export function createChase(scene, hooks) {
   const streaks = new THREE.LineSegments(sGeo, streakMat); streaks.frustumCulled = false; streaks.name = 'chase-streaks'; group.add(streaks);
   const sp = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, l: 1 }));
   // one mesh of small fish for each kind of small fish (the band above's), made the first time it is wanted and kept; one is shown at a time
-  const SLOTS = CHASE.swarm + CHASE.groups * CHASE.per, kinds = {};
+  const SLOTS = CHASE.swarm + CHASE.groups * CHASE.per + CHASE.lead - CHASE.per, kinds = {};
   function kindOf(band) { const id = swarmFor(band); if (kinds[id]) return kinds[id];
     const kit = swarmKit(id, { glow: Math.max(FLOORS[band].fishGlow, CHASE.glow) }), mesh = new THREE.InstancedMesh(kit.geometry, kit.material, SLOTS);
     mesh.frustumCulled = false; mesh.name = `chase-fish-${id}`; mesh.visible = false; scene.add(mesh);
@@ -139,7 +140,7 @@ export function createChase(scene, hooks) {
       chase.groups.push({ u, w, y, line: g % 2 === 1 });
     }
     for (let g = 0; g < G; g++) { const gr = chase.groups[g], nx = chase.groups[Math.min(G - 1, g + 1)];
-      for (let j = 0; j < per; j++) { let pu, pw, py;
+      for (let j = 0, m = g === 0 ? CHASE.lead : per; j < m; j++) { let pu, pw, py;
         if (gr.line) { const f = (j + 0.5) / per * 0.85; pu = lerp(gr.u, nx.u, f); pw = lerp(gr.w, nx.w, f); py = lerp(gr.y, nx.y, f); } // a line: down and across toward the next cluster, a trail to follow
         else { const a = R() * 6.283, r = CHASE.ball * Math.sqrt(R()); pu = gr.u + Math.cos(a) * r; pw = gr.w + Math.sin(a) * r; py = gr.y + (R() - 0.5) * CHASE.ball * 1.4; }
         chase.fish.push({ g, p: at(pu, pw, py), ph: R() * 6.283, shown: 0, eaten: false }); } }
@@ -154,8 +155,8 @@ export function createChase(scene, hooks) {
     group.visible = true; mouth.dive = 1; mouth.shown = false;
   }
   const R2 = rnd(9137);
-  function respawn(s, first) { const a = R2() * 6.283, r = 1.5 + Math.sqrt(R2()) * 10;
-    s.x = rig.pos.x + Math.cos(a) * r; s.z = rig.pos.z + Math.sin(a) * r; s.y = rig.pos.y - (first ? R2() * 34 - 6 : 18 + R2() * 14); s.l = 0.5 + R2() * 0.8; }
+  function respawn(s, first) { const a = R2() * 6.283, r = 1.2 + Math.sqrt(R2()) * 11; // (below the fish: from a camera above, streaks between it and the fish would cross the whole picture)
+    s.x = rig.pos.x + Math.cos(a) * r; s.z = rig.pos.z + Math.sin(a) * r; s.y = rig.pos.y - (first ? R2() * 28 : 16 + R2() * 14); s.l = 0.35 + R2() * 0.5; }
   // the leader of the swarm ahead, at a depth: on the trail between the groups it has passed and the next
   function leadAt(y, out) { const G = chase.groups; if (y >= G[0].y) return at(G[0].u, G[0].w, y, out);
     for (let g = 0; g < G.length - 1; g++) if (y >= G[g + 1].y) { const f = ease((G[g].y - y) / (G[g].y - G[g + 1].y)); return at(lerp(G[g].u, G[g + 1].u, f), lerp(G[g].w, G[g + 1].w, f), y, out); }
@@ -177,6 +178,9 @@ export function createChase(scene, hooks) {
       if (e > 1) { const nu = u / e, nw = w / e; p.x = chase.x + chase.tx * nu - chase.tz * nw; p.z = chase.z + chase.tz * nu + chase.tx * nw; }
       if (p.y > chase.y + 4) p.y = chase.y + 4; },
   };
+  // the camera kept inside the shaft (main.js's placeCamera): a point outside the walls is brought in along its line from the middle
+  function keepIn(p, m = 1.5) { if (!chase.on) return; const dx = p.x - chase.x, dz = p.z - chase.z, u = dx * chase.tx + dz * chase.tz, w = -dx * chase.tz + dz * chase.tx;
+    const e = Math.sqrt((u / (CHASE.room[0] - m)) ** 2 + (w / (CHASE.room[1] - m)) ** 2); if (e <= 1) return; const nu = u / e, nw = w / e; p.x = chase.x + chase.tx * nu - chase.tz * nw; p.z = chase.z + chase.tz * nu + chase.tx * nw; }
   let prevY = 0;
   // a step of the chase, after the input is read and before the rig swims: the water carries the fish down, at least `rate` with its own dive
   function before(dt) {
@@ -207,22 +211,23 @@ export function createChase(scene, hooks) {
       d.set(Math.cos(f.ph + T * 0.4) * 0.5, -1, Math.sin(f.ph + T * 0.4) * 0.5); put(K, slot, v, d, f.shown); }
     K.mesh.instanceMatrix.needsUpdate = true; K.kit.material.userData.swim.value = T * K.kit.beat * 1.4;
     // streaks rushing up past
-    for (let i = 0; i < N; i++) { const s = sp[i]; if (s.y > rig.pos.y + 10 || Math.hypot(s.x - rig.pos.x, s.z - rig.pos.z) > 14) respawn(s, false);
-      const l = s.l * (0.4 + fall * 0.28); sArr.set([s.x, s.y, s.z, s.x, s.y + l, s.z], i * 6); }
+    for (let i = 0; i < N; i++) { const s = sp[i]; if (s.y > rig.pos.y + 1.5 || Math.hypot(s.x - rig.pos.x, s.z - rig.pos.z) > 15) respawn(s, false);
+      const l = s.l * (0.4 + fall * 0.22); sArr.set([s.x, s.y, s.z, s.x, s.y + l, s.z], i * 6); }
     sGeo.attributes.position.needsUpdate = true;
     shaftMat.color.copy(tint0).lerp(tint1, chase.k);
     // the water's colour: the cloud above, a mist between the two bands, the band below's water rising
     const k = chase.k; if (k < 0.3) chase.fogC.copy(C0).lerp(C1, ease(k / 0.3)); else chase.fogC.copy(C1).lerp(C2, ease((k - 0.3) / 0.7));
-    streakMat.opacity = 0.4 * (1 - 0.5 * k);
+    streakMat.opacity = 0.3 * (1 - 0.4 * k);
     chase.done = depth >= CHASE.fall || T >= CHASE.most;
     return chase.done;
   }
   // the fog while falling (main.js's placeCamera calls it after its own)
-  function fog(f, background) {
+  // d: how far the camera is from what it looks at
+  function fog(f, background, d) {
     const k = chase.k, F = CHASE.fog;
-    f.near = F.near; f.far = k < 0.15 ? lerp(F.cloud, F.far, ease(k / 0.15)) : k > 0.8 ? lerp(F.far, F.end, ease((k - 0.8) / 0.2)) : F.far;
+    f.near = d * F.near; f.far = d + (k < 0.15 ? lerp(F.cloud, F.far, ease(k / 0.15)) : k > 0.8 ? lerp(F.far, F.end, ease((k - 0.8) / 0.2)) : F.far);
     f.color.copy(chase.fogC); background.copy(chase.fogC);
   }
   function stop() { chase.on = false; group.visible = false; if (chase.K) chase.K.mesh.visible = false; mouth.shown = false; mouth.dive = 1; }
-  return { CHASE, chase, mouth, start, input, before, after, fog, stop, arena, mouthStep, group, kinds, get on() { return chase.on; }, stats: () => ({ fish: chase.eaten, of: chase.fish.length, secs: +chase.t.toFixed(2), food: chase.food, k: +chase.k.toFixed(3) }) };
+  return { CHASE, chase, mouth, keepIn, start, input, before, after, fog, stop, arena, mouthStep, group, kinds, get on() { return chase.on; }, stats: () => ({ fish: chase.eaten, of: chase.fish.length, secs: +chase.t.toFixed(2), food: chase.food, k: +chase.k.toFixed(3) }) };
 }
