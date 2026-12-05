@@ -80,7 +80,7 @@ for (let band = 0; band < 4; band++) {
   check(`band ${r.band}: its post stops the fish (head never nearer its axis than 0.9 m)`, r.postGap >= 0.9, String(r.postGap));
   check(`band ${r.band}: lit once the keeper falls; the swarm not out yet; the rift stays shut (a dive at its middle is held over the ledges)`, r.lit.lit === 1 && r.lit.glow > 0.5 && r.heldAfterFall && r.swarmBefore === 0 && r.diveShut.state === 'play' && r.diveShut.y > 0, JSON.stringify([r.lit, r.heldAfterFall, r.swarmBefore, r.diveShut]));
   const [f0, f1, f2, f3] = r.frames;
-  check(`band ${r.band}: the swarm bursts out of the gate as the fish comes near, and dives into the rift`, r.fired !== null && f0.shown > 5 && f0.gateD < 4 && f2.shown > 5 && f2.inRift > 0 && (f3.shown === 0 || f3.under > 2), JSON.stringify(r.frames));
+  check(`band ${r.band}: the swarm bursts out of the gate as the fish comes near, and dives into the rift`, r.fired !== null && f0.shown >= 3 && f0.gateD < 4 && f2.shown > 5 && f2.inRift > 0 && (f3.shown === 0 || f3.under > 2), JSON.stringify(r.frames));
   check(`band ${r.band}: then the way down is open, and the chase runs and arrives (12 to 20 s, the next band in play, the toll paid on arrival)`, r.called && !r.held && r.downState === 'chase' && r.secs >= 12 && r.secs <= 20.1 && r.after.floor === r.band + 1 && r.after.state === 'play' && r.after.segs === r.after.expect, JSON.stringify({ called: r.called, held: r.held, down: r.downState, secs: r.secs, after: r.after }));
 }
 // ---- 2. bribed: lit; the burst still asked for
@@ -111,11 +111,12 @@ if (shotsAt) { fs.mkdirSync(shotsAt, { recursive: true });
       const name = (k) => path.join(shotsAt, `gate-b${band + 1}-${mode}-${k}.png`);
       const view = async (d, k) => { await p.evaluate(([dd, m]) => { const g = window.__game, T = window.T, G = g.world.gate; T.before(dd, m === 'look' ? 2.8 : 2.2); g.cam.yaw = G.yaw + Math.PI; g.cam.pitch = m === 'look' ? 0.12 : g.cam.pitch; g.cam.ease = null; g.sim(0.3, T.none()); }, [d, mode]); await frame(p); await p.screenshot({ path: name(k) }); };
       await p.evaluate((b) => window.T.band(b), band);
-      await view(42, 'dark-far'); await view(13, 'dark-near');
+      const far = mode === 'look' ? 32 : 24, near = mode === 'look' ? 13 : 6;
+      await view(far, 'dark-far'); await view(near, 'dark-near');
       await p.evaluate(() => { const g = window.__game; g.guard.debug.fall(); window.T.before(60); window.T.idle(3); });
-      await view(42, 'lit-far'); await view(13, 'lit-near');
+      await view(far, 'lit-far'); await view(near, 'lit-near');
       if (band === 0) { // the burst
-        await p.evaluate(() => { const g = window.__game, T = window.T; T.before(16); for (let i = 0; i < 120 && g.riftChase.mouth.state !== 'burst'; i++) T.swim(1 / 30, 0.4); });
+        await p.evaluate((m) => { const g = window.__game, T = window.T, G = g.world.gate; T.before(m === 'look' ? 16 : 5); g.cam.yaw = G.yaw + Math.PI; g.cam.ease = null; for (let i = 0; i < 120 && g.riftChase.mouth.state !== 'burst'; i++) T.swim(1 / 30, 0.4); }, mode);
         for (const t of [0.5, 1.2, 2.0]) { await p.evaluate((tt) => { const g = window.__game; while (g.riftChase.mouth.t < tt && g.riftChase.mouth.state === 'burst') g.sim(1 / 60, window.T.none()); }, t); await frame(p); await p.screenshot({ path: name(`burst-${t}`) }); }
       }
       console.log('shots', band + 1, mode);

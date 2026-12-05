@@ -108,7 +108,7 @@ export const groundOf = (floor) => (floor === 0 ? KEEPER_GROUND : floor === KEEP
 //   how far it reaches past the posts; crown: the painted steps on the lintel; sill: the low threshold between the posts; dark/glow: the carvings
 //   unlit and lit (emissive strength in the band's paint, more in the dark bands); ease: seconds to light
 export const ANCESTOR_GATE = { along: [22, 25, 28, 31, 19.5, 34], back: [3.4, 4.8, 6.4, 8.2], stone: [4], span: 6.1, post: [1.1, 1.0, 5.0], plinth: [1.7, 0.5, 1.6], cap: [1.5, 0.32, 1.4],
-  lintel: [0.9, 1.25, 1.2], crown: [[2.8, 0.42, 1.0], [1.4, 0.34, 0.7]], sill: [5.2, 0.16, 1.6], clear: 1.5, pieces: 1.4, dark: '#3a4a52', glow: [0.75, 1.15], ease: 2.4 };
+  lintel: [0.9, 1.25, 1.2], crown: [[2.8, 0.42, 1.0], [1.4, 0.34, 0.7]], sill: [5.2, 0.16, 1.6], clear: 1.5, pieces: 1.4, dark: '#3a4a52', glow: [0.9, 1.5], ease: 2.4 };
 // The sand flat's market tables that nobody keeps (QUIET.sandflat.tables.roles; the crabs' stall is whole). fallen: the top slid `slide` of its
 // radius off the leg, tilted `tilt` and sunk `sink` m at its middle, the leg broken to `stump` of its height and leaning `lean`; buried: how deep the
 // coins of the others are sunk at their feet
