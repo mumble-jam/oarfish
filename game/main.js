@@ -3093,7 +3093,8 @@ export async function start(saved = {}) {
     cam.dist = damp(cam.dist, 10.6 + 1.2 * bodyMetres() + Math.max(guard?.view || 0, mason?.view || 0), dt ? 1.5 : 1e3, dt || 1); // step back as the body grows, and while the tall Keeper is near (guard.view)
     cam.fov = damp(cam.fov, V.fov, dt ? 3 : 1e3, dt || 1); cam.k = damp(cam.k, V.k, dt ? 3 : 1e3, dt || 1);
     if (Math.abs(camera.fov - cam.fov) > 0.01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
-    const d = cam.dist * cam.zoom * cam.fit * cam.k, cp = Math.cos(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+    cam.ck = dt ? damp(cam.ck ?? 1, riftChase.on ? CHASE.near : 1, 1.6, dt) : (cam.ck ?? 1); // (the chase: the view comes in while falling)
+    const d = cam.dist * cam.zoom * cam.fit * cam.k * cam.ck, cp = Math.cos(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     camPos.set(focus.x + sy * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + cy * cp * d);
     // inside the domed temple, the camera stays inside with the fish (landmarks.js roomPull): it comes in along its line to the fish, quickly, and
     // goes back out slowly, so nothing pops (the owner, 4 Dec: the temple was 'blocking camera most time you're in it')
@@ -3275,7 +3276,7 @@ export async function start(saved = {}) {
     rig.update(dt, inp, riftChase.on ? riftChase.arena : arena); // (the chase: the shaft is its world, no bed and its walls)
     if (run.state === 'chase') { if (riftChase.after(dt)) endChase(); else { const k = riftChase.chase.k, A = FLOORS[run.floor], B = FLOORS[Math.min(run.floor + 1, FLOORS.length - 1)]; // the light goes from the band above's to the band below's (applyLook sets it whole on arrival)
       hemi.intensity = lerp(A.hemi, B.hemi, k); sun.intensity = lerp(A.sun, B.sun, k); lamp.intensity = lerp(A.lamp, B.lamp, k); hemi.color.set(A.sky).lerp(_chaseC.set(B.sky), k); } }
-    else if (run.state === 'play') riftChase.mouthStep(dt, { band: run.floor, on: chaseOn() && !!world.rift && run.floor < FLOORS.length - 1, open: !guard || guard.done, goal: world.goal, y: world.rift?.ledgeY ?? 0, fish: rig.pos });
+    else if (run.state === 'play') riftChase.mouthStep(dt, { band: run.floor, on: chaseOn() && !!world.rift && run.floor < FLOORS.length - 1, open: !guard || guard.done, goal: world.goal, y: world.rift?.y ?? 0, fish: rig.pos });
     tail.step(dt); // (tail.js) buds, the wound, the flinch and the calm sign, after the rig has posed the body
     sandFx(dt); // (bed24, sand.js) puffs and trails where the body and the Keeper's feet meet the sand
     discs.update(dt, { take: run.state === 'play' && !adrift.on, focus, time: world.time.value, visible: fish.mesh.visible }); // (discs.js) taken, drifting, and the coat laid on the body as it is posed

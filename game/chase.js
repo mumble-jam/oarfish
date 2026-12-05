@@ -37,11 +37,12 @@ export const CHASE = {
   swarm: 28,         // fish in the swarm that dives ahead (and waits at the mouth)
   size: 2.3,         // the small fish drawn this much bigger than in their band, to read in the mist
   glow: 0.6,         // and given at least this much light of their own
+  near: 0.62,        // the camera comes in to this part of its distance while falling (from further back it sat up in the cloud and outside the walls)
   look: 1.15,        // the camera tilts down to at least this pitch while falling (radians; 1.4 is straight down)
   draw: 6,           // a fish not steered is drawn toward the middle of the shaft, gently (metres for the full slowest swim)
   fog: { near: 0.35, cloud: 12, far: 26, end: 14 }, // near: a part of the camera's distance from the fish; the rest: metres beyond the fish
   streaks: 120,
-  shaft: { ring: 32, every: 3, top: 9, depth: 96, rough: 0.2, ledge: 0.28 },
+  shaft: { ring: 32, every: 3, top: 9, depth: 96, rough: 0.16, ledge: 0.12 },
   mouth: { r: 2.4, lift: 1.4, wake: 18, back: 7, dive: 1.1 },
 };
 
@@ -126,8 +127,8 @@ export function createChase(scene, hooks) {
   // keep: things of the fish's own that are drawn past the fog and must stay (main.js: the sparks to the mouth, the catch's flash)
   const hidden = []; let hook = null;
   function hideBand(keep) {
-    hidden.length = 0; const near2 = 36, f = rig.pos, wp = new THREE.Vector3();
-    scene.traverse((o) => { if (o === group || keep.includes(o) || !o.visible) return; for (let p = o.parent; p; p = p.parent) if (p === group || keep.includes(p)) return;
+    hidden.length = 0; const near2 = 16, f = rig.pos, wp = new THREE.Vector3();
+    scene.traverse((o) => { if (o === group || keep.includes(o)) return; for (let p = o.parent; p; p = p.parent) if (p === group || keep.includes(p)) return;
       const m = o.material, lineish = o.isLine || o.isLineSegments || o.isLineLoop, past = m && !Array.isArray(m) && m.fog === false && (o.isMesh || o.isSprite || o.isPoints);
       if (!lineish && !past) return; if (past && !lineish && o.getWorldPosition(wp).distanceToSquared(f) < near2) return; // (what is right by the fish, its own glows, stays)
       hidden.push([o, o.visible]); o.visible = false; }); }
@@ -191,7 +192,7 @@ export function createChase(scene, hooks) {
       if (p.y > chase.y + 4) p.y = chase.y + 4; },
   };
   // the camera kept inside the shaft (main.js's placeCamera): a point outside the walls is brought in along its line from the middle
-  function keepIn(p, m = 1.5) { if (!chase.on) return; const dx = p.x - chase.x, dz = p.z - chase.z, u = dx * chase.tx + dz * chase.tz, w = -dx * chase.tz + dz * chase.tx;
+  function keepIn(p, m = 3) { if (!chase.on) return; const dx = p.x - chase.x, dz = p.z - chase.z, u = dx * chase.tx + dz * chase.tz, w = -dx * chase.tz + dz * chase.tx;
     const e = Math.sqrt((u / (CHASE.room[0] - m)) ** 2 + (w / (CHASE.room[1] - m)) ** 2); if (e <= 1) return; const nu = u / e, nw = w / e; p.x = chase.x + chase.tx * nu - chase.tz * nw; p.z = chase.z + chase.tz * nu + chase.tx * nw; }
   let prevY = 0;
   // a step of the chase, after the input is read and before the rig swims: the water carries the fish down, at least `rate` with its own dive
@@ -226,7 +227,7 @@ export function createChase(scene, hooks) {
     for (let i = 0; i < N; i++) { const s = sp[i]; if (s.y > rig.pos.y + 1.5 || Math.hypot(s.x - rig.pos.x, s.z - rig.pos.z) > 15) respawn(s, false);
       const l = s.l * (0.4 + fall * 0.22); sArr.set([s.x, s.y, s.z, s.x, s.y + l, s.z], i * 6); }
     sGeo.attributes.position.needsUpdate = true;
-    shaftMat.color.copy(tint0).lerp(tint1, chase.k);
+    shaftMat.color.copy(tint0).lerp(tint1, chase.k); shaftMat.emissive.copy(chase.fogC).multiplyScalar(0.35); // (the rock never goes black against the mist)
     // the water's colour: the cloud above, a mist between the two bands, the band below's water rising
     const k = chase.k; if (k < 0.2) chase.fogC.copy(C0).lerp(C1, ease(k / 0.2)); else chase.fogC.copy(C1).lerp(C2, ease((k - 0.2) / 0.8));
     streakMat.opacity = 0.3 * (1 - 0.4 * k);

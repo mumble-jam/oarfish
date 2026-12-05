@@ -47,7 +47,7 @@ async function open(mode = 'point', chase = true) {
         let n = 0; while (g.run.state === 'play' && n++ < 300) g.sim(1 / 60, { ...none(), vertical: -1 });
         out.s1 = g.run.state; out.owed = g.run.toll;
         for (let i = 0; i < 60 * 30 && g.run.state === 'chase'; i++) g.sim(1 / 60, this.pilot(how));
-        out.chase = { ...g.run.chase }; out.stats = g.riftChase.stats(); out.segsBottom = g.run.segs; out.drawnBottom = g.rig.spine.length;
+        out.chase = { ...g.run.chase }; out.stats = g.riftChase.stats(); out.pattern = g.riftChase.chase.fish.map((f) => f.eaten ? 1 : 0).join(''); out.groups = g.riftChase.chase.groups.map((q) => [q.u.toFixed(1), q.w.toFixed(1)].join(',')).join(' '); out.segsBottom = g.run.segs; out.drawnBottom = g.rig.spine.length;
         n = 0; while (g.run.state === 'descend' && n++ < 120) g.sim(1 / 60, none());
         out.floor = g.run.floor; out.after = g.run.segs; out.grew = g.run.chase?.grew; out.snapBand = g.descent.snap.band;
         g.sim(2, none()); out.state = g.run.state;
@@ -74,7 +74,7 @@ const rows = [];
 for (let band = 0; band < 4; band++) for (const how of ['steer', 'idle', 'away']) {
   const r = await page.evaluate(([b, h]) => { window.T.ready(b, 20); return window.T.down(h); }, [band, how]);
   rows.push({ how, ...r });
-  console.log(`  rift ${band + 1}>${band + 2} ${how.padEnd(5)}  ${r.stats?.secs ?? '?'} s, ate ${r.stats?.fish}/${r.stats?.of} (food ${r.stats?.food}), grew ${r.grew}, toll ${r.owed}, ${r.segs0} -> ${r.after} segments, band ${r.floor + 1}, ${r.state}, nest ${r.nestD} m`);
+  console.log(`  rift ${band + 1}>${band + 2} ${how.padEnd(5)}  ${r.stats?.secs ?? '?'} s, ate ${r.stats?.fish}/${r.stats?.of} (food ${r.stats?.food}), grew ${r.grew}, toll ${r.owed}, ${r.segs0} -> ${r.after} segments, band ${r.floor + 1}, ${r.state}, nest ${r.nestD} m${how === 'steer' ? '  ' + r.pattern + '  ' + r.groups : ''}`);
 }
 check('every rift starts a chase where it used to start the cut (state chase, toll owed as before)', rows.every((r) => r.s1 === 'chase' && r.owed === (r.segs0 >= 20 ? 5 : r.owed)), JSON.stringify(rows.map((r) => [r.band, r.how, r.s1, r.owed])));
 check('every chase lasts 12 to 20 s', rows.every((r) => r.stats.secs >= 12 && r.stats.secs <= 20.1), rows.map((r) => r.stats.secs).join());
