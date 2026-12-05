@@ -62,7 +62,9 @@ export async function batch2Checks(ev, check, { touch = null } = {}) {
     B.away(); B.until(() => G.state.mode === 'idle'); out.after = B.shells(); return out; });
   check('while he hides in his cave, swimming away brings them back in the order laid out too', s.hid && s.after === 'fan@18 horn@3 spire@15', JSON.stringify(s));
 
-  // ---- 3. the shell's label (specimen.js)
+  // ---- 3. the shell's label (specimen.js): the Workbench's "Garden labels: one at a time" (gardencards.js; since cards3d the default shows every
+  // shell at once, checked by tools/garden_cards_check.mjs and test_quick), put back to all at once after
+  await ev(() => window.__game.gardenLabels?.set('one'));
   const card = () => { const el = document.getElementById('specimen'), S = window.__game.specimen.state; return { shown: !!el && !el.hidden && el.classList.contains('on'), name: el?.querySelector('.nm')?.firstChild?.textContent || '', text: el?.textContent || '', wh: el?.querySelector('.wh')?.textContent || '', cost: S.rect?.cost, side: S.side, marks: el ? el.querySelectorAll('.pl svg path[fill]:not([fill="none"])').length : 0, rect: S.rect }; };
   s = await ev((cardSrc) => { const card = eval(cardSrc), g = window.__game, B = window.B2, out = {}, SH = g.SHELLS; const G = B.fresh(); B.over('dish', 4); g.prompt(); out.before = card(); B.open();
     for (const [i, t] of [[4, 'spire'], [5, 'fan'], [6, 'horn']]) { B.over('dish', i); g.prompt(); const c = card(); out[t] = { ...c, worn: c.text.includes(SH[t].worn), shed: c.text.includes(SH[t].shed), chip: document.getElementById('prompt').textContent }; }
@@ -92,6 +94,7 @@ export async function batch2Checks(ev, check, { touch = null } = {}) {
   check('the label is printed ink on paper (ink at least 7 to 1 against it, the quiet ink at least 4.5 to 1), its name in the plate\'s small caps; it fades in (none under reduced motion)', s.ink >= 7 && s.quiet >= 4.5 && /Fell English SC/.test(s.font) && (s.calm ? s.fade === '0s' : s.fade !== '0s'), JSON.stringify(s));
   if (touch) { const t = await touch(); check('on a touch screen the label comes with the chip and its button (no hover), at a dish and at the stall', t.dish.shown && t.dish.btn && t.stall.shown && t.stall.btn && t.dish.cost === 0, JSON.stringify(t)); }
 
+  await ev(() => window.__game.gardenLabels?.set('all'));
   // ---- 4. the garden eels' meadow: no wall, a soft edge
   s = await ev(() => { const g = window.__game, B = window.B2; B.fresh(16, [], 0); g.sim(0.2, window.T.none()); const sd = window.__sand, q = g.world.quiet.sandflat, M = q.meadow, E = sd.debug.edge, holes = sd.debug.allEels;
     const ring = g.world.pieces().filter((p) => Math.abs(Math.hypot(p.x - M.x, p.z - M.z) - M.r) < 0.9 && !/tuft|grass|pebble|shell/i.test(p.name)).length;

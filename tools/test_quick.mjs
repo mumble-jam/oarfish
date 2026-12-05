@@ -7,7 +7,7 @@
 // the five bands; the pause menu's Settings and Keys chapters open; a bite and a shed; a shell picked up; the gauge draws; the interact chip at the
 // crabs' stall, the octopus's den and the Mason's stone (the first band's keeper since the swap of 29 Nov), and a real R at the stall buys; the rift opens and the fish goes down a band; the
 // Workbench's "Bring a Humboldt pack" and "Put a black swallower on my tail" do what they say; the end screen shows and gives the mouse back;
-// on the 2nd band a current carries the fish and the Workbench switch off stops it; the octopus's label at a dish; the puffer's favour takes one bite.
+// on the 2nd band a current carries the fish and the Workbench switch off stops it; the octopus's label at a dish (one at a time) and every shell's words at once (all at once); the puffer's favour takes one bite.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 import { batch2Helpers } from './batch2_checks.mjs';
@@ -210,10 +210,17 @@ await ev(() => { window.__hold = true; const g = window.__game;
 
 // ---- 9c. at the octopus's dishes the shell's printed label shows beside the chip (game/specimen.js), covering nothing
 await batch2Helpers(ev);
-{ const s = await ev(() => { const g = window.__game, B = window.B2; B.fresh(); B.open(); B.over('dish', 6); g.prompt(); const el = document.getElementById('specimen'), S = g.specimen.state;
-    return { shown: !!el && !el.hidden && el.classList.contains('on'), name: el?.querySelector('.nm')?.firstChild?.textContent.trim() || '', wh: el?.querySelector('.wh')?.textContent || '', cost: S.rect?.cost, chip: document.getElementById('prompt').textContent }; });
-  check('at the octopus\'s garden, his dishes holding the shells, the horn\'s dish in reach shows its printed label (its name, "Seventh from the head") beside the chip, covering nothing',
-    s.shown && s.name.toLowerCase() === 'horn' && s.wh.startsWith('Seventh from the head') && s.cost === 0 && /pick this shell/.test(s.chip), JSON.stringify(s)); }
+//      With the Workbench's "Garden labels: one at a time" (gardencards.js): the single label, as it was. With the default, all at once (since cards3d,
+//      4 Dec, changed on purpose): every shell in his dishes has its words on screen at once, as cards over the shells or the panel (by its rule)
+{ const s = await ev(() => { const g = window.__game, B = window.B2; g.gardenLabels.set('one'); B.fresh(); B.open(); B.over('dish', 6); g.prompt(); const el = document.getElementById('specimen'), S = g.specimen.state;
+    const out = { shown: !!el && !el.hidden && el.classList.contains('on'), name: el?.querySelector('.nm')?.firstChild?.textContent.trim() || '', wh: el?.querySelector('.wh')?.textContent || '', cost: S.rect?.cost, chip: document.getElementById('prompt').textContent, cards: !document.getElementById('gcards').hidden };
+    g.gardenLabels.set('all'); B.fresh(); B.open(); B.over('dish', 6); g.sim(1, window.T.none()); g.prompt(); const C = g.gardenCards.state, words = C.mode === 'cards' ? [...document.querySelectorAll('#gcards .gcard')].filter((e) => !e.hidden).map((e) => e.textContent).join(' ') : document.querySelector('#gcards .gpanel').textContent;
+    out.all = { mode: C.mode, pass: C.pass, minText: C.minText, n: g.gardenCards.input.n, every: ['horn', 'fan', 'spire'].every((t) => words.includes(g.SHELLS[t].worn) && words.includes(g.SHELLS[t].shed)), label: !el.hidden && el.classList.contains('on'), near: document.querySelector('#gcards .gcard.near .nm')?.firstChild?.textContent.trim() };
+    return out; });
+  check('at the octopus\'s garden, "Garden labels: one at a time": the horn\'s dish in reach shows its printed label (its name, "Seventh from the head") beside the chip, covering nothing, and no cards',
+    s.shown && s.name.toLowerCase() === 'horn' && s.wh.startsWith('Seventh from the head') && s.cost === 0 && /pick this shell/.test(s.chip) && !s.cards, JSON.stringify(s));
+  check('at the octopus\'s garden, all at once (the default): every shell in his dishes has its name and Worn and Shed words on screen at once (3D cards here, body text at least 12 px), the horn\'s card highlighted, the single label not shown',
+    s.all.mode === 'cards' && s.all.pass && s.all.minText >= 11.95 && s.all.n === 3 && s.all.every && !s.all.label && s.all.near === 'Horn', JSON.stringify(s.all)); }
 
 // ---- 9d. the puffer's favour (game/favour.js): it takes one bite, and the next bite costs as ever
 { const s = await ev(() => { const g = window.__game, T = window.T; T.calm(4242, 14); g.run.safe = 0; T.idle(0.2); window.__leaf?.show?.('work'); document.getElementById('dev-favour').click(); g.setPaused(false); T.idle(0.05);

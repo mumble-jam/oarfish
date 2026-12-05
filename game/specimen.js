@@ -58,9 +58,10 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const placeWords = (i) => `${SPECIMEN.places[i] || `${i + 1}th`} from the head`;
 
 // the engraving: the sign in its colour with the book's ink lines, a fine hatch over its shaded side, and a short engraved ground under it
-function engraving(type) {
+// (`clip`: the clip path's id, unique on the page: the garden's cards, gardencards.js, print several at once)
+export function engraving(type, clip = 'spec-clip') {
   const colour = SHELLS[type]?.colour || '#e9dfc0', s = SHELL_SIGN[type];
-  const hatch = s ? `<clipPath id="spec-clip"><path d="${s[0]}"/></clipPath><g clip-path="url(#spec-clip)" stroke="${INK}" stroke-width=".45" opacity=".42">${Array.from({ length: 9 }, (_, k) => `<path d="M${12 + k * 1.6} 0L${2 + k * 1.6} 24"/>`).join('')}</g>` : '';
+  const hatch = s ? `<clipPath id="${clip}"><path d="${s[0]}"/></clipPath><g clip-path="url(#${clip})" stroke="${INK}" stroke-width=".45" opacity=".42">${Array.from({ length: 9 }, (_, k) => `<path d="M${12 + k * 1.6} 0L${2 + k * 1.6} 24"/>`).join('')}</g>` : '';
   return `<svg viewBox="-1 -1 24 26" aria-hidden="true">${shellMarks(type, colour)}${hatch}<g stroke="${INK}" stroke-width=".5" stroke-linecap="round" opacity=".6"><path d="M3.5 23.2H18.5"/><path d="M5 24.4H8M9.5 24.4H12.5M14 24.4H17"/></g></svg>`;
 }
 // the place on the body: a tick a place from head to tail, the tall every third (as the gauge's), the place marked with the book's lozenge
