@@ -10,6 +10,10 @@ import http from 'node:http'; import fs from 'node:fs'; import path from 'node:p
 import { chromium } from 'playwright';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const ENTRIES = +arg('--entries', 15), DIVES = +arg('--dives', 6), LIBS = +arg('--lib', 3);
+// --deaths n --descents m (the full check of 5 Dec, the descent): the page on the frozen world with saving on (?world=frozen&save=1); n deaths (discs
+// carried, so a heap is left each time; the band's nest, the snapshot's shells waiting, respawns run), alternately on bands 1 and 2, then m new descents
+// each taken down two rifts with a death on each band and a save; read after each
+const DEATHS = +arg('--deaths', 0), DESCENTS = +arg('--descents', 0);
 const SWIMS = (arg('--swim', '') || '').split(',').filter(Boolean).map(Number), SWIM_FIRST = process.argv.includes('--swim-first'), SWIM_S = +arg('--swim-s', 20); // --swim 3,4,5: a swim of SWIM_S s across each of those bands (1 to 5), at the end (or first, --swim-first), as lamps_check's repro swims
 const ROOT = path.resolve(process.env.GAME_ROOT || path.join(import.meta.dirname, '..'));
 const NM = path.resolve(import.meta.dirname, '..', 'node_modules');
@@ -43,7 +47,7 @@ await page.addInitScript((LOOKS) => {
       proto['delete' + k] = function (o) { if (o && !o.__gone) { o.__gone = 1; C[n].gone++; } return del.call(this, o); }; } }
   let ctxs = 0; const gc = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { const c = gc.call(this, t, ...a); if (c && /webgl/.test(t) && !this.__counted) { this.__counted = 1; window.__glctx = ++ctxs; } return c; };
 }, LOOKS);
-await page.goto(url, { waitUntil: 'domcontentloaded' });
+await page.goto(url + (DEATHS || DESCENTS ? '?world=frozen&save=1' : ''), { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__ready === true', null, { timeout: 300000 });
 const cdp = await page.context().newCDPSession(page);
 const ev = (fn, a) => page.evaluate(fn, a);
@@ -100,6 +104,16 @@ for (let d = 1; d <= DIVES; d++) { await phase(`dive ${d}`);
   await ev(() => { const g = window.__game; g.die?.(); }); await play(1);
   await read(`dive ${d}`);
 }
+const descentHelpers = () => ev(() => { const g = window.__game, none = { dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false };
+  window.D = { none, put(x, y, z, yaw = 0) { g.rig.reset(g.rig.pos.clone().set(x, y, z), yaw); g.snap(); },
+    die() { if (!g.discs.count) g.discs.give(6); const n = g.world.nest || g.world.spawn, x = n.x + 18, z = n.z + 11; this.put(x, g.world.height(x, z) + 1.6, z, 1); g.sim(0.5, none); g.die('leak'); g.sim(g.DEATH.fade + g.DEATH.hold + 1.5, none); for (let t = 0; t < 3; t += 0.25) { g.sim(0.25, none); g.renderer.render(g.scene, g.camera); } },
+    down() { const w = g.world.goal, r = g.world.rift; if (!r) return false; if (g.guard && !g.guard.done) g.guard.debug.fall(); this.put(w.x, r.y + 3, w.z, 0); g.sim(4.5, none);
+      this.put(w.x + r.tx * 14 + r.nx * r.mid(14), r.y - 9, w.z + r.tz * 14 + r.nz * r.mid(14), 0); for (let t = 0; t < 20 && !(g.run.state === 'play' && t > 2); t += 0.25) { g.sim(0.25, none); g.renderer.render(g.scene, g.camera); } return true; } }; });
+if (DEATHS || DESCENTS) { await descentHelpers(); await ev(() => { const g = window.__game; g.newDescent ? g.newDescent() : g.startRun(); }); await play(); await read('descent start');
+  for (let i = 1; i <= DEATHS; i++) { await phase(`death ${i}`); await ev((i) => { const g = window.__game; if (i === 6) window.D.down(); window.D.die(); g.saveNow?.('leak'); }, i); await read(`death ${i} b${(await ev(() => window.__game.run.floor)) + 1}`); }
+  for (let d = 1; d <= DESCENTS; d++) { await phase(`descent ${d}`); await ev(() => { const g = window.__game; g.newDescent ? g.newDescent() : g.startRun(); for (let b = 0; b < 2; b++) { window.D.die(); window.D.down(); } window.D.die(); g.saveNow?.('leak'); }); await play(); await read(`descent ${d} b${(await ev(() => window.__game.run.floor)) + 1}`); }
+  const st = await ev(() => { const g = window.__game, s = JSON.parse(localStorage.getItem('oarfish.descent') || 'null'); return { saveBytes: (localStorage.getItem('oarfish.descent') || '').length, deaths: s?.deaths, band: s?.band, waitMeshes: g.waitMeshes?.length, heaps: g.scene.children.filter((o) => /heap/i.test(o.name || '')).length, kids: g.scene.children.length }; });
+  console.log('descent state', JSON.stringify(st)); result.descent = st; }
 for (let l = 1; l <= LIBS; l++) {
   const ok = await ev(async () => { const g = window.__game; if (!g.openLibrary || !g.lib) return false; g.setPaused(true); g.openLibrary('lanternfish');
     const ids = [...document.querySelectorAll('#lib-list [data-id]')].map((e) => e.dataset.id).slice(0, 60);
