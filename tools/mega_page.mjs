@@ -19,6 +19,7 @@ export async function openGame({ mode = 'point', size = { width: 1200, height: 7
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
   page.on('console', (m) => { if (['error'].includes(m.type()) && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(m.text())) console.log(`[${m.type()}]`, m.text().slice(0, 300)); });
   await page.addInitScript(() => { window.__noNursery = true; });
+  if (process.env.OARFISH_WORLD) await page.addInitScript((m) => { window.__world = m; }, process.env.OARFISH_WORLD); // (freeze: OARFISH_WORLD=frozen runs it on the frozen world, world/frozen.js; otherwise the generated world of the seed it asks for)
   await page.addInitScript((mode) => { try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode })); } catch {} }, mode);
   await page.goto(`http://localhost:${server.address().port}/`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction('window.__ready === true', null, { timeout: 120000 });
