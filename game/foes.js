@@ -861,6 +861,14 @@ export function createFoes(scene, world, { seed = 1, garden: laid0 } = {}, game)
     hooks.forEach((h, i) => { if (!near(h.x, h.z, 'hook')) return; const [x, z] = away(h.x, h.z, 'hook'); moved.push({ kind: 'landmark:hook', i, from: [h.x, h.z], to: [x, z] }); h.y0 += world.height(x, z) - world.height(h.x, h.z); h.x = x; h.z = z; });
     mines.forEach((m, i) => { if (!near(m.home.x, m.home.z, 'drifter')) return; const [x, z] = away(m.home.x, m.home.z, 'drifter'); moved.push({ kind: 'landmark:drifter', i, from: [m.home.x, m.home.z], to: [x, z] }); lift(m.home, x, z); m.pos.copy(m.home); m.mesh.position.copy(m.pos); });
   }
+  // ------------------------------------------------------------ (freeze) a Leech's home set by hand in the frozen file (bed24, 5 Dec)
+  // world/frozen.js writes every band's Leeches' homes under `modules.leeches` ([x, z, grade]) for reference; one that tools/world_edit.mjs
+  // `move-home` has moved carries a fourth entry ('hand') and is read here, after every other rule has laid it: that Leech lives there. Nothing else
+  // is read, so an unedited file is the generated band to the bit. (The first: world 130's black swallower on the 5th band, 16 m off the palace
+  // gate on the straight way down to it; every fish that swam to the gate took it into the Sum's hall on its tail.)
+  { const own = world.layout?.band?.modules?.leeches, fr = world.layout?.band?.frame || [0, 0];
+    if (own) own.forEach((h, i) => { const l = leeches[i]; if (!l || h[3] !== 'hand') return; const x = ((h[0] - fr[0]) % T + T) % T, z = ((h[1] - fr[1]) % T + T) % T, up = l.home.y - world.height(l.home.x, l.home.z);
+      moved.push({ kind: 'file:leech', i, from: [l.home.x, l.home.z], to: [x, z] }); l.home.set(x, world.height(x, z) + up, z); l.pos.copy(l.home); l.wander.copy(l.home); l.actor.object.position.copy(l.pos); }); }
   // the hunters chasing the fish now within `r` of (x, z) (the octopus hides from them: garden.js). Chasing: a Tail-biter hunting, a pack closing or
   // striking, a Leech darting or fastened on, a black swallower likewise, an angler winding up or lunging
   function chasers(x, z, r) { const out = [], r2 = r * r, close = (p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r2;

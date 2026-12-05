@@ -91,7 +91,7 @@ export function createLayout({ floor, size, band = null, drawnY = null }) {
   // what the file lists that this build never made (the builder changed under the file, or a typo in a hand edit): frozen_check prints them
   const missing = () => { if (!band) return []; const opt = (band.things || []).filter((t) => t.optional).map((t) => `${t.id}.`), skip = (id) => opt.some((o) => id.startsWith(o) || `${id}.` === o);
     return (band.things || []).filter((t) => !t.added && !seen.has(t.id) && !skip(t.id)).map((t) => t.id); };
-  return { order, begin, repose, end, obj, register, additions, things, moved, missing, at, frozen: !!band, depth: () => stack.length };
+  return { order, begin, repose, end, obj, register, additions, things, moved, missing, at, frozen: !!band, band, depth: () => stack.length }; // (band: the file's record, for what other modules read from it by hand: foes.js's Leeches)
 }
 
 let Q = null; // (set by world.js: the quaternion maker, so this file needs no three.js of its own)

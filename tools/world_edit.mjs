@@ -10,6 +10,9 @@
 //   shift-band <band> --dx a --dz b            the whole band slid round its square (it wraps): only where its edge falls changes; play does not
 //   set-arrival <band> --at x z                where a fish coming down from the band above arrives (bands 2 to 5; band 1 starts at its nest)
 //   overlaps [band]                            every two things whose solids overlap, and dressing standing in a solid
+//   move-home <band> leech <i> --to x z        a Leech's (or black swallower's) home, the i-th of the band's `modules.leeches` (counted from 1): the game reads
+//                                              it from the file once moved (foes.js; marked 'hand'). Checked: in the band, out of the rift and of anything solid, clear of
+//                                              claimed ground as the Leeches' own rule keeps (r x 0.75 + 2 m), 20 m from the start (bed24)
 // Every edit checks itself (in the band, out of the rift, no solid of it in another's unless --force), rewrites only the lines that change (the bed's
 // plan is planned again round the edit, so built ground is levelled where the thing now stands), and with --plan draws the band before and after.
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
@@ -150,4 +153,17 @@ if (verb === 'list') {
     total += built.length; B.world.dispose();
   }
   console.log(`\n${total} overlapping pairs of stonework or places in all (rock piles apart)`);
-} else die('verbs: list, show, move, rotate, remove, add, shift-band, set-arrival, overlaps (see the head of tools/world_edit.mjs)');
+} else if (verb === 'move-home') {
+  const b = +rest[0] - 1, kind = rest[1], i = +rest[2] - 1, at = take('--to', 2), raw = F.bands[b], S = T(b);
+  if (kind !== 'leech') die('move-home: only a leech (a Leech or a black swallower) yet'); const list = raw.modules?.leeches || []; if (!list[i]) die(`band ${b + 1} has ${list.length} Leeches (move-home ${b + 1} leech 1..${list.length})`); if (!at) die('move-home needs --to x z');
+  const was = list[i], x = r2(wrapP(+at[0], S)), z = r2(wrapP(+at[1], S)), grade = was[2] ? 'black swallower' : 'Leech';
+  const { B, solids } = solidsOf(raw), [fx, fz] = raw.frame || [0, 0], w = B.world, far = (cx, cz, r) => Math.hypot(wrapD(x - cx, S), wrapD(z - cz, S)) > r, problems = [];
+  if (w.rift && w.rift.in(x - fx, z - fz) > -3) problems.push('in the rift, or within 3 m of it');
+  for (const c of solids) if (!far(c.x, c.z, c.r + 1)) { problems.push(`within a metre of ${c.thing || 'a solid'} at (${r2(c.x)}, ${r2(c.z)})`); break; }
+  for (const [sx, sz, r, what] of w.sites) if (what !== 'landmark' && !far(sx + fx, sz + fz, r * 0.75 + 2)) { problems.push(`on claimed ground (${r2(sx + fx)}, ${r2(sz + fz)}, r ${r2(r)}${what ? ` ${what}` : ''})`); break; }
+  if (!far(w.spawn.x + fx, w.spawn.z + fz, 20)) problems.push('within 20 m of the start'); B.world.dispose();
+  if (problems.length && !force) die(`not written (--force to write it anyway): ${problems.join('; ')}`);
+  const before = snapshot(); raw.modules.leeches = list.map((h, k) => (k === i ? [x, z, was[2], 'hand'] : h));
+  const label = `move-home ${b + 1} leech ${i + 1} (a ${grade}) from (${was[0]}, ${was[1]}) to (${x}, ${z})`; save(b, {}, label); console.log(`${label}: written to ${path.relative(ROOT, FILE)}`);
+  plan(b, before, [[was[0], was[1], 3], [x, z, 3]], label);
+} else die('verbs: list, show, move, rotate, remove, add, shift-band, set-arrival, overlaps, move-home (see the head of tools/world_edit.mjs)');

@@ -56,3 +56,13 @@ The edit checks itself (in the band, out of the rift, its solids clear of every 
 ## Another world
 
 `node tools/freeze_world.mjs --seed 316` (or `--bands 190,261,207,26,258`, a band from each) writes a new `frozen.js` and its beds here. It refuses to write over a file with hand edits unless given `--force`; `--out <folder>` writes elsewhere.
+
+## Hand edits: why each was made (the edit log)
+
+The file's own `edits` list says what was changed and when; this says why. `tools/frozen_check.mjs` fails on any change the `edits` list does not name.
+
+| when | band | edit | why |
+|---|---|---|---|
+| 5 Dec (job bed24) | 5 | `move-home 5 leech 6 --to 112 100`: the band's second black swallower, from (84.5, 119.21) to (112, 100) | It lived 16.5 m off the palace gate, 10 m to the side of the straight way from where a fish arrives (72, 72) to the gate. A fish swum that way took it on its tail at the gate in 3 of 3 scripted swims, and so met the Sum with a swallower eating its tail, in a hall with no stone to scrape it off on. Now 38 m off that way and 46 m from the gate. Before and after: `/home/claude/bed24-work/edit-b5-swallower.jpg` |
+
+`move-home` (bed24) is the first edit of something the game did not read from the file before: a Leech's home. `modules.leeches` stays reference for every Leech but one marked `"hand"` (its fourth entry), which `foes.js` puts where the file says after every other rule has laid it.

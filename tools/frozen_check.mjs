@@ -19,7 +19,7 @@ import { NATURAL } from './plan_survey.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..'), args = process.argv.slice(2), take = (f) => { const i = args.indexOf(f); return i < 0 ? null : args.splice(i, 2)[1]; };
 const FILE = path.resolve(take('--file') || path.join(ROOT, 'world/frozen.js')), only = (take('--bands') || '1,2,3,4,5').split(',').map((b) => Number(b) - 1);
 const FROZEN = (await import(`file://${FILE}`)).default;
-const game = await load(), { THREE } = game, { bandRecord, can } = await game.mod('layout.js');
+const game = await load(), { THREE } = game, { bandRecord, can } = await game.mod('layout.js'); const Foes = await game.mod('foes.js');
 let fails = 0; const bad = (msg) => { fails++; console.log(`  FAIL ${msg}`); }, ok = (msg) => console.log(`  ok   ${msg}`);
 const digest = (extra) => execFileSync('node', [path.join(ROOT, 'tools/digest.mjs'), '--parts', ...extra], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 }).toString().trim().split('\n');
 const parts = (lines) => Object.fromEntries(lines[1].trim().split(/\s{2,}/).map((p) => p.split(' ')));
@@ -32,8 +32,13 @@ for (const b of only) {
   // 1. fingerprints
   const cur = b === 1 ? ['--currents'] : [], g = parts(digest([...cur, String(rec.seed), String(b)])), f = parts(digest([...cur, '--frozen', FILE, '0', String(b)]));
   const differ = Object.keys(g).filter((k) => g[k] !== f[k]);
+  // (bed24) which parts an edit may change: a thing's edit (move, rotate, remove, add) any part but the keeper's; a Leech's home (move-home) the hunters' alone
+  const log = raw.edits || [], thingEdits = log.filter((e) => / (move|rotate|remove|add) b\d\./.test(e)), homeEdits = log.filter((e) => / move-home /.test(e));
+  const may = (k) => (thingEdits.length && k !== 'keeper') || (homeEdits.length && k === 'hunters');
   if (!differ.length) ok(`fingerprint: every part the same (${Object.keys(g).join(', ')})`);
-  else (raw.edits?.length ? (m) => console.log(`  note ${m}`) : bad)(`fingerprint parts that differ: ${differ.join(', ')}${raw.edits?.length ? ' (the file has hand edits: expected where they are)' : ''}`);
+  else { const ex = differ.filter(may), un = differ.filter((k) => !may(k));
+    if (ex.length) console.log(`  note fingerprint parts that differ, as the logged edits change them: ${ex.join(', ')}`);
+    if (un.length) bad(`fingerprint parts that differ and no logged edit explains: ${un.join(', ')}`); }
   // 2. the file's things against a fresh build
   const gen = game.build(rec.seed, b, rec.ancestor !== null && rec.ancestor !== undefined ? { ancestor: rec.ancestor } : {}), gw = gen.world, fresh = new Map(gw.layout.things.map((t) => [t.id, t]));
   const opt = rec.things.filter((t) => t.optional).map((t) => `${t.id}`), optional = (id) => opt.some((o) => id === o || id.startsWith(`${o}.`));
@@ -46,6 +51,17 @@ for (const b of only) {
   const inFile = new Set(rec.things.map((t) => t.id));
   for (const s of gw.layout.things) if (!inFile.has(s.id)) edits.push(`${can(s.kind, 'r') ? 'taken out' : 'NOT IN THE FILE (a kind that cannot be taken out: built as laid)'} ${s.id} (${s.kind})`);
   if (!edits.length) ok(`things: all ${rec.things.length} where the builder lays them (to the file's rounding: 1 cm, 0.001 rad)`); else for (const e of edits) console.log(`  edit ${e}`);
+  // (bed24) every edit is in the band's log: a thing moved, turned, added or taken out that no line of `edits` names is drift (a builder changed under
+  // the file, or the file changed by hand outside world_edit.mjs), and fails
+  for (const e of edits) { const id = (/ (b\d\.[^ ]+)/.exec(e) || [])[1]; if (id && !log.some((l) => l.includes(` ${id} `) || l.endsWith(` ${id}`))) bad(`an edit no line of the band's log names: ${e}`); }
+  // (bed24) the Leeches' homes: one marked 'hand' is read by the game (foes.js) and must be logged and stand where the file says; the rest are
+  // written for reference and must be where the generator lays them
+  { const own = raw.modules?.leeches || [], fresh0 = Foes.createFoes(gen.scene, gw, { seed: rec.seed }, {}).leeches, frz = game.build(rec.seed, b, optsOf(rec)), lf = Foes.createFoes(frz.scene, frz.world, { seed: rec.seed }, {}).leeches; let n = 0;
+    own.forEach((h, i) => { const [fx0, fz0] = raw.frame || [0, 0], hx = h[0] - fx0, hz = h[1] - fz0, at = (l) => (l ? Math.hypot(wrap(l.home.x - hx), wrap(l.home.z - hz)) : Infinity);
+      if (h[3] === 'hand') { n++; if (!log.some((l) => l.includes(`move-home ${b + 1} leech ${i + 1} `))) bad(`Leech ${i + 1}'s home is set by hand but no line of the log says so`); if (at(lf[i]) > 0.011) bad(`Leech ${i + 1} lives ${at(lf[i]).toFixed(2)} m from where the file sets it`); }
+      else if (at(fresh0[i]) > 0.011) bad(`Leech ${i + 1}'s home in the file is ${at(fresh0[i]).toFixed(2)} m from where the generator lays it, and not marked as set by hand`); });
+    if (own.length !== fresh0.length) bad(`the file lists ${own.length} Leeches, the generator lays ${fresh0.length}`);
+    ok(`the Leeches' homes: ${own.length}, ${n} set by hand (logged, and the game lays them there), the rest where the generator lays them`); frz.world.dispose(); }
   // 3. the band built from the file: what it moved is where the file says
   const fz = game.build(rec.seed, b, optsOf(rec)), fw = fz.world, L = fw.layout;
   if (L.missing().length) bad(`the file's things not made by the build: ${L.missing().join(', ')}`);
