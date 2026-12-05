@@ -139,7 +139,8 @@ export function bandRecord(rec) {
 // and the bake knows (the 1st band's five great jars as the band lays them without the nursery, which a first dive keeps: world.js urnAt); a hand
 // edit of the same id wins. `size` and `ancestor` are written by the bake from the seed (frozen_check proves them), and so are `pins` for a band
 // whose layout was edited: where each zone's runs of chance begin in the band as generated (world.js ZONES), so the band is laid zone by zone and an
-// edit moves what the ground forces, not every zone after it.
+// edit moves what the ground forces, not every zone after it. (hooks) `recipe` is the band's lever settings (world.js RECIPE), passed to the builder; a
+// hook's edit (HOOKS above) is in `things` and read by its rule through `layout.hand`.
 const fromEdits = new WeakMap();
 export function editsRecord(e) {
   if (!e) return null; const sig = JSON.stringify(e), had = fromEdits.get(e); if (had && had.sig === sig) return had.out; // (the game's file never changes; a tool's may, between builds)
