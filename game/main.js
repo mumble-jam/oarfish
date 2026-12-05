@@ -192,6 +192,7 @@ export async function start(saved = {}) {
     if (navigator.webdriver === true) return 'generated'; const v = store.get(WORLD.key, 'frozen'); return WORLD.modes.includes(v) ? v : 'frozen'; };
   const frozenBand = (i) => (worldMode() === 'frozen' && FROZEN.bands[i] ? bandRecord(FROZEN.bands[i]) : null);
   const worldOpts = (i) => { const fb = frozenBand(i); if (fb && fb.ancestor !== null && fb.ancestor !== undefined) primeAncestor(fb.seed, i, fb.ancestor); return fb ? { seed: fb.seed, layout: fb } : { seed: run.seed }; }; // (the ancestor's spot handed to ride.js, which still lays the 2nd band's currents ahead, in slices, in the 1st)
+  let worldText = null; // (the Workbench button's words, said again as a band is entered: its seed is the dive's)
   const worldSeed = (i) => worldOpts(i).seed; // the seed a band's world is laid from: the frozen file's for that band, or the dive's own
   BED.style = readBed(store); // the bed's shape (bed.js; the Workbench's "Bed: bold / gentle / flat"): read before any band is laid, taken by the next band laid
   CONTACT.on = readContact(store); // contact shadows, a trial (contact.js; the Workbench's switch beside the water light): read before any band is laid
@@ -689,7 +690,7 @@ export async function start(saved = {}) {
     run.haul = null; // what was being carried stays in the band it was found in
     sum?.dispose(); sum = null;
     world?.dispose(); spineFx.clear(); foes?.dispose();
-    run.floor = index; ana.band(index); run.wseed = worldSeed(index);
+    run.floor = index; ana.band(index); run.wseed = worldSeed(index); worldText?.();
     world = createWorld(scene, { ...worldOpts(index), floor: index, calm, nursery: index === 0 && teach.on && !teach.done && !window.__noNursery,
       nest: index === 0 ? { record: nest.record, fragments: nest.fragments, places: SHELL_TYPES.map((type) => ({ type, found: nest.shells.includes(type), sign: SHELL_FEATS[type] || null, open: !SHELL_FEATS[type] || !!nest.feats[SHELL_FEATS[type]] })) } : null });
     nestShells.length = 0; // the shells the nest has to show, each over its own place (the world made the places; the shells are this file's to make)
@@ -3189,7 +3190,7 @@ export async function start(saved = {}) {
     const b = document.createElement('button'); b.type = 'button'; b.id = 'dev-world';
     const text = () => { const m = worldMode(); b.textContent = m === 'frozen' ? 'World: frozen' : `World: generated (seed ${run.seed})`; b.setAttribute('aria-pressed', String(m === 'frozen')); b.title = 'frozen (world/frozen.js) / generated from the dive\'s seed'; };
     b.addEventListener('click', () => { const m = worldMode() === 'frozen' ? 'generated' : 'frozen'; window.__world = m; store.set(WORLD.key, m); text(); showDev(m === 'frozen' ? 'The frozen world, from the next band entered.' : `A world drawn from the dive's seed (${run.seed}), from the next band entered.`); });
-    text(); $('dev-seal').parentElement.append(b); window.__worldMode = worldMode; } // the bed's shape (bed.js): bold, gentle or flat, from the next band laid
+    text(); $('dev-seal').parentElement.append(b); window.__worldMode = worldMode; worldText = text; } // the bed's shape (bed.js): bold, gentle or flat, from the next band laid
   { // the discs laid on the Mason's stone (slablook.js; the owner, 1 Dec: they looked like coins to pick up): mosaic, ghost, engraved, or as before. Live, kept in the browser
     const sb = document.createElement('button'); sb.type = 'button'; sb.id = 'dev-slab'; const sbText = () => `Slab discs: ${slabLook.name()}`; sb.textContent = sbText(); $('dev-seal').parentElement.append(sb);
     sb.addEventListener('click', () => { slabLook.next(); sb.textContent = sbText(); stir();
