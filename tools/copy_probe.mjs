@@ -7,7 +7,8 @@
 // differs; a summary by thing. Under the lock, as every browser run.
 // It exits 1 only for a FAULT: a thing drawn steadily at the same place (in all three home lists, or in both next copies) that the other copy
 // has nowhere near or a band's size away. What moves, comes or goes between the lists is printed and not counted (since 5 Dec, job an2: it
-// counted those too and so always exited 1); things parked at the world's origin (unused instances, the player's own fish's root) are left out.
+// counted those too and so always exited 1); things parked at a copy's origin corner (unused instances, a sprite at its group's origin, the player's own fish's root) and the rings'
+// looks (they fade, one frame a spot) are left out of the count.
 //   node tools/copy_probe.mjs [--bands 0,1,2,3,4] [--grid 34] [--only anchors] [--shots name] [--wl] [--contact] [--dark]
 //   GAME_ROOT=<another checkout> reads the game there.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
@@ -41,10 +42,11 @@ function inPage() {
     // what is drawn within R of the head, relative to it: { key: { what, at: [[dx, dy, dz], …] } }
     list() {
       const h = g.rig.joints[0], out = {}; g.scene.updateMatrixWorld(true);
-      const put = (key, what, x, y, z, rad = 0, far = R + 3) => { if (Math.abs(x) < 0.05 && Math.abs(z) < 0.05) return; /* parked at the world's origin (an unused instance, the player's own skinned fish's root): not placed in the band */ const dx = x - h.x, dy = y - h.y, dz = z - h.z; if (Math.hypot(dx, dz) - rad > far) return; (out[key] ||= { what, at: [] }).at.push([+dx.toFixed(2), +dy.toFixed(2), +dz.toFixed(2), +(Math.hypot(dx, dz) - rad).toFixed(2)]); };
+      const put = (key, what, x, y, z, rad = 0, far = R + 3) => { { const T = g.world.size, cx = x - T * Math.round(x / T), cz = z - T * Math.round(z / T); if (Math.abs(cx) < 0.3 && Math.abs(cz) < 0.3) return; } /* parked at a copy's origin corner (an unused instance, a sprite or prompt at its group's origin, the player's own skinned fish's root): not placed in the band */ const dx = x - h.x, dy = y - h.y, dz = z - h.z; if (Math.hypot(dx, dz) - rad > far) return; (out[key] ||= { what, at: [] }).at.push([+dx.toFixed(2), +dy.toFixed(2), +dz.toFixed(2), +(Math.hypot(dx, dz) - rad).toFixed(2)]); };
       g.scene.traverse((o) => {
         if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite) || !shown(o)) return;
         if (o.name === 'rings-motes' || o.name === 'rings-engraver') return; // (drawn from uniforms: below)
+        if (!o.isInstancedMesh && o.geometry?.isInstancedBufferGeometry) return; // (placed in its shader from instance attributes, e.g. the currents' streaks round the camera, the shoal: the probe cannot read where; seal_probe covers the shoal)
         const geo = o.geometry; if (geo && !geo.boundingSphere) geo.computeBoundingSphere?.();
         const bs = geo?.boundingSphere, what = label(o);
         if (o.isInstancedMesh) { const a = o.instanceMatrix.array, n = Math.min(o.count, a.length / 16); for (let i = 0; i < n; i++) { m4.fromArray(a, i * 16).premultiply(o.matrixWorld); v.copy(bs?.center || v.set(0, 0, 0)).applyMatrix4(m4); const sc = Math.cbrt(Math.abs(m4.determinant())) || 1; put(what, what, v.x, v.y, v.z, (bs?.radius || 0) * sc); } return; }
@@ -127,7 +129,7 @@ for (const band of BANDS) {
     // a fault of wrapping is steady (drawn at the same place in every home list, or in both next copies) and is missing from the other copy
     // or drawn a band's size away there; what moves, comes and goes (creatures, glints, puffs, the rings' fading looks) is printed, not counted
     const has = (L, d) => (L[d.key]?.at || []).some((q) => Math.hypot(q[0] - d.at[0], q[1] - d.at[1], q[2] - d.at[2]) <= tol(d.key));
-    const away = (d) => !d.off || [0, 2].some((i) => Math.abs(Math.abs(d.off[i]) - info.T) < 3);
+    const away = (d) => !d.key.startsWith('ringlook') /* the rings' looks fade in and out: one frame a spot (CLAUDE.md) */ && (!d.off || [0, 2].some((i) => Math.abs(Math.abs(d.off[i]) - info.T) < 3));
     for (const [tag, b, home, other] of [['x', r.bx, r.a2, r.bz], ['z', r.bz, r.a3, r.bx]]) {
       for (const d of unmatched(home, b, tol)) if (big(d)) diffs.push({ copy: tag, side: 'home only', ...d, fault: away(d) && has(r.a, d) && has(r.a2, d) && has(r.a3, d) });
       for (const d of unmatched(b, home, tol)) if (big(d)) diffs.push({ copy: tag, side: `next (${tag}) only`, ...d, fault: away(d) && has(other, d) }); }
