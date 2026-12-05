@@ -545,7 +545,7 @@ class Scatter {
   }
   // take out the pieces `gone(it)` says (the dressing under the garden's walls or the Mason's den, laid after the band: world.clearDressing); how many
   drop(gone) { const { items, base, tone, span } = this; let k = 0, n = 0;
-    for (let i = 0; i < items.length; i++) { if (gone(items[i])) { n++; continue; } if (k !== i) { items[k] = items[i]; base.copyWithin(k * 16, i * 16, i * 16 + 16); tone.copyWithin(k * 3, i * 3, i * 3 + 3); span[k] = span[i]; } k++; }
+    for (let i = 0; i < items.length; i++) { if (gone(items[i])) { n++; const e = this.entryOf?.get(items[i]); if (e) e.st = 'gone'; continue; } if (k !== i) { items[k] = items[i]; base.copyWithin(k * 16, i * 16, i * 16 + 16); tone.copyWithin(k * 3, i * 3, i * 3 + 3); span[k] = span[i]; } k++; }
     items.length = k; if (this.shade) this.shaded = Math.min(this.shaded, k); this.mesh.count = Math.min(this.mesh.count, k); return n; }
   // fx, fy, fz: the fish, which the world wraps round, and which the sun's box is centred on.
   // light: the two axes across the sun's rays and half the width of its box; null, and everything that can cast does; false, and nothing does (there is no sun to cast by)
@@ -673,8 +673,8 @@ function* buildBandSteps(scene, opts = {}) { const { seed = 1, floor = 0, calm =
   const keeps = [], extras = new Map(), more = (geo, list) => { if (!extras.has(geo)) extras.set(geo, []); extras.get(geo).push(...list); };
   const scatter = (geo, material, items, opts) => { if (keepOff && (wild ||= new Set(['rock', 'kelp', 'finger', 'table', 'lantern', 'pen', 'tuft', 'pebble', 'star', 'brittle', 'urchin', 'clam', 'brain', 'seaFan', 'sponge', 'anemone', 'lily', 'glass', 'worms'].map((k) => G[k]))).has(geo)) for (let i = items.length; i--;) if (!keepOff(items[i].x, items[i].z)) items.splice(i, 1);
     if (extras.has(geo)) { items.push(...extras.get(geo)); extras.delete(geo); }
-    const dress = DRESS.kinds.includes(nameOf(geo)); if (dress && DRESS.on) keepOffStone(geo, items); // (the job "solid": nothing grows or lies inside a solid's footprint)
-    const s = new Scatter(geo, material, items, { ...opts, shade: blank(material), size: T }); scatters.push(s); add(s.mesh); if (s.shade) add(s.shade); if (dress) { s.dress = true; s.mesh.userData.dress = true; if (s.shade) s.shade.userData.dress = true; } return s; };
+    const dress = DRESS.kinds.includes(nameOf(geo)), orig = dress && DRESS.on ? items.map((it) => ({ it, gx: it.x, gz: it.z, st: 'kept' })) : null; if (orig) keepOffStone(geo, items, new Map(orig.map((e) => [e.it, e]))); // (the job "solid": nothing grows or lies inside a solid's footprint)
+    const s = new Scatter(geo, material, items, { ...opts, shade: blank(material), size: T }); scatters.push(s); add(s.mesh); if (s.shade) add(s.shade); if (dress) { s.dress = true; s.mesh.userData.dress = true; if (s.shade) s.shade.userData.dress = true; } if (orig) { s.orig = orig; s.entryOf = new Map(orig.map((e) => [e.it, e])); } return s; };
   // ---- the dressing's footprint rule (the job "solid", 5 Dec; the owner's report of 1 Dec: 'sprigs and twigs through a boulder's top'). A piece of
   // dressing (DRESS.kinds) whose foot lies inside the footprint of something solid is not laid: taken out where it stands, after every number for it
   // has been drawn, so nothing else moves (the bloom's `keepOff` way). Each solid by its own footprint, as the fish's collision has it (solidfit.js
@@ -682,7 +682,7 @@ function* buildBandSteps(scene, opts = {}) { const { seed = 1, floor = 0, calm =
   // height, the landmark by its own shapes. Not a solid here: a brain coral dome's ball (dressing itself). What is allowed on purpose: DRESS.allowed.
   // A dome left out keeps its ball in world.solids for what was decided as the band was laid (jars, shells, the Mason's refuges see the band as before)
   // and it stops nothing at play (`gone`). What was left out is kept in `dropped` ([x, z, name]): the garden counts it as it counted it before (garden.js).
-  const onStone = (it) => { stoneSet.add(it); return it; }, stoneSet = new WeakSet(), dressOwn = new WeakMap(), rockOwn = new WeakSet(), droppedDress = [], dressMoved = [], dressGrown = [], ghosts = [], movedSet = new WeakSet(); // (ghosts: where a piece the rule took or moved stood: levelCore asks the drawn bed there as it did, so the store of corners fills as before; movedSet: pieces moved, asked by drawnPeek) // (dressGrown: what took root on stone and was kept, DRESS.allowed.grown: for the checks)
+  const onStone = (it) => { stoneSet.add(it); return it; }, stoneSet = new WeakSet(), dressOwn = new WeakMap(), rockOwn = new WeakSet(), droppedDress = [], dressMoved = [], dressGrown = []; // (and each dressing scatter's `orig`: its pieces as they were laid before the rule, kept, moved or gone, with where each stood: see levelCore) // (dressGrown: what took root on stone and was kept, DRESS.allowed.grown: for the checks)
   const nameOf = (geo) => Object.keys(G).find((k) => G[k] === geo);
   let footGrid = null, footN = -1;
   const footSolids = () => { if (footGrid && footN === colliders.length) return footGrid; footN = colliders.length; const C = 6, N = Math.max(1, Math.round(T / C)), cells = Array.from({ length: N * N }, () => []);
@@ -698,7 +698,7 @@ function* buildBandSteps(scene, opts = {}) { const { seed = 1, floor = 0, calm =
     return null; };
   // a piece near the edge of what it stands in is moved straight out from its middle to just past its footprint (DRESS.move at most; no number drawn),
   // where that is clear (of every solid, the rift, ground claimed, and anything the band keeps open); else it is left out
-  function keepOffStone(geo, items) { const name = nameOf(geo);
+  function keepOffStone(geo, items, entryOf) { const name = nameOf(geo);
     for (let i = items.length; i--;) { const it = items[i]; if (rockOwn.has(it)) continue; const grown = stoneSet.has(it), fy = it.y + 0.02, c = inSolid(it.x, grown ? fy - 0.3 : fy, it.z, grown); if (!c) { if (grown) dressGrown.push([it.x, it.z, name]); continue; } // (what took root on stone is held only to the rocks, its foot being in its own stone by design; and not within 0.3 m over a rock either: nothing roots on a boulder)
       let to = null;
       if (c !== true && !grown && DRESS.move > 0 && !dressOwn.has(it)) { // (a brain coral dome is never moved: its ball, which stays for what was laid, would not be under it)
@@ -708,9 +708,8 @@ function* buildBandSteps(scene, opts = {}) { const { seed = 1, floor = 0, calm =
           const nx = c.x + ux * (k + DRESS.clear), nz = c.z + uz * (k + DRESS.clear), ny = footAt(nx, nz);
           if (!inSolid(nx, ny, nz) && !inSolid(nx, ny - 0.15, nz) && !footIn(c, wrapD(nx - c.x), ny - 0.15, wrapD(nz - c.z)) && // (0.15 m to spare: the bed may yet be levelled round a place, world.level, and lift a rock a little)
             riftClear(nx, nz, 0.6) && (!keepOff || keepOff(nx, nz)) && (!clearOfSites(it.x, it.z) || clearOfSites(nx, nz))) to = [nx, nz, ny - 0.02]; break; } } }
-      ghosts.push([it.x, it.z]);
-      if (to) { it.x = to[0]; it.z = to[1]; it.y = to[2]; dressMoved.push([it.x, it.z, name]); movedSet.add(it); continue; }
-      items.splice(i, 1); droppedDress.push([it.x, it.z, name]); const own = dressOwn.get(it); if (own) own.gone = true; } }
+      if (to) { it.x = to[0]; it.z = to[1]; it.y = to[2]; dressMoved.push([it.x, it.z, name]); entryOf.get(it).st = 'moved'; continue; }
+      entryOf.get(it).st = 'gone'; items.splice(i, 1); droppedDress.push([it.x, it.z, name]); const own = dressOwn.get(it); if (own) own.gone = true; } }
   const qY = (yaw, rx = 0, rz = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, yaw, rz, 'YXZ'));
   const S = (x, y = x, z = x) => new THREE.Vector3(x, y, z);
   const farFrom = (x, z, cx, cz, r) => Math.hypot(wrapD(x - cx), wrapD(z - cz)) > r;
@@ -2433,15 +2432,22 @@ float seaLight(vec2 p, float t) {
     const key = c.join(','); if ((shape.applied ||= new Set()).has(key)) return 0; shape.applied.add(key); // (once: a place laid again, the switch turned twice)
     const known = shape.loaded && (shape.plan.after || []).some((a) => a.every((v, i) => v === c[i])); // (laid from a saved plan: written down already, done again now)
     const reach = r + sk + CELL * 3, near = [], lying = [], close = (it) => Math.hypot(wrapD(it.x - x), wrapD(it.z - z)) < reach;
-    for (const sc of scatters) sc.items.forEach((it, i) => { if (close(it)) near.push([sc, it, i, movedSet.has(it) ? drawnPeek(it.x, it.z) : drawnY(it.x, it.z)]); });
-    const gh = ghosts.filter(([gx, gz]) => close({ x: gx, z: gz })); for (const [gx, gz] of gh) drawnY(gx, gz); // (the job "solid": the bed asked where the dressing stood before the rule, and not where it was moved to: every corner filled as before)
+    // (the job "solid") a dressing scatter is gone through as it was laid before the footprint rule (`orig`): the drawn bed asked where each piece stood,
+    // in the same order, whether it was kept, moved or left out, so that the store of corners fills exactly as it did (the first ask of a corner gives
+    // more digits than the stored one, so even the order counts: every layout thing moves by nothing); a moved piece is seated by drawnPeek
+    for (const sc of scatters) { if (!sc.orig) { sc.items.forEach((it, i) => { if (close(it)) near.push([sc, it, i, drawnY(it.x, it.z)]); }); continue; }
+      const idx = new Map(sc.items.map((it, i) => [it, i]));
+      for (const e of sc.orig) { const at = e.st === 'kept' ? e.it : { x: e.gx, z: e.gz }, here = close(at);
+        if (e.st === 'kept') { if (here) near.push([sc, e.it, idx.get(e.it), drawnY(e.it.x, e.it.z)]); continue; }
+        if (here) drawnY(e.gx, e.gz);
+        if (e.st === 'moved' && (here || close(e.it))) near.push([sc, e.it, idx.get(e.it), drawnPeek(e.it.x, e.it.z), e, here]); else if (here) near.push([null, null, -1, 0, e, true]); } }
     for (const list of [rubbles, shards]) for (const it of list) if (close(it)) lying.push([it, drawnY(it.x, it.z)]); // (loose stone not yet scattered, during the build)
     if (!known) (shape.plan.after ||= []).push(c); fadeAfter(shape, shape.plan, c); cornerY.fill(NaN); smallY.fill(NaN);
-    for (const [sc, it, i, was] of near) { const d = (movedSet.has(it) ? drawnPeek(it.x, it.z) : drawnY(it.x, it.z)) - was; if (d) { it.y += d; sc.base[i * 16 + 13] = it.y; } }
-    for (const [gx, gz] of gh) drawnY(gx, gz);
+    for (const [sc, it, i, was, e, fill] of near) { if (e) { if (fill) drawnY(e.gx, e.gz); if (!it) continue; const d = drawnPeek(it.x, it.z) - was; if (d) { it.y += d; sc.base[i * 16 + 13] = it.y; } continue; }
+      const d = drawnY(it.x, it.z) - was; if (d) { it.y += d; sc.base[i * 16 + 13] = it.y; } }
     for (const [it, was] of lying) it.y += drawnY(it.x, it.z) - was;
-    if (DRESS.on) { const moved = new Set(near.map(([, it]) => it)); for (const sc of new Set(near.map(([sc]) => sc))) if (sc.dress) sc.drop((it) => { // (the job "solid": dressing the levelled bed lifted into a solid is left out)
-      if (!moved.has(it) || stoneSet.has(it) || rockOwn.has(it) || !inSolid(it.x, it.y + 0.02, it.z)) return false; droppedDress.push([it.x, it.z, Object.keys(G).find((k) => G[k] === sc.geo0)]); if (!movedSet.has(it)) ghosts.push([it.x, it.z]); const own = dressOwn.get(it); if (own) own.gone = true; return true; }); }
+    if (DRESS.on) { const moved = new Set(near.map(([, it]) => it)); for (const sc of new Set(near.map(([sc]) => sc))) if (sc && sc.dress) sc.drop((it) => { // (the job "solid": dressing the levelled bed lifted into a solid is left out)
+      if (!moved.has(it) || stoneSet.has(it) || rockOwn.has(it) || !inSolid(it.x, it.y + 0.02, it.z)) return false; droppedDress.push([it.x, it.z, Object.keys(G).find((k) => G[k] === sc.geo0)]); const own = dressOwn.get(it); if (own) own.gone = true; return true; }); }
     return near.length + lying.length;
   }
   function dress(focus, view = sight.view) { // (review polish) update() calls it with no view: the last one main.js gave stands
@@ -2734,7 +2740,7 @@ float seaLight(vec2 p, float t) {
   function clearDressing(foot) { if (!DRESS.on || !foot?.length) return 0; let n = 0;
     for (const sc of scatters) { if (!sc.dress) continue; const name = Object.keys(G).find((k) => G[k] === sc.geo0);
       n += sc.drop((it) => { if (stoneSet.has(it) || rockOwn.has(it)) return false; const hit = foot.some((f) => { const dx = wrapD(it.x - f.x), dz = wrapD(it.z - f.z); return dx * dx + dz * dz < f.r * f.r && !(f.top !== undefined && it.y + 0.02 >= f.top); });
-        if (hit) { droppedDress.push([it.x, it.z, name]); if (!movedSet.has(it)) ghosts.push([it.x, it.z]); const own = dressOwn.get(it); if (own) own.gone = true; } return hit; }); }
+        if (hit) { droppedDress.push([it.x, it.z, name]); const own = dressOwn.get(it); if (own) own.gone = true; } return hit; }); }
     return n; }
 
   // the whole swarm is taken at once; returns where its fish were
