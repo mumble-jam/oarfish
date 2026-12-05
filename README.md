@@ -27,6 +27,8 @@ then open http://localhost:8080. Any static server pointed at this folder does t
 | `game/titlemusic.js` | The front page's music, generated as it plays with the band's voices, and its hand-over onto the band's first chord and beat at Dive. |
 | `game/main.js` | The game itself: the loop, input, camera, HUD, messages, teaching, settings. Start here. |
 | `game/world.js` | One depth band: seabed, the rift that leads down, ruins, plants, swarms. |
+| `game/layout.js` | The frozen world as the band's builder meets it: every layout thing put where `world/frozen.js` says. |
+| `world/frozen.js`, `world/bed-b*.js` | The frozen world (seed 130): what stands where, band by band, and each band's bed. `world/README.md` says what is in it; `tools/freeze_world.mjs` writes it, `tools/world_edit.mjs` edits it. |
 | `game/npc.js` | **The cast, as components.** How every creature and thing looks. See below. |
 | `game/critters.js` | The models those components are built from. |
 | `game/library.js` | The specimen library: a playground for every component. |
