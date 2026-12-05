@@ -2,6 +2,16 @@
 // drawing) and tools/world_plans.mjs (the scores). `extra(world, out, game)`, if given, is called with the world before it is thrown away.
 //   const s = await survey(game, seed, band, { nursery, noCurrents, extra })
 export const NATURAL = /^(rock|kelp|stag|finger|table|tuft|pebble|star|brittle|urchin|clam|brain|seaFan|sponge|anemone|lily|glass|worms|lantern|pen|giantKelp|coralHead|seaRod)$/;
+// (the job "solid", 5 Dec) the dressing standing in a laid thing's solid, as world_edit's `overlaps` has counted it since the freeze (a standing solid
+// 0.5 m or more across, the foot 0.25 m inside its circle and under its top), less what the world allows on purpose (world.js DRESS.allowed: what
+// took root on the stonework, `world.dressGrown`; a rock that stops the fish, which is layout; a coral head, which is solid itself)
+export function dressingThrough(w, solids, wrap) {
+  const grown = new Set((w.dressGrown || []).map(([x, z]) => `${x},${z}`)), rocks = new Set(solids.filter((c) => c.top === undefined).map((c) => `${c.x},${c.z}`));
+  const standing = solids.filter((c) => c.thing && c.top !== undefined && c.r >= 0.5), out = [];
+  for (const p of w.pieces()) { if (!NATURAL.test(p.name) || p.name === 'coralHead' || grown.has(`${p.x},${p.z}`) || (p.name === 'rock' && rocks.has(`${p.x},${p.z}`))) continue;
+    for (const c of standing) if (Math.hypot(wrap(p.x - c.x), wrap(p.z - c.z)) < c.r - 0.25 && p.y < c.top) { out.push(`${p.name} in ${c.thing}`); break; } }
+  return out;
+}
 export const LOW = /^(flag|rubble|shard|coin)$/; // stone that lies and does not stand: paving, rubble, sherds, coin
 // the ground a piece covers: the corners of its model, sized, turned and put in its place, seen from above, and the outline round them
 export function footprint(THREE, p) {
