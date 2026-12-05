@@ -135,8 +135,23 @@ export function model(kind) {
 // at least `spread` metres from every spot ranked before it. Asked only on the 2nd band, where the coiled ancestor must not cost the currents their ride
 // (ride.js); past the last spot it answers { none: true, spots }.
 export function layLandmark(ctx) { return drain(layLandmarkSteps(ctx)); }
-// (the same, in slices: ride.js settles the 2nd band ahead with it; steps.js)
+// (perf2, 5 Dec) Where it stands is kept for the page: the rule is pure (it reads the band as laid so far and draws no number), so a band laid again over
+// the very same ground (a new descent's 1st band, a band entered again) is given a copy of the answer instead of the rule's field again (about 0.1 to 0.35
+// s of a new descent's long frame). The ground is everything the rule reads, written down (`groundOf`: the plain inputs and the rift and the bed sampled on
+// a grid); a key that differs in anything is a new answer. A few kept, the oldest let go
+const KEPT_LAY = new Map();
+const groundOf = (ctx) => { const T = ctx.T, smp = []; for (let i = 0.5; i < 12; i++) for (let j = 0.5; j < 12; j++) { const x = (i * T) / 12, z = (j * T) / 12; smp.push(+ctx.riftIn(x, z).toFixed(5), +ctx.height(x, z).toFixed(5)); }
+  const sc = ctx.schools.map((q) => [q.hx, q.hz, q.ball || 1, q.n]), qu = ctx.quiet ? { places: (ctx.quiet.places || []).map((p) => [p.x, p.z, p.R]), claimed: ctx.quiet.claimed, colonnade: (ctx.quiet.colonnade || []).map((c) => [c.x, c.z, c.state, c.yaw, c.h]) } : null;
+  return JSON.stringify([ctx.floor, ctx.pick || 0, T, [ctx.spawn.x, ctx.spawn.z], [ctx.goal.x, ctx.goal.z], ctx.keeper && [ctx.keeper.x, ctx.keeper.z, ctx.keeper.r], ctx.sites, ctx.nurseSites || 0, sc, ctx.shells, (ctx.stations || []).map((st) => [st.x, st.z]), ctx.bloom && [ctx.bloom.x, ctx.bloom.z, ctx.bloom.R], qu, ctx.nurse, smp]); };
 export function* layLandmarkSteps(ctx) {
+  if (!LANDMARKS.of[ctx.floor] || !ctx.riftIn) return null;
+  const key = groundOf(ctx), had = KEPT_LAY.get(key);
+  if (had !== undefined) return had === null ? null : structuredClone(had);
+  const out = yield* layLandmarkFresh(ctx);
+  KEPT_LAY.set(key, out === null ? null : structuredClone(out)); if (KEPT_LAY.size > 8) KEPT_LAY.delete(KEPT_LAY.keys().next().value);
+  return out;
+}
+function* layLandmarkFresh(ctx) {
   const kind = LANDMARKS.of[ctx.floor]; if (!kind || !ctx.riftIn) return null;
   const L = LANDMARKS, M = model(kind), T = ctx.T, wrap = ctx.wrap, S = ctx.spawn, g = ctx.goal, cell = L.cell, N = Math.round(T / cell);
   const d2 = (x, z, a, b) => Math.hypot(wrap(x - a), wrap(z - b));

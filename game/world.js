@@ -14,11 +14,11 @@ import { FRY } from './fry.js';
 import { seeThrough } from './sight.js';
 import { gradeOf } from './foes.js';
 import { layLandmarkSteps, buildLandmarkSteps, heartOf, shaftGlow, LANDMARKS } from './landmarks.js';
-import { settleAncestor, settleAhead } from './ride.js';
+import { settleAncestor, settleAncestorSteps, settleAhead } from './ride.js';
 import { drain } from './steps.js';
 import { RIFTLOOK, riftLook } from './riftlooks.js';
 import { CONTACT, kitOf, aoSteps, boxSource, solidSource, skirt } from './contact.js';
-import { BED, planSteps, gridSteps, gridAt, fadeAfter } from './bed.js';
+import { BED, planSteps, gridSteps, gridKeptSteps, gridGround, gridAt, fadeAfter } from './bed.js';
 import { createLayout, useQuat } from './layout.js';
 import { SAND, SAND_U, BED_VERTEX, BED_HEAD, BED_RIPPLES, BED_TRAILS, bandRipples } from './sand.js'; // (bed24) ripples and trails in the bed's material
 useQuat((a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a)); // (layout.js turns what the file turns)
@@ -598,6 +598,8 @@ function legacyPins(opts) { const w = drain(buildBandSteps(new THREE.Scene(), { 
 // A band's world. On the 2nd band the coiled ancestor's place is settled by ride.js (the currents laid round him must keep a ride and every rule): it
 // builds the band, judges it, and only where his first spot fails builds it again with his next (`ancestor`: which of his ranked spots; -1 leaves him out).
 export function createWorld(scene, opts = {}) { return settleAncestor(scene, opts, buildBand); }
+// the same as a run of steps (steps.js), for main.js's new descent: drained at once it is createWorld (perf2)
+export function createWorldSteps(scene, opts = {}) { return settleAncestorSteps(scene, opts, buildBandSteps); }
 // The 2nd band's ancestor settled ahead, while the fish is still in the 1st (ride.js settleAhead): the job under way for that band, or null
 export function aheadOf(opts) { return settleAhead(opts, buildBandSteps); }
 function buildBand(scene, opts) { return drain(buildBandSteps(scene, opts)); }
@@ -1699,7 +1701,8 @@ float seaLight(vec2 p, float t) {
     const filed = band && (lateNursery ? band.bedNursery : band.bed), fits = filed && filed.style === BED.style ? filed : null; // (freeze: the frozen band's bed, as it was planned when frozen, if the bed is drawn the same way)
     const plan = fits || BED.load[floor] || (yield* planSteps({ floor, seed, size: T, cell: CELL, spawn: SPAWN, goal, sites: here, levels, rift: rift && { x: rift.x, z: rift.z, nx: rift.nx, nz: rift.nz, half: rift.half, wide: rift.wide }, pieces: feet.filter((p) => riftIn(p.x, p.z) < -12).map(({ list, x, z, r, foot, top, kind }) => ({ list, x, z, r, foot, top, kind })), standing: feet.filter((p) => p.kind !== 'loose').map(({ x, z, r }) => ({ x, z, r })), tall, lying, // (by the rift nothing is shaped: what stands there only goes down with the fall)
       rocks: bigRocks.map((k) => ({ x: k.x, z: k.z, r: (k.s.x + k.s.z) * 0.25 })) }));
-    const made = yield* gridSteps(plan, { riftIn, base: (x, z) => heightOf(x, z, bed, riftY0) }); // (base: the bed as meant at a corner, for the bold bed's slope limit)
+    const gctx = { riftIn, base: (x, z) => heightOf(x, z, bed, riftY0) }, filedPlan = plan === BED.load[floor] || (!!fits && plan === fits); // (base: the bed as meant at a corner, for the bold bed's slope limit)
+    const made = filedPlan ? yield* gridKeptSteps(plan, gctx, gridGround(plan, gctx)) : yield* gridSteps(plan, gctx); // (perf2: a filed plan laid again over the same ground keeps its table: bed.js)
     // what is set down again: by how much the bed as drawn moved under it
     const loose = feet.filter((p) => p.kind === 'loose').map((p) => { const rr0 = p.list === 'rubbles' ? p.it.s.y * 0.45 : 0; return [p.it, rr0, drawnY(p.x, p.z, rr0)]; });
     const spots = discSpots.filter((d) => typeof d.y === 'number').map((d) => [d, drawnY(d.x, d.z)]), frags = fragments.map((f) => [f, drawnY(f.x, f.z)]), swarms = schools.filter((sc) => typeof sc.hy === 'number').map((sc) => [sc, height(sc.hx, sc.hz)]);

@@ -171,6 +171,22 @@ export function* planSteps(ctx) {
     rift: BED.rift, passes: BED.passes, pad: BED.pad, ...(bold ? { limit: B.limit, faces: BED.faces } : {}), mood: B.mood };
 }
 
+// (perf2, 5 Dec) The table a plan makes, kept for the page: a band laid again from the very same plan object (a frozen band's own, world/frozen.js or
+// world/bed-b*.js: a new descent's 1st band, a band entered again) over the very same ground gets a copy of the table it made the first time instead of
+// making it again (gridSteps is pure: the same plan and the same ground give the same table; it was most of a new descent's long frame). `ground`: a few
+// of the inputs read off the world (the bed as meant and the rift, at fixed corners) that must match, or the table is made afresh. Copies both ways: the
+// dive levels the bed later (`after`), and a kept table is never changed.
+const KEPT_GRID = new WeakMap();
+const gridCopy = (o) => ({ ...o, form: o.form.slice(), lift: o.lift.slice(), total: o.total.slice() });
+export function* gridKeptSteps(plan, ctx, ground) {
+  const k = KEPT_GRID.get(plan);
+  if (k && k.ground === ground) return gridCopy(k.out);
+  const out = yield* gridSteps(plan, ctx);
+  KEPT_GRID.set(plan, { ground, out: gridCopy(out) });
+  return out;
+}
+export const gridGround = (plan, ctx) => { const T = plan.size, C = plan.cell, N = Math.round(T / C), v = []; for (let j = 1; j < N; j += 7) for (let i = 3; i < N; i += 7) { const x = i * C, z = j * C; v.push(ctx.base(x, z).toFixed(5), (ctx.riftIn ? ctx.riftIn(x, z) : -99).toFixed(5)); } return v.join(','); };
+
 // The table of heights the plan makes: one number at every corner of the bed's cells, added to the bed. ctx: { riftIn(x, z) } (the rift is the
 // world's own; with none, -99). Pure: the same plan gives the same table. A generator.
 export function* gridSteps(plan, ctx) {

@@ -82,6 +82,18 @@ export function settleAncestor(scene, opts, build) {
   return w;
 }
 
+// The same, as a run of steps (perf2, 5 Dec: main.js's new descent builds the 1st band a few milliseconds a frame behind the water's fade). Where no
+// choice is to be made (every band but the ancestor's) it is the band's own builder run as steps, yielding where it yields; where one is, the choice
+// and the build are made as settleAncestor makes them, in one piece. Drained at once it is settleAncestor to the letter
+export function* settleAncestorSteps(scene, opts, steps) {
+  const floor = opts.floor ?? 0;
+  if (!applies(opts)) {
+    if (floor === 0 && opts.landmarks !== false) { landmarkModel('ancestor'); for (const id of RIDE.warm) if (NPC[id]) geometry(id); } // (as settleAncestor: made once, with the 1st band)
+    return yield* steps(scene, opts);
+  }
+  return settleAncestor(scene, opts, (sc, o) => drain(steps(sc, o)));
+}
+
 // the choice made at once, in the band itself (as it was before the choice could be made ahead: the tools in Node, a band built with none under way)
 function settleNow(scene, opts, build) {
   const floor = opts.floor ?? 0, seed = opts.seed ?? 1, key = keyOf(seed, floor);

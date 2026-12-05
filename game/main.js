@@ -6,7 +6,7 @@ import { buildOarfish, PALETTE, stature, fullSkin } from './oarfish.js';
 import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder, stoneOf } from './npc.js';
-import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap, START_LIFT } from './world.js';
+import { createWorld, createWorldSteps, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap, START_LIFT } from './world.js';
 import { RIDE, primeAncestor } from './ride.js';
 import { LANDMARKS, roomPull, towerPull } from './landmarks.js';
 import { createFoes, gradeOf, BITERS } from './foes.js';
@@ -63,6 +63,7 @@ import FROZEN from '../world/frozen.js'; // (freeze, 5 Dec: the world as frozen 
 import { bandRecord } from './layout.js';
 import { slabLook } from './slablook.js';
 import { keepPrograms } from './keep.js';
+import { drain, slices } from './steps.js';
 import { createTouch, TOUCH } from './touch.js';
 const WLIGHT_FISH = WLIGHT.near.fish;
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
@@ -693,22 +694,35 @@ export async function start(saved = {}) {
   const STATURE_GLOW = [0, 0.1, 0.22, 0.38];
   function glowFish(segs = run.segs) { const F = world?.floor || FLOORS[0], rank = stature(segs), k = F.finGlow * (1 + 0.3 * rank) + STATURE_GLOW[rank] + 0.06 * run.harmony; // and a little for every voice it is rowing
     for (const n of ['FinPale', 'FinPink', 'FinMid', 'FinRed', 'Eye']) { fishMats[n].emissive.set(PALETTE[n]); fishMats[n].emissiveIntensity = k * (n === 'Eye' ? 1.4 : 1); } }
-  function enterFloor(index, fromAbove) {
+  // (perf2) entering a band is a run of steps (steps.js): drained at once it is what it always was; a new descent from the ending's card or the pause
+  // menu runs it a few milliseconds a frame behind the water's fade (`restart`, below). A `yield` only ends a slice; nothing between two of them reads the
+  // clock or the frame, and while it is under way the dive is neither stepped nor drawn. `o.calm`: the fade is left as the caller set it
+  function enterFloor(index, fromAbove) { return drain(enterFloorSteps(index, fromAbove)); }
+  function* enterFloorSteps(index, fromAbove, o = {}) {
     run.haul = null; // what was being carried stays in the band it was found in
     sum?.dispose(); sum = null;
     world?.dispose(); spineFx.clear(); foes?.dispose();
     run.floor = index; ana.band(index); run.wseed = worldSeed(index); worldText?.();
-    world = createWorld(scene, { ...worldOpts(index), floor: index, calm, nursery: index === 0 && teach.on && !teach.done && !window.__noNursery,
+    yield 'teardown';
+    world = yield* createWorldSteps(scene, { ...worldOpts(index), floor: index, calm, nursery: index === 0 && teach.on && !teach.done && !window.__noNursery,
       nest: index === 0 ? { record: nest.record, fragments: nest.fragments, places: SHELL_TYPES.map((type) => ({ type, found: nest.shells.includes(type), sign: SHELL_FEATS[type] || null, open: !SHELL_FEATS[type] || !!nest.feats[SHELL_FEATS[type]] })) } : null });
+    yield 'world';
     nestShells.length = 0; // the shells the nest has to show, each over its own place (the world made the places; the shells are this file's to make)
     if (world.react?.nest) for (const p of world.react.nest.places) if (p.found) { const m = kit.mesh(p.type, 0.95); m.position.set(p.x, p.y, p.z); world.react.nest.group.add(m); nestShells.push({ m, p, ph: nestShells.length * 1.7 }); }
+    yield 'nest';
     foes = createFoes(scene, foesWorld(world), { seed: run.wseed }, game);
+    yield 'foes';
     sandBand(); // (bed24) the trails cleared, the puffs gone, the phone's frame-time watch begun again
     bloom?.dispose(); bloom = world.bloom ? createBloom(scene, world, bloomHooks) : null;
+    yield 'bloom';
     reef = createReef(scene, world, reefHooks); // (it goes when the world does)
+    yield 'reef';
     barra?.dispose(); barra = index === 0 ? createBarracuda(scene, world, barraHooks, { seed: run.wseed }) : null; // the first band's barracuda and its slab
+    yield 'barracuda';
     field?.dispose(); field = createShellField(scene, world, kit, { seed: run.wseed, floor: index, count: world.hall ? 2 : 3, types: run.pool || SHELL_TYPES });
+    yield 'shells';
     kelp?.dispose(); kelp = world.quiet ? createKelpwood(scene, world, kelpHooks) : null;
+    yield 'kelp';
     // the coiled ancestor's hidden shell (the 2nd band, under the dome: landmarks.js `top`, the named spot 'colossus-top'): an ordinary shell of the dive's
     // kinds, chosen as the kelp forest's prize is, found once (taken, it is gone for the dive). Laid after the band's own three, drawing nothing from their run
     if (world.landmark?.top) { const t = world.landmark.top, have = new Set([...run.shells.map((s) => s.type), ...field.items.map((it) => it.type)]);
@@ -718,14 +732,16 @@ export async function start(saved = {}) {
     Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0, got: 0, ending: 0, ended: -99 });
     if (tut.on && field.items[0]) { const it = field.items[0]; it.taken = true; it.group.visible = false; tut.prize = it.type; } // the band's first shell waits in the sealed jar
     $('btn-skip').hidden = !tut.on;
+    yield 'discs';
     guard?.dispose(); guard = null; basin?.dispose(); basin = null;
     if (world.hall) sum = createSum(scene, world, { seed: run.wseed }, sumGame); // the palace: its wall is the Sum
     else if (index === 0) guard = bandMason(index); // every rift has its keeper: the first band's is the Mason (mason.js), on the band's keeper's ground
     else { if (world.keeperGround?.basin) { const bp = layBasin(world, run.wseed); basin = bp ? createBasin(scene, world, bp, basinHooks, { band: index }) : null; } // the 3rd band's: the Keeper in his basin (basin.js; no columns since 4 Dec)
       guard = createGuard(scene, world, { seed: run.wseed, floor: index, seal: devSee.seal, cover: basin }, guardGame); } // the others' are guards.js's: the Shearer, the Keeper (the 3rd band), the Warden
+    yield 'keeper';
     arena = { height: world.height, ceiling: world.ceiling, ceilingAt: world.ceilingAt, pushOut(p, r) { world.pushOut(p, r); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); mason?.pushOut(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { guard?.bend?.(items, r); } }; // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
     Object.assign(end, { kind: null, swap: 0, quake: 0, vista: 0, burst: -9 }); cam.shake = 0;
-    goalEl.style.display = ''; fade(false);
+    goalEl.style.display = ''; if (!o.calm) fade(false);
     applyLook(world.floor);
     const fb = fromAbove && frozenBand(index), at = fb?.arrival ? { x: fb.arrival[0], z: fb.arrival[1] } : world.spawn; // (freeze: where a fish coming down arrives, if the file has moved it: world_edit.mjs set-arrival)
     const y = Math.min(world.height(at.x, at.z) + (fromAbove ? 9.5 : START_LIFT), world.ceiling - 1);
@@ -758,7 +774,8 @@ export async function start(saved = {}) {
   const dotV = new THREE.Vector3(), dotAt = [0, 0];
   const growDots = createGrowDots(stage, { shown: () => run.state === 'play' && !paused && !window.__front?.holds && !stage.classList.contains('cine'),
     from: () => { dotV.copy(rig.snout).project(camera); if (dotV.z > 1) return null; const r = canvas.getBoundingClientRect(); dotAt[0] = r.left + (dotV.x * 0.5 + 0.5) * r.width; dotAt[1] = r.top + (-dotV.y * 0.5 + 0.5) * r.height; return dotAt; } });
-  function startRun(seed = (Math.random() * 1e6) | 0, from = null) { // from: a saved descent to continue (save.js), or nothing for a new one
+  function startRun(seed, from = null) { return drain(startRunSteps(seed, from)); } // from: a saved descent to continue (save.js), or nothing for a new one
+  function* startRunSteps(seed = (Math.random() * 1e6) | 0, from = null, o = {}) { // (perf2: a run of steps, as enterFloorSteps; o.calm leaves the fade as the caller set it)
     if (!Number.isFinite(seed)) seed = (Math.random() * 1e6) | 0;
     session.dives++; track.reset(); growDots.clear(); ana.dive(seed);
     masonClear(); // (the Workbench's Mason goes with the dive)
@@ -770,13 +787,14 @@ export async function start(saved = {}) {
     shellsChanged();
     said.clear(); hintQueue.length = 0; hintT = 0; saidLog.length = 0; cutIn = false;
     motes.length = 0; // a catch still on its way to the mouth belongs to the dive that made it
-    $('end').classList.remove('on'); $('fade').classList.remove('on');
+    $('end').classList.remove('on'); if (!o.calm) $('fade').classList.remove('on');
     tail.dive(); // whole again
     discs.reset(); // discs are for this dive only
     magnetTry = 0; { const b = document.getElementById('dev-magnet'); if (b) b.textContent = 'Disc magnet: ×1'; } // the Workbench's stronger magnet is not kept into a new dive
     if (from) descentBuild(from); // its live build as last saved: length, shells, discs (laid on the fish before the band is entered)
     buildFish(run.segs);
-    enterFloor(from ? from.band : 0, false);
+    yield 'fish';
+    yield* enterFloorSteps(from ? from.band : 0, false, o);
     if (from) descentArrive(from); // at this band's nest, the snapshot's shells waiting there, the heap where it lies
     moment('start');
   }
@@ -1301,6 +1319,27 @@ export async function start(saved = {}) {
   }
   // a new descent: the save forgotten, a fresh one begun (the title page's New descent, the pause menu's, the ending's)
   function newDescent() { saver.clear(); startRun(); }
+  // (perf2) The same, as a player asks for it (the ending's card: its key, its button, a click or the controller; the pause menu's New descent): the
+  // water closes over the picture (RESTART.fade, as a death's does, shorter), the descent is made behind it a few milliseconds a frame (startRunSteps, the
+  // very same steps newDescent drains at once: steps.js), nothing of the dive stepped or drawn meanwhile, and the water opens on the 1st band. No word,
+  // nothing that reads as loading: a slower machine only holds the water a little longer. It took one frame of 0.5 to 1.6 s here (tools/restart_check.mjs)
+  const RESTART = { slice: 45, fade: 0.3, open: 0.7 }; // slice: ms of the work a frame; fade, open: seconds of the water closing and opening
+  let restart = null;
+  function newDescentCalm() {
+    if (restart) return false;
+    saver.clear();
+    fade(true, FLOORS[0].water, RESTART.fade); $('end').classList.remove('on');
+    restart = { job: slices(startRunSteps(undefined, null, { calm: true })), t0: performance.now(), frames: 0 };
+    return true;
+  }
+  function restartStep() {
+    const R = restart; R.frames++;
+    if (!R.job.step(RESTART.slice)) return;
+    restart = null; const S = R.job.stats;
+    lastRestart = { frames: R.frames, ms: Math.round(performance.now() - R.t0), spent: Math.round(S.spent), longest: +S.longest.toFixed(1), at: S.at, worstStep: Math.round(S.worstStep) };
+    fade(false, world.floor.water, RESTART.open); stir();
+  }
+  let lastRestart = null;
   // the Workbench's four for the descent (bench.js files them: Go to a place, The descent; Try an effect, The descent). None of them marks the visit as testing
   function descentBench() {
     const row = document.createElement('div'); row.className = 'row wrap'; row.id = 'dev-descent';
@@ -2246,6 +2285,7 @@ export async function start(saved = {}) {
 
   const typing = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
   window.addEventListener('keydown', (e) => {
+    if (restart) return; // (perf2: a new descent is being made behind the water, for a few frames: its keys wait)
     if (lib.isOpen) { // the library has the keyboard while it is open
       if (e.code === 'Escape') { e.preventDefault(); lib.close(); } else if ((e.code === 'ArrowDown' || e.code === 'ArrowUp') && !typing(e)) { e.preventDefault(); lib.step(e.code === 'ArrowDown' ? 1 : -1); }
       return;
@@ -2254,7 +2294,7 @@ export async function start(saved = {}) {
     music.unlock();
     if (e.metaKey || e.ctrlKey || e.altKey || (typing(e) && e.target.type !== 'range' && e.target.type !== 'checkbox')) return; // text being typed is not for the game
     setDev('keys');
-    if (ended() && (e.code === 'Enter' || e.code === 'KeyR')) { newDescent(); grab(true); return; } // by key as by the button: the mouse, given back at the end, is taken again
+    if (ended() && (e.code === 'Enter' || e.code === 'KeyR')) { e.preventDefault(); newDescentCalm(); grab(true); return; } // by key as by the button: the mouse, given back at the end, is taken again
     const act = actionOf(e.code);
     if (act === 'pause' || e.code === 'Escape') { // Esc always pauses, whatever else is bound
       if (e.repeat || ended()) return;
@@ -2333,7 +2373,7 @@ export async function start(saved = {}) {
   canvas.addEventListener('pointerleave', () => { look.over = false; });
   canvas.addEventListener('click', (e) => {
     if (feel.mode !== 'look' || e.pointerType === 'touch') return;
-    if (ended() && look.locked && run.stateT > 1.2) return newDescent(); // the mouse is the game's, so the button on the end card is out of reach: a click dives again
+    if (ended() && look.locked && run.stateT > 1.2) return newDescentCalm(); // the mouse is the game's, so the button on the end card is out of reach: a click dives again
     if (!look.locked) grab(true);
   });
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(e.deltaY * 0.0011), 0.4, 2.6); }, { passive: false });
@@ -2369,7 +2409,7 @@ export async function start(saved = {}) {
         if (go) early.at(early.cur + go);
         if (hit(BTN.cross) || hit(BTN.options)) early.press(); else if (hit(BTN.circle)) early.dive();
       } else if (pp('pause') && !ended()) setPaused(!paused);
-      else if (ended() && run.stateT > 1 && (pad.pressed(BTN.options) || pp('pause'))) newDescent();
+      else if (ended() && run.stateT > 1 && (pad.pressed(BTN.options) || pp('pause'))) newDescentCalm();
       const menu = fb.open || early?.open ? null : paused ? $('pause') : ended() && $('end').classList.contains('on') ? $('end') : null;
       if (menu) { // in a menu the D-pad, Cross and Circle are fixed, whatever they are bound to in the dive
         const go = (pad.pressed(BTN.down) || (P.ly > 0.6 && navY <= 0.6) ? 1 : 0) - (pad.pressed(BTN.up) || (P.ly < -0.6 && navY >= -0.6) ? 1 : 0);
@@ -2413,14 +2453,14 @@ export async function start(saved = {}) {
   }
   $('btn-shed').addEventListener('click', (e) => { shed(); if (e.detail > 0) e.currentTarget.blur(); });
   $('btn-act').addEventListener('click', (e) => { interact(); if (e.detail > 0) e.currentTarget.blur(); });
-  $('btn-again').addEventListener('click', (e) => { newDescent(); if (e.isTrusted) grab(true); }); // (the end card after the ending: a new descent)
+  $('btn-again').addEventListener('click', (e) => { newDescentCalm(); if (e.isTrusted) grab(true); }); // (the end card after the ending: a new descent)
   $('btn-again').textContent = 'New descent'; $('btn-new').textContent = 'New descent';
   $('btn-pause').addEventListener('click', (e) => { setPaused(!paused); if (!paused) { if (e.isTrusted) grab(true); if (e.detail > 0) e.currentTarget.blur(); } });
   $('btn-resume').addEventListener('click', (e) => { setPaused(false); if (e.isTrusted) grab(true); });
   for (const id of ['btn-fs', 'btn-full']) $(id).addEventListener('click', (e) => { fullscreen(e.isTrusted); if (id === 'btn-fs' && e.detail > 0) e.currentTarget.blur(); });
   $('btn-new').addEventListener('click', (e) => {
     if (!$('btn-new').dataset.armed) return newDive(true);
-    setPaused(false); newDescent();
+    setPaused(false); newDescentCalm();
     if (e.isTrusted) grab(true);
   });
   $('mode-point').addEventListener('click', () => setMode('point'));
@@ -3493,6 +3533,7 @@ export async function start(saved = {}) {
     if (!paused && !lib.isOpen && run.state === 'play' && !window.__hold) { session.played += dt; session.frames++; session.clock += Math.min((now - last) / 1000, 0.5); ana.ft(now - last); } // (analytics: the frame time, into its band's histogram)
     last = now;
     if (lib.isOpen) { if (!window.__hold) lib.frame(dt); return renderer.render(lib.scene, lib.camera); }
+    if (restart) { restartStep(); return; } // (perf2: a new descent being made behind the water: nothing stepped or drawn)
     if (!window.__hold) { tick(dt); rideAhead(); }
     if (still() && owed <= 0 && now > drawUntil && now - drewAt < QUIET.beat * 1000) return; // nothing has moved: what is on the screen stays there
     owed--; drewAt = now; ringsBefore(); renderer.render(scene, camera); ringsAfter(); // (review polish: rings fade in and read two pixels wide)
@@ -3613,7 +3654,7 @@ export async function start(saved = {}) {
   // now and not then, with nothing advanced: the front page asks for it while it holds the dive, so the release frame does not build them (title.js warmDive)
   Object.defineProperties(window.__game, { prepare: { value: () => { if (!world) return; fryStep(0); sandStep(0); gardenStep(0); bribeStep(0); } } });
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } });
-  Object.assign(window.__game, { finish, descent, saver, SAVE, saveOn, saveNow, descentState, newDescent, respawn, respawnStep, RESPAWN, DEATH, DESCENT_SAVE, SNAP_AFTER_TOLL, placeAtNest, waitMeshes, markTesting, worldId, frozenRev, heapFree, NEST_LOOK, arriveLook, hasSave: () => saveOn && saver.has(), continueSaved: () => { if (!saveOn) return false; const s0 = saver.load(); if (!s0) return false; startRun(s0.seed, s0); return true; } }); // (the descent, for the checks and title.js)
+  Object.assign(window.__game, { finish, descent, saver, SAVE, saveOn, saveNow, descentState, newDescent, newDescentCalm, restarting: () => !!restart, restartLast: () => lastRestart, RESTART, respawn, respawnStep, RESPAWN, DEATH, DESCENT_SAVE, SNAP_AFTER_TOLL, placeAtNest, waitMeshes, markTesting, worldId, frozenRev, heapFree, NEST_LOOK, arriveLook, hasSave: () => saveOn && saver.has(), continueSaved: () => { if (!saveOn) return false; const s0 = saver.load(); if (!s0) return false; startRun(s0.seed, s0); return true; } }); // (the descent, for the checks and title.js)
   Object.defineProperty(window.__game, 'nestMade', { get: () => nestMade }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
