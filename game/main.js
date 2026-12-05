@@ -506,6 +506,7 @@ export async function start(saved = {}) {
     cur.dt = dt;
     if (run.state === 'play' && dt > 0) {
       const f = cur.plan.field, c = carry(f, rig.pos.x, rig.pos.z, rig.forward.x * rig.speed, rig.forward.z * rig.speed, run.segs, curO);
+      { const up = clamp(1 - (rig.pos.y - world.ceiling) / 1.5, 0, 1); if (up < 1) { c.x *= up; c.z *= up; c.k *= up; } } // (bed24) the water over the band's ceiling (only under the coiled ancestor's dome, world.ceilingAt) is still: its streaks stop at the ceiling, and nothing else follows the fish up there. In world 130 a weak stream runs 1.2 m from the shell on his head and held a fish off it, unseen
       if (c.k > 0.002) { rig.pos.x += c.x * dt; rig.pos.z += c.z * dt; }
       ana.water(dt, c.k, c.tier, c.c, rig.pos.x, rig.pos.z, c.x, c.z); // (analytics: rides, crossings, time in strong water)
       // the whole body is carried as one, by what carries the head (it was each part by the water it was in: a body half in a current, or one rowing

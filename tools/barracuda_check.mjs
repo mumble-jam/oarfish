@@ -27,8 +27,18 @@ if (want('page')) {
         const B = g.barra; B.state.t = 999; const f = B.fish[0];
         for (const o of B.fish) if (o !== f) { o.state = 'cool'; o.cool = 1e9; }
         f.state = 'hang'; f.interest = 0; f.cool = 0; f.lookT = 0; f.seen = false; f.vel.set(0, 0, 0); f.pos.copy(f.home);
-        const a = f.yaw, x = f.pos.x + Math.sin(a) * dist, z = f.pos.z + Math.cos(a) * dist, y = Math.max(g.world.height(x, z) + 1.6, f.pos.y - 1.2);
-        g.rig.reset(new g.THREE.Vector3(x - Math.cos(a) * 1.2, y, z + Math.sin(a) * 1.2), a + Math.PI / 2); g.sim(0.05, T.none());
+        // (the fish laid across its view `dist` m off, on the nearest bearing to its facing from which nothing solid stands between its eye and the fish's
+        // head, middle or tail, by the barracuda's own rule (barracuda.js `blocked`): a world's columns can stand in that lane. bed24: in world 130, the
+        // frozen world, a column of the ruins 4.6 m off seat 1 hid the middle of a fish laid 12 m straight in front of it, and three checks read 'no interest')
+        const T0 = g.world.size, cl = (v, a, b) => Math.max(a, Math.min(b, v)), hid = (A, P) => { const dx = P.x - A.x, dz = P.z - A.z, L2 = dx * dx + dz * dz || 1e-6;
+          for (const c of g.world.solids || []) { if (c.off) continue; let cx = c.x, cz = c.z; cx += T0 * Math.round((A.x - cx) / T0); cz += T0 * Math.round((A.z - cz) / T0);
+            const t = cl(((cx - A.x) * dx + (cz - A.z) * dz) / L2, 0, 1), px = A.x + dx * t - cx, pz = A.z + dz * t - cz, y = A.y + (P.y - A.y) * t; if (px * px + pz * pz > (c.r + 0.3) * (c.r + 0.3)) continue;
+            if (c.top !== undefined ? y < c.top + 0.3 : Math.abs(y - c.y) < c.r + 0.3) return true; } return false; };
+        let a = f.yaw; this.turned = 0;
+        for (const off of [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.5, -0.5, 0.65, -0.65, 0.8, -0.8, 1, -1]) { a = f.yaw + off;
+          const x = f.pos.x + Math.sin(a) * dist, z = f.pos.z + Math.cos(a) * dist, y = Math.max(g.world.height(x, z) + 1.6, f.pos.y - 1.2);
+          g.rig.reset(new g.THREE.Vector3(x - Math.cos(a) * 1.2, y, z + Math.sin(a) * 1.2), a + Math.PI / 2); g.sim(0.05, T.none());
+          const J = g.rig.joints; if (![J[0], J[Math.floor((J.length - 1) / 2)], J[J.length - 1]].some((j) => hid(f.pos, j))) { this.turned = off; break; } }
         g.discs.give(n, kind); if (style !== 'scattered') g.discs.restyle(style); B.readCoat(g.run.segs);
         g.run.safe = 0; f.lookT = 0; return f; },
       // step `secs`, the fish held (no input), recording the barracuda's state each 1/30 s; until(f) stops early
