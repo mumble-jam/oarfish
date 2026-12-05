@@ -807,7 +807,7 @@ float seaLight(vec2 p, float t) {
     const circle = (cx, cz, r, sk) => { const reach = r + sk; for (let j = Math.floor((cz - reach) / CELL); j <= Math.ceil((cz + reach) / CELL); j++) for (let i = Math.floor((cx - reach) / CELL); i <= Math.ceil((cx + reach) / CELL); i++) {
       const d = Math.hypot(wrapD(i * CELL - cx), wrapD(j * CELL - cz)); if (d < reach) cut(wrapI(j, NCELL) * NCELL + wrapI(i, NCELL), sm01((d - r) / sk)); } };
     for (const [x, z, r, what] of sites) if (!what || /^(puzzle|landmark|nursery|garden)$/.test(what)) circle(x, z, r * Mk.site, Mk.skirt); // (the bloom water and the quiet side's places are open sand: kept)
-    const P = shape?.plan; if (P) { for (const c of [...(P.level || []), ...(P.after || [])]) if (!(keeperW && floor === KEEPER_BASIN.band && Math.hypot(wrapD(c[0] - keeperW.x), wrapD(c[1] - keeperW.z)) < 3)) circle(c[0], c[1], c[2], Mk.skirt); // (the Keeper's basin is levelled, and is his sand: kept) for (const [x, z, cap] of P.keeps || []) if (cap === 0) circle(x, z, 0.2, Mk.paving); }
+    const P = shape?.plan; if (P) { for (const c of [...(P.level || []), ...(P.after || [])]) if (!(keeperW && floor === KEEPER_BASIN.band && Math.hypot(wrapD(c[0] - keeperW.x), wrapD(c[1] - keeperW.z)) < 3)) circle(c[0], c[1], c[2], Mk.skirt); for (const [x, z, cap] of P.keeps || []) if (cap === 0) circle(x, z, 0.2, Mk.paving); } // (the Keeper's basin is levelled, and is his sand: kept)
     const w = P?.wind || (() => { const dx = wrapD(goal.x - SPAWN.x), dz = wrapD(goal.z - SPAWN.z), l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; })();
     ripU.uRipB.value.z = w[0]; ripU.uRipB.value.w = w[1];
     return out;
