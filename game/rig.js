@@ -253,7 +253,7 @@ export class OarfishRig {
     this.forward.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     this.pos.addScaledVector(this.forward, this.speed * dt);
     const x0 = this.pos.x, y0 = this.pos.y, z0 = this.pos.z, lift = Math.max(0.04, this.speed * dt);
-    world.pushOut(this.pos, 0.42);
+    world.pushOut(this.pos, 0.42, false, true); // (fine: a rock as it is drawn, world.js; the job "solid")
     // a flat top (a column's) lifts the head straight onto it at once, up to 0.25 + 0.42 m: spread that over frames, so the body, which follows the head's
     // path, does not lurch. Only that: a push with any sideways part, or a bigger one (the veil over a kept rift), is left as it is
     const up = this.pos.y - y0;

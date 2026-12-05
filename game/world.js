@@ -20,6 +20,7 @@ import { RIFTLOOK, riftLook } from './riftlooks.js';
 import { CONTACT, kitOf, aoSteps, boxSource, solidSource, skirt } from './contact.js';
 import { BED, planSteps, gridSteps, gridAt, fadeAfter } from './bed.js';
 import { createLayout, useQuat } from './layout.js';
+import { hullOf, placeHull, push as hullPush, footIn, span as hullSpan } from './solidfit.js'; // (the job "solid": a rock's solid is its drawn hull; the dressing's footprint rule)
 import { SAND, SAND_U, BED_VERTEX, BED_HEAD, BED_RIPPLES, BED_TRAILS, bandRipples } from './sand.js'; // (bed24) ripples and trails in the bed's material
 useQuat((a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a)); // (layout.js turns what the file turns)
 
@@ -44,6 +45,16 @@ const KIND = { b: 'bolt', t: 'twin', g: 'glow' }, LOWER = { m: 's', l: 'm' };
 // To the left of the body as it lies at the start, a line of stones as long as the longest body there has been, painted at both ends, so the
 // new body is measured against it at a glance. To the right, a place for each kind of shell, in two rows: a dish that holds the shell once
 // that kind has been found. The first of them stand on the column tops that have been hauled to the rifts, one for each.
+// The dressing's footprint rule (the job "solid", 5 Dec): which scattered kinds it holds (`kinds`, by model name), and what is allowed to stand in or on a
+// solid ON PURPOSE (`allowed`, the one table; nothing else may). `on: false` lays the dressing as it was before the rule (OARFISH_DRESS=all in the
+// Node tools: the comparisons with older commits, tools/headless.mjs).
+export const DRESS = { on: true, move: 1.0, clear: 0.08, // move: a piece is moved out to the footprint's edge if that is this near (m), else left out; clear: and this far past it
+  kinds: ['rock', 'kelp', 'stag', 'table', 'lantern', 'pen', 'tuft', 'pebble', 'star', 'brittle', 'urchin', 'clam', 'brain', 'seaFan', 'sponge', 'anemone', 'lily', 'glass', 'worms', 'giantKelp', 'seaRod'],
+  allowed: {
+    grown: 'what took root on the stonework (growOn): coral on capitals, column bases, fallen columns and lintels (1st and 2nd bands), lamps on them (3rd to 5th), coral on the reef\'s coral heads: it is laid on the stone, its foot on top of it, not in it',
+    solidRocks: 'a rock big enough to stop the fish is a solid itself, not dressing (rock piles round a reef stone are layout)',
+    brain: 'a brain coral dome is not a solid to the rule: coral may grow against coral',
+    moss: 'none: nothing in the game puts moss or growth on a boulder, so nothing is allowed on one' } };
 export const NEST = { yaw: 2.5, line: -1.25, step: 0.42, rows: [2.3, 3.45], gap: 0.95, lift: 0.3, stand: 0.6 };
 // The mural at a rift: a stele back from the near lip, clear of the row of columns that stands behind the kerb, with three carvings, lit for what has been done in this band in this dive: its greatest swarm taken,
 // a cache opened, an offering given to the rift (a fragment of the ruins hauled out over it and let go down). They light, one after another, when the head
@@ -142,7 +153,9 @@ const hasher = (NCELL) => function hash2(ix, iz, salt = 0) {
 };
 
 // ---------------------------------------------------------------- geometry, built once and shared by every band
-let GEO = null;
+let GEO = null, ROCK_HULL = null;
+// the rock model's convex hull, as planes (solidfit.js): what of a rock is solid, turned and scaled with each rock (the job "solid")
+export function rockPlanes() { return ROCK_HULL || (ROCK_HULL = hullOf(geometries().rock.attributes.position.array)); }
 function geometries() {
   if (GEO) return GEO;
   const rand = rng(4242);
@@ -530,6 +543,10 @@ class Scatter {
     });
     this.mesh.setColorAt(0, c.set('#ffffff'));
   }
+  // take out the pieces `gone(it)` says (the dressing under the garden's walls or the Mason's den, laid after the band: world.clearDressing); how many
+  drop(gone) { const { items, base, tone, span } = this; let k = 0, n = 0;
+    for (let i = 0; i < items.length; i++) { if (gone(items[i])) { n++; continue; } if (k !== i) { items[k] = items[i]; base.copyWithin(k * 16, i * 16, i * 16 + 16); tone.copyWithin(k * 3, i * 3, i * 3 + 3); span[k] = span[i]; } k++; }
+    items.length = k; if (this.shade) this.shaded = Math.min(this.shaded, k); this.mesh.count = Math.min(this.mesh.count, k); return n; }
   // fx, fy, fz: the fish, which the world wraps round, and which the sun's box is centred on.
   // light: the two axes across the sun's rays and half the width of its box; null, and everything that can cast does; false, and nothing does (there is no sun to cast by)
   // view (review polish): where the camera is, which way it looks across the bed (a unit fx, fz) and how far the fog lets it see. Given, small things
@@ -656,7 +673,43 @@ function* buildBandSteps(scene, opts = {}) { const { seed = 1, floor = 0, calm =
   const keeps = [], extras = new Map(), more = (geo, list) => { if (!extras.has(geo)) extras.set(geo, []); extras.get(geo).push(...list); };
   const scatter = (geo, material, items, opts) => { if (keepOff && (wild ||= new Set(['rock', 'kelp', 'finger', 'table', 'lantern', 'pen', 'tuft', 'pebble', 'star', 'brittle', 'urchin', 'clam', 'brain', 'seaFan', 'sponge', 'anemone', 'lily', 'glass', 'worms'].map((k) => G[k]))).has(geo)) for (let i = items.length; i--;) if (!keepOff(items[i].x, items[i].z)) items.splice(i, 1);
     if (extras.has(geo)) { items.push(...extras.get(geo)); extras.delete(geo); }
-    const s = new Scatter(geo, material, items, { ...opts, shade: blank(material), size: T }); scatters.push(s); add(s.mesh); if (s.shade) add(s.shade); return s; };
+    const dress = DRESS.kinds.includes(nameOf(geo)); if (dress && DRESS.on) keepOffStone(geo, items); // (the job "solid": nothing grows or lies inside a solid's footprint)
+    const s = new Scatter(geo, material, items, { ...opts, shade: blank(material), size: T }); scatters.push(s); add(s.mesh); if (s.shade) add(s.shade); if (dress) { s.dress = true; s.mesh.userData.dress = true; if (s.shade) s.shade.userData.dress = true; } return s; };
+  // ---- the dressing's footprint rule (the job "solid", 5 Dec; the owner's report of 1 Dec: 'sprigs and twigs through a boulder's top'). A piece of
+  // dressing (DRESS.kinds) whose foot lies inside the footprint of something solid is not laid: taken out where it stands, after every number for it
+  // has been drawn, so nothing else moves (the bloom's `keepOff` way). Each solid by its own footprint, as the fish's collision has it (solidfit.js
+  // footIn): a rock by its drawn hull, a column or a block by its circle up to its top, a fallen column or a lintel by its ball's section at the foot's
+  // height, the landmark by its own shapes. Not a solid here: a brain coral dome's ball (dressing itself). What is allowed on purpose: DRESS.allowed.
+  // A dome left out keeps its ball in world.solids for what was decided as the band was laid (jars, shells, the Mason's refuges see the band as before)
+  // and it stops nothing at play (`gone`). What was left out is kept in `dropped` ([x, z, name]): the garden counts it as it counted it before (garden.js).
+  const onStone = (it) => { stoneSet.add(it); return it; }, stoneSet = new WeakSet(), dressOwn = new WeakMap(), rockOwn = new WeakSet(), droppedDress = [], dressMoved = [], dressGrown = []; // (dressGrown: what took root on stone and was kept, DRESS.allowed.grown: for the checks)
+  const nameOf = (geo) => Object.keys(G).find((k) => G[k] === geo);
+  let footGrid = null, footN = -1;
+  const footSolids = () => { if (footGrid && footN === colliders.length) return footGrid; footN = colliders.length; const C = 6, N = Math.max(1, Math.round(T / C)), cells = Array.from({ length: N * N }, () => []);
+    for (const c of colliders) { if (c.off || dressOwnList.has(c)) continue; const R = (c.hull ? c.hull.R : c.r) + 0.05, i0 = Math.floor((c.x - R) / C), i1 = Math.floor((c.x + R) / C), j0 = Math.floor((c.z - R) / C), j1 = Math.floor((c.z + R) / C);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) cells[(((i % N) + N) % N) * N + (((j % N) + N) % N)].push(c); }
+    return (footGrid = { C, N, cells }); };
+  const dressOwnList = new Set(); // (the domes' balls, filled as they are made)
+  // the solid a foot at (x, fy, z) stands in: a collider, `true` for the landmark's own shapes, or null
+  const inSolid = (x0, fy, z0, rocksOnly = false) => { const { C, N, cells } = footSolids(), x = ((x0 % T) + T) % T, z = ((z0 % T) + T) % T;
+    for (const c of cells[(Math.floor(x / C) % N) * N + (Math.floor(z / C) % N)]) if ((!rocksOnly || c.hull) && footIn(c, wrapD(x0 - c.x), fy, wrapD(z0 - c.z))) return c;
+    if (rocksOnly) return null;
+    if (landmark?.made?.shapes?.length) { const p = new THREE.Vector3(x0, fy, z0); for (const sh of landmark.made.shapes) { sh.push(p, 0.001, wrapD); if (p.x !== x0 || p.y !== fy || p.z !== z0) return true; } }
+    return null; };
+  // a piece near the edge of what it stands in is moved straight out from its middle to just past its footprint (DRESS.move at most; no number drawn),
+  // where that is clear (of every solid, the rift, ground claimed, and anything the band keeps open); else it is left out
+  function keepOffStone(geo, items) { const name = nameOf(geo);
+    for (let i = items.length; i--;) { const it = items[i]; if (rockOwn.has(it)) continue; const grown = stoneSet.has(it), fy = it.y + 0.02, c = inSolid(it.x, grown ? fy - 0.3 : fy, it.z, grown); if (!c) { if (grown) dressGrown.push([it.x, it.z, name]); continue; } // (what took root on stone is held only to the rocks, its foot being in its own stone by design; and not within 0.3 m over a rock either: nothing roots on a boulder)
+      let to = null;
+      if (c !== true && !grown && DRESS.move > 0 && !dressOwn.has(it)) { // (a brain coral dome is never moved: its ball, which stays for what was laid, would not be under it)
+        let ux = wrapD(it.x - c.x), uz = wrapD(it.z - c.z); const d = Math.hypot(ux, uz); if (d > 1e-3) { ux /= d; uz /= d;
+        const lift = it.y - drawnY(it.x, it.z), footAt = (x, z) => drawnY(x, z) + lift + 0.02; // (its foot where it would go: as far over the bed as it was)
+        for (let t = 0.05; t <= DRESS.move + 1e-9; t += 0.05) { const k = d + t, kx = c.x + ux * k, kz = c.z + uz * k; if (footIn(c, ux * k, footAt(kx, kz), uz * k)) continue;
+          const nx = c.x + ux * (k + DRESS.clear), nz = c.z + uz * (k + DRESS.clear), ny = footAt(nx, nz);
+          if (!inSolid(nx, ny, nz) && !inSolid(nx, ny - 0.15, nz) && !footIn(c, wrapD(nx - c.x), ny - 0.15, wrapD(nz - c.z)) && // (0.15 m to spare: the bed may yet be levelled round a place, world.level, and lift a rock a little)
+            riftClear(nx, nz, 0.6) && (!keepOff || keepOff(nx, nz)) && (!clearOfSites(it.x, it.z) || clearOfSites(nx, nz))) to = [nx, nz, ny - 0.02]; break; } } }
+      if (to) { it.x = to[0]; it.z = to[1]; it.y = to[2]; dressMoved.push([it.x, it.z, name]); continue; }
+      items.splice(i, 1); droppedDress.push([it.x, it.z, name]); const own = dressOwn.get(it); if (own) own.gone = true; } }
   const qY = (yaw, rx = 0, rz = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, yaw, rz, 'YXZ'));
   const S = (x, y = x, z = x) => new THREE.Vector3(x, y, z);
   const farFrom = (x, z, cx, cz, r) => Math.hypot(wrapD(x - cx), wrapD(z - cz)) > r;
@@ -1583,7 +1636,7 @@ float seaLight(vec2 p, float t) {
       else { column(c.x, c.z, dr(0.8, 1.3), { capital: false, yaw: c.yaw }); fallen(c.x + Math.sin(c.yaw) * 1.4, c.z + Math.cos(c.yaw) * 1.4, c.h, c.yaw); } }
     // what took root on this stonework is coloured here, from this run, and handed in with the band's coral (coloured where the band's own is, it would ask the band's run for more)
     { const st = tones('staghorn'), tt = tones('tablecoral'), grew = grownFingers.splice(fingersBefore).map((g) => [g, dpick(st)]).map(([g, color]) => { const c = capCoral(g); return c && { ...c, color }; }).filter(Boolean); // (review polish) capCoral
-      more(G.finger, grew.filter((c) => !c.table)); more(G.table, grew.filter((c) => c.table).map((c) => ({ ...c, color: tt[st.indexOf(c.color) % tt.length] }))); }
+      more(G.finger, grew.filter((c) => !c.table).map(onStone)); more(G.table, grew.filter((c) => c.table).map((c) => onStone({ ...c, color: tt[st.indexOf(c.color) % tt.length] }))); }
     randNow = ownR; drandNow = ownD;
   }
   // The bloom water (bloom.js), in the first band: laid after the swarms and before anything is scattered, from a run of numbers of its own, so that what is
@@ -1766,7 +1819,7 @@ float seaLight(vec2 p, float t) {
   // (bed.js, step B) the dunes, drifts, hollows and pits, now that everything built stands and the rocks' places are known
   if (shaped) { yield 'bed'; shape = yield* shapeBed(rocks.filter((k) => k.big)); }
   for (const k of rocks) { k.y = (shape && k.big ? drawnY(k.x, k.z, (k.s.x + k.s.z) * 0.2) : drawnY(k.x, k.z)) + k.s.y * 0.2; delete k.big; } // (a big rock with the bed shaped: by the lowest of its footprint, so a scour pit never leaves it hanging)
-  for (const [it, c] of rockSolids) { c.y = it.y; if (shape) c.lift = it.y - (drawnBuilt(it.x, it.z) + it.s.y * 0.2); }
+  for (const [it, c] of rockSolids) { c.y = it.y; if (shape) c.lift = it.y - (drawnBuilt(it.x, it.z) + it.s.y * 0.2); c.hull = placeHull(rockPlanes(), it); c.drawn = it; rockOwn.add(it); } // (c.drawn: the rock as drawn, whose height a later levelling of the bed may move, world.level; the ball's c.y is left as it was) // (the job "solid": what of it stops the fish, at play, is the rock as drawn: solidfit.js)
   yield;
   scatter(G.rock, mat(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true })), rocks);
 
@@ -1800,7 +1853,7 @@ float seaLight(vec2 p, float t) {
     const s = rr(0.8, 1.9), q = qY(rand() * 6.28, rr(-0.12, 0.12), rr(-0.12, 0.12)), tone = pick(coralTones), finger = rand() < 0.62;
     if (clearOfSites(x, z)) (finger ? fingers : tables).push({ x, y: drawnY(x, z) - 0.1, z, q, s: S(s), color: finger ? tone : tableTones[coralTones.indexOf(tone) % tableTones.length] });
   }
-  for (const g of grownFingers) { const color = dpick(coralTones), c = capCoral(g); if (c) (c.table ? tables : fingers).push({ ...c, color: c.table ? tableTones[coralTones.indexOf(color) % tableTones.length] : color }); }
+  for (const g of grownFingers) { const color = dpick(coralTones), c = capCoral(g); if (c) (c.table ? tables : fingers).push(onStone({ ...c, color: c.table ? tableTones[coralTones.indexOf(color) % tableTones.length] : color })); }
   const coralMat = mat(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }));
   scatter(G.finger, coralMat, fingers, { cast: false });
   scatter(G.table, coralMat, tables);
@@ -1812,7 +1865,7 @@ float seaLight(vec2 p, float t) {
     if (clearOfSites(x, z)) (i % 3 === 2 ? pens : lanterns).push({ x, y: drawnY(x, z) - 0.05, z, q, s: i % 3 === 2 ? S(1.5, hgt * 0.9 + 0.4, 1.5) : S(1.25, hgt * 0.75 + 0.35, 1.25), color: i % 3 === 2 ? penTones[glowTones.indexOf(tone) % penTones.length] : tone });
   }
   for (const [x, z] of spots.glowRows || []) lanterns.push({ x, y: drawnY(x, z) - 0.05, z, q: qY(rand() * 6.28), s: S(1.3, rr(1.2, 1.6), 1.3), color: glowTones[0] });
-  for (const g of grownBulbs) { const color = dpick(glowTones); if (!g.gone) lanterns.push({ ...g, s: S(g.s.x * 1.1, g.s.y * 1.6 + 0.2, g.s.z * 1.1), color }); }
+  for (const g of grownBulbs) { const color = dpick(glowTones); if (!g.gone) lanterns.push(onStone({ ...g, s: S(g.s.x * 1.1, g.s.y * 1.6 + 0.2, g.s.z * 1.1), color })); }
   scatter(G.lantern, plant({ sway: 0.3, glow: 1.15, give: 0.2 }), lanterns, { cast: false, receive: false });
   scatter(G.pen, plant({ sway: 0.3, glow: 1.15, shy: 1 }), (grownAt.seapen = pens), { cast: false, receive: false });
 
@@ -1846,7 +1899,7 @@ float seaLight(vec2 p, float t) {
     scatter(G.clam, plant({ shy: 1 }), (grownAt.clam = strew(at([60, 50, 34, 24, 24]), () => open(), flat(tonesOf('clam'), 0.16, 0.32))), { cast: false, reach: 44 });
     yield;
     { const domes = strew(at([30, 16]), () => byReef(2, 8), rooted(tonesOf('braincoral'), 0.5, 1.25, 0.1));
-      for (const d of domes) if (d.s.x > 0.8 && (!keepOff || keepOff(d.x, d.z))) colliders.push(shape ? { x: d.x, y: d.y, z: d.z, r: d.s.x * 0.8, lift: drawnY(d.x, d.z) - drawnBuilt(d.x, d.z) } : { x: d.x, y: d.y, z: d.z, r: d.s.x * 0.8 });
+      for (const d of domes) if (d.s.x > 0.8 && (!keepOff || keepOff(d.x, d.z))) { const c = shape ? { x: d.x, y: d.y, z: d.z, r: d.s.x * 0.8, lift: drawnY(d.x, d.z) - drawnBuilt(d.x, d.z) } : { x: d.x, y: d.y, z: d.z, r: d.s.x * 0.8 }; colliders.push(c); dressOwn.set(d, c); dressOwnList.add(c); } // (dressOwn: a dome left out by the footprint rule leaves its ball `gone`: see DRESS)
       scatter(G.brain, still, domes); }
     yield;
     scatter(G.seaFan, plant({ sway: 0.5, give: 0.15 }), strew(at([34, 30, 16]), () => byReef(1.5, 8), rooted(tonesOf('seafan'), 1.0, 2.0)), { receive: false });
@@ -1876,6 +1929,7 @@ float seaLight(vec2 p, float t) {
       d.customProgramCacheKey = () => 'kelp-shade-half'; giant.shade.customDepthMaterial = d; } } // its ground, claimed only now that everything scattered by chance has been, so that no stream of chance was asked for more
 
   // ------------------------------------------------------------ drifting specks and slow light shafts
+  const dressEnd = colliders.length; // (what stands from here on came after the dressing: see clearDressing below)
   zone('specks'); const SPECKS = 320, BOX = new THREE.Vector3(46, 16, 46);
   const sp = new Float32Array(SPECKS * 3), spBase = new Float32Array(SPECKS * 3);
   for (let i = 0; i < SPECKS * 3; i++) spBase[i] = rand();
@@ -2096,6 +2150,8 @@ float seaLight(vec2 p, float t) {
   }
 
   // ------------------------------------------------------------ what answers the fish as it goes by. No rule hangs on any of it
+  // (the job "solid") what was laid after the dressing and stands on the bed (the jars): the dressing under it is taken out too, as the garden's is
+  clearDressing(colliders.slice(dressEnd).filter((c) => !c.off && c.top !== undefined).map((c) => ({ x: c.x, z: c.z, r: c.r, top: c.top })));
   zone('answers');
   // Silt: where a body moves close over the bed, puffs of it lift, spread and thin away. Close is as close as the fish can swim: it is
   // held about a metre and a half off the bed (rig.js), so a fish kept down against it trails silt, and one swimming free does not.
@@ -2369,6 +2425,8 @@ float seaLight(vec2 p, float t) {
     if (!known) (shape.plan.after ||= []).push(c); fadeAfter(shape, shape.plan, c); cornerY.fill(NaN); smallY.fill(NaN);
     for (const [sc, it, i, was] of near) { const d = drawnY(it.x, it.z) - was; if (d) { it.y += d; sc.base[i * 16 + 13] = it.y; } }
     for (const [it, was] of lying) it.y += drawnY(it.x, it.z) - was;
+    if (DRESS.on) { const moved = new Set(near.map(([, it]) => it)); for (const sc of new Set(near.map(([sc]) => sc))) if (sc.dress) sc.drop((it) => { // (the job "solid": dressing the levelled bed lifted into a solid is left out)
+      if (!moved.has(it) || stoneSet.has(it) || rockOwn.has(it) || !inSolid(it.x, it.y + 0.02, it.z)) return false; droppedDress.push([it.x, it.z, Object.keys(G).find((k) => G[k] === sc.geo0)]); const own = dressOwn.get(it); if (own) own.gone = true; return true; }); }
     return near.length + lying.length;
   }
   function dress(focus, view = sight.view) { // (review polish) update() calls it with no view: the last one main.js gave stands
@@ -2568,7 +2626,7 @@ float seaLight(vec2 p, float t) {
   function footing(p, step = 1.25) {
     let base = height(p.x, p.z), y = base;
     for (const c of colliders) {
-      if (c.off) continue;
+      if (c.off || c.gone) continue;
       const dx = wrapD(p.x - c.x), dz = wrapD(p.z - c.z), d2 = dx * dx + dz * dz;
       if (d2 >= c.r * c.r) continue;
       const ball = c.top === undefined, h = ball ? Math.sqrt(c.r * c.r - d2) : 0, top = ball ? c.y + h : c.top;
@@ -2582,7 +2640,7 @@ float seaLight(vec2 p, float t) {
   // Keeps a walker's body out of what is too tall for it to climb over. p is moved sideways only.
   function steer(p, radius, step = 1.25) {
     for (const c of colliders) {
-      if (c.off) continue;
+      if (c.off || c.gone) continue;
       const dx = wrapD(p.x - c.x), dz = wrapD(p.z - c.z), R = c.r + radius, d2 = dx * dx + dz * dz;
       if (d2 >= R * R) continue;
       const base = height(c.x, c.z);
@@ -2597,7 +2655,7 @@ float seaLight(vec2 p, float t) {
   function topNear(x, z, radius) {
     let top = height(x, z);
     for (const c of colliders) {
-      if (c.off) continue;
+      if (c.off || c.gone) continue;
       const dx = wrapD(x - c.x), dz = wrapD(z - c.z), R = c.r + radius;
       if (dx * dx + dz * dz < R * R) top = Math.max(top, c.top !== undefined ? c.top : c.y + c.r);
     }
@@ -2606,7 +2664,7 @@ float seaLight(vec2 p, float t) {
   // Is a point in something that stands at least `rise` above the bed: a column, a lintel, a big rock, and not a kerb or a jar?
   function inStone(p, radius, rise = 0) {
     for (const c of colliders) {
-      if (c.off) continue;
+      if (c.off || c.gone) continue;
       const dx = wrapD(p.x - c.x), dz = wrapD(p.z - c.z), R = c.r + radius;
       if (dx * dx + dz * dz >= R * R) continue;
       const top = c.top !== undefined ? c.top : c.y + c.r;
@@ -2617,10 +2675,13 @@ float seaLight(vec2 p, float t) {
   }
   // built: asked as the band was built, before bed.js shaped the bed (what was seated after it is taken by `lift` back to where it would have stood):
   // for what decides where a thing goes (a jar, a shell), so that the dunes move no decision
-  function pushOut(p, radius, built = false) {
+  // fine: a rock is the rock as drawn (its hull, solidfit.js), not its old ball: for the fish (rig.js, the job "solid"); what else is pushed (the hunters,
+  // the idle show's room) and what is asked as the band was built keep the ball, so nothing that was laid or how anything else moves has changed
+  function pushOut(p, radius, built = false, fine = false) {
     for (const c of colliders) {
+      if (c.off || (c.gone && !built)) continue; // a jar that has been broken; a coral dome the footprint rule left out (it stops nothing, see DRESS)
+      if (fine && c.hull && !built) { hullPush(c.hull, p, radius, c.x, c.drawn.y, c.z, wrapD); continue; }
       const dx = wrapD(p.x - c.x), dz = wrapD(p.z - c.z);
-      if (c.off) continue; // a jar that has been broken
       const ly = built && c.lift ? c.lift : 0;
       if (c.top !== undefined) {
         const R = c.r + radius, top = c.top - ly;
@@ -2637,6 +2698,29 @@ float seaLight(vec2 p, float t) {
     }
     if (landmark?.made) for (const sh of landmark.made.shapes) sh.push(p, radius, wrapD); // (the temple's ring wall, dome and seats: landmarks.js)
   }
+
+  // The body kept out of the rocks as they are drawn (the job "solid"): rig.js hands the snout, the trail the body follows and each joint as the chain is
+  // built (`bend`, as the Keeper turns them: main.js arena), and each is turned out of every rock it is in, by as far as the body is thick there
+  // (`radiusOf(i)`; -1: past the tail). So a body laid over a boulder rests on it, and one coiled round it lies round it. Rocks only: a column, a
+  // block, a fallen column keep the head's rule as before. Each rock is looked for in a grid of 6 m cells, made once.
+  let rockGrid = null;
+  function bend(items, radiusOf) {
+    if (!rockGrid) { const C = 6, N = Math.max(1, Math.round(T / C)), cells = Array.from({ length: N * N }, () => []);
+      for (const c of colliders) { if (!c.hull) continue; const R = c.hull.R + 0.5, i0 = Math.floor((c.x - R) / C), i1 = Math.floor((c.x + R) / C), j0 = Math.floor((c.z - R) / C), j1 = Math.floor((c.z + R) / C);
+        for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = (((i % N) + N) % N) * N + (((j % N) + N) % N); if (!cells[k].includes(c)) cells[k].push(c); } }
+      rockGrid = { C, N, cells }; }
+    const { C, N, cells } = rockGrid;
+    for (let i = 0; i < items.length; i++) { const r = radiusOf(i); if (r < 0) break; const p = items[i].p, x = ((p.x % T) + T) % T, z = ((p.z % T) + T) % T;
+      const here = cells[(Math.floor(x / C) % N) * N + (Math.floor(z / C) % N)]; if (!here.length) continue;
+      for (const c of here) if (!c.off && !c.gone) hullPush(c.hull, p, r, c.x, c.drawn.y, c.z, wrapD); }
+  }
+  // the dressing under what is laid after the band (the octopus's garden, the Mason's den: garden.js, mason.js), taken out as the footprint rule takes
+  // it out of the band's own solids: `foot` is a list of { x, z, r, top } (top: a height, or undefined for no top). Returns how many went
+  function clearDressing(foot) { if (!DRESS.on || !foot?.length) return 0; let n = 0;
+    for (const sc of scatters) { if (!sc.dress) continue; const name = Object.keys(G).find((k) => G[k] === sc.geo0);
+      n += sc.drop((it) => { if (stoneSet.has(it) || rockOwn.has(it)) return false; const hit = foot.some((f) => { const dx = wrapD(it.x - f.x), dz = wrapD(it.z - f.z); return dx * dx + dz * dz < f.r * f.r && !(f.top !== undefined && it.y + 0.02 >= f.top); });
+        if (hit) { droppedDress.push([it.x, it.z, name]); const own = dressOwn.get(it); if (own) own.gone = true; } return hit; }); }
+    return n; }
 
   // the whole swarm is taken at once; returns where its fish were
   // (at.young: how many of them were young fish that came back, whose food pays only what is owed: fry.js)
@@ -2925,6 +3009,6 @@ float seaLight(vec2 p, float t) {
   const ceilingAt = !dome ? () => CEILING : (x, z) => { const d = Math.hypot(wrapD(x - dome.x), wrapD(z - dome.z)); if (d >= dome.flat + dome.ease) return CEILING;
     return CEILING + (dome.peak - CEILING) * (d <= dome.flat ? 1 : 1 - smooth((d - dome.flat) / dome.ease)); };
   zone('hunters'); // (what is drawn from the band's run once it is built: the hunters' homes, world.openSpot; ride.js's copy of it, ownRun)
-  return { zones: zoneLog, sandAt, ripples: ripU, layout: L, restock, bandNest, nest: floor === 0 ? { x: SPAWN.x, z: SPAWN.z, yaw: NEST.yaw, start: true } : null, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
+  return { zones: zoneLog, sandAt, ripples: ripU, layout: L, restock, bandNest, nest: floor === 0 ? { x: SPAWN.x, z: SPAWN.z, yaw: NEST.yaw, start: true } : null, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, bend, clearDressing, dropped: droppedDress, dressMoved, dressGrown, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

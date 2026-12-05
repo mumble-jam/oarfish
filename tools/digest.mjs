@@ -26,6 +26,8 @@
 // --parts prints the fingerprint of each of those too, to see which one moved.
 import crypto from 'node:crypto';
 import { load } from './headless.mjs';
+import { NATURAL } from './plan_survey.mjs';
+const DRESSK = { has: (n) => NATURAL.test(n) && n !== 'coralHead' && n !== 'finger' }; // (--split: the kinds the dressing's footprint rule holds, world.js DRESS.kinds)
 import path from 'node:path';
 
 const args = process.argv.slice(2), take = (flag) => { const i = args.indexOf(flag); return i < 0 ? null : args.splice(i, 2)[1]; };
@@ -38,6 +40,7 @@ if (args.includes('--leave') && /monuments/.test(args[args.indexOf('--leave') + 
   for (const sd of ss) for (const bd of bs) { const b = here.build(sd, bd), L = b.world.landmark; if (L) { const f = F0.createFoes(b.scene, b.world, { seed: sd }, {}), gone = { biters: new Set(), leeches: new Set(), anglers: new Set(), hooks: new Set(), mines: new Set() };
       for (const m of f.moved || []) { if (!/^landmark:/.test(m.kind)) continue; const k = m.kind.slice(9); if (k === 'mega') f.biters.forEach((bb, j) => { if (bb.pack === f.packs[m.i]) gone.biters.add(j); }); else (gone[{ young: 'biters', grown: 'biters', leech: 'leeches', swallower: 'leeches', angler: 'anglers', hook: 'hooks', drifter: 'mines' }[k]]).add(m.i); }
       LAND_AT.set(`${sd}/${bd}`, { ground: L.ground, shell: L.shell ? L.shell.i : -1, gone }); } b.world.dispose(); } }
+const split = args.includes('--split'); if (split) args.splice(args.indexOf('--split'), 1); // (the job "solid": the layout and the dressing apart: see below)
 const ref = take('--ref'), leave = (take('--leave') || '').split(',').filter(Boolean), without = (take('--without') || '').split(',').filter(Boolean), parts = args.includes('--parts'); if (parts) args.splice(args.indexOf('--parts'), 1);
 // the hunters' homes the currents move, as main.js moves them (curBuild): the home and the hunter itself
 let CUmod = null; const moveFor = (w, f, seed) => { const homes = [...f.biters.filter((b) => !b.pack).map((b) => ({ kind: 'biter', home: b.home, who: [b] })), ...f.packs.map((pk) => ({ kind: 'pack', home: pk.home, who: f.biters.filter((b) => b.pack === pk) })),
@@ -77,7 +80,8 @@ for (const seed0 of FROZEN ? [0] : seeds) for (const band of bands) {
   { const hs = []; for (let x = 0.7; x < size; x += 3.7) for (let z = 1.1; z < size; z += 3.7) hs.push(w.height(x, z), w.drawn(x, z));
     const cam = new THREE.PerspectiveCamera(), meshes = [], grid = [];
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) grid.push([(i + 0.5) * size / 4, (j + 0.5) * size / 4]);
-    const everything = []; // every instanced thing, seated for sixteen places across the band so that the small things, which are only drawn near, are all in it
+    const everything = [], dressed = [], rocksAt = solids.filter((c) => c.hull || (c.top === undefined && w.pieces().some((p) => p.name === 'rock' && p.x === c.x && p.z === c.z)));
+    const rockAt = (x, z) => rocksAt.some((c) => Math.abs(wrapD(x - c.x)) < 1e-3 && Math.abs(wrapD(z - c.z)) < 1e-3); // every instanced thing, seated for sixteen places across the band so that the small things, which are only drawn near, are all in it
     for (const [x, z] of grid) { const at = new THREE.Vector3(x, w.height(x, z) + 3, z); w.update(0, at, at, cam, null); w.dress(at);
       const bed = scene.children.find((o) => o.isMesh && !o.isInstancedMesh), n = bed.geometry.drawRange.count * 3;
       meshes.push(bed.geometry.attributes.position.array.subarray(0, n), bed.geometry.attributes.color.array.subarray(0, n));
@@ -86,9 +90,13 @@ for (const seed0 of FROZEN ? [0] : seeds) for (const band of bands) {
         if (LM) { const keep = []; for (let i = 0; i < Math.min(o.count, m.length / 16); i++) if (!skip(m[i * 16 + 12], m[i * 16 + 14])) keep.push(i); if (o.geometry.userData.piece) return; count = keep.length; // (only the slots in use: a mesh made for fewer pieces has fewer spare ones)
           m = Float32Array.from(keep.flatMap((i) => [...m.subarray(i * 16, i * 16 + 16)])); if (c) c = Float32Array.from(keep.flatMap((i) => [...c.subarray(i * 3, i * 3 + 3)])); } // (a landmark's own meshes, wholly inside its ground, are left out whole)
         else if (skipAt.length || mead) { const keep = []; for (let i = 0; i < m.length / 16; i++) if (!skip(m[i * 16 + 12], m[i * 16 + 14])) keep.push(i); else if (mead && i < o.count) count--; m = Float32Array.from(keep.flatMap((i) => [...m.subarray(i * 16, i * 16 + 16)])); if (c) c = Float32Array.from(keep.flatMap((i) => [...c.subarray(i * 3, i * 3 + 3)])); } // (with the meadow left out, the count is of what is kept: the rim's stones were drawn)
+        if (split && o.userData.dress) { const keep = [], rest = []; for (let i = 0; i < count; i++) (rockAt(m[i * 16 + 12], m[i * 16 + 14]) ? keep : rest).push(i); // (--split: a dressing kind's mesh; what of it is a solid rock stays layout)
+          const pick = (ix, a, k) => Float32Array.from(ix.flatMap((i) => [...a.subarray(i * k, i * k + k)])); everything.push(new Float32Array([keep.length]), pick(keep, m, 16)); if (c) everything.push(pick(keep, c, 3)); dressed.push(new Float32Array([rest.length]), pick(rest, m, 16)); if (c) dressed.push(pick(rest, c, 3)); return; }
         everything.push(new Float32Array([count]), m); if (c) everything.push(c); }); }
-    out.bed = text(hs) + bytes(meshes); out.instances = bytes(everything); }
-  out.pieces = text(w.pieces().filter((p) => !skip(p.x, p.z)).map((p) => [p.name, p.x, p.y, p.z, p.sx, p.sy, p.sz, p.tilt])); // (how each is turned, and its tint, are in `instances`)
+    out.bed = text(hs) + bytes(meshes); out.instances = bytes(everything); if (split) out.dress = bytes(dressed); }
+  { const isDress = (p) => split && DRESSK.has(p.name) && !(p.name === 'rock' && solids.some((c) => c.top === undefined && c.x === p.x && c.z === p.z)); // (--split: a dressing kind, not a rock that is solid)
+    const all = w.pieces().filter((p) => !skip(p.x, p.z)), row = (p) => [p.name, p.x, p.y, p.z, p.sx, p.sy, p.sz, p.tilt];
+    out.pieces = text(all.filter((p) => !isDress(p)).map(row)); if (split) out.dressPieces = text(all.filter(isDress).map(row)); } // (how each is turned, and its tint, are in `instances`)
   const domeOut = (c) => leave.includes('dome') && c.dome; // (--leave dome: the solids that came with the coiled ancestor's dome on the 2nd band, `dome: true` (the job "dome", 4 Dec; tools/dome_fn.mjs proves they are all it added))
   out.solids = text(solids.filter((c) => (!LM || !skip(c.x, c.z)) && !domeOut(c)).map((c) => [c.x, c.y, c.z, c.r, c.top, !!c.off]));
   out.sites = text(LM ? sites.filter((st) => !skip(st[0], st[1])) : sites);
@@ -96,7 +104,8 @@ for (const seed0 of FROZEN ? [0] : seeds) for (const band of bands) {
   const R = w.react;
   out.things = text({ puzzles: R.puzzles.map((p) => ({ ...plain(p), cache: plain(p.cache), hoops: p.hoops && p.hoops.map((h) => plain(h)) })), fragments: R.fragments.map((f) => plain(f)), stations: R.stations.map((s) => ({ ...plain(s), fish: s.fish.map((f) => [v3(f.p), f.ph, f.slot, f.side, f.yaw]) })),
     mural: R.mural && plain(R.mural), urns: w.urns.map((u) => plain(u)), pilots: R.pilots.map((p) => plain(p)), chimes: R.chimes.filter((c) => !LM || !skip(c.x, c.z)).map((c) => ({ ...plain(c), bars: c.bars.map((b) => plain(b)) })),
-    spots: { ...w.spots, pens: [...(w.spots.pens || [])] }, grown: Object.fromEntries(Object.entries(R.grown).map(([k, v]) => [k, LM ? v.filter((it) => !skip(it.x, it.z)).length : v.length])), stats: LM ? { ...w.stats, rocks: undefined, coral: undefined, colliders: undefined } : w.stats, greatest: R.greatest, nursery: !!w.nursery });
+    spots: { ...w.spots, pens: [...(w.spots.pens || [])] }, grown: split ? undefined : Object.fromEntries(Object.entries(R.grown).map(([k, v]) => [k, LM ? v.filter((it) => !skip(it.x, it.z)).length : v.length])), stats: LM ? { ...w.stats, rocks: undefined, coral: undefined, colliders: undefined } : split ? { ...w.stats, rocks: undefined, coral: undefined } : w.stats, greatest: R.greatest, nursery: !!w.nursery });
+  if (split) out.dressCounts = text({ grown: Object.fromEntries(Object.entries(R.grown).map(([k, v]) => [k, v.length])), rocks: w.stats.rocks, coral: w.stats.coral });
   const count = w.hall ? 2 : 3, kit = { mesh: () => new THREE.Object3D(), glow: null };
   out.shells = tried(() => text(Shells.createShellField(scene, w, kit, { seed, floor: band, count, types: Shells.SHELL_TYPES }).items.filter((it, i) => !LM || i !== LM.shell).map((it) => [it.type, it.x, it.y, it.z, it.ph])));
   out.hunters = tried(() => { const f = Foes.createFoes(scene, w, { seed }, {}); if (withCurrents && CUmod.currentsOn(band) && w.rift) { const sh = Shells.shellSpots(w, { seed, floor: band, count: w.hall ? 2 : 3 });
