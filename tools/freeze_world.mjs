@@ -17,11 +17,11 @@ if (MAIN && (seeds.length !== 5 || seeds.some((s) => !Number.isFinite(s)))) { co
 const OUT = path.resolve(ROOT, outArg || 'world');
 const r2 = (v) => Math.round(v * 100) / 100, r1 = (v) => Math.round(v * 10) / 10, pt = ([x, z]) => [r2(x), r2(z)];
 
-export async function freezeBand(game, seed, band, { nursery = false } = {}) {
+export async function freezeBand(game, seed, band, { nursery = false, build = {} } = {}) { // (build: more for the band's builder: the bake hands the edits' record, tools/bake_world.mjs)
   const ride = await game.mod('ride.js'), Disc = await game.mod('discs.js'), Bribe = await game.mod('bribe.js').catch(() => null), Barra = band === 0 ? await game.mod('barracuda.js') : null;
   const Basin = await game.mod('basin.js').catch(() => null), GD = await game.mod('garden.js'), Sh = await game.mod('shells.js'), { SANDFLAT } = await game.mod('sandflat.js');
   let grab = null;
-  const s = await survey(game, seed, band, { nursery, extra: async (w, out) => {
+  const s = await survey(game, seed, band, { nursery, build, extra: async (w, out) => {
     const sh = Sh.shellSpots(w, { seed, floor: band, count: w.hall ? 2 : 3 }), garden = GD.layGarden(w, seed, band, sh);
     const mk = w.quiet?.sandflat?.tables?.[SANDFLAT.market.table];
     const discs = Disc.layBand(w, band, seed, mk ? (x, z) => Math.hypot(x - mk.x, z - mk.z) < mk.size + 0.6 : undefined);
@@ -33,7 +33,7 @@ export async function freezeBand(game, seed, band, { nursery = false } = {}) {
   return { s, ...grab };
 }
 
-function bandRecord(seed, band, f, fn) {
+export function bandRecord(seed, band, f, fn) {
   const { s } = f, idx = new Map(f.order.map((id, i) => [id, i]));
   const things = [...f.things].sort((a, b) => idx.get(a.id) - idx.get(b.id));
   const lm = f.lm && { kind: f.lm.kind, x: r2(f.lm.x), z: r2(f.lm.z), ...(f.lm.yaw !== undefined ? { yaw: Math.round(f.lm.yaw * 1000) / 1000 } : {}), ground: f.lm.ground.map(([x, z, r]) => [r2(x), r2(z), r2(r)]), ...(f.top ? { top: { name: f.top.name, x: r2(f.top.x), y: r2(f.top.y), z: r2(f.top.z) } } : {}), ...(f.lm.dome ? { dome: { x: r2(f.lm.dome.x), z: r2(f.lm.dome.z), peak: r2(f.lm.dome.peak), flat: f.lm.dome.flat, ease: f.lm.dome.ease } } : {}) };
@@ -59,11 +59,13 @@ function bandRecord(seed, band, f, fn) {
 }
 
 // the file: one band's head on a few lines, then one thing to a line, keys in the order they were written down
-export function write(bands, made, out = OUT, beds = {}) {
+export const BAKE_HEAD = ['// The frozen world, baked: what stands where, band by band, the seed with the hand edits laid on it. Written by tools/bake_world.mjs from',
+  "// world/edits.js; the game does not load it (it lays each band from its seed and world/edits.js). For plans, pictures and checks (tools/frozen_check.mjs",
+  "// proves it is the game's world). What each field is: world/README.md. Positions in metres, x and z, in the band's frame (`frame`); turns in radians;",
+  "// every thing stands on the bed (its height is the bed's at its x, z). Do not edit it by hand: edit with tools/world_edit.mjs, which bakes it again."];
+export function write(bands, made, out = OUT, beds = {}, { head = BAKE_HEAD, name = 'frozen.js' } = {}) {
   fs.mkdirSync(out, { recursive: true });
-  const L = []; L.push('// The frozen world: what stands where, band by band. Written by tools/freeze_world.mjs, edited by hand with tools/world_edit.mjs;');
-  L.push('// read by the game (main.js) in place of a world drawn afresh each dive. What each field is: world/README.md. Positions in metres, x and z, in');
-  L.push("// the band's frame (`frame`); turns in radians; every thing stands on the bed (its height is the bed's at its x, z).");
+  const L = [...head];
   const imps = []; bands.forEach((b) => { for (const k of ['bed', 'bedNursery']) if (b[k]) imps.push(`import ${k}${b.band} from './${b[k]}';`); });
   L.push(...imps, '', 'export default {', `  "version": 1,`, `  "made": ${JSON.stringify(made)},`, '  "bands": [');
   for (const b of bands) {
@@ -78,7 +80,7 @@ export function write(bands, made, out = OUT, beds = {}) {
     L.push(`    }${b === bands[bands.length - 1] ? '' : ','}`);
   }
   L.push('  ]', '};', '');
-  const file = path.join(out, 'frozen.js'); fs.writeFileSync(file, L.join('\n'));
+  const file = path.join(out, name); fs.writeFileSync(file, L.join('\n'));
   for (const [name, plan] of Object.entries(beds)) fs.writeFileSync(path.join(out, name), `// The bed of one band, as bed.js planned it when the world was frozen (world.bed.plan): loaded in place of planning it again (BED.load). Generator metres, not the band's frame.\nexport default ${JSON.stringify(plan)};\n`);
   return file;
 }

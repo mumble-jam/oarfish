@@ -59,8 +59,8 @@ import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
 import { SAND, SAND_U, readSand, sandButtons, createPuffs, createTrails } from './sand.js'; // (bed24) ripples, puffs and trails in the sand
 import { BED, readBed, bedButton } from './bed.js';
-import FROZEN from '../world/frozen.js'; // (freeze, 5 Dec: the world as frozen to a file, world/README.md; tools/freeze_world.mjs writes it, tools/world_edit.mjs edits it)
-import { bandRecord } from './layout.js';
+import EDITS from '../world/edits.js'; // (load1, 5 Dec: the world played: each band from its seed, with the hand edits on top; world/README.md. tools/world_edit.mjs writes it; the whole plan is baked to world/frozen.js, which the game does not load)
+import { editsRecord } from './layout.js';
 import { slabLook } from './slablook.js';
 import { keepPrograms } from './keep.js';
 import { drain, slices } from './steps.js';
@@ -195,7 +195,7 @@ export async function start(saved = {}) {
   const WORLD = { key: 'oarfish.world', modes: ['frozen', 'generated'] };
   const worldMode = () => { const q = new URLSearchParams(location.search).get('world'); if (WORLD.modes.includes(q)) return q; if (WORLD.modes.includes(window.__world)) return window.__world;
     if (navigator.webdriver === true) return 'generated'; const v = store.get(WORLD.key, 'frozen'); return WORLD.modes.includes(v) ? v : 'frozen'; };
-  const frozenBand = (i) => (worldMode() === 'frozen' && FROZEN.bands[i] ? bandRecord(FROZEN.bands[i]) : null);
+  const frozenBand = (i) => (worldMode() === 'frozen' && EDITS.bands[i] ? editsRecord(EDITS.bands[i]) : null); // (load1: the band's seed and its hand edits; the bed is planned in the page)
   const worldOpts = (i) => { const fb = frozenBand(i); if (fb && fb.ancestor !== null && fb.ancestor !== undefined) primeAncestor(fb.seed, i, fb.ancestor); return fb ? { seed: fb.seed, layout: fb } : { seed: run.seed }; }; // (the ancestor's spot handed to ride.js, which still lays the 2nd band's currents ahead, in slices, in the 1st)
   let worldText = null; // (the Workbench button's words, said again as a band is entered: its seed is the dive's)
   const worldSeed = (i) => worldOpts(i).seed; // the seed a band's world is laid from: the frozen file's for that band, or the dive's own
@@ -1110,12 +1110,10 @@ export async function start(saved = {}) {
   // which world the descent is played in: the frozen file, with its revision (`@e<hand edits>-<hash of where things stand>`: a hand edit, or the file
   // swapped for another, changes it), or one drawn from the seed. A save from another world, or from another revision of this one, is continued with
   // what is bound to a place put right (`descentArrive`)
-  let frozenRevMemo = null;
-  const frozenRev = () => frozenRevMemo ??= (() => { let h = 2166136261 >>> 0, edits = 0;
-    for (const b of FROZEN.bands || []) { edits += (b.edits || []).length; const t = JSON.stringify([b.seed, b.size, b.frame, b.arrival, b.goal, b.rift, b.places, b.modules, b.things]);
-      for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } }
-    return `e${edits}-${h.toString(36)}`; })();
-  const worldId = () => (worldMode() === 'frozen' ? `frozen:${FROZEN.name || FROZEN.seed || 130}@${frozenRev()}` : `gen:${run.seed}`);
+  // (load1) the revision is counted by the bake (tools/bake_world.mjs revOf, from the whole plan it writes, as this counted it from world/frozen.js
+  // before) and written into world/edits.js as `rev`, so a save made before the edits file names the very same world
+  const frozenRev = () => EDITS.rev || `e${EDITS.bands.reduce((n, b) => n + (b.edits || []).length, 0)}-unbaked`;
+  const worldId = () => (worldMode() === 'frozen' ? `frozen:${EDITS.name ?? 130}@${frozenRev()}` : `gen:${run.seed}`);
   const worldBase = (id) => String(id || '').split('@')[0]; // the world without its revision: 'frozen:130', 'gen:4242'
   function descentBegin(from) { // a new descent, or the one being continued: what is kept between lives
     nestWaitClear();

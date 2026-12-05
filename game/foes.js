@@ -876,7 +876,7 @@ export function createFoes(scene, world, { seed = 1, garden: laid0 } = {}, game)
   // is read, so an unedited file is the generated band to the bit. (The first: world 130's black swallower on the 5th band, 16 m off the palace
   // gate on the straight way down to it; every fish that swam to the gate took it into the Sum's hall on its tail.)
   { const own = world.layout?.band?.modules?.leeches, fr = world.layout?.band?.frame || [0, 0];
-    if (own) own.forEach((h, i) => { const l = leeches[i]; if (!l || h[3] !== 'hand') return; const x = ((h[0] - fr[0]) % T + T) % T, z = ((h[1] - fr[1]) % T + T) % T, up = l.home.y - world.height(l.home.x, l.home.z);
+    if (own) own.forEach((h, i) => { const l = leeches[i]; if (!h || h[3] !== 'hand') return; if (!l) { console.warn(`world/edits.js: the hand-set home of Leech ${i + 1} names a Leech this band does not lay (an orphan; run node tools/frozen_check.mjs)`); return; } const x = ((h[0] - fr[0]) % T + T) % T, z = ((h[1] - fr[1]) % T + T) % T, up = l.home.y - world.height(l.home.x, l.home.z);
       moved.push({ kind: 'file:leech', i, from: [l.home.x, l.home.z], to: [x, z] }); l.home.set(x, world.height(x, z) + up, z); l.pos.copy(l.home); l.wander.copy(l.home); l.actor.object.position.copy(l.pos); }); }
   // the hunters chasing the fish now within `r` of (x, z) (the octopus hides from them: garden.js). Chasing: a Tail-biter hunting, a pack closing or
   // striking, a Leech darting or fastened on, a black swallower likewise, an angler winding up or lunging

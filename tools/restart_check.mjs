@@ -13,6 +13,8 @@
 // longest gap between two frames from the key to 1.5 s after playable (it holds whatever one frame spent: the key's own work and the draw);
 // "task" the longest task in that window. --profile: a CPU profile from the key to playable, the self time summed by file and by function.
 // programs: programs compiled per case, and on entering each band the first and the second time in the page (gl.createProgram calls).
+// bands: (load1, 5 Dec) how long entering each band takes, the first and the second time in one page (the call to enterFloor, which builds the band
+//   at once, as going down a rift does), and a new descent built at once (newDescent); --runs pages. Compare two checkouts with GAME_ROOT.
 // reset: (when main.js resets band 1 instead of building it again) the world after a reset against the world built fresh: game.restartPrint().
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -245,12 +247,33 @@ async function partStills() {
   await P.ev(() => { const g = window.__game; g.enterFloor(2, false); g.prepare(); }); await step(0.5); await shot('band3-start');
   await P.ctx.close();
 }
+async function partBands() {
+  // (load1) the time a band takes to enter, as a player meets it going down a rift: enterFloor builds the band in one go (the bed's plan and table among it)
+  const rows = [];
+  for (let r = 0; r < RUNS; r++) {
+    const P = await open('?world=frozen&save=1'); await sleep(3000);
+    for (const round of ['first', 'second']) for (const b of [1, 2, 3, 4, 0]) {
+      const ms = await P.ev((b) => { const t = performance.now(); window.__game.enterFloor(b, true); return performance.now() - t; }, b);
+      await P.page.waitForFunction('window.__game.run.state === "play"', null, { timeout: 30000 }).catch(() => {}); await sleep(1500);
+      const row = { run: r, label: `enter band ${b + 1} (${b === 0 && round === 'first' ? 'second, the page opened on it' : round})`, band: b + 1, round, ms: Math.round(ms) }; rows.push(row);
+      console.log(`${row.label.padEnd(44)} ${String(row.ms).padStart(6)} ms`); }
+    for (let i = 1; i <= 2; i++) { const ms = await P.ev(() => { const t = performance.now(); window.__game.newDescent(); return performance.now() - t; });
+      await sleep(1500); const row = { run: r, label: `new descent ${i} (built at once)`, band: 0, round: 'nd', ms: Math.round(ms) }; rows.push(row); console.log(`${row.label.padEnd(44)} ${String(row.ms).padStart(6)} ms`); }
+    await P.ctx.close();
+  }
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; }, by = new Map();
+  for (const r of rows) { const k = r.label; if (!by.has(k)) by.set(k, []); by.get(k).push(r.ms); }
+  console.log('median over runs:'); for (const [k, v] of by) console.log(`  ${k.padEnd(44)} ${String(med(v)).padStart(6)} ms   (${v.join(', ')})`);
+  result.bands = rows;
+}
+
 const g_death = () => 3.2; // the fade (0.9) and the hold (0.5), and 1.8 s at the nest
 
 try {
   if (PART === 'cases' || PART === 'all') { await partCases(); verdicts(); }
   if (PART === 'programs' || PART === 'all') await partPrograms();
   if (PART === 'reset' || PART === 'all') await partReset();
+  if (PART === 'bands') await partBands();
   if (PART === 'stills') await partStills();
 } catch (e) { console.log('FAIL the run threw:', e.message); fails++; }
 fs.writeFileSync(OUT, JSON.stringify(result, null, 1));
