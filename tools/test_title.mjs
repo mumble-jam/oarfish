@@ -198,8 +198,10 @@ await ev(() => { window.__pad.on = false; });
   await sleep(1800);
   { const L = await landing(ev); check('a dive-in skipped with a key: the run still lands on the band\'s downbeat, within 3 ms', L.same && L.off !== null && Math.abs(L.off) < 3, JSON.stringify(L)); } await ev(() => window.__game.finish()); await sleep(1200);
   const t0 = Date.now(); await page.keyboard.press('Enter'); await sleep(300);
-  const s = await ev(() => ({ run: window.__game.run.state, front: window.__front.state }));
-  check('New descent on the end card (the ending) is still one key, straight into the next descent', s.run === 'play' && s.front === 'gone' && Date.now() - t0 < 2000, JSON.stringify(s)); }
+  // (perf2: the descent is made behind the water a few frames after the key, main.js newDescentCalm: in play within the same 2 s, read as soon as it is)
+  await page.waitForFunction('window.__game.run.state === "play" && !window.__game.restarting?.()', null, { timeout: Math.max(100, 2000 - (Date.now() - t0)), polling: 50 }).catch(() => {});
+  const s = await ev(() => ({ run: window.__game.run.state, front: window.__front.state, restarting: window.__game.restarting?.() }));
+  check('New descent on the end card (the ending) is still one key, straight into the next descent', s.run === 'play' && !s.restarting && s.front === 'gone' && Date.now() - t0 < 2000, JSON.stringify({ ...s, ms: Date.now() - t0 })); }
 await ctx.close();
 
 // ---- 9. touch, on a phone held upright: a tap wakes the page, a tap on Dive dives

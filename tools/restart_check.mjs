@@ -17,7 +17,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
 const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
-const PART = args.find((a, i) => !a.startsWith('--') && !(i > 0 && ['--runs', '--out', '--only'].includes(args[i - 1]))) || 'all';
+const PART = args.find((a, i) => !a.startsWith('--') && !(i > 0 && ['--runs', '--out', '--only', '--dir'].includes(args[i - 1]))) || 'all';
 const RUNS = +arg('--runs', 3), PROFILE = args.includes('--profile'), ONLY = (arg('--only', '') || '').split(',').filter(Boolean), want = (k) => !ONLY.length || ONLY.includes(k);
 const ROOT = path.resolve(process.env.GAME_ROOT || path.join(import.meta.dirname, '..'));
 const NM = path.resolve(import.meta.dirname, '..', 'node_modules');
@@ -81,35 +81,35 @@ async function open(query, { save = null } = {}) {
 async function measure(P, name, act, cond, { wait = 20000 } = {}) {
   const { page, ev, cdp } = P;
   await ev((cond) => { const M = window.__m; M.key = null; M.play = null; M.cond = new Function(`return (${cond})`); M.armed = true; M.p0 = { ...M.prog }; M.had = new Set(window.__game.renderer.info.programs); M.live0 = window.__game.renderer.info.programs.length; }, cond);
-  if (PROFILE) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); }
+  if (PROFILE) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Profiler.start'); P.pt0 = await ev(() => performance.now()); }
   await act();
   await page.waitForFunction('window.__m.play !== null', null, { timeout: wait, polling: 100 }).catch(() => {});
-  let prof = null; if (PROFILE) { await sleep(700); prof = (await cdp.send('Profiler.stop')).profile; } // (and the first frames after it)
-  await sleep(1500);
+  let prof = null; if (PROFILE) { await sleep(1500); prof = (await cdp.send('Profiler.stop')).profile; } else await sleep(1500); // (and the frames after it)
   const r = await ev(() => { const M = window.__m, k = M.key, end = (M.play ?? performance.now()) + 1500, f = M.frames.filter((t) => t >= k - 200 && t <= end + 400);
     let worst = 0, at = 0; for (let i = 1; i < f.length; i++) { const g = f[i] - f[i - 1]; if (f[i] > k && f[i - 1] < end && g > worst) { worst = g; at = f[i - 1] - k; } }
     const gaps = []; for (let i = 1; i < f.length; i++) if (f[i] > k && f[i - 1] < end) gaps.push(f[i] - f[i - 1]); gaps.sort((a, b) => a - b);
     const tasks = M.long.filter(([s, d]) => s + d > k && s < end).map(([s, d]) => [Math.round(s - k), Math.round(d)]);
     const pre = []; for (let i = 1; i < M.frames.length; i++) if (M.frames[i] < k - 50 && M.frames[i] > k - 4000) pre.push(M.frames[i] - M.frames[i - 1]); pre.sort((a, b) => a - b); const base = pre[pre.length >> 1] || 0;
     const rs = M.renders.filter(([t]) => t >= at + k - 5 && t < at + k + worst); const inRender = Math.round(rs.reduce((a, [, d]) => a + d, 0));
-    return { inRender, worst: Math.round(worst), base: Math.round(base), over: Math.round(worst - base), worstAt: Math.round(at), median: Math.round(gaps[gaps.length >> 1] || 0), frames: gaps.length, task: Math.max(0, ...tasks.map((x) => x[1])), tasks: tasks.slice(0, 12),
+    return { key: k, inRender, worst: Math.round(worst), base: Math.round(base), over: Math.round(worst - base), worstAt: Math.round(at), median: Math.round(gaps[gaps.length >> 1] || 0), frames: gaps.length, task: Math.max(0, ...tasks.map((x) => x[1])), tasks: tasks.slice(0, 12),
       play: M.play === null ? null : Math.round(M.play - k), made: M.prog.made - M.p0.made, gone: M.prog.gone - M.p0.gone, live: window.__game.renderer.info.programs.length - M.live0, keyed: k !== null, fresh: window.__game.renderer.info.programs.filter((p) => !M.had.has(p)).map((p) => `${p.name || '?'}:${p.cacheKey.split(',')[0]}…${p.cacheKey.slice(-28).replace(/\s+/g, ' ')}`) }; });
-  if (prof) r.profile = summarise(prof);
+  if (prof) { r.profile = summarise(prof); r.worstProfile = summarise(prof, [P.pt0, r.key + r.worstAt, r.key + r.worstAt + r.worst]); }
   console.log(`${name.padEnd(10)} worst frame ${String(r.worst).padStart(5)} ms (at +${r.worstAt}, ${r.inRender} ms of it drawing; a plain frame before it ${r.base} ms, over it by ${r.over})  longest task ${String(r.task).padStart(5)} ms  median ${r.median} ms  key→playable ${r.play ?? 'never'} ms  programs made ${r.made} deleted ${r.gone} (live ${r.live >= 0 ? '+' : ''}${r.live})`);
   if (r.fresh.length) console.log('   new programs:', r.fresh.join(' | '));
   const rl = await ev(() => window.__game.restartLast?.()); if (rl && /end|pause/.test(name)) { console.log('   made behind the water:', JSON.stringify(rl)); r.restart = rl; }
+  if (r.worstProfile) console.log('   in the worst frame:', r.worstProfile.incl.slice(0, 14).map(([k, v]) => `${k.replace(/@.*\//, '@')} ${v}`).join(', '), '| self:', r.worstProfile.fns.slice(0, 8).map(([k, v]) => `${k.replace(/@.*\//, '@')} ${v}`).join(', '));
   if (r.profile) { console.log('   by file  ', r.profile.files.map(([k, v]) => `${k} ${v}`).join(', ')); console.log('   by fn    ', r.profile.fns.map(([k, v]) => `${k} ${v}`).join(', ')); }
   (result.cases[name] ||= []).push(r);
   return r;
 }
-function summarise(prof) {
-  const by = new Map(), files = new Map(), dt = prof.timeDeltas, total = {}; const nodes = new Map(prof.nodes.map((n) => [n.id, n]));
-  const counts = new Map(); for (let i = 0; i < prof.samples.length; i++) counts.set(prof.samples[i], (counts.get(prof.samples[i]) || 0) + (dt[i] || 0) / 1000);
+function summarise(prof, win = null) { // win: [page time the profile began, from, to]: only the samples in that stretch of page time
+  const by = new Map(), files = new Map(), dt = prof.timeDeltas; const nodes = new Map(prof.nodes.map((n) => [n.id, n]));
+  const counts = new Map(); let at = 0; for (let i = 0; i < prof.samples.length; i++) { at += (dt[i] || 0) / 1000; if (win) { const t = win[0] + at; if (t < win[1] || t > win[2]) continue; } counts.set(prof.samples[i], (counts.get(prof.samples[i]) || 0) + (dt[i] || 0) / 1000); }
   for (const [id, ms] of counts) { const n = nodes.get(id), cf = n.callFrame, file = (cf.url || '(' + (cf.functionName || 'native') + ')').replace(/^https?:\/\/[^/]+\//, '').replace(/^npm\/three@[^/]+\/build\//, 'three/');
     const k = `${cf.functionName || '(anon)'}@${file}:${cf.lineNumber + 1}`; by.set(k, (by.get(k) || 0) + ms); files.set(file, (files.get(file) || 0) + ms); }
   // inclusive time of named game functions (their whole subtree)
   const parent = new Map(); for (const n of prof.nodes) for (const c of n.children || []) parent.set(c, n.id);
-  const incl = new Map(); for (const [id, ms] of counts) { const seen = new Set(); for (let p = id; p !== undefined; p = parent.get(p)) { const cf = nodes.get(p).callFrame; const k = `${cf.functionName || '(anon)'}@${(cf.url || '').replace(/^https?:\/\/[^/]+\//, '')}`; if (!cf.url.includes('/game/') || seen.has(k)) continue; seen.add(k); incl.set(k, (incl.get(k) || 0) + ms); } }
+  const incl = new Map(); for (const [id, ms] of counts) { const seen = new Set(); for (let p = id; p !== undefined; p = parent.get(p)) { const cf = nodes.get(p).callFrame; const k = `${cf.functionName || '(anon)'}@${(cf.url || '').replace(/^https?:\/\/[^/]+\//, '')}:${cf.lineNumber + 1}`; if (!cf.url.includes('/game/') || seen.has(k)) continue; seen.add(k); incl.set(k, (incl.get(k) || 0) + ms); } }
   const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, Math.round(v)]);
   return { files: top(files, 14), fns: top(by, 18), incl: top(incl, 40) };
 }
@@ -229,10 +229,29 @@ async function partReset() {
   check('a new descent made in slices behind the water equals one made at once (every part of its print)', diff.length === 0, `${keys.length} parts`);
 }
 
+// stills at the same moments, for a before and after (GAME_ROOT another checkout): --dir <out dir>. The frozen world, the dive held (window.__hold) and
+// stepped by hand with no input, the dive's seed fixed: band 1's start, band 1's start after a new descent (the player's way where this copy has it),
+// back at the nest after a death on band 1, band 3 entered. Compare with tools/restart_stills.py
+async function partStills() {
+  const dir = path.resolve(arg('--dir', 'out/restart/stills')); fs.mkdirSync(dir, { recursive: true });
+  const P = await open('?world=frozen&save=1'); await sleep(1500);
+  const shot = async (name) => { await P.ev(() => { const g = window.__game; g.snap(); g.renderer.render(g.scene, g.camera); }); await P.page.screenshot({ path: path.join(dir, `${name}.png`) }); console.log('still', name); };
+  const step = (s) => P.ev((s) => window.__game.sim(s, { dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false }), s);
+  await P.ev(() => { window.__hold = true; window.__mr = Math.random; Math.random = () => 0.4242; const g = window.__game; g.startRun(); g.prepare(); });
+  await step(0.5); await shot('band1-start');
+  await P.ev(async () => { const g = window.__game, frame = () => new Promise((ok) => requestAnimationFrame(ok)); if (g.newDescentCalm) { g.newDescentCalm(); for (let i = 0; i < 600 && g.restarting(); i++) await frame(); } else { g.newDescent(); g.prepare(); } });
+  await step(0.5); await shot('band1-again');
+  await P.ev(() => { const g = window.__game; g.die('still'); }); await step(g_death()); await shot('band1-nest');
+  await P.ev(() => { const g = window.__game; g.enterFloor(2, false); g.prepare(); }); await step(0.5); await shot('band3-start');
+  await P.ctx.close();
+}
+const g_death = () => 3.2; // the fade (0.9) and the hold (0.5), and 1.8 s at the nest
+
 try {
   if (PART === 'cases' || PART === 'all') { await partCases(); verdicts(); }
   if (PART === 'programs' || PART === 'all') await partPrograms();
   if (PART === 'reset' || PART === 'all') await partReset();
+  if (PART === 'stills') await partStills();
 } catch (e) { console.log('FAIL the run threw:', e.message); fails++; }
 fs.writeFileSync(OUT, JSON.stringify(result, null, 1));
 console.log(`errors ${result.errors.length}; ${fails} failed -> ${OUT}`);
