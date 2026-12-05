@@ -5,7 +5,7 @@
 
 export default {
   "version": 1,
-  "made": "tools/bake_world.mjs from world/edits.js (seed 130, 1 hand edits), at b460688",
+  "made": "tools/bake_world.mjs from world/edits.js (seed 130, 1 hand edits), at 1a2bed7",
   "bands": [
     {
       "band": 1,
@@ -367,6 +367,7 @@ export default {
         {"id":"b1.great-jar-3","kind":"great-jar","x":106.68,"z":90.1,"size":2.06,"prize":"food"},
         {"id":"b1.great-jar-4","kind":"great-jar","x":146.53,"z":108.11,"size":2.23,"prize":"food"},
         {"id":"b1.great-jar-5","kind":"great-jar","x":104.45,"z":80.76,"size":2.33,"prize":"food"},
+        {"id":"b1.gate","kind":"gate","x":56.77,"z":17.91,"yaw":-2.383},
         {"id":"b1.nursery","kind":"nursery","x":102,"z":102,"yaw":5.5,"optional":"nursery","fixed":true},
         {"id":"b1.nursery.great-jar-1","kind":"great-jar","x":64.25,"z":139.91,"size":2.7,"prize":"shell"},
         {"id":"b1.nursery-pens","kind":"nursery-pens","x":102,"z":102,"optional":"nursery","fixed":true},
@@ -647,7 +648,8 @@ export default {
         {"id":"b2.great-jar-2","kind":"great-jar","x":26.17,"z":100.81,"size":2.16,"prize":"food"},
         {"id":"b2.great-jar-3","kind":"great-jar","x":88.72,"z":101.46,"size":2.13,"prize":"food"},
         {"id":"b2.great-jar-4","kind":"great-jar","x":83.02,"z":38.91,"size":2.01,"prize":"food"},
-        {"id":"b2.great-jar-5","kind":"great-jar","x":79.91,"z":81.38,"size":1.93,"prize":"food"}
+        {"id":"b2.great-jar-5","kind":"great-jar","x":79.91,"z":81.38,"size":1.93,"prize":"food"},
+        {"id":"b2.gate","kind":"gate","x":113.4,"z":95.89,"yaw":0.569}
       ]
     },
     {
@@ -889,7 +891,8 @@ export default {
         {"id":"b3.great-jar-1","kind":"great-jar","x":74.3,"z":102.31,"size":2.05,"prize":"food"},
         {"id":"b3.great-jar-2","kind":"great-jar","x":93.39,"z":19.85,"size":2.22,"prize":"food"},
         {"id":"b3.great-jar-3","kind":"great-jar","x":57.64,"z":62.49,"size":1.92,"prize":"food"},
-        {"id":"b3.great-jar-4","kind":"great-jar","x":101.25,"z":66.86,"size":2.27,"prize":"food"}
+        {"id":"b3.great-jar-4","kind":"great-jar","x":101.25,"z":66.86,"size":2.27,"prize":"food"},
+        {"id":"b3.gate","kind":"gate","x":17.47,"z":133.48,"yaw":2.145}
       ]
     },
     {
@@ -1258,7 +1261,8 @@ export default {
         {"id":"b4.great-jar-2","kind":"great-jar","x":89.92,"z":25.23,"size":2.05,"prize":"food"},
         {"id":"b4.great-jar-3","kind":"great-jar","x":59.63,"z":103.62,"size":2.08,"prize":"food"},
         {"id":"b4.great-jar-4","kind":"great-jar","x":43.16,"z":31.64,"size":2.22,"prize":"food"},
-        {"id":"b4.great-jar-5","kind":"great-jar","x":104.78,"z":78.8,"size":2.34,"prize":"food"}
+        {"id":"b4.great-jar-5","kind":"great-jar","x":104.78,"z":78.8,"size":2.34,"prize":"food"},
+        {"id":"b4.gate","kind":"gate","x":71.77,"z":126.67,"yaw":0.533}
       ]
     },
     {
