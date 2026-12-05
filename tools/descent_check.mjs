@@ -209,7 +209,7 @@ if (want('save')) {
   check('a reload continues it: every field read back the same, the fish at its band\'s nest, the beaten keeper down, the heap lying, the waiting shells in the nest',
     fields.every(same) && b.st.time >= s.time && b.nest < 6 && b.guardDone && b.heapLeft === 7 && b.waitMeshes === s.waiting.length && b.state === 'play', JSON.stringify({ differ: fields.filter((k) => !same(k)), b }));
   // (seasons job, 5 Dec) a save made before version 2 (the same state as version 1: no catch count) still loads: the same descent, at its band, its catch from 0
-  await ev((t) => { const o = JSON.parse(t); delete o.caught; o.v = 1; localStorage.setItem('oarfish.descent', JSON.stringify(o)); }, JSON.stringify(s));
+  await ev((t) => { window.__game.descent.testing = true; /* (so the page going does not write its own save over this one) */ const o = JSON.parse(t); delete o.caught; o.v = 1; localStorage.setItem('oarfish.descent', JSON.stringify(o)); }, JSON.stringify(s));
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForFunction('window.__ready === true', null, { timeout: 240000 }); await ev(helpers);
   const v1 = await ev(() => { const g = window.__game; return { id: g.descent.id, band: g.run.floor, segs: g.run.segs, deaths: g.descent.deaths, caught: g.descentState().caught, leaf: (g.descent.caughtBase || 0) + g.run.caught, state: g.run.state }; });
   check('a version-1 save (made before the catch count) is brought forward and continued: the same descent at its band, its catch counted from 0', v1.id === s.id && v1.band === s.band && v1.segs === s.fish.segs && v1.deaths === s.deaths && v1.caught === 0 && v1.state === 'play', JSON.stringify(v1));
