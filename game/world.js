@@ -1193,7 +1193,7 @@ float seaLight(vec2 p, float t) {
     const y2 = Math.max(beds[2] + NH.lift[0], Math.min(beds[2] + NH.lift[2], reach(y1, spots[1], spots[2]) - NH.need));
     [y0, y1, y2].forEach((y, i) => {
       const [x, z] = spots[i], R = NH.R;
-      for (const sg of [-1, 1]) { const px = x + nx * sg * (R + 0.2), pz = z + nz * sg * (R + 0.2), py = drawnY(px, pz) - 0.2; drums.push({ x: px, y: py, z: pz, q: qY(A), s: S(0.42, y - py, 0.42), color: pick(stoneTones) }); bases.push({ x: px, y: py + 0.15, z: pz, q: qY(A), s: S(0.75, 0.8, 0.75), color: dpick(stoneTones) }); blocks.push({ x: px, y, z: pz, q: qY(A), s: S(0.56, 0.12, 0.56), color: district }); colliders.push({ x: px, z: pz, r: 0.4, top: y + 0.2 }); }
+      for (const sg of [-1, 1]) { const px = x + nx * sg * (R + 0.2), pz = z + nz * sg * (R + 0.2), py = drawnY(px, pz) - 0.2; drums.push({ x: px, y: py, z: pz, q: qY(A), s: S(0.42, y - py, 0.42), color: pick(stoneTones) }); bases.push({ x: px, y: py + 0.15, z: pz, q: qY(A), s: S(0.75, 0.8, 0.75), color: dpick(stoneTones) }); blocks.push({ x: px, y, z: pz, q: qY(A), s: S(0.56, 0.12, 0.56), color: district }); colliders.push({ x: px, z: pz, r: 0.4, top: y + 0.2, thing: 'b1.nursery' }); }
       nurse.hoops.push({ x, y, z, r: R, ux, uz, mesh: null });
     });
     // one small swarm in a pen; a second small one beyond it; and, beyond that, a middling one too big to take until both small ones are eaten
