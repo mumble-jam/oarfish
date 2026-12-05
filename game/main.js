@@ -2887,6 +2887,8 @@ export async function start(saved = {}) {
       feel.straight = typeof fp.straight === 'boolean' ? fp.straight : SHIPPED_FEEL.straight; box.checked = feel.straight;
       box.addEventListener('change', (e) => { feel.straight = !!e.target.checked; fp.straight = feel.straight; store.set('oarfish.feel', fp); });
     }
+    // Settings "Colours" (grade.js, 5 Dec): a filter on the canvas only, none at all while every slider is neutral; its row, its page and its store are grade.js's
+    import('./grade.js').then(({ mountGrade }) => mountGrade({ canvas })).catch((e) => console.error(e));
   }
 
   // what the player is asking for this frame
