@@ -1235,6 +1235,11 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {}; g.startRun
   g.sim(0.1, T.none()); T.aroundPoint(fry.x, fry.y, fry.z, 0.5); T.idle(0.5); let t = 0, prog2 = 0; while (fry.left > 0 && t < 10) { T.coil(0.1); t += 0.1; prog2 = Math.max(prog2, fry.progress); } T.idle(1.5);
   out.inside = { left: fry.left, t: +t.toFixed(1), prog: prog2, caught: g.run.caught };
   // the bells give way round the body and come back behind it
+  // (the full check of 5 Dec: the bells hang a set height over the bed, the fry at their home's height; on the bold bed (bed1, 4 Dec) the bloom of
+  // 4242 lies over a hollow and the coil round the fry passed over all but one bell (touched 1, pushed 0.01; on the flat bed 4, 0.28): so the body is
+  // also swum straight through the bell nearest the fry, at its height, before the bells are read)
+  { const q = [...P.bells].sort((a, c) => Math.hypot(a.x + o.x - fry.x, a.z + o.z - fry.z) - Math.hypot(c.x + o.x - fry.x, c.z + o.z - fry.z))[0], bx = q.x + o.x, bz = q.z + o.z;
+    T.put(bx - 3.5, q.y, bz, Math.PI / 2); for (let i = 0; i < 20; i++) g.sim(0.1, { ...T.none(), dir: { x: 1, y: 0, z: 0 }, vertical: Math.max(-1, Math.min(1, (q.y - g.rig.pos.y) * 1.5)) }); }
   const near = P.bells.filter((q) => q.touched).length, pushed = Math.max(...P.bells.map((q) => Math.hypot(q.ox, q.oz))); T.from(0, 0, 3); T.idle(6); const back = Math.max(...P.bells.map((q) => Math.hypot(q.ox, q.oy, q.oz)));
   out.bells = { touched: near, pushed: +pushed.toFixed(2), back: +back.toFixed(3), segs: g.run.segs };
   return out; });
