@@ -2917,7 +2917,7 @@ export async function start(saved = {}) {
     curStep(dt); // (the currents: carries the body before it swims, so its own swim is what is left)
     rig.update(dt, inp, arena);
     tail.step(dt); // (tail.js) buds, the wound, the flinch and the calm sign, after the rig has posed the body
-    sandStep(dt); // (bed24, sand.js) puffs and trails where the body and the Keeper's feet meet the sand
+    sandFx(dt); // (bed24, sand.js) puffs and trails where the body and the Keeper's feet meet the sand
     discs.update(dt, { take: run.state === 'play' && !adrift.on, focus, time: world.time.value, visible: fish.mesh.visible }); // (discs.js) taken, drifting, and the coat laid on the body as it is posed
     if (adrift.on) rig.asked = SPEED.idle; // the show is not the player: nothing is asked for (sandflat.js's market reads a fish left alone as let be, whatever figure it swims)
     if (run.state === 'play' && rig.dashT > 0) for (const u of world.urns) { // a dash breaks a sealed jar open
@@ -3150,7 +3150,7 @@ export async function start(saved = {}) {
   function sandPuff(x, z, k) { if (!SAND.on.puffs || !world) return 0; return puffs.burst(x, world.drawn(x, z), z, k, { world }); }
   function sandPuffNear(x, z, k, r = 1.6) { if (!SAND.on.puffs || !world) return 0; if (world.sandAt(x, z) >= SAND.puff.sand) return sandPuff(x, z, k); for (let i = 0; i < 8; i++) { const a = i * 0.785, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r; if (world.sandAt(px, pz) >= SAND.puff.sand) return sandPuff(px, pz, k * 0.8); } return 0; } // (a jar broken or a bite on paving: the sand next to it, if there is any)
   function sandBand() { if (!world) return; trails.setBand(world.size); puffs.clear(); sandS.marks.fill(1e9); sandS.legT.fill(-1); sandS.lastY = null; sandAuto.t = 0; sandAuto.n = 0; sandAuto.ft = 0; }
-  function sandStep(dt) {
+  function sandFx(dt) { // (bed24; not the sand flat's sandStep)
     if (!world) return;
     SAND_U.uRipOn.value = SAND.on.ripples ? 1 : 0;
     SAND_U.uRipCaus.value = wlight.on ? ((WLIGHT.bands[run.floor]?.caus || 0) / 0.55) * (wlight.state.caus ?? 1) : 0;
@@ -3342,7 +3342,7 @@ export async function start(saved = {}) {
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
   Object.defineProperties(window.__game, { analytics: { value: ana } });
-  Object.defineProperties(window.__game, { sand: { value: { SAND, SAND_U, puffs, trails, auto: sandAuto, puff: (x, z, k) => sandPuff(x, z, k), step: sandStep, hurt: (j) => game.bite(1, j, null, 'bite') } } }); // (bed24) the sand, for the checks
+  Object.defineProperties(window.__game, { sand: { value: { SAND, SAND_U, puffs, trails, auto: sandAuto, puff: (x, z, k) => sandPuff(x, z, k), step: sandFx, hurt: (j) => game.bite(1, j, null, 'bite') } } }); // (bed24) the sand, for the checks
   Object.defineProperties(window.__game, { wlight: { value: wlight }, WLIGHT: { value: WLIGHT }, CONTACT: { value: CONTACT } }); // water light (waterlight.js), for the checks // play analytics (analytics.js), for the checks
   Object.defineProperties(window.__game, { specimen: { value: specimen }, gardenCards: { value: gcards }, gardenLabels: { value: gardenLabels }, prompt: { value: () => prompt() } }); // the shell's label beside the chip (specimen.js), and a prompt drawn now (for the checks)
   window.__game.riftLook = riftLook; window.__game.rings = ringLooks; window.__game.RINGLOOK = RINGLOOK; window.__game.ringsFrame = (dt = 0) => ringLooks.frame(dt, ringVisit, camera, renderer); // the rings' look (rings.js), for the checks
