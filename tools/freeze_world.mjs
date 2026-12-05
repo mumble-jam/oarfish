@@ -1,4 +1,5 @@
-// Freezes a world: runs the band builder headless for each band and writes what stands where to world/ (world/README.md says what is in it).
+// Freezes a world: runs the band builder headless for each band and writes what stands where, with its beds, to a folder (--out). Since load1 the game
+// plays world/edits.js and world/frozen.js is baked from it (tools/bake_world.mjs); this keeps the old whole-world writer for looking at other worlds.
 //   node tools/freeze_world.mjs --seed 130                        all five bands from one seed, into world/frozen.js and world/bed-b1.js ... bed-b5.js
 //   node tools/freeze_world.mjs --bands 190,261,207,26,258         each band from its own seed (bands are built from their seed and number alone)
 //   node tools/freeze_world.mjs --seed 316 --out out/frozen-316    write somewhere else (a folder): to look at, or to install by copying into world/
@@ -89,6 +90,7 @@ export function sizes(out = OUT) {
   return fs.readdirSync(out).filter((f) => f.endsWith('.js')).map((f) => { const b = fs.readFileSync(path.join(out, f)); return [f, b.length, zlib.gzipSync(b, { level: 9 }).length]; });
 }
 
+if (MAIN && !outArg) { console.error('since load1 (5 Dec) the game plays world/edits.js (each band\'s seed and the hand edits) and world/frozen.js is baked from it (tools/bake_world.mjs).\nThis tool still writes a whole world the old way, with its beds, to look at: give --out <folder>. To play another world, put its seeds in world/edits.js and run node tools/bake_world.mjs.'); process.exit(2); }
 if (MAIN) {
   const installed = path.join(OUT, 'frozen.js');
   if (fs.existsSync(installed) && !force) { const src = fs.readFileSync(installed, 'utf8'); const hand = (src.match(/"edits": \[[^\]]+\]/) || [])[0];
