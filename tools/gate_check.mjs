@@ -80,7 +80,7 @@ for (let band = 0; band < 4; band++) {
   check(`band ${r.band}: its post stops the fish (head never nearer its axis than 0.9 m)`, r.postGap >= 0.9, String(r.postGap));
   check(`band ${r.band}: lit once the keeper falls; the swarm not out yet; the rift stays shut (a dive at its middle is held over the ledges)`, r.lit.lit === 1 && r.lit.glow > 0.5 && r.heldAfterFall && r.swarmBefore === 0 && r.diveShut.state === 'play' && r.diveShut.y > 0, JSON.stringify([r.lit, r.heldAfterFall, r.swarmBefore, r.diveShut]));
   const [f0, f1, f2, f3] = r.frames;
-  check(`band ${r.band}: the swarm bursts out of the gate as the fish comes near, and dives into the rift`, r.fired !== null && f0.shown >= 3 && f0.gateD < 4 && f2.shown > 5 && f2.inRift > 0 && (f3.shown === 0 || f3.under > 2), JSON.stringify(r.frames));
+  check(`band ${r.band}: the swarm bursts out of the gate as the fish comes near, and dives into the rift`, r.fired !== null && f0.shown >= 3 && f0.gateD < 4 && f1.shown > 20 && f2.shown > 20 && f3.shown > 5 && f3.inRift > 2 && f3.under > 2, JSON.stringify(r.frames));
   check(`band ${r.band}: then the way down is open, and the chase runs and arrives (12 to 20 s, the next band in play, the toll paid on arrival)`, r.called && !r.held && r.downState === 'chase' && r.secs >= 12 && r.secs <= 20.1 && r.after.floor === r.band + 1 && r.after.state === 'play' && r.after.segs === r.after.expect, JSON.stringify({ called: r.called, held: r.held, down: r.downState, secs: r.secs, after: r.after }));
 }
 // ---- 2. bribed: lit; the burst still asked for

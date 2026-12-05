@@ -46,7 +46,7 @@ export const CHASE = {
   // the swarm in the ancestors' gate (the job "gate"): it bursts out when the head comes within `close` m of the gate (and no more than `over` m over its
   // lintel), each fish leaving within `spread` s and taking `each` s to arc `rise` m over the lintel and dive `deep` m into the rift; `call` s in, its
   // leaders are at the rift and the way down opens (main.js); it gathers again `back` s after the fish has gone `wake` m off without following
-  burst: { close: 12, over: 8, spread: 0.9, each: 2.5, rise: 1.4, deep: 7, call: 1.4, wake: 30, back: 5 },
+  burst: { close: 12, over: 8, spread: 0.9, each: 2.5, rise: 1.4, deep: 7, call: 1.9, wake: 30, back: 5 },
 };
 
 const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1);
