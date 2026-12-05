@@ -13,7 +13,8 @@ const server = http.createServer((req, res) => {
   if (u === '/index.html') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(fs.readFileSync(p, 'utf8').replaceAll('https://cdn.jsdelivr.net', '')); }
   res.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(res); });
 await new Promise((r) => server.listen(0, r));
-const args = process.argv.slice(2), n = +(args.find((a) => /^\d+$/.test(a)) || 50), bi = args.indexOf('--band'), band = bi >= 0 ? +args[bi + 1] : 2;
+const args = process.argv.slice(2), bi = args.indexOf('--band'), band = bi >= 0 ? +args[bi + 1] : 2, ai = args.indexOf('--aside'), aside = ai >= 0 ? +args[ai + 1] : 0; // --aside d: the control, the dash d metres to one side of the bait, parallel (the job "solid")
+const n = +(args.filter((a, i) => /^\d+$/.test(a) && args[i - 1] !== '--band' && args[i - 1] !== '--aside')[0] || 50);
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
 const all = [];
 for (const world of ['11', 'frozen']) {
@@ -22,7 +23,7 @@ for (const world of ['11', 'frozen']) {
   await page.addInitScript((w) => { window.__noNursery = true; if (w === 'frozen') window.__world = 'frozen'; try { const f = JSON.parse(localStorage.getItem('oarfish.feel') || '{}'); localStorage.setItem('oarfish.feel', JSON.stringify({ ...f, mode: 'point' })); } catch {} }, world);
   await page.goto(`http://localhost:${server.address().port}/`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction('window.__ready === true', null, { timeout: 120000 });
-  const rows = await page.evaluate(({ n, world, band }) => {
+  const rows = await page.evaluate(({ n, world, band, aside }) => {
     window.__hold = true; const g = window.__game, none = () => ({ dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, tight: false, bite: false });
     const put = (x, y, z, yaw = 0) => { g.rig.reset(g.rig.pos.clone().set(x, y, z), yaw); g.snap(); };
     g.startRun(world === 'frozen' ? 130 : +world); g.sim(0.3, none()); g.run.segs = 16; g.buildFish(16); g.enterFloor(band, false); g.sim(1.6, none());
@@ -45,7 +46,7 @@ for (const world of ['11', 'frozen']) {
       const chewing = bs.filter((b) => b.alive && (b.state === 'chew' || b.state === 'decoy') && b.pos.distanceTo(bait.pos) < 1.6);
       const bed = W.height(bait.pos.x, bait.pos.z); let ring = 0; for (let a = 0; a < 8; a++) ring += W.height(bait.pos.x + Math.sin(a * 0.785) * 4, bait.pos.z + Math.cos(a * 0.785) * 4) / 8;
       // the dash, as test_game: from 3.2 m off at the bait's height, straight at it (here from the side the fish swam from)
-      const ay = yaw + Math.PI, sx = bait.pos.x + Math.sin(ay) * 3.2, sz = bait.pos.z + Math.cos(ay) * 3.2; put(sx, bait.pos.y, sz, yaw); g.run.safe = 0;
+      const ay = yaw + Math.PI, sx = bait.pos.x + Math.sin(ay) * 3.2 + Math.cos(ay) * aside, sz = bait.pos.z + Math.cos(ay) * 3.2 - Math.sin(ay) * aside; put(sx, bait.pos.y, sz, yaw); g.run.safe = 0;
       const startY = g.rig.pos.y; let over = Infinity, near = Infinity; const tgt = chewing.map((b) => b.pos.clone()), each = tgt.map(() => Infinity); // each: how near the snout came to each across
       const step = (dt, inp) => { g.sim(dt, inp); const s = g.rig.snout; tgt.forEach((p, i) => { const h = Math.hypot(s.x - p.x, s.z - p.z); each[i] = Math.min(each[i], h); if (h < near) { near = h; over = s.y - p.y; } }); };
       step(1 / 60, { ...swim, dashNow: true }); for (let t = 0; t < 0.3; t += 1 / 60) step(1 / 60, swim); g.sim(0.9, none());
@@ -53,7 +54,7 @@ for (const world of ['11', 'frozen']) {
       out.push({ x: +x.toFixed(1), z: +z.toFixed(1), chewing: chewing.length, dead, gained: g.run.caught - caught, baitOver: +(bait.pos.y - bed).toFixed(2), hollow: +(ring - bed).toFixed(2), lift: +(startY - bait.pos.y).toFixed(2), near: +near.toFixed(2), over: +over.toFixed(2), wide, wideDead, states: chewing.map((b) => b.state === 'dead' ? 'x' : b.state).join('') });
     }
     return out;
-  }, { n, world, band });
+  }, { n, world, band, aside });
   for (const r of rows) all.push({ world, ...r });
   const ok = rows.filter((r) => !r.skip && r.chewing > 0), miss = ok.filter((r) => r.dead === 0), part = ok.filter((r) => r.dead > 0 && r.dead < r.chewing);
   console.log(`world ${world}, band ${band + 1}: ${rows.length} cases, ${ok.length} with biters chewing at the dash; all of them broken in ${ok.length - miss.length - part.length}, some in ${part.length}, none (passed over or by) in ${miss.length}`);

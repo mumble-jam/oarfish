@@ -178,6 +178,26 @@ async function sinkBoth() {
   if (jsonOut) fs.writeFileSync(jsonOut.replace(/\.json$/, '-sink.json'), JSON.stringify({ after, base }, null, 1));
 }
 
+// ---------------------------------------------------------------- what the collision costs a frame
+// The rig swum for 40 s at 26 segments on band 1 of world 4242 (world 130 too), weaving through the reef stones (from one to the next, as near as the
+// head is let), timing every call the rig makes to the world's pushOut and bend (the page's arena adds the keeper's, the same before and after)
+async function cost() {
+  const one = async (gm) => { const O = await gm.mod('oarfish.js'), { OarfishRig } = await gm.mod('rig.js'), out = {};
+    for (const wd of [4242, 130]) { const { B } = buildOf(wd, 0, gm), w = B.world, rig = new OarfishRig(), fish = O.buildOarfish({ bones: 26, merge: false, clip: false }); rig.attach(fish.group);
+      let t = 0n, calls = 0; const po = w.pushOut.bind(w), be = w.bend?.bind(w), wrapT = (f) => (...a) => { const t0 = process.hrtime.bigint(); const r = f(...a); t += process.hrtime.bigint() - t0; calls++; return r; };
+      const arena = Object.create(w, { pushOut: { value: wrapT(po) }, bend: { value: be ? wrapT(be) : wrapT(() => {}) } }); // (an older world has no bend: the page's arena called the keeper's, here nothing)
+      const reefs = w.solids.filter((c) => c.top === undefined && c.r > 2).slice(0, 40); let k = 0, at = reefs[0];
+      rig.reset(new THREE.Vector3(at.x + 8, w.height(at.x + 8, at.z) + 1.5, at.z), 0); let frames = 0;
+      for (let s = 0; s < 40; s += DT) { if (Math.hypot(rig.pos.x - at.x, rig.pos.z - at.z) < at.r + 1.5) at = reefs[++k % reefs.length];
+        const yaw = Math.atan2(at.x - rig.pos.x, at.z - rig.pos.z); rig.update(DT, { dir: new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), amount: 1, vertical: -0.3, sprint: false, gentle: false, coil: 0 }, arena); frames++; }
+      out[wd] = { us: Number(t / 1000n) / frames, calls: calls / frames }; w.dispose(); }
+    return out; };
+  const after = await one(here), before = await one(await load({ ref: '1e09298' }));
+  console.log(`\n== the collision's time a frame (Node, this machine; 40 s of weaving through the reef stones, 26 segments, band 1)`);
+  for (const wd of [4242, 130]) console.log(`  world ${wd}: ${after[wd].us.toFixed(1)} us a frame in ${after[wd].calls.toFixed(0)} calls (was ${before[wd].us.toFixed(1)} us in ${before[wd].calls.toFixed(0)})`);
+}
+
 if (!what.length || what.includes('dressing')) await dressing();
+if (what.includes('cost')) await cost();
 if (!what.length || what.includes('sink')) await sinkBoth();
 if (bad.length) { console.log(`\n${bad.length} FAIL`); process.exit(1); }
