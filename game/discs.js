@@ -345,12 +345,14 @@ export function createDiscs(scene, hooks) {
   // more than `after` seconds ago, where ok(x, z) allows: out of the fish's sight); the coat dropped as a heap where the fish died (`drop`, `heap`), which
   // is taken back by swimming over it as any disc is; and the heap forgotten (`clearHeap`: a second death, or the band left)
   const placedAt = [], placedGone = [];
-  function respawn(after, ok = () => true) {
+  // (the caller keeps the time: `due(i)` says whether the i-th, taken, may come back now; the band's own clock is main.js's, which runs while the band is played)
+  function respawn(due, ok = () => true) {
     let n = 0;
-    for (let i = 0; i < placedAt.length; i++) { if (placedGone[i] < 0 || clock - placedGone[i] < after || !ok(placedAt[i].x, placedAt[i].z)) continue;
+    for (let i = 0; i < placedAt.length; i++) { if (placedGone[i] < 0 || !due(i) || !ok(placedAt[i].x, placedAt[i].z)) continue;
       placedGone[i] = -1; loose.push({ ...placedAt[i], t: 0, painted: -1, paintedMesh: null }); n++; }
     return n;
   }
+  const isGone = (i) => placedGone[i] >= 0;
   function drop() { landAll(); const kinds = coat.map((d) => d.kind); coat.length = 0; repaint(); coatMesh.count = 0; return kinds; }
   function heap(x, z, kinds) {
     clearHeap(); const H = DISCS.heap, y0 = world ? world.drawn(x, z) + 0.03 : 0;
@@ -515,7 +517,7 @@ export function createDiscs(scene, hooks) {
     drifting: () => loose.filter((l) => l.mode === 'drift' || (l.mode === 'fly' && l.settle === 'drift')).length,
     near(x, z, r) { const wrap = hooks.wrap || ((d) => d); return loose.filter((l) => l.mode !== 'pay' && Math.hypot(wrap(l.x - x), wrap(l.z - z)) < r); },
   };
-  return { get count() { return coat.length; }, get drawn() { return coatMesh.count; }, get style() { return style; }, restyle, layOn, relay, fit, enter, burst, offering, bite, scatterAll, take, give, update, reset, debug, stick, respawn, drop, heap, clearHeap, get heapLeft() { return heapLeft(); }, get clock() { return clock; }, placedLeft: () => placedGone.filter((t) => t < 0).length, placedCount: () => placedAt.length,
+  return { get count() { return coat.length; }, get drawn() { return coatMesh.count; }, get style() { return style; }, restyle, layOn, relay, fit, enter, burst, offering, bite, scatterAll, take, give, update, reset, debug, stick, respawn, isGone, drop, heap, clearHeap, get heapLeft() { return heapLeft(); }, get clock() { return clock; }, placedLeft: () => placedGone.filter((t) => t < 0).length, placedCount: () => placedAt.length,
     material: mat, dispose() { scene.remove(coatMesh, looseMesh); coatMesh.geometry.dispose(); looseMesh.geometry.dispose(); mat.dispose(); } };
 }
 

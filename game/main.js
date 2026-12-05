@@ -1094,7 +1094,7 @@ export async function start(saved = {}) {
   const NEST_WORDS = { nest: 'The nest is your checkpoint. Die, and you come back here.', died: 'Your discs lie where you died. Your shells wait at the nest.' };
   let nestMade = null; // this band's nest: { x, y, z, yaw, places: [{ x, y, z }] } in the band's own metres
   function nestEnter(index, fromAbove) {
-    nestWaitClear(); descent.bandT = 0; descent.respawnT = RESPAWN.tick;
+    nestWaitClear(); descent.bandT = 0; descent.respawnT = RESPAWN.tick; descent.discGone = new Map();
     if (descent.heap && descent.heap.band !== index) { ana.heap(descent.heapN, true); descent.heap = null; descent.heapN = 0; } // (the heap stays in its band: left behind, it is gone)
     nestMade = null;
     if (world.hall || index > 0) {
@@ -1111,7 +1111,7 @@ export async function start(saved = {}) {
       const places = Array.from({ length: 8 }, (_, i) => { const x = sp.x + fw[0] * 2.6 + rt[0] * (i - 3.5) * 0.8, z = sp.z + fw[1] * 2.6 + rt[1] * (i - 3.5) * 0.8; return { x, z, y: world.height(x, z) + 0.45 }; });
       nestMade = { x: sp.x, z: sp.z, y: world.height(sp.x, sp.z), yaw, places, start: true }; }
     world.nest = { x: nestMade.x, y: nestMade.y, z: nestMade.z, yaw: nestMade.yaw };
-    if (fromAbove && !nestMade.start) { rig.reset(rig.pos.clone(), Math.atan2(wrapD(nestMade.x - rig.pos.x), wrapD(nestMade.z - rig.pos.z)), -0.5); focus.copy(rig.joints[0]); } // coming down, it faces its nest
+    if (fromAbove && !nestMade.start) { rig.reset(rig.pos.clone(), Math.atan2(wrapD(nestMade.x - rig.pos.x), wrapD(nestMade.z - rig.pos.z)), -0.5); focus.copy(rig.joints[0]); cam.ease = { yaw: rig.yaw + Math.PI, pitch: cam.pitch, t: 1 }; } // coming down, it faces its nest, and the view comes round behind it
     // a keeper beaten or bribed in this descent stays so: put down again, quietly (nothing paid twice)
     const kept = descent.keepers[index];
     if (kept && guard && !guard.done) { descent.quiet = true; try { if (kept === 'bribed' && guard.bribe) guard.bribe(); else guard.debug?.fall?.(); } catch { /* left standing */ } finally { descent.quiet = false; } }
@@ -1214,7 +1214,8 @@ export async function start(saved = {}) {
       if (T - sc.goneAt >= lerp(RESPAWN.swarm[0], RESPAWN.swarm[1], hashK(i)) && far(sc.hx, sc.hz)) { if (world.restock(sc)) { got('swarm'); n++; } sc.goneAt = null; } });
     hunters().forEach((h, i) => { if (h.alive) { h.goneAt = null; return; } if (h.goneAt == null) { h.goneAt = T; return; }
       if (T - h.goneAt >= lerp(RESPAWN.hunter[0], RESPAWN.hunter[1], hashK(i + 50)) && far(h.home.x, h.home.z)) { if (foes.revive(h)) { got('hunter'); n++; } h.goneAt = null; } });
-    { const d = discs.respawn(RESPAWN.discs, far); if (d) { got('discs', d); n += d; } }
+    { const G = (descent.discGone ??= new Map()); for (let i = 0; i < discs.placedCount(); i++) { if (discs.isGone(i)) { if (!G.has(i)) G.set(i, T); } else G.delete(i); } // (when each of the band's own discs was taken, on the band's clock)
+      const d = discs.respawn((i) => G.has(i) && T - G.get(i) >= RESPAWN.discs, far); if (d) { got('discs', d); n += d; for (const i of [...G.keys()]) if (!discs.isGone(i)) G.delete(i); } }
     for (const st of world.react?.stations || []) { if (st.uses >= CLEAN.uses) { st.backAt = null; continue; } st.backAt ??= T; if (T - st.backAt >= RESPAWN.station) { st.uses++; st.backAt = null; got('station'); n++; } }
     if (sand?.state?.market) { const m = sand.state.market; if (m.trades <= 0) sand.backAt = null; else { sand.backAt ??= T; if (T - sand.backAt >= RESPAWN.crabs && sand.back?.()) { sand.backAt = null; got('crabs'); n++; } } }
     return n;
