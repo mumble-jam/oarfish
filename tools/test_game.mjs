@@ -216,7 +216,10 @@ s = await ev(() => { const g = window.__game, T = window.T; g.run.segs = 14; g.b
 check('a dash into an angler stuns it for a few seconds and costs nothing', s.st === 'stun' && s.alive && s.later !== 'stun' && s.segs === 0, JSON.stringify(s));
 
 // 8c. the bait: it shows what it pulls, anglers take it, and hunters at it are worth breaking
-s = await ev(() => { const g = window.__game, T = window.T; g.run.segs = 16; g.buildFish(16); g.enterFloor(2, false); T.idle(1.6); for (const h of g.foes.hooks) h.y0 += 500;
+// (the full check of 5 Dec: this ran in whatever world the check before left, seed 11; on the bold bed (bed1, 4 Dec) its scripted spot lies in a dune's
+// hollow, the shed tail sinks onto the sand there (0.7 m over it) and the head, held off the bed as it climbs the far side, dashes 1.3 m over the biters
+// chewing it; on the flat bed or in 4242 the tail is still sinking in open water: the world named, as the checks round it do)
+s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); T.idle(0.3); g.run.segs = 16; g.buildFish(16); g.enterFloor(2, false); T.idle(1.6); for (const h of g.foes.hooks) h.y0 += 500;
   const bs = g.foes.biters.slice(0, 3); for (const o of g.foes.biters) if (!bs.includes(o)) { o.alive = false; o.mesh.visible = false; } for (const o of g.foes.anglers) { o.alive = false; o.group.visible = false; }
   T.from(0, -22, 3); T.idle(0.3); g.run.safe = 0; const J = g.rig.joints, tail = J[J.length - 1].clone();
   bs.forEach((b, i) => { b.pos.copy(tail); b.pos.x += 7 + i; b.cool = 9; b.state = 'roam'; b.t = 9; });

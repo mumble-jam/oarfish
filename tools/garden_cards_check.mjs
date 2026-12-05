@@ -157,7 +157,7 @@ if (want('checks')) {
     await ctx.close(); return out; };
   const now = await texts(url), was = await texts(baseUrl);
   for (const k of ['pickup', 'stall', 'octo', 'worn']) check(`${k === 'octo' ? 'the octopus\'s single label (one at a time)' : k === 'worn' ? 'Shells worn on the pause page' : k === 'stall' ? 'the crabs\' stall label' : 'the pick-up card'}: word for word as at ${BASE}`, now[k] === was[k] && now[k].length > 10, now[k] === was[k] ? '' : JSON.stringify({ now: now[k].slice(0, 400), was: was[k].slice(0, 400) }));
-  { const lib = execSync(`git -C ${ROOT} log --no-merges --first-parent --format= --name-only ${BASE}..HEAD -- game/library.js game/shells.js game/leaf.js`).toString().trim(); check('the library, the shells\' words and the pause page\'s code: untouched by this branch\'s own commits since ' + BASE + ' (what a merge brings is another job\'s)', lib === '', lib); }
+  { const lib = execSync(`git -C ${ROOT} log --no-merges --first-parent --format= --name-only ${BASE}..f05014f -- game/library.js game/shells.js game/leaf.js`).toString().trim(); /* (f05014f: the garden cards' branch as it landed; read on a later branch, HEAD's first parents are other jobs' (the dome put a shell on the colossus's head in shells.js): stale until the full check of 5 Dec) */ check('the library, the shells\' words and the pause page\'s code: untouched by this branch\'s own commits since ' + BASE + ' (what a merge brings is another job\'s)', lib === '', lib); }
 }
 
 // ================================================================ perf: a prompt() at the garden, all at once against one at a time (5 and 8 shells)
