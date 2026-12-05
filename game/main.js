@@ -54,6 +54,7 @@ import { marks, mark, installKeywords } from './keywords.js';
 import { INTERACT, pick as pickOffer } from './interact.js';
 import { createAnalytics } from './analytics.js';
 import { buildName } from './build.js';
+import { createChase, CHASE } from './chase.js'; // the rift as a place: a short chase down through the mist (the owner's brief of 4 Dec, section 7)
 import { createSave, SAVE } from './save.js'; // the descent's save (5 Dec): one plain JSON state, this browser's storage for now
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
@@ -385,6 +386,14 @@ export async function start(saved = {}) {
   let mods = shellMods([]), field = null; // what the worn shells add up to; the shells lying about this band
   let world = null, foes = null, bloom = null; // bloom: what lives at the bloom water, in the first band (bloom.js)
   const wrapD = (d) => (world ? world.wrap(d) : d); // the shortest way round the world the dive is in: each band says how far across it is
+  // ---- the rift as a place (chase.js): going down is a short chase through the mist after a swarm, catching its stragglers; or as before, a cut.
+  // The Workbench's `Rift: chase / as before`, kept in localStorage['oarfish.riftway']. Under automation (navigator.webdriver) it is as before
+  // unless the page asks (`window.__chase = true` or `?chase=1`), so every older check that dives into a rift sees what it always saw.
+  const riftWay = { mode: (() => { try { return localStorage.getItem('oarfish.riftway') === 'before' ? 'before' : 'chase'; } catch { return 'chase'; } })() };
+  const chaseOn = () => riftWay.mode === 'chase' && (!navigator.webdriver || window.__chase === true || /[?&]chase=1/.test(location.search));
+  const _chaseC = new THREE.Color();
+  const riftChase = createChase(scene, { rig, wrap: (d) => wrapD(d),
+    caught(at, n, i, of) { mote(at, n); music.gulp(Math.min(i - 1, 13), 14, 0.55 + 0.45 * (i / of)); buzz(0, 0.1, 25); } }); // a straggler eaten: a spark to the mouth that grows the body when it is in (addFood), a note up the scale
   let sum = null, arena = null, guard = null, basin = null; // guard: what keeps this band's rift // the last band's boss, and the band's collisions with the boss's body added
   // how the dive ends, once the Sum is dealt with: 'open' (its head ringed) or 'close' (its gap filled)
   const end = { kind: null, swap: 0, quake: 0, vista: 0, turn: 0, burst: -9 };
@@ -1049,6 +1058,32 @@ export async function start(saved = {}) {
   const couldFeed = () => world.schools.some((sc) => sc.left > 0 && canWrap(bodyMetres() - 0.05, sc.least || sc.ball)); // is there still a swarm here this body could take
   const overRift = () => world.rift && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.rift.in(rig.pos.x, rig.pos.z) > 0 && rig.pos.y < world.rift.y + 6;
   const tollHere = () => (run.state === 'play' && overRift() ? tollOf(run.segs) : 0);
+  // Going down the rift. owed: the toll, as tollOf gave it at the rift (its size and rule are as they were). As before: the tail is cut and the water
+  // closes at once. With the chase (chase.js): the fish falls after the swarm first, and the tail is cut and the water closes at the bottom; the
+  // toll is paid on arrival in both, as it always was (the 'descend' branch of step).
+  function goDown(owed) {
+    run.toll = owed; run.spared = owed ? Math.max(0, riftToll(run.segs) - owed) : 0;
+    if (chaseOn() && world.rift) { startChase(); return; }
+    if (tail.cut(owed, tail.markOf('toll'))) buildFish(run.segs - owed); // what the rift takes is left behind in the cloud, one piece; the count goes when the band does (payToll)
+    run.state = 'descend'; run.stateT = 0; fade(true, `#${world.rift.murk.getHexString()}`); moment('descend'); know('down');
+  }
+  // What all the stragglers on the way down are worth together: CHASE.prize of the food that grows back the rift's full toll (riftToll, not lightened
+  // by the mural: a carving still makes the toll lighter, it does not make the catch smaller), counted from the length the fish goes in with.
+  // So a fish that eats every one grows back about what the rift will take; a good chase a little less; a lazy one a little.
+  function chasePrize(segs = run.segs) { const n = Math.max(LENGTH.toll.least, riftToll(segs)); let f = 0; for (let i = 0; i < n && segs + i < MAX_SEGS; i++) f += growCost(segs + i, mods.food); return Math.max(CHASE.groups * CHASE.per * 0.5, Math.round(f * CHASE.prize)); }
+  function startChase() {
+    const R = world.rift; run.chase = { band: run.floor, segs0: run.segs, fish: 0, of: 0, food: chasePrize(), grew: 0, secs: 0, toll: run.toll, pitch: cam.pitch };
+    run.state = 'chase'; run.stateT = 0; moment('descend'); know('down');
+    riftChase.start({ x: rig.pos.x, y: rig.pos.y, z: rig.pos.z, tx: R.tx, tz: R.tz, from: run.floor, to: run.floor + 1, food: run.chase.food, murk: `#${R.murk.getHexString()}` });
+    cam.ease = { yaw: cam.yaw, pitch: Math.max(cam.pitch, CHASE.look), t: 1.6, rate: 2.2 };
+    say('chase', 'Follow the swarm down. Swim through the stragglers to eat them.', 6, 'teach', { now: true });
+  }
+  // the bottom of the chase: the tail is cut as it was at the rift's floor before, and the water closes in the band below's colour
+  function endChase() {
+    const st = riftChase.stats(); Object.assign(run.chase, { fish: st.fish, of: st.of, secs: st.secs });
+    if (tail.cut(run.toll, tail.markOf('toll'))) buildFish(run.segs - run.toll);
+    run.state = 'descend'; run.stateT = 0; fade(true, FLOORS[Math.min(run.floor + 1, FLOORS.length - 1)].water, 0.5);
+  }
   function payToll(n, spared = 0) { if (n > 0) ana.lost(n, 'toll'); // the tail goes; the shells that rode on it move up the body to the rearmost places left. spared: what the mural took off it
     if (n <= 0) return;
     const riding = run.shells.filter((sh) => sh.seg > run.segs - n).sort((a, b) => b.seg - a.seg);
@@ -3039,6 +3074,7 @@ export async function start(saved = {}) {
   // ---------------------------------------------------------------- camera and light
   const want = new THREE.Vector3(), camPos = new THREE.Vector3();
   function placeCamera(dt) {
+    const bedH = riftChase.on ? () => -1e5 : world.height; // (the chase: falling below the band, there is no bed for the camera to keep over)
     const N = rig.joints.length - 1, V = VIEW[feel.mode];
     want.copy(rig.joints[0]).lerp(rig.joints[Math.min(5, N)], 0.5).addScaledVector(rig.forward, rig.speed * 0.32);
     if (adrift.on) want.copy(adrift.focus); // performing in place, it is not followed: the view rests on the figure
@@ -3064,15 +3100,15 @@ export async function start(saved = {}) {
     const room = world.landmark?.kind === 'temple' ? roomPull(world.landmark, focus, camPos, world.wrap) : world.landmark?.dome ? towerPull(world.landmark, focus, camPos, world.wrap) : 1; // (the coiled ancestor's tower, under his dome: landmarks.js towerPull)
     cam.room = dt ? damp(cam.room ?? 1, room, room < (cam.room ?? 1) ? 5 : 1.4, dt) : room;
     if (cam.room < 0.999) camPos.lerpVectors(focus, camPos, cam.room);
-    camPos.y = Math.max(camPos.y, world.height(camPos.x, camPos.z) + 1.2); // a low camera skims the seabed
+    camPos.y = Math.max(camPos.y, bedH(camPos.x, camPos.z) + 1.2); // a low camera skims the seabed
     // ...and if a rise in the seabed still stands between it and the fish, it comes in to the last clear point
     let clear = 1;
     for (let i = 2; i < 10; i++) {
       const t = i / 10;
-      if (lerp(focus.y, camPos.y, t) < world.height(lerp(focus.x, camPos.x, t), lerp(focus.z, camPos.z, t)) + 0.3) { clear = Math.max(0.4, (i - 1) / 10); break; }
+      if (lerp(focus.y, camPos.y, t) < bedH(lerp(focus.x, camPos.x, t), lerp(focus.z, camPos.z, t)) + 0.3) { clear = Math.max(0.4, (i - 1) / 10); break; }
     }
     cam.pull = dt ? damp(cam.pull, clear, clear < cam.pull ? 12 : 2, dt) : clear;
-    if (cam.pull < 0.999) { camPos.lerpVectors(focus, camPos, cam.pull); camPos.y = Math.max(camPos.y, world.height(camPos.x, camPos.z) + 1.2); }
+    if (cam.pull < 0.999) { camPos.lerpVectors(focus, camPos, cam.pull); camPos.y = Math.max(camPos.y, bedH(camPos.x, camPos.z) + 1.2); }
     const shook = cam.shake * feel.shake; cam.shook = shook; // every shake in the game, scaled by the Settings dial "Screen shake" (feel.shake: 0 off to 1 full)
     if (shook) { camPos.x += (Math.random() - 0.5) * shook; camPos.y += (Math.random() - 0.5) * shook; camPos.z += (Math.random() - 0.5) * shook; }
     camera.position.copy(camPos);
@@ -3089,6 +3125,7 @@ export async function start(saved = {}) {
       scene.fog.color.set(F.water); if (R) scene.fog.color.lerp(R.murk, cam.murk);
       scene.background.copy(scene.fog.color); cam.murky = cam.murk > 0.002;
     }
+    if (riftChase.on) { riftChase.fog(scene.fog, scene.background); cam.murky = true; } // the chase's mist: the cloud above, the band below's water rising
     { const far = Math.max(REACH.camFar * REACH.k, scene.fog.far + REACH.margin, crater.on ? REACH.camFar : 0); // the far plane goes with the render distance (the crater's dome, 200 m off, kept while it is on)
       if (Math.abs(camera.far - far) > 1) { camera.far = far; camera.updateProjectionMatrix(); } }
     crater.update(camera, world, cam.murk || 0, end.vista || 0, scene.fog.color); // (after the fog and the camera: it fades with the rift's cloud)
@@ -3193,10 +3230,14 @@ export async function start(saved = {}) {
       scripted.dir.copy(rig.forward).setY(0).normalize(); scripted.vertical = -0.9; scripted.amount = 0.6;
       inp = scripted;
       if (run.stateT > 1.5) run.state = 'play';
+    } else if (run.state === 'chase') { // falling after the swarm (chase.js): the player steers, the water carries it down
+      inp = riftChase.input(inp); riftChase.before(dt);
     } else if (run.state === 'descend') {
       scripted.dir.copy(rig.forward).setY(0).normalize(); scripted.vertical = -1; scripted.amount = 0.3;
       inp = scripted;
-      if (run.stateT > 0.8) { const owed = run.toll, spared = run.spared, before = shellsNow(); run.toll = run.spared = 0; enterFloor(run.floor + 1, true); $('fade').classList.remove('on'); payToll(owed, spared);
+      if (run.stateT > 0.8) { const owed = run.toll, spared = run.spared, before = shellsNow(); run.toll = run.spared = 0;
+        const chased = riftChase.on; if (chased) { cam.pitch = run.chase.pitch; cam.ease = null; riftChase.stop(); run.chase.grew = run.segs - run.chase.segs0; ana.chase(run.chase.band, run.chase.fish, run.chase.of, run.chase.secs, run.chase.grew); } // (the seam for the toll's next job: run.chase.grew is the length caught on the way down, in segments, before the toll)
+        enterFloor(run.floor + 1, true); $('fade').classList.remove('on'); payToll(owed, spared);
         descent.snap = { band: run.floor, shells: SNAP_AFTER_TOLL ? shellsNow() : before }; descent.waiting = []; ana.snap(run.floor, descent.snap.shells.map((x) => x.type)); saveNow('arrive'); } // the checkpoint: only the rift writes it
     } else if (run.state === 'refused') { // too short for the rift: it is carried back up out of it
       scripted.dir.copy(rig.forward).setY(0).normalize(); scripted.vertical = 1; scripted.amount = 0.5;
@@ -3230,7 +3271,10 @@ export async function start(saved = {}) {
     fall(dt);
     run.safe = Math.max(0, run.safe - dt); run.hush = Math.max(0, (run.hush || 0) - dt);
     curStep(dt); // (the currents: carries the body before it swims, so its own swim is what is left)
-    rig.update(dt, inp, arena);
+    rig.update(dt, inp, riftChase.on ? riftChase.arena : arena); // (the chase: the shaft is its world, no bed and its walls)
+    if (run.state === 'chase') { if (riftChase.after(dt)) endChase(); else { const k = riftChase.chase.k, A = FLOORS[run.floor], B = FLOORS[Math.min(run.floor + 1, FLOORS.length - 1)]; // the light goes from the band above's to the band below's (applyLook sets it whole on arrival)
+      hemi.intensity = lerp(A.hemi, B.hemi, k); sun.intensity = lerp(A.sun, B.sun, k); lamp.intensity = lerp(A.lamp, B.lamp, k); hemi.color.set(A.sky).lerp(_chaseC.set(B.sky), k); } }
+    else if (run.state === 'play') riftChase.mouthStep(dt, { band: run.floor, on: chaseOn() && !!world.rift && run.floor < FLOORS.length - 1, open: !guard || guard.done, goal: world.goal, y: world.rift?.ledgeY ?? 0, fish: rig.pos });
     tail.step(dt); // (tail.js) buds, the wound, the flinch and the calm sign, after the rig has posed the body
     sandFx(dt); // (bed24, sand.js) puffs and trails where the body and the Keeper's feet meet the sand
     discs.update(dt, { take: run.state === 'play' && !adrift.on, focus, time: world.time.value, visible: fish.mesh.visible }); // (discs.js) taken, drifting, and the coat laid on the body as it is posed
@@ -3345,8 +3389,7 @@ export async function start(saved = {}) {
       if (run.state === 'play' && run.floor < FLOORS.length - 1 && (!guard || guard.done) && world.atGoal(rig.pos)) { // the palace gate only leads into the hall
         const owed = tollOf(run.segs);
         if (!owed && couldFeed()) { run.state = 'refused'; run.stateT = 0; moment('burst'); pulse('hurt'); tell('Too short for the rift. Feed first.', 4, { kind: 'warn' }); } // it cannot spare the toll, and there is still food here
-        else { run.toll = owed; run.spared = owed ? Math.max(0, riftToll(run.segs) - owed) : 0; if (tail.cut(owed, tail.markOf('toll'))) buildFish(run.segs - owed); // what the rift takes is left behind in the cloud, one piece; the count goes when the band does (payToll)
-          run.state = 'descend'; run.stateT = 0; fade(true, `#${world.rift.murk.getHexString()}`); moment('descend'); know('down'); }
+        else goDown(owed);
       }
     }
     ctx.joints = rig.joints; ctx.time = world.time.value; ctx.dash = rig.dashT > 0; ctx.coil = rig.coiling;
@@ -3568,6 +3611,15 @@ export async function start(saved = {}) {
     const sb = document.createElement('button'); sb.type = 'button'; sb.id = 'dev-slab'; const sbText = () => `Slab discs: ${slabLook.name()}`; sb.textContent = sbText(); $('dev-seal').parentElement.append(sb);
     sb.addEventListener('click', () => { slabLook.next(); sb.textContent = sbText(); stir();
       showDev({ mosaic: 'The discs on the Mason’s stone are inlaid flush in the stone, stone-toned with a thin rim of their metal.', ghost: 'The discs on the Mason’s stone are pale ghosts hovering over it, slowly fading in and out.', engraved: 'The discs on the Mason’s stone are outlines cut into it, their kind told by small cut dots.', before: 'The discs on the Mason’s stone are real coins, as before.' }[slabLook.look]); }); }
+  { // the rift as a place (chase.js): the switch, and a way to try it from anywhere
+    const rw = document.createElement('button'); rw.type = 'button'; rw.id = 'dev-riftway'; const rwText = () => `Rift: ${riftWay.mode === 'chase' ? 'chase' : 'as before'}`; rw.textContent = rwText(); $('dev-seal').parentElement.append(rw);
+    rw.addEventListener('click', () => { riftWay.mode = riftWay.mode === 'chase' ? 'before' : 'chase'; try { localStorage.setItem('oarfish.riftway', riftWay.mode); } catch {} rw.textContent = rwText(); stir();
+      showDev(riftWay.mode === 'chase' ? 'Going down a rift is a short chase after a swarm, eating its stragglers on the way; then the next band, and the toll.' : 'Going down a rift is a cut, as before: the water closes and the next band opens.'); });
+    const rg = document.createElement('button'); rg.type = 'button'; rg.id = 'dev-riftgo'; rg.textContent = 'Go down this band’s rift'; $('dev-seal').parentElement.append(rg);
+    rg.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.'); if (!world.rift || run.floor >= FLOORS.length - 1) return showDev('This band has no rift: it is the last.');
+      const w = world.goal, R = world.rift; rig.reset(new THREE.Vector3(w.x, R.ledgeY - 5, w.z), Math.atan2(R.nx, R.nz)); focus.copy(rig.joints[0]); cam.murk = 1;
+      goDown(tollOf(run.segs)); setPaused(false); if (e.isTrusted) grab(true); }); // (the keeper is passed by, as the Workbench's band jumps pass everything; the toll is the one the rift would take here)
+  }
   descentBench(); // (the descent's four Workbench buttons, made before the Workbench is tidied so bench.js files them)
   const bench = createBench(document.querySelector('#pause .set.dev'), store); window.__bench = bench;
   addEventListener('pagehide', () => saveNow('pagehide')); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow('hidden'); }); // (the descent: kept as the page goes)
@@ -3666,7 +3718,7 @@ export async function start(saved = {}) {
   // now and not then, with nothing advanced: the front page asks for it while it holds the dive, so the release frame does not build them (title.js warmDive)
   Object.defineProperties(window.__game, { prepare: { value: () => { if (!world) return; fryStep(0); sandStep(0); gardenStep(0); bribeStep(0); warmPrograms(); } } });
   Object.defineProperties(window.__game, { spineFx: { value: spineFx }, spineDeath: { value: spineDeath } });
-  Object.assign(window.__game, { finish, descent, saver, SAVE, saveOn, saveNow, descentState, newDescent, newDescentCalm, restarting: () => !!restart, restartLast: () => lastRestart, RESTART, respawn, respawnStep, RESPAWN, DEATH, DESCENT_SAVE, SNAP_AFTER_TOLL, placeAtNest, waitMeshes, markTesting, worldId, frozenRev, heapFree, NEST_LOOK, arriveLook, hasSave: () => saveOn && saver.has(), continueSaved: () => { if (!saveOn) return false; const s0 = saver.load(); if (!s0) return false; startRun(s0.seed, s0); return true; } }); // (the descent, for the checks and title.js)
+  Object.assign(window.__game, { finish, descent, saver, SAVE, saveOn, saveNow, descentState, newDescent, newDescentCalm, restarting: () => !!restart, restartLast: () => lastRestart, RESTART, respawn, respawnStep, RESPAWN, DEATH, DESCENT_SAVE, SNAP_AFTER_TOLL, riftChase, CHASE, riftWay, chaseOn, goDown, chasePrize, placeAtNest, waitMeshes, markTesting, worldId, frozenRev, heapFree, NEST_LOOK, arriveLook, hasSave: () => saveOn && saver.has(), continueSaved: () => { if (!saveOn) return false; const s0 = saver.load(); if (!s0) return false; startRun(s0.seed, s0); return true; } }); // (the descent, for the checks and title.js)
   Object.defineProperty(window.__game, 'nestMade', { get: () => nestMade }); // the Spine's kill (spinekill.js)
   Object.defineProperties(window.__game, { SHED: { value: { shipped: SHED_COST, most: SHED_MOST, min: MIN_SEGS } }, shedN: { value: shedN } }); // how many segments a shed gives up (the Settings dial "Shed")
   Object.defineProperties(window.__game, { reef: { get: () => reef }, REEF: { value: REEF } }); // the reef head (reef.js)
