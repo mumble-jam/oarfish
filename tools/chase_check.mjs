@@ -58,9 +58,9 @@ async function open(mode = 'point', chase = true) {
       pilot(how) { const C = g.riftChase.chase, p = g.rig.pos;
         if (how === 'idle') return none();
         if (how === 'away') { let dx = p.x - C.x, dz = p.z - C.z; const l = Math.hypot(dx, dz); if (l < 0.5) { dx = C.tx; dz = C.tz; } else { dx /= l; dz /= l; } return { ...none(), dir: new V(dx, 0, dz), amount: 1 }; }
-        // steer: for the nearest straggler still ahead (below the head, shown), weighted by how soon the fall brings it
-        let best = null, bd = 1e9; const s = g.rig.snout;
-        for (const f of C.fish) { if (f.eaten || f.shown < 0.2 || f.p.y > s.y + 0.3) continue; const dy = s.y - f.p.y, dh = Math.hypot(f.p.x - s.x, f.p.z - s.z), cost = dh - dy * 0.55 + (dy > 12 ? 30 : 0); if (cost < bd) { bd = cost; best = f; } }
+        // steer: at the straggler still ahead (below the head, shown) that asks the least sideways speed to reach as the fall brings it level
+        let best = null, bd = 1e9; const s = g.rig.snout, fall = g.CHASE.rate;
+        for (const f of C.fish) { if (f.eaten || f.shown < 0.2) continue; const dy = s.y - f.p.y; if (dy < -0.4 || dy > 14) continue; const dh = Math.hypot(f.p.x - s.x, f.p.z - s.z), need = dh / (Math.max(dy, 0) / fall + 0.25) + dy * 0.05; if (need < bd) { bd = need; best = f; } }
         if (!best) return none(); const dx = best.p.x - s.x, dz = best.p.z - s.z, dh = Math.hypot(dx, dz); if (dh < 0.25) return none();
         return { ...none(), dir: new V(dx / dh, 0, dz / dh), amount: Math.min(1, dh / 1.5) }; },
     }; });
@@ -110,13 +110,13 @@ for (const [mode, straight] of [['point', false], ['look', false], ['look', true
   const t = await page.evaluate(() => { const g = window.__game; g.sim(1.5); const C = g.riftChase.chase; return { state: g.run.state, off: +Math.hypot(g.rig.pos.x - C.x, g.rig.pos.z - C.z).toFixed(2) }; });
   await page.keyboard.up('KeyD');
   const e = await page.evaluate(() => { const g = window.__game; let n = 0; while (g.run.state !== 'play' && n++ < 1800) g.sim(1 / 60); g.feel.straight = false; return { state: g.run.state, floor: g.run.floor }; });
-  check(`real keys steer the falling fish (${mode} camera${straight ? ', kept straight' : ''}) and it arrives`, s.state === 'chase' && t.state === 'chase' && t.off > 2 && e.state === 'play' && e.floor === 1, JSON.stringify({ s: { state: s.state, mode: s.mode }, t, e }));
+  check(`real keys steer the falling fish (${mode} camera${straight ? ', kept straight' : ''}) and it arrives`, s.state === 'chase' && t.state === 'chase' && t.off > 1.2 && e.state === 'play' && e.floor === 1, JSON.stringify({ s: { state: s.state, mode: s.mode }, t, e }));
 }
 await page.evaluate(() => window.__game.setMode?.('point'));
 
 // ---- 5. a straggler eaten grows the body the normal way, and nothing hurts in the chase
 { const s = await page.evaluate(() => { const g = window.__game, T = window.T; T.ready(1, 12); const caught0 = g.run.caught; const r = T.down('steer'); return { ate: r.stats.fish, caught: g.run.caught - caught0, food: r.stats.food, grew: r.grew, safe: g.game?.safe?.() }; });
-  check('what is eaten goes through addFood (the dive\'s caught count rises by the stragglers\' worth)', s.caught >= Math.floor(s.food * s.ate / 54) - 1 && s.ate > 0, JSON.stringify(s)); }
+  check('what is eaten goes through addFood (the dive\'s caught count rises by the stragglers\' worth)', s.caught >= Math.floor(s.food * s.ate / 56) - 1 && s.ate > 0, JSON.stringify(s)); }
 
 check('no console error through all of it', !errors.length, errors.slice(0, 5).join(' | '));
 

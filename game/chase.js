@@ -20,17 +20,17 @@ import { swarmKit, swarmFor } from './npc.js';
 import { FLOORS } from './world.js';
 
 export const CHASE = {
-  fall: 62,          // metres from where the chase begins to where the next band opens
-  rate: 4.2,         // the least the fish falls, m/s: the water carries it down whatever it does (a sprint falls faster)
+  fall: 50,          // metres from where the chase begins to where the next band opens
+  rate: 3.4,         // the least the fish falls, m/s: the water carries it down whatever it does (a sprint falls faster)
   most: 20,          // seconds at most: the next band opens then wherever the fish has got to
   room: [12, 7.5],   // the shaft's half-widths, along the rift and across it (an ellipse round where the fish went in), metres
   edge: 1.3,         // the fish is held this far inside the walls
-  groups: 9, per: 6, // the stragglers: nine groups of six; even ones a cluster, odd ones a line leading to the next cluster
-  first: 7,          // metres below the start of the first group (it hangs right on the way down: a fish that does nothing still eats it)
-  step: [3.2, 6.2],  // metres sideways from one group to the next
+  groups: 7, per: 8, // the stragglers: seven groups of eight; even ones a cluster, odd ones a line leading down and across to the next cluster
+  first: 6,          // metres below the start of the first group (it hangs right on the way down: a fish that does nothing still eats it)
+  step: [3, 5.5],    // metres sideways from one group to the next
+  off: 3.6,          // every group after the first, and the way between two, keeps this far from the middle of the shaft (where a fish let be drifts)
   ball: 1.3,         // a cluster's radius
-  gap: 1.55,         // metres between two fish of a line, downward
-  catch: 1.45,       // a straggler within this of the snout or the head's first joints is eaten
+  catch: 1.6,        // a straggler within this of the snout or the head's first joints is eaten
   prize: 1.0,        // all the stragglers together are worth this much of what growing back the rift's full toll costs (main.js)
   ahead: 17,         // the swarm keeps this far below the fish
   swarm: 28,         // fish in the swarm that dives ahead (and waits at the mouth)
@@ -131,13 +131,16 @@ export function createChase(scene, hooks) {
     let u = 0, w = 0, ang = R() * 6.283;
     for (let g = 0; g < G; g++) {
       const y = chase.y - CHASE.first - (g * span) / (G - 1);
-      if (g > 0) { for (let tries = 0; tries < 12; tries++) { const s = lerp(CHASE.step[0], CHASE.step[1], R()), a = ang + (R() - 0.5) * 2.2, nu = u + Math.cos(a) * s, nw = w + Math.sin(a) * s;
-          if (inside(nu, nw, 2.2) || tries === 11) { if (inside(nu, nw, 2.2)) { u = nu; w = nw; ang = a; } else { ang += Math.PI; } break; } ang += 0.9; } }
+      if (g > 0) { let best = null, bs = -1e9; // a few tries; the best kept: inside the walls, off the middle, and the way from the last not across it
+        for (let tries = 0; tries < 40; tries++) { const s = lerp(CHASE.step[0], CHASE.step[1], R()), a = (g === 1 || tries >= 16 ? R() * 6.283 : ang + (R() - 0.5) * 2.4), nu = u + Math.cos(a) * s, nw = w + Math.sin(a) * s;
+          const mid = g === 1 ? Math.hypot(nu, nw) : Math.min(Math.hypot(nu, nw), Math.hypot((u + nu) / 2, (w + nw) / 2)), score = (inside(nu, nw, 2.2) ? 0 : -1e6 + R()) + Math.min(mid, CHASE.off) * 3 + R() * 0.5;
+          if (score > bs) { bs = score; best = [nu, nw, a]; } if (score >= CHASE.off * 3) break; }
+        [u, w, ang] = best; }
       chase.groups.push({ u, w, y, line: g % 2 === 1 });
     }
     for (let g = 0; g < G; g++) { const gr = chase.groups[g], nx = chase.groups[Math.min(G - 1, g + 1)];
       for (let j = 0; j < per; j++) { let pu, pw, py;
-        if (gr.line) { const f = (j + 0.5) / per; pu = lerp(gr.u, nx.u, f * 0.85); pw = lerp(gr.w, nx.w, f * 0.85); py = gr.y - j * CHASE.gap; } // a line: down and across toward the next cluster
+        if (gr.line) { const f = (j + 0.5) / per * 0.85; pu = lerp(gr.u, nx.u, f); pw = lerp(gr.w, nx.w, f); py = lerp(gr.y, nx.y, f); } // a line: down and across toward the next cluster, a trail to follow
         else { const a = R() * 6.283, r = CHASE.ball * Math.sqrt(R()); pu = gr.u + Math.cos(a) * r; pw = gr.w + Math.sin(a) * r; py = gr.y + (R() - 0.5) * CHASE.ball * 1.4; }
         chase.fish.push({ g, p: at(pu, pw, py), ph: R() * 6.283, shown: 0, eaten: false }); } }
     chase.each = chase.food / chase.fish.length;
@@ -160,7 +163,7 @@ export function createChase(scene, hooks) {
   // the player's steering, as the chase takes it: always diving; the horizontal is theirs. Left alone, the water draws the fish gently to the middle
   const steer = { dir: new THREE.Vector3(), amount: 0, vertical: -1, sprint: false, gentle: true, coil: 0, tight: false, bite: false, dash: false };
   function input(inp) {
-    if (inp.dir) return { ...inp, vertical: -1, coil: 0, tight: false };
+    if (inp.dir) return { ...inp, vertical: -0.55, coil: 0, tight: false }; // steered: nose down a little less, so more of its swim goes sideways (the water carries it down anyway)
     const hx = chase.x - rig.pos.x, hz = chase.z - rig.pos.z, dl = Math.hypot(hx, hz);
     if (dl > 0.6) steer.dir.set(hx / dl, 0, hz / dl); else steer.dir.set(rig.forward.x, 0, rig.forward.z).normalize();
     Object.assign(steer, { amount: clamp(dl / CHASE.draw, 0, 1) * 0.5, sprint: false, dash: inp.dash, bite: inp.bite, gentle: true });
