@@ -1088,10 +1088,9 @@ export async function start(saved = {}) {
     placeAtNest();
     if (from.heap && from.heap.band === run.floor && from.heap.kinds?.length) { discs.heap(from.heap.x, from.heap.z, from.heap.kinds); descent.heap = { ...from.heap }; descent.heapN = from.heap.kinds.length; }
     nestWaitMake();
-    if (descent.waiting.length) say('nest', NEST_WORDS.nest, 9);
   }
   // ---- the band's nest: where it is, laid on level ground, and the fish put there
-  const NEST_WORDS = { nest: 'The nest is your checkpoint. Die, and you come back here.', died: 'Your discs lie where you died. Your shells wait at the nest.' };
+  const NEST_WORDS = { nest: 'The nest: after a death, you come back here.', died: 'Your discs lie where you died. Your shells wait at the nest.' };
   let nestMade = null; // this band's nest: { x, y, z, yaw, places: [{ x, y, z }] } in the band's own metres
   function nestEnter(index, fromAbove) {
     nestWaitClear(); descent.bandT = 0; descent.respawnT = RESPAWN.tick; descent.discGone = new Map();

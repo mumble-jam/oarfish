@@ -45,19 +45,18 @@ export function ftAt(h, n, q, max) {
 // every place the plans name, in the order a reader would list them
 export const PLACES = ['nest', 'nursery', 'bloom', 'sandflat', 'meadow', 'market', 'burrows', 'puffer', 'reef', 'reefstation', 'kelpwood', 'clearing', 'nook', 'temple', 'ancestor', 'colonnade', 'garden', 'mural', 'stone', 'keeper', 'spring', 'station', 'rift', 'palace'];
 // what the dive can do once that counts as a feature (and the shells worn, each its own: shell:<kind>)
-export const FEATURES = ['feat:swarm', 'feat:cache', 'feat:guard', 'feat:mural', 'band:1', 'band:2', 'band:3', 'band:4', 'end:won', 'ride', 'crossing', 'strong', 'shed', 'bribe', 'beat:mason', 'beat:shearer', 'beat:keeper', 'beat:warden', 'beat:sum', 'fight:mason', 'fight:shearer', 'fight:keeper', 'fight:warden', 'column', 'swarm:s', 'swarm:m', 'swarm:l', 'swarm:h', 'disc', 'workbench', 'sign:dazzle', 'coat:dazzle'];
+export const FEATURES = ['death', 'feat:swarm', 'feat:cache', 'feat:guard', 'feat:mural', 'band:1', 'band:2', 'band:3', 'band:4', 'end:won', 'ride', 'crossing', 'strong', 'shed', 'bribe', 'beat:mason', 'beat:shearer', 'beat:keeper', 'beat:warden', 'beat:sum', 'fight:mason', 'fight:shearer', 'fight:keeper', 'fight:warden', 'column', 'swarm:s', 'swarm:m', 'swarm:l', 'swarm:h', 'disc', 'workbench', 'sign:dazzle', 'coat:dazzle'];
 // the creatures a player can meet (npc.js's groups Swarms, Company, Rivals, Hunters, Keepers of the rifts, The Sum; `tools/analytics_catalogue.mjs` checks it)
 export const CREATURES = ['sprat', 'lanternfish', 'ghostfish', 'pilot', 'cleaner', 'moonjelly', 'octopus', 'hermit', 'burrow', 'gardeneel', 'puffer', 'squid', 'trumpet', 'biter', 'youngbiter', 'angler', 'drifter', 'leech', 'swallower', 'hook', 'humboldt', 'barracuda', 'nettle', 'boxjelly', 'keeper', 'shearer', 'lamplighter', 'warden', 'masonkeeper', 'sum'];
 // the teaching lines (say ids), as `tools/analytics_catalogue.mjs` finds them in game/*.js; run it after adding a line
 // LINES:BEGIN
 export const LINES = [
-  'barracuda', 'biters', 'bolt', 'boxjelly', 'burrow', 'charge', 'circle', 'clean', 'cost', 'crest', 'current', 'disc', 'eels', 'favour', 'fry',
-  'garden', 'garden-coat', 'garden-hide', 'garden-kept', 'garden-poor', 'garden-work', 'glow', 'grow', 'guard', 'hooks', 'keeper-held',
-  'keeper-knock', 'keeper-leg', 'keeper-rage', 'keeper-shed', 'keeper-shell', 'keeper-stomp', 'lamp-down', 'leech', 'lighter', 'look', 'loop', 'low',
-  'lures', 'market', 'market-bought', 'market-poor', 'mason-bounce', 'mason-coil', 'mason-down', 'mason-naked', 'mason-paid', 'mason-poor',
-  'mason-shields', 'mason-short', 'mason-stone', 'mine', 'nettle', 'oars', 'oars2', 'offer', 'pack', 'palace', 'ram', 'reefclean', 'scatter',
-  'shearer-rage', 'shearer-saw', 'shearer-still', 'shed', 'stamina', 'strongwater', 'swallower', 'swarm-h', 'swarm-l', 'swarm-m', 'toll', 'toobig',
-  'truce', 'twin', 'well'
+  'barracuda', 'biters', 'bolt', 'boxjelly', 'burrow', 'charge', 'circle', 'clean', 'cost', 'crest', 'current', 'died', 'disc', 'eels', 'favour', 'fry',
+  'garden', 'garden-coat', 'garden-hide', 'garden-kept', 'garden-poor', 'garden-work', 'glow', 'grow', 'guard', 'hooks', 'keeper-held', 'keeper-knock',
+  'keeper-leg', 'keeper-rage', 'keeper-shed', 'keeper-shell', 'keeper-stomp', 'lamp-down', 'leech', 'lighter', 'look', 'loop', 'low', 'lures', 'market',
+  'market-bought', 'market-poor', 'mason-bounce', 'mason-coil', 'mason-down', 'mason-naked', 'mason-paid', 'mason-poor', 'mason-shields', 'mason-short',
+  'mason-stone', 'mine', 'nest', 'nettle', 'oars', 'oars2', 'offer', 'pack', 'palace', 'ram', 'reefclean', 'scatter', 'shearer-rage', 'shearer-saw',
+  'shearer-still', 'shed', 'stamina', 'strongwater', 'swallower', 'swarm-h', 'swarm-l', 'swarm-m', 'toll', 'toobig', 'truce', 'twin', 'well'
 ];
 // LINES:END
 
