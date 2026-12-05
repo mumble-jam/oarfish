@@ -36,21 +36,22 @@ export function slide(rec, dx, dz) {
 
 // where each thing of a band stands once the hand edits are laid on the band as generated (in the generator's frame): a thing an edit names stands where
 // it says; a thing inside it is carried with it (turned round it and moved, as game/layout.js does)
-function place(things, edits, S) {
+function place(things, edits, S, exact) { // (exact: each thing's place as laid, unrounded: game/layout.js `exact`)
   const byId = new Map(edits.map((t) => [t.id, t])), map = new Map(); // id -> [gx, gz, nx, nz, dyaw] of the edited thing that carries it
   const parentOf = (id) => id.slice(0, id.lastIndexOf('.'));
   const out = [];
-  for (const t of things) {
+  for (const t0 of things) {
+    const ex = exact?.get(t0.id), t = ex ? { ...t0, x: ex[0], z: ex[1], ...(t0.yaw !== undefined || ex[2] ? { yaw: ex[2] } : {}) } : t0;
     let carry = null; for (let p = parentOf(t.id); p.includes('.'); p = parentOf(p)) if (map.has(p)) { carry = map.get(p); break; }
     const e = byId.get(t.id);
     if (e && !e.removed && !e.added && !t.fixed && !t.optional) {
       const yaw = e.yaw ?? (carry ? (t.yaw ?? 0) + carry[4] : t.yaw ?? 0);
       map.set(t.id, [t.x, t.z, e.x, e.z, yaw - (t.yaw ?? 0)]);
-      const o = { ...t, x: r2(wrapP(e.x, S)), z: r2(wrapP(e.z, S)) }; const y = r3(yaw); if (y) o.yaw = y; else delete o.yaw; out.push(o); continue; }
+      const o = { ...t0, x: r2(wrapP(e.x, S)), z: r2(wrapP(e.z, S)) }; const y = r3(yaw); if (y) o.yaw = y; else delete o.yaw; out.push(o); continue; }
     if (carry) { const [px, pz, nx, nz, dyaw] = carry, c = Math.cos(dyaw), s = Math.sin(dyaw), ox = wrapD(t.x - px, S), oz = wrapD(t.z - pz, S);
       map.set(t.id, [t.x, t.z, nx + ox * c + oz * s, nz - ox * s + oz * c, dyaw]);
-      const o = { ...t, x: r2(wrapP(nx + ox * c + oz * s, S)), z: r2(wrapP(nz - ox * s + oz * c, S)) }; if (dyaw) { const y = r3((t.yaw ?? 0) + dyaw); if (y) o.yaw = y; else delete o.yaw; } out.push(o); continue; }
-    out.push(t);
+      const o = { ...t0, x: r2(wrapP(nx + ox * c + oz * s, S)), z: r2(wrapP(nz - ox * s + oz * c, S)) }; if (dyaw) { const y = r3((t.yaw ?? 0) + dyaw); if (y) o.yaw = y; else delete o.yaw; } out.push(o); continue; }
+    out.push(t0);
   }
   return out;
 }
@@ -58,15 +59,19 @@ function place(things, edits, S) {
 // the bake of one band: the band built from its seed with its edits (as the game builds it), written down whole
 export async function bakeBand(game, E, b) {
   const { editsRecord } = await game.mod('layout.js'), W = await game.mod('world.js'), THREE = game.THREE, ride = await game.mod('ride.js');
-  const e = E.bands[b], rec = editsRecord(e), seed = e.seed;
+  // (a band whose layout is edited is laid zone by zone from the pins of the band as generated: world.js ZONES; layout.js editsRecord)
+  const e0 = E.bands[b], seed = e0.seed, pins = (e0.things || []).length ? (() => { const g = game.build(seed, b, e0.ancestor !== null && e0.ancestor !== undefined ? { ancestor: e0.ancestor } : {}), p = g.world.zones.map((z) => [z.name, z.r, z.d, z.x, z.cap]); g.world.dispose(); return p; })() : undefined;
+  const e = { ...e0, pins }, rec = editsRecord(e);
   // (the modules are written as the generator lays them, for reference, as world/frozen.js always had them: a Leech's home set by hand is marked in
   // `modules.leeches` alone, so the build for them leaves the hand-set homes out; the layout is the same either way)
   const f = await freezeBand(game, seed, b, { build: { layout: { ...rec, modules: {} } } }), full = recordOf(seed, b, f, null);
   const S = full.size, [fx, fz] = e.frame || [0, 0];
   const handIds = new Set((e.things || []).map((t) => t.id)), edits = (rec.things || []).filter((t) => handIds.has(t.id)); // (the record's edits, in the generator's frame; the kept jars are not edits)
   const gone = new Set(edits.filter((t) => t.removed).map((t) => t.id)), isGone = (id) => [...gone].some((g) => id === g || id.startsWith(`${g}.`));
-  let things = place(full.things.filter((t) => !isGone(t.id) && !(t.added)), edits, S);
-  things = [...things, ...edits.filter((t) => t.added).map((t) => { const o = { ...t }; return o; })];
+  const addedIds = edits.filter((t) => t.added).map((t) => t.id), inAdded = (id) => addedIds.some((a) => id.startsWith(`${a}.`)); // (what an added thing's builder makes inside it is written after it, as part of it: a full record leaves out what it does not list)
+  const inner = full.things.filter((t) => inAdded(t.id));
+  let things = place(full.things.filter((t) => !isGone(t.id) && !t.added && !inAdded(t.id)), edits, S, f.exact);
+  things = [...things, ...edits.filter((t) => t.added).flatMap((t) => [{ ...t }, ...inner.filter((o) => o.id.startsWith(`${t.id}.`))])];
   if (b === 0) { // the nursery's pieces, laid over the band as the game lays them on a first dive (world.js lateNursery), written as an optional group
     const w = W.createWorld(new THREE.Scene(), { seed, floor: 0, nest: null, nursery: true, layout: rec });
     const nurse = w.layout.things.filter((t) => /^b1\.nursery/.test(t.id)), idx = new Map(w.layout.order.map((id, i) => [id, i]));
@@ -78,13 +83,13 @@ export async function bakeBand(game, E, b) {
   full.modules.leeches = full.modules.leeches.map((h, i) => (hand.has(i) ? [r2(wrapP(hand.get(i)[0] - fx, S)), r2(wrapP(hand.get(i)[1] - fz, S)), h[2], 'hand'] : h));
   if (fx || fz) slide(full, fx, fz);
   if (e.frame && (fx || fz)) full.frame = [r2(fx), r2(fz)];
-  const order = ['band', 'name', 'seed', 'size', 'frame', 'arrival', 'dressing', 'ancestor', 'ceiling', 'goal', 'rift', 'edited', 'edits', 'bed', 'bedNursery', 'places', 'modules', 'things'];
+  const order = ['band', 'name', 'seed', 'size', 'frame', 'arrival', 'dressing', 'ancestor', 'ceiling', 'goal', 'rift', 'edited', 'edits', 'pins', 'bed', 'bedNursery', 'places', 'modules', 'things'];
   if ((e.edits || []).length) { full.edited = true; full.edits = e.edits; }
-  full.bed = null; full.ancestor = ride.chosenAncestor(seed, b) ?? null;
+  full.bed = null; full.ancestor = ride.chosenAncestor(seed, b) ?? null; if (pins) full.pins = pins; // (an edited band is laid from its zones' pins: the bake says so, so a build from it is the game's)
   // what the seed gives that the game reads from the edits file: the band's size, the 2nd band's ancestor, and (the 1st band) the five great jars as
   // the band lays them without the nursery, which a first dive keeps (a build with the nursery lays them elsewhere: world.js urnAt)
   const keep = b === 0 ? f.things.filter((t) => t.kind === 'great-jar' && !t.id.includes('nursery')).map((t) => ({ id: t.id, kind: t.kind, x: r2(t.x), z: r2(t.z), size: t.size, ...(t.prize !== undefined ? { prize: t.prize } : {}) })) : null;
-  return { rec: Object.fromEntries(order.filter((k) => k in full).map((k) => [k, full[k]])), seedFacts: { size: S, ancestor: full.ancestor, ...(keep ? { keep } : {}) } };
+  return { rec: Object.fromEntries(order.filter((k) => k in full).map((k) => [k, full[k]])), seedFacts: { size: S, ancestor: full.ancestor, ...(keep ? { keep } : {}), pins } };
 }
 
 export async function bake(game, E) {
@@ -100,7 +105,7 @@ export const EDITS_HEAD = ["// The world the game plays: each band laid from its
 export function editsText(E) {
   const L = [...EDITS_HEAD, '', 'export default {', `  "kind": "edits",`, `  "version": ${JSON.stringify(E.version ?? 2)},`, `  "name": ${JSON.stringify(E.name)},`, `  "rev": ${JSON.stringify(E.rev)},`, `  "made": ${JSON.stringify(E.made)},`, '  "bands": ['];
   E.bands.forEach((b, i) => {
-    L.push('    {'); const keys = ['band', 'seed', 'size', 'ancestor', 'frame', 'arrival', 'edits', 'leeches', 'things', 'keep'].filter((k) => b[k] !== undefined);
+    L.push('    {'); const keys = ['band', 'seed', 'size', 'ancestor', 'frame', 'arrival', 'edits', 'leeches', 'things', 'keep', 'pins'].filter((k) => b[k] !== undefined);
     keys.forEach((k, j) => { const comma = j < keys.length - 1 ? ',' : '';
       if (Array.isArray(b[k]) && b[k].length && typeof b[k][0] === 'object' && !Array.isArray(b[k][0])) L.push(`      ${JSON.stringify(k)}: [`, ...b[k].map((t, n) => `        ${JSON.stringify(t)}${n < b[k].length - 1 ? ',' : ''}`), `      ]${comma}`);
       else if (k === 'edits' && b[k].length) L.push(`      "edits": [`, ...b[k].map((t, n) => `        ${JSON.stringify(t)}${n < b[k].length - 1 ? ',' : ''}`), `      ]${comma}`);
@@ -111,8 +116,13 @@ export function editsText(E) {
 
 // bake and write both files; returns what changed
 export async function bakeAndWrite(game, E, editsFile, { check = false, quiet = false } = {}) {
-  const out = path.dirname(editsFile), { bands, facts, rev } = await bake(game, E);
-  E.rev = rev; E.bands.forEach((b, i) => { b.size = facts[i].size; b.ancestor = facts[i].ancestor; if (facts[i].keep) b.keep = facts[i].keep; });
+  const out = path.dirname(editsFile); let baked = null;
+  // (the kept jars are where the band, with its edits, lays them without the nursery; an edit can move them (they are picked from the claimed ground),
+  // and they are pinned while the band is laid, so the bake is made again with the new ones until they stand still: once, or twice after an edit)
+  for (let n = 0; n < 4; n++) { baked = await bake(game, E); const was = JSON.stringify(E.bands.map((b) => b.keep || null));
+    E.bands.forEach((b, i) => { b.size = baked.facts[i].size; b.ancestor = baked.facts[i].ancestor; if (baked.facts[i].keep) b.keep = baked.facts[i].keep; if (baked.facts[i].pins) b.pins = baked.facts[i].pins; else delete b.pins; });
+    if (JSON.stringify(E.bands.map((b) => b.keep || null)) === was) break; }
+  const { bands, rev } = baked; E.rev = rev;
   const sha = (() => { try { return execFileSync('git', ['-C', ROOT, 'rev-parse', '--short', 'HEAD']).toString().trim(); } catch { return '?'; } })();
   const made = `tools/bake_world.mjs from ${path.relative(ROOT, editsFile)} (seed ${E.name}, ${bands.reduce((n, b) => n + (b.edits || []).length, 0)} hand edits), at ${sha}`;
   const bakeFile = path.join(out, 'frozen.js'), was = fs.existsSync(bakeFile) ? fs.readFileSync(bakeFile, 'utf8') : '', wasE = fs.readFileSync(editsFile, 'utf8');

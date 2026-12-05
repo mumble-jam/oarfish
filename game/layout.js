@@ -19,6 +19,7 @@
 
 export const PREC = { at: 100, turn: 1000 }; // the file's rounding: positions to the centimetre, turns to the thousandth of a radian
 const NEAR = { at: 0.0051, turn: 0.00051 }; // a place within this of where it was laid is where it was laid (half the rounding, and a hair)
+const CARRIED = { at: 0.012, turn: 0.0011 }; // (load1) the same for a thing inside one that was moved: its place in a bake was carried with it and then rounded, which a turn can make a hair more than half the rounding on one axis
 // what a hand edit may do to a kind (world_edit.mjs reads the same table): move/turn it, take it out, add one. Kinds not listed are written down for
 // reference (plans, the overlaps report, later jobs) and the game does not read their place from the file yet
 export const EDIT = {
@@ -35,7 +36,7 @@ export function createLayout({ floor, size, band = null, drawnY = null }) {
   const file = new Map(); if (band) for (const t of band.things || []) file.set(t.id, t);
   const only = !!band?.overrides; // (load1) an edits-only record: what it does not name stays as laid
   const gone = (id) => !!file.get(id)?.removed, underGone = () => only && stack.some((a) => gone(a.id));
-  const moved = []; // { id, before: [x, z, r], after: [x, z, r] } for every thing put somewhere else: the dressing gives way at its new spot
+  const exact = new Map(); const moved = []; // { id, before: [x, z, r], after: [x, z, r] } for every thing put somewhere else: the dressing gives way at its new spot
   // register(list, how): how an entry of that list is moved: 'item' {x,y,z,q} pieces, 'solid' {x,z,y?,top?}, 'site' [x,z,r], 'spot' [x,z,y?], 'disc' {x,z,y?,top?},
   // 'chime' {x,z,y,q,bars}, 'grown' {x,y,z,q,cx?,cz?}, 'obj' {x,y?,z} (and cx, cz)
   const register = (list, how) => { lists.push({ list, how }); };
@@ -54,7 +55,8 @@ export function createLayout({ floor, size, band = null, drawnY = null }) {
       let [x, z] = [want.x ?? f.x, want.z ?? f.z], yaw = want.yaw ?? round(f.yaw, PREC.turn);
       for (const a of stack) if (a.xf) { [x, z] = unxf(a.xf, x, z); yaw -= a.xf.dyaw; }
       const dx = wrapTo(x - f.x, size), dz = wrapTo(z - f.z, size), dyaw = yaw - round(f.yaw, PREC.turn);
-      if (Math.abs(dx) >= NEAR.at || Math.abs(dz) >= NEAR.at || Math.abs(dyaw) >= NEAR.turn) f.xf = { px: f.x, pz: f.z, nx: f.x + dx, nz: f.z + dz, dyaw };
+      const near = stack.some((a) => a !== f && a.xf) ? CARRIED : NEAR;
+      if (Math.abs(dx) >= near.at || Math.abs(dz) >= near.at || Math.abs(dyaw) >= near.turn) f.xf = { px: f.x, pz: f.z, nx: f.x + dx, nz: f.z + dz, dyaw };
     }
   }
   const unxf = (t, x, z) => { const ox = wrapTo(x - t.nx, size), oz = wrapTo(z - t.nz, size), c = Math.cos(t.dyaw), s = Math.sin(t.dyaw); return [t.px + ox * c - oz * s, t.pz + ox * s + oz * c]; };
@@ -69,7 +71,7 @@ export function createLayout({ floor, size, band = null, drawnY = null }) {
     const sol = lists.find((l) => l.how === 'solid'), si = lists.indexOf(sol);
     if (sol) { const own = sol.list.slice(f.lens[si]).filter((c) => !c.thing); for (const c of own) c.thing = f.id; }
     if (f.fixed && !(stack.length && stack[stack.length - 1].fixed)) rec.fixed = true; // (a group the game does not move by hand yet: the rift's stones, the quiet side, the nursery)
-    things.push(rec); seen.add(f.id);
+    things.push(rec); seen.add(f.id); exact.set(f.id, [f.x, f.z, f.yaw]); // (exact: where it was laid, unrounded, for the bake: tools/bake_world.mjs)
     if (!band || f.fixed) return rec;
     if (only ? gone(f.id) || underGone() : !file.has(f.id)) { if (can(f.kind, 'r')) drop(f); return rec; } // not in the file (a full record) or marked removed (an edits-only one, or what it is part of): taken out (a kind that may not be is left as laid)
     if (!file.has(f.id)) return rec; // (an edits-only record that does not name it: as laid)
@@ -99,7 +101,7 @@ export function createLayout({ floor, size, band = null, drawnY = null }) {
   // what the file lists that this build never made (the builder changed under the file, or a typo in a hand edit): frozen_check prints them
   const missing = () => { if (!band) return []; const opt = (band.things || []).filter((t) => t.optional).map((t) => `${t.id}.`), skip = (id) => opt.some((o) => id.startsWith(o) || `${id}.` === o);
     return (band.things || []).filter((t) => !t.added && !seen.has(t.id) && !skip(t.id)).map((t) => t.id); };
-  return { order, begin, repose, end, obj, register, additions, things, moved, missing, at, frozen: !!band, band, depth: () => stack.length }; // (band: the file's record, for what other modules read from it by hand: foes.js's Leeches)
+  return { order, begin, repose, end, obj, register, additions, things, exact, moved, missing, at, frozen: !!band, band, depth: () => stack.length }; // (band: the file's record, for what other modules read from it by hand: foes.js's Leeches)
 }
 
 let Q = null; // (set by world.js: the quaternion maker, so this file needs no three.js of its own)
@@ -122,13 +124,15 @@ export function bandRecord(rec) {
 // `{ id, kind, removed: true }`, an added one as the bake writes it (`added: true`). `leeches` sets a Leech's home by hand (the i-th of the band's
 // Leeches, from 1; foes.js reads it as `modules.leeches`, marked 'hand'). `keep` is not an edit: what the seed alone does not give the game at play
 // and the bake knows (the 1st band's five great jars as the band lays them without the nursery, which a first dive keeps: world.js urnAt); a hand
-// edit of the same id wins. `size` and `ancestor` are written by the bake from the seed (frozen_check proves them).
+// edit of the same id wins. `size` and `ancestor` are written by the bake from the seed (frozen_check proves them), and so are `pins` for a band
+// whose layout was edited: where each zone's runs of chance begin in the band as generated (world.js ZONES), so the band is laid zone by zone and an
+// edit moves what the ground forces, not every zone after it.
 const fromEdits = new WeakMap();
 export function editsRecord(e) {
-  if (!e) return null; if (fromEdits.has(e)) return fromEdits.get(e);
+  if (!e) return null; const sig = JSON.stringify(e), had = fromEdits.get(e); if (had && had.sig === sig) return had.out; // (the game's file never changes; a tool's may, between builds)
   const hand = new Set((e.things || []).map((t) => t.id)), leeches = [];
   for (const [i, x, z] of e.leeches || []) leeches[i - 1] = [x, z, null, 'hand'];
   const rec = { band: e.band, name: e.name, seed: e.seed, size: e.size, frame: e.frame || [0, 0], arrival: e.arrival || null, ancestor: e.ancestor ?? null,
-    edited: !!(e.edits || []).length, edits: e.edits || [], overrides: true, modules: { leeches }, things: [...(e.keep || []).filter((t) => !hand.has(t.id)), ...(e.things || [])] };
-  const out = bandRecord(rec); fromEdits.set(e, out); return out;
+    edited: !!(e.edits || []).length, edits: e.edits || [], overrides: true, ...(e.pins ? { pins: e.pins } : {}), modules: { leeches }, things: [...(e.keep || []).filter((t) => !hand.has(t.id)), ...(e.things || [])] };
+  const out = bandRecord(rec); fromEdits.set(e, { sig, out }); return out;
 }

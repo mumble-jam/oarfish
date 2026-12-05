@@ -27,7 +27,7 @@ export async function freezeBand(game, seed, band, { nursery = false, build = {}
     const discs = Disc.layBand(w, band, seed, mk ? (x, z) => Math.hypot(x - mk.x, z - mk.z) < mk.size + 0.6 : undefined);
     const stone = band === 0 && Bribe?.layStone ? Bribe.layStone(w) : null, barra = Barra ? Barra.layBarracuda(w, seed) : null;
     const basin = w.keeperGround?.basin && Basin?.layBasin ? Basin.layBasin(w, seed) : null;
-    grab = { things: w.layout.things, order: w.layout.order, plan: w.bed?.plan ? JSON.parse(JSON.stringify(w.bed.plan)) : null, garden, discs, stone, barra, basin, ancestor: ride.chosenAncestor(seed, band),
+    grab = { things: w.layout.things, exact: w.layout.exact, order: w.layout.order, plan: w.bed?.plan ? JSON.parse(JSON.stringify(w.bed.plan)) : null, garden, discs, stone, barra, basin, ancestor: ride.chosenAncestor(seed, band),
       sites: w.sites.map(([x, z, r, tag]) => [r2(x), r2(z), r2(r), ...(tag ? [tag] : [])]), lm: w.landmark, top: w.landmark?.top, ceiling: w.ceiling, kg: w.keeperGround };
   } });
   return { s, ...grab };

@@ -1,6 +1,12 @@
-// Proves the frozen world is the world it says it is (Node, no browser; about a minute).
-//   node tools/frozen_check.mjs [--file world/frozen.js] [--bands 1,2,3,4,5]
-// For each band of the file:
+// Proves the world the game plays is the world it says it is (Node, no browser; about a minute).
+//   node tools/frozen_check.mjs [--edits world/edits.js] [--file world/frozen.js] [--bands 1,2,3,4,5]
+// The game lays each band from its seed with the hand edits of world/edits.js on top; world/frozen.js is the bake of that (tools/bake_world.mjs),
+// every thing listed, for plans, pictures and checks. First (load1, 5 Dec):
+//   0. the bake is up to date: baked again from world/edits.js now, it is world/frozen.js to the letter, and the edits file's `rev` (the revision a
+//      save names), sizes, ancestor and kept jars are the bake's; every hand edit names something the build makes (an orphan fails); the kept jars
+//      are where the band lays them without the nursery; and each band built from world/edits.js (as the game builds it) fingerprints as the band
+//      built from the bake, every part (tools/digest.mjs), the 1st band with the nursery too.
+// Then for each band of the bake:
 //   1. the fingerprint (tools/digest.mjs, every part: frame, bed as meant and as drawn and its mesh, every instance, piece, solid and claimed ground,
 //      swarms, puzzles, fragments, stations, mural, jars, chimes, shells, hunters, keeper, the run of chance; the 2nd band with its currents laid) of
 //      the band built from the file (as the game builds it) against the band the generator builds from the file's seed: every part that differs;
@@ -17,14 +23,41 @@ import { load } from './headless.mjs';
 import { NATURAL, dressingThrough } from './plan_survey.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), args = process.argv.slice(2), take = (f) => { const i = args.indexOf(f); return i < 0 ? null : args.splice(i, 2)[1]; };
-const FILE = path.resolve(take('--file') || path.join(ROOT, 'world/frozen.js')), only = (take('--bands') || '1,2,3,4,5').split(',').map((b) => Number(b) - 1);
-const FROZEN = (await import(`file://${FILE}`)).default;
-const game = await load(), { THREE } = game, { bandRecord, can } = await game.mod('layout.js'); const Foes = await game.mod('foes.js');
+const FILE = path.resolve(take('--file') || path.join(ROOT, 'world/frozen.js')), EFILE = path.resolve(take('--edits') || path.join(path.dirname(FILE), 'edits.js')), only = (take('--bands') || '1,2,3,4,5').split(',').map((b) => Number(b) - 1);
+const FROZEN = (await import(`file://${FILE}`)).default, EDITS = fs.existsSync(EFILE) ? (await import(`file://${EFILE}`)).default : null;
+const game = await load(), { THREE } = game, { bandRecord, editsRecord, can } = await game.mod('layout.js'); const Foes = await game.mod('foes.js');
 let fails = 0; const bad = (msg) => { fails++; console.log(`  FAIL ${msg}`); }, ok = (msg) => console.log(`  ok   ${msg}`);
 const digest = (extra) => execFileSync('node', [path.join(ROOT, 'tools/digest.mjs'), '--parts', ...extra], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 }).toString().trim().split('\n');
 const parts = (lines) => Object.fromEntries(lines[1].trim().split(/\s{2,}/).map((p) => p.split(' ')));
 const optsOf = (rec, more = {}) => ({ layout: rec, ...(rec.ancestor !== null && rec.ancestor !== undefined ? { ancestor: rec.ancestor } : {}), ...more });
 console.log(`${path.relative(ROOT, FILE)}: ${FROZEN.made}`);
+
+// 0. (load1) the game's world (world/edits.js) and its bake (world/frozen.js)
+if (!EDITS) bad(`no edits file at ${path.relative(ROOT, EFILE)}: the game lays its world from it`);
+else {
+  console.log(`\n${path.relative(ROOT, EFILE)} (what the game loads) against the bake ${path.relative(ROOT, FILE)}`);
+  const { bake } = await import('./bake_world.mjs'), fresh = await bake(game, EDITS);
+  const strip = (b) => { const o = JSON.parse(JSON.stringify(b)); delete o.bed; delete o.bedNursery; return JSON.stringify(o); };
+  const stale = fresh.bands.map((b, i) => (strip(b) === strip(FROZEN.bands[i] || {}) ? null : i + 1)).filter(Boolean);
+  (stale.length ? bad : ok)(`the bake is up to date: baked again now from the edits, it is the file to the letter${stale.length ? ` (bands ${stale.join(', ')} differ: run node tools/bake_world.mjs)` : ''}`);
+  (EDITS.rev === fresh.rev ? ok : bad)(`the edits file's revision (what a save names): ${EDITS.rev}${EDITS.rev === fresh.rev ? '' : `, the bake counts ${fresh.rev} (run node tools/bake_world.mjs)`}`);
+  const facts = EDITS.bands.map((e, i) => { const f = fresh.facts[i], d = []; if (e.size !== f.size) d.push(`size ${e.size} not ${f.size}`); if ((e.ancestor ?? null) !== (f.ancestor ?? null)) d.push(`ancestor ${e.ancestor} not ${f.ancestor}`);
+    if (JSON.stringify(e.keep || null) !== JSON.stringify(f.keep || null)) d.push('kept jars differ'); if (JSON.stringify(e.pins || null) !== JSON.stringify(f.pins || null)) d.push('zone pins differ'); return d.length ? `band ${i + 1}: ${d.join(', ')}` : null; }).filter(Boolean);
+  (facts.length ? bad : ok)(`what the seed gives, written in the edits file (sizes, the 2nd band's ancestor, the 1st band's kept jars, an edited band's zone pins) is what the bake finds${facts.length ? `: ${facts.join('; ')}` : ''}`);
+  for (const b of only) { const e = EDITS.bands[b], rec = editsRecord(e), B = game.build(rec.seed, b, optsOf(rec)), made = new Map(B.world.layout.things.map((t) => [t.id, t]));
+    const orph = B.world.orphans || [], wrongKind = (e.things || []).filter((t) => !t.added && made.has(t.id) && made.get(t.id).kind !== t.kind).map((t) => `${t.id} is a ${made.get(t.id).kind}, the edit says ${t.kind}`);
+    const L = Foes.createFoes(B.scene, B.world, { seed: rec.seed }, {}).leeches, lo = (e.leeches || []).filter(([i]) => !L[i - 1]).map(([i]) => `Leech ${i}`);
+    const unlogged = [...(e.things || []).filter((t) => !(e.edits || []).some((l) => l.includes(` ${t.id} `) || l.endsWith(` ${t.id}`))).map((t) => t.id), ...(e.leeches || []).filter(([i]) => !(e.edits || []).some((l) => l.includes(`move-home ${b + 1} leech ${i} `))).map(([i]) => `Leech ${i}`)];
+    ([...orph, ...wrongKind, ...lo].length ? bad : ok)(`band ${b + 1}: ${(e.things || []).length + (e.leeches || []).length} hand edit${(e.things || []).length + (e.leeches || []).length === 1 ? '' : 's'}, none an orphan${orph.length || lo.length ? ` (orphans: ${[...orph, ...lo].join(', ')})` : ''}${wrongKind.length ? `; ${wrongKind.join('; ')}` : ''}`);
+    if (unlogged.length) bad(`band ${b + 1}: hand edits no line of the band's log names: ${unlogged.join(', ')}`);
+    if (e.keep) { const nk = editsRecord({ ...e, keep: undefined }), g = game.build(rec.seed, b, optsOf(nk)), gm = new Map(g.world.layout.things.map((t) => [t.id, t])), off = e.keep.filter((k) => { const t = gm.get(k.id); return !t || Math.hypot(t.x - k.x, t.z - k.z) > 0.011 || t.size !== k.size; });
+      (off.length ? bad : ok)(`band ${b + 1}: the ${e.keep.length} kept great jars are where the band lays them without the nursery with its edits (as a first dive keeps them)${off.length ? `: ${off.map((k) => k.id).join(', ')}` : ''}`); g.world.dispose(); }
+    B.world.dispose();
+    for (const more of b === 0 ? [[], ['--nursery']] : b === 1 ? [[], ['--currents']] : [[]]) {
+      const ge = parts(digest([...more, '--frozen', EFILE, '0', String(b)])), gb = parts(digest([...more, '--frozen', FILE, '0', String(b)])), dif = Object.keys(gb).filter((k) => ge[k] !== gb[k]);
+      (dif.length ? bad : ok)(`band ${b + 1}${more.length ? ` ${more[0].slice(2)}` : ''}: built from the edits as the game builds it, it fingerprints as the bake, every part${dif.length ? ` (differ: ${dif.join(', ')})` : ` (${Object.keys(gb).length} parts)`}`); }
+  }
+}
 
 for (const b of only) {
   const raw = FROZEN.bands[b], rec = bandRecord(raw), T = rec.size, wrap = (d) => d - T * Math.round(d / T);
@@ -43,7 +76,8 @@ for (const b of only) {
   const gen = game.build(rec.seed, b, rec.ancestor !== null && rec.ancestor !== undefined ? { ancestor: rec.ancestor } : {}), gw = gen.world, fresh = new Map(gw.layout.things.map((t) => [t.id, t]));
   const opt = rec.things.filter((t) => t.optional).map((t) => `${t.id}`), optional = (id) => opt.some((o) => id === o || id.startsWith(`${o}.`));
   const edits = [];
-  for (const t of rec.things) { if (optional(t.id)) continue; const s = fresh.get(t.id);
+  const addedIn = (id) => rec.things.some((a) => a.added && id.startsWith(`${a.id}.`)); // (load1: what an added thing's builder makes inside it is part of the addition)
+  for (const t of rec.things) { if (optional(t.id) || addedIn(t.id)) continue; const s = fresh.get(t.id);
     if (!s) { (t.added ? edits : (bad(`${t.id} is in the file but the builder no longer makes it`), [])).push?.(`added ${t.id} (${t.kind})`); continue; }
     if (s.kind !== t.kind) { bad(`${t.id}: the file says ${t.kind}, the builder makes ${s.kind}`); continue; }
     const d = Math.hypot(wrap(t.x - s.x), wrap(t.z - s.z)), dy = Math.abs((t.yaw ?? 0) - (s.yaw ?? 0));
@@ -53,7 +87,11 @@ for (const b of only) {
   if (!edits.length) ok(`things: all ${rec.things.length} where the builder lays them (to the file's rounding: 1 cm, 0.001 rad)`); else for (const e of edits) console.log(`  edit ${e}`);
   // (bed24) every edit is in the band's log: a thing moved, turned, added or taken out that no line of `edits` names is drift (a builder changed under
   // the file, or the file changed by hand outside world_edit.mjs), and fails
-  for (const e of edits) { const id = (/ (b\d\.[^ ]+)/.exec(e) || [])[1]; if (id && !log.some((l) => l.includes(` ${id} `) || l.endsWith(` ${id}`))) bad(`an edit no line of the band's log names: ${e}`); }
+  // (load1) or a thing it is part of (a ruin moved carries its columns); in a band with hand edits, a thing no edit names that stands elsewhere than in
+  // the unedited band was moved by the generator round the edits (the jars are picked from the claimed ground, the rocks keep off moved ground): a note
+  const named = (id) => { for (let p = id; p.includes('.'); p = p.slice(0, p.lastIndexOf('.'))) if (log.some((l) => l.includes(` ${p} `) || l.endsWith(` ${p}`))) return true; return false; };
+  const followers = [];
+  for (const e of edits) { const id = (/ (b\d\.[^ ]+)/.exec(e) || [])[1]; if (!id || named(id)) continue; if (log.length) { followers.push(id); console.log(`  note moved by the generator round the hand edits (no edit names it): ${e}`); } else bad(`an edit no line of the band's log names: ${e}`); }
   // (bed24) the Leeches' homes: one marked 'hand' is read by the game (foes.js) and must be logged and stand where the file says; the rest are
   // written for reference and must be where the generator lays them
   { const own = raw.modules?.leeches || [], fresh0 = Foes.createFoes(gen.scene, gw, { seed: rec.seed }, {}).leeches, frz = game.build(rec.seed, b, optsOf(rec)), lf = Foes.createFoes(frz.scene, frz.world, { seed: rec.seed }, {}).leeches; let n = 0;
@@ -72,8 +110,11 @@ for (const b of only) {
   if (edits.length) { // nothing else moved: every other thing's solids where the generator has them, and the bed the same away from the edits
     const ed = new Set([...L.moved.map((m) => m.id), ...rec.things.filter((t) => t.added).map((t) => t.id), ...gw.layout.things.filter((t) => !inFile.has(t.id)).map((t) => t.id)]);
     const mine = (c) => c.thing && [...ed].some((id) => c.thing === id || c.thing.startsWith(`${id}.`)), key = (c) => `${c.x.toFixed(5)},${c.z.toFixed(5)},${c.r.toFixed(5)}`;
-    const fk = new Set(fz.solids.filter((c) => !mine(c)).map(key)), gk = gen.solids.filter((c) => !mine(c)), lost = gk.filter((c) => !fk.has(key(c)));
-    (lost.length ? bad : ok)(`every other solid where the generator has it (${gk.length - lost.length} of ${gk.length}${lost.length ? `; moved: ${lost.slice(0, 4).map((c) => c.thing || 'dressing').join(', ')}` : ''})`);
+    const fk = new Set(fz.solids.filter((c) => !mine(c)).map(key)), gk = gen.solids.filter((c) => !mine(c)), lost0 = gk.filter((c) => !fk.has(key(c)));
+    // (load1) what the generator laid round the edits (a thing no edit names that moved, above, and the dressing, which gives way) is a note; any other
+    // solid of the layout that moved fails
+    const follow = (c) => !c.thing || followers.some((id) => c.thing === id || c.thing.startsWith(`${id}.`)), lost = lost0.filter((c) => !follow(c)), led = lost0.length - lost.length;
+    (lost.length ? bad : ok)(`every other solid where the generator has it (${gk.length - lost0.length} of ${gk.length}${led ? `; ${led} more moved by the generator round the edits (dressing, or things listed above)` : ''}${lost.length ? `; moved: ${lost.slice(0, 4).map((c) => c.thing || 'dressing').join(', ')}` : ''})`);
     const at = [...L.moved.flatMap((m) => [m.before, m.after]), ...rec.things.filter((t) => t.added).map((t) => [t.x, t.z])]; let far = 0, near = 0;
     for (let x = 0.5; x < T; x += 2) for (let z = 0.5; z < T; z += 2) { const d = Math.abs(gw.height(x, z) - fw.height(x, z)); if (at.some(([ax, az]) => Math.hypot(wrap(x - ax), wrap(z - az)) < 15)) near = Math.max(near, d); else far = Math.max(far, d); }
     console.log(`  note the bed, planned again round the edits: within 15 m of them it moved by up to ${near.toFixed(2)} m; elsewhere by up to ${far.toFixed(3)} m`); }
@@ -117,7 +158,7 @@ for (const b of only) {
       console.log(`  note ${onWay.length} solids of the band within 1.2 m of the nursery's paved way: ${onWay.map((c) => `${c.thing || 'unnamed'} (${c.x.toFixed(1)}, ${c.z.toFixed(1)})`).join('; ') || 'none'}`); }
     const gsol = game.build(rec.seed, 0, { nursery: true }).solids, gkeys = new Set(gsol.map(key));
     console.log(`  note the generator's own nursery dive of seed ${rec.seed} is another band: ${base.solids.filter((c) => !gkeys.has(key(c))).length} of the frozen band's ${base.solids.length} solids are not in it (the nursery's stones draw from the layout's run of numbers, which moved every ruin after them); the frozen nursery keeps the band and lays the nursery over it`);
-    console.log(`  note bed: ${nz.world.bed?.loaded ? 'the nursery\'s own frozen bed (bed-b1-nursery.js)' : 'planned afresh'}; nursery things ${raw.things.filter((t) => t.id.startsWith('b1.nursery')).map((t) => t.id).join(', ')}`);
+    console.log(`  note bed: ${nz.world.bed?.loaded ? 'a filed or kept plan' : 'planned from the band (as the game plans it since load1)'}; nursery things ${raw.things.filter((t) => t.id.startsWith('b1.nursery')).map((t) => t.id).join(', ')}`);
     base.world.dispose(); nz.world.dispose();
   }
 }
