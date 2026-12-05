@@ -576,14 +576,15 @@ export const NURSERY = { hoops: { at: [8, 14, 20], side: [0, 1.8, -1.8], lift: [
 //   bones (the rift or the palace, the bed's rolls) · the era's set pieces, a zone each (1st band: start-ring, great-ring, far-ring, kelp-field, houses,
 //   fallen; 2nd: arcade, measuring-posts, paying-floor, stalls, hero-ring; 3rd: plinths, lamp-temple, well-heap, glow-rows, broken-ring; 4th: sawn-rings,
 //   stall-halls, gate-wall, hoop-stacks, stump-rings, well-heap; 5th: hall-floor, coin-heaps, stump-rings) · nursery (a generated first dive) · ruin-1,
-//   ruin-2, ruin-3 (by the slot in FLOORS.ruins, built or not) · rift-works or palace-gate · capstan, windows, vent · fragments · station · mural · swarms ·
+//   ruin-2, ruin-3 (by the slot in FLOORS.ruins, built or not) · rift-works or palace-gate · capstan, windows, vent · fragments · station · mural ·
+//   swarm-1 … swarm-n (one a swarm, in FLOORS.schools order) ·
 //   bloom · quiet · landmark (a rule: no number) · late-nursery · swarm-fish · rocks · kelp · coral · glow · bed-dressing · specks · jars · answers ·
 //   rift-cloud · hunters (what is drawn from the band's run once it is built: world.openSpot, ride.js's ownRun).
 // Every zone draws from three runs (rand: where things stand; drand: dressing; xrand: what answers the fish). The runs are mulberry32, whose state
 // moves on by one constant a draw, so a zone's PIN, how far into each run of the band it began when laid in one go, restarts it exactly. Laid with no
 // `zones` option the runs go on from zone to zone as they always have (every world as it was); with `zones: { name: n }` every zone starts at its
 // pin and those named start runs of their own (zoneSeedOf): only they change, and a later zone only where it must make way for their ground.
-// world.zones lists each zone's pin ({ name, r, d, x, site: claims before it }). The bloom, the quiet side and the late nursery have seeds of their
+// world.zones lists each zone's pin ({ name, r, d, x, cap, site: claims before it, thing: the layout's things before it }; cap: the capitals carrying coral before it). The bloom, the quiet side and the late nursery have seeds of their
 // own (seed * 977 + their salt), which `zones` replaces. The modules laid from the built band (garden, basin, barracuda, shells, discs, keepers,
 // the Leeches and young biters, currents) have seeds of their own already and are not zones here.
 const ZK = 0x6d2b79f5;
