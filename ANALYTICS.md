@@ -58,6 +58,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `set.sound` | `on` / `off` (the sound switch) in use | list |
 | `set.contact` | contact shadows (the Workbench's switch) in use: `on` / `off` (since 4 Dec) | list |
 | `set.bed` | the bed's shape in the bands this dive was laid on (the Workbench's "Bed: bold / gentle / flat", bed.js): `bold` / `gentle` / `flat` (since 4 Dec, absent before; until the job "dome" of 4 Dec it read `dunes` / `flat`, and `dunes` was the shape now called gentle; a switch takes effect on the next band laid, so a dive can hold more than one) | list |
+| `set.world` | which world the dive's bands were laid in (the Workbench's "World: frozen / generated", since the job "freeze" of 5 Dec, absent before): `frozen` (world/frozen.js) or `generated <seed>` (drawn from that seed as before); `seed` above is still the dive's own number, which no longer lays a frozen world | list |
 | `set.hint` | the Workbench's Hint look in use: `book` / `glass` (since 4 Dec) | list |
 | `set.marks` | the Workbench's Marked words in use: `quiet` / `full` / `off` (since the quiet look, 4 Dec; dives before it wrote `on`, which was the look now called `full`) | list |
 | `set.timer` | the Workbench's Card timer in use: `hidden` / `hairline` (since 4 Dec) | list |

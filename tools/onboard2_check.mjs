@@ -112,9 +112,8 @@ page = await open({ viewport: { width: 1000, height: 640 } }, { init: () => { tr
 const ev = (fn, a) => page.evaluate(fn, a);
 const t0 = Date.now();
 let W = { worlds: 0, steer: [0, 0, 0], made: [0, 0, 0], clear: 0, bad: [] };
-for (let from = 1; from <= WORLDS; from += 20) {
-  const r = await ev(({ from, to }) => {
-    const g = window.__game, O = window.O, out = [];
+const worldsRun = async (from, to, frozen = false) => ev(({ from, to, frozen }) => {
+    const g = window.__game, O = window.O, out = []; if (frozen) window.__world = 'frozen'; // (freeze: the frozen world's 1st band, its nursery laid over it, as a player's first dive gets it)
     for (let seed = from; seed <= to; seed++) {
       if (!O.fresh(seed)) { out.push({ seed, none: true }); continue; }
       O.step(0.2); const n = g.world.nursery, w = g.world, wr = w.wrap, row = { seed, steer: [], made: [] };
@@ -128,16 +127,22 @@ for (let from = 1; from <= WORLDS; from += 20) {
         for (const c of w.solids) if (c !== n.jar.col && D(c) - (c.r || 0) < R) things.push(`solid r${(c.r || 0).toFixed(1)} at ${(D(c)).toFixed(1)} m of swarm ${i}`);
         for (const u of w.urns) if (u !== n.jar && D(u) - u.r < R) things.push(`jar at ${D(u).toFixed(1)} m of swarm ${i}`);
         for (const hk of g.foes.hooks || []) { const p = hk.pos || hk; if (D(p) < R + 1) things.push(`hook at ${D(p).toFixed(1)} m of swarm ${i}`); } }
-      row.things = things; out.push(row);
+      row.things = things; row.frozen = !!w.layout?.frozen; out.push(row);
     }
+    if (frozen) delete window.__world;
     return out;
-  }, { from, to: Math.min(WORLDS, from + 19) });
+  }, { from, to, frozen });
+for (let from = 1; from <= WORLDS; from += 20) {
+  const r = await worldsRun(from, Math.min(WORLDS, from + 19));
   for (const row of r) { if (row.none) { W.bad.push(`${row.seed}: no nursery`); continue; } W.worlds++; row.steer.forEach((s, i) => { W.steer[i] += s; W.made[i] += row.made[i]; }); if (!row.things.length) W.clear++; else W.bad.push(`${row.seed}: ${row.things.join('; ')}`); }
 }
 console.log(`      (${W.worlds} worlds in ${((Date.now() - t0) / 1000).toFixed(0)} s: steering alone went through hoops 1, 2, 3 in ${W.steer.join(', ')}; with rise and dive ${W.made.join(', ')})`);
 check(`1. a fish that only steers goes through the first hoop in every world (${W.steer[0]} of ${W.worlds})`, W.steer[0] === W.worlds && W.worlds >= Math.min(WORLDS, 200) * 0.99);
 check(`1. the second hoop needs the rise and the third the dive, on purpose: steering alone goes through neither (${W.steer[1]}, ${W.steer[2]} of ${W.worlds}), with them both are gone through (${W.made[1]}, ${W.made[2]})`, W.steer[1] === 0 && W.steer[2] === 0 && W.made[1] === W.worlds && W.made[2] === W.worlds);
 check(`2. nothing solid or breakable in the water the lessons' swarms are looped in (${W.clear} of ${W.worlds} clear)`, W.clear === W.worlds, W.bad.slice(0, 6).join(' | '));
+{ const [fr] = await worldsRun(1, 1, true); // (freeze) the frozen world: the one every player gets
+  check(`1f. the frozen world (world/frozen.js, its nursery over it): a fish that only steers goes through the first hoop; the second and third need the rise and the dive (steering ${fr.steer?.join(', ')}, with them ${fr.made?.join(', ')}; frozen ${fr.frozen})`, !fr.none && fr.frozen && fr.steer[0] === 1 && fr.steer[1] === 0 && fr.steer[2] === 0 && fr.made.every((v) => v === 1));
+  check(`2f. the frozen world: nothing solid or breakable in the lessons' water`, !fr.none && fr.things.length === 0, (fr.things || []).join('; ')); }
 
 // ============================================================ 3. the growth task, with a scripted fish, in six worlds
 const G = await ev(() => {

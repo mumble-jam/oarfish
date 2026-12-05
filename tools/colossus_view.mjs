@@ -28,6 +28,7 @@ const page = await (await browser.newContext({ viewport: { width: 1280, height: 
 let errors = 0;
 page.on('pageerror', (e) => { errors++; console.log('[pageerror]', e.message); });
 await page.addInitScript(() => { window.__noNursery = true; try { localStorage.setItem('oarfish.feel', JSON.stringify({ mode: 'point' })); } catch {} });
+if (process.env.OARFISH_WORLD) await page.addInitScript((m) => { window.__world = m; }, process.env.OARFISH_WORLD); // (freeze: OARFISH_WORLD=frozen runs it on the frozen world, world/frozen.js; otherwise the generated world of the seed it asks for)
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction('window.__ready === true', null, { timeout: 240000 });
 await page.evaluate(() => { window.__hold = true; });

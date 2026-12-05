@@ -7,7 +7,7 @@ import { OarfishRig, SPEED } from './rig.js';
 import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder, stoneOf } from './npc.js';
 import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap, START_LIFT } from './world.js';
-import { RIDE } from './ride.js';
+import { RIDE, primeAncestor } from './ride.js';
 import { LANDMARKS, roomPull, towerPull } from './landmarks.js';
 import { createFoes, gradeOf, BITERS } from './foes.js';
 import { createMusic } from './music.js';
@@ -58,6 +58,8 @@ import { createSave, SAVE } from './save.js'; // the descent's save (5 Dec): one
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
 import { BED, readBed, bedButton } from './bed.js';
+import FROZEN from '../world/frozen.js'; // (freeze, 5 Dec: the world as frozen to a file, world/README.md; tools/freeze_world.mjs writes it, tools/world_edit.mjs edits it)
+import { bandRecord } from './layout.js';
 import { slabLook } from './slablook.js';
 import { createTouch, TOUCH } from './touch.js';
 const WLIGHT_FISH = WLIGHT.near.fish;
@@ -182,6 +184,17 @@ export async function start(saved = {}) {
   const fryCrest = { steps: 0, flash: 0, gold: new THREE.Color('#ffd27a'), pink: new THREE.Color(FRY.phrase.glow), owner: 'charge' };
   const hitView = createShapeView(scene); // the testing tool 'Show hit shapes' (shapes.js)
   const wlight = createWaterLight(scene, store, { renderer, world: () => world, time: () => run.time, hunters: () => foes && [foes.biters, foes.anglers, foes.leeches], fish: () => Object.values(fishMats), lamps: { get foes() { return foes; }, get guard() { return guard; }, get head() { return rig.snout; } } }); // water light, a trial (waterlight.js; the Workbench's "Water light" switch and dials): off, nothing is touched
+  // (freeze) which world a dive is laid in: the frozen one (world/frozen.js, every dive the same world, as the owner asked on 4 Dec), or one drawn
+  // afresh from the dive's seed as before. The Workbench's "World: frozen / generated" (localStorage['oarfish.world']), frozen as shipped. A page a check
+  // drives keeps the generated world of the seed it asks for (`startRun(4242)`), unless it asks for the frozen one: `?world=frozen` or
+  // `window.__world = 'frozen'` before the page boots (tools/test_quick.mjs with OARFISH_WORLD=frozen). Read when a band is entered.
+  const WORLD = { key: 'oarfish.world', modes: ['frozen', 'generated'] };
+  const worldMode = () => { const q = new URLSearchParams(location.search).get('world'); if (WORLD.modes.includes(q)) return q; if (WORLD.modes.includes(window.__world)) return window.__world;
+    if (navigator.webdriver === true) return 'generated'; const v = store.get(WORLD.key, 'frozen'); return WORLD.modes.includes(v) ? v : 'frozen'; };
+  const frozenBand = (i) => (worldMode() === 'frozen' && FROZEN.bands[i] ? bandRecord(FROZEN.bands[i]) : null);
+  const worldOpts = (i) => { const fb = frozenBand(i); if (fb && fb.ancestor !== null && fb.ancestor !== undefined) primeAncestor(fb.seed, i, fb.ancestor); return fb ? { seed: fb.seed, layout: fb } : { seed: run.seed }; }; // (the ancestor's spot handed to ride.js, which still lays the 2nd band's currents ahead, in slices, in the 1st)
+  let worldText = null; // (the Workbench button's words, said again as a band is entered: its seed is the dive's)
+  const worldSeed = (i) => worldOpts(i).seed; // the seed a band's world is laid from: the frozen file's for that band, or the dive's own
   BED.style = readBed(store); // the bed's shape (bed.js; the Workbench's "Bed: bold / gentle / flat"): read before any band is laid, taken by the next band laid
   CONTACT.on = readContact(store); // contact shadows, a trial (contact.js; the Workbench's switch beside the water light): read before any band is laid
   const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js; the shoal since George chose it over the glass, 27 Nov)
@@ -459,7 +472,7 @@ export async function start(saved = {}) {
     // what sends him into his cave (octo3): any hunter chasing the fish within r of (x, z) (foes.js `chasers`), or the band's keeper in a fight there
     threat(x, z, r, count) { const n = foes?.chasers ? foes.chasers(x, z, r).length : 0, kp = guard && !guard.done && guard.state?.danger > 0 && guard.pos && Math.hypot(wrapD(guard.pos.x - x), wrapD(guard.pos.z - z)) < r; count?.(n + (kp ? 1 : 0)); return n > 0 || !!kp; } };
   function gardenStep(dt) { if (garden && garden.world !== world) { garden.dispose(); garden = null; }
-    if (!garden && world && world.spawn && !world.gardenTried) { world.gardenTried = true; const plan = layGarden(world, run.seed, run.floor, shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 })); if (plan) { world.level?.(plan.x, plan.z, (plan.extent || 6) + 1); garden = createGarden(scene, world, plan, gardenHooks); } } // (bed.js: the garden on level ground)
+    if (!garden && world && world.spawn && !world.gardenTried) { world.gardenTried = true; const plan = layGarden(world, run.wseed, run.floor, shellSpots(world, { seed: run.wseed, floor: run.floor, count: world.hall ? 2 : 3 })); if (plan) { world.level?.(plan.x, plan.z, (plan.extent || 6) + 1); garden = createGarden(scene, world, plan, gardenHooks); } } // (bed.js: the garden on level ground)
     garden?.update(dt, camera); }
   Object.defineProperty(window, '__garden', { get: () => garden, configurable: true }); // for the checks: window.__garden
   // ---- currents (currents.js lays them and says what the water does; currentsfx.js draws them and makes them heard): the owner's brief of 29 Nov,
@@ -476,11 +489,11 @@ export async function start(saved = {}) {
     const have = new Set([...run.shells.map((s) => s.type), ...(field?.items || []).filter((it) => !it.taken).map((it) => it.type)]), pool = (run.pool || SHELL_TYPES).filter((t) => !have.has(t));
     return pool.find((t) => SHELL_FEATS[t]) || pool[pool.length - 1] || null; }
   function curBuild() {
-    const shells = shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 }), gp = layGarden(world, run.seed, run.floor, shells);
-    const plan = layBand(world, run.seed, run.floor, { garden: gp, shells, hooks: foes.hooks.map((h) => ({ x: h.x, z: h.z })) });
+    const shells = shellSpots(world, { seed: run.wseed, floor: run.floor, count: world.hall ? 2 : 3 }), gp = layGarden(world, run.wseed, run.floor, shells);
+    const plan = layBand(world, run.wseed, run.floor, { garden: gp, shells, hooks: foes.hooks.map((h) => ({ x: h.x, z: h.z })) });
     const homes = [...foes.biters.filter((b) => !b.pack).map((b) => ({ kind: 'biter', home: b.home, who: [b] })), ...foes.packs.map((pk) => ({ kind: 'pack', home: pk.home, who: foes.biters.filter((b) => b.pack === pk) })),
       ...foes.leeches.map((l) => ({ kind: 'leech', home: l.home, who: [l] })), ...foes.anglers.map((a) => ({ kind: 'angler', home: a.home, who: [a] })), ...foes.mines.map((m) => ({ kind: 'drifter', home: m.home, who: [m] }))];
-    const moved = moveHomes(plan, world, homes, run.seed);
+    const moved = moveHomes(plan, world, homes, run.wseed);
     for (const m of moved) for (const h of m.who || []) if (h.pos) { h.pos.x = m.to[0]; h.pos.z = m.to[1]; h.wander?.set?.(m.to[0], h.pos.y, m.to[1]); } // (a band's first frame: every hunter is at home)
     if (plan.spring) world.level?.(plan.spring.x, plan.spring.z, 3); // (bed.js: the bonus spring's ring of stones on level ground)
     const fx = createCurrentsFx(scene, world, plan, { music, dropShell: (x, z, t) => field?.drop(x, z, t, 1.0), burst: (x, y, z, n) => discs.burst(x, y, z, n), shellType: curShell });
@@ -679,37 +692,38 @@ export async function start(saved = {}) {
     run.haul = null; // what was being carried stays in the band it was found in
     sum?.dispose(); sum = null;
     world?.dispose(); spineFx.clear(); foes?.dispose();
-    run.floor = index; ana.band(index);
-    world = createWorld(scene, { seed: run.seed, floor: index, calm, nursery: index === 0 && teach.on && !teach.done && !window.__noNursery,
+    run.floor = index; ana.band(index); run.wseed = worldSeed(index); worldText?.();
+    world = createWorld(scene, { ...worldOpts(index), floor: index, calm, nursery: index === 0 && teach.on && !teach.done && !window.__noNursery,
       nest: index === 0 ? { record: nest.record, fragments: nest.fragments, places: SHELL_TYPES.map((type) => ({ type, found: nest.shells.includes(type), sign: SHELL_FEATS[type] || null, open: !SHELL_FEATS[type] || !!nest.feats[SHELL_FEATS[type]] })) } : null });
     nestShells.length = 0; // the shells the nest has to show, each over its own place (the world made the places; the shells are this file's to make)
     if (world.react?.nest) for (const p of world.react.nest.places) if (p.found) { const m = kit.mesh(p.type, 0.95); m.position.set(p.x, p.y, p.z); world.react.nest.group.add(m); nestShells.push({ m, p, ph: nestShells.length * 1.7 }); }
-    foes = createFoes(scene, foesWorld(world), { seed: run.seed }, game);
+    foes = createFoes(scene, foesWorld(world), { seed: run.wseed }, game);
     bloom?.dispose(); bloom = world.bloom ? createBloom(scene, world, bloomHooks) : null;
     reef = createReef(scene, world, reefHooks); // (it goes when the world does)
-    barra?.dispose(); barra = index === 0 ? createBarracuda(scene, world, barraHooks, { seed: run.seed }) : null; // the first band's barracuda and its slab
-    field?.dispose(); field = createShellField(scene, world, kit, { seed: run.seed, floor: index, count: world.hall ? 2 : 3, types: run.pool || SHELL_TYPES });
+    barra?.dispose(); barra = index === 0 ? createBarracuda(scene, world, barraHooks, { seed: run.wseed }) : null; // the first band's barracuda and its slab
+    field?.dispose(); field = createShellField(scene, world, kit, { seed: run.wseed, floor: index, count: world.hall ? 2 : 3, types: run.pool || SHELL_TYPES });
     kelp?.dispose(); kelp = world.quiet ? createKelpwood(scene, world, kelpHooks) : null;
     // the coiled ancestor's hidden shell (the 2nd band, under the dome: landmarks.js `top`, the named spot 'colossus-top'): an ordinary shell of the dive's
     // kinds, chosen as the kelp forest's prize is, found once (taken, it is gone for the dive). Laid after the band's own three, drawing nothing from their run
     if (world.landmark?.top) { const t = world.landmark.top, have = new Set([...run.shells.map((s) => s.type), ...field.items.map((it) => it.type)]);
       field.drop(t.x, t.z, (run.pool || SHELL_TYPES).find((k) => !have.has(k)) || SHELL_TYPES[(index * 3 + 2) % SHELL_TYPES.length], 0, { y: t.y, ph: 1.3, spot: t.name }); }
     { const mk = world.quiet?.sandflat?.tables?.[SANDFLAT.market.table]; // the discs of this band, lying in its ruins: not on the crabs' table, which shows the price
-      discs.enter(world, index, run.seed, mk ? (x, z) => Math.hypot(x - mk.x, z - mk.z) < mk.size + 0.6 : undefined); }
+      discs.enter(world, index, run.wseed, mk ? (x, z) => Math.hypot(x - mk.x, z - mk.z) < mk.size + 0.6 : undefined); }
     Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0, got: 0, ending: 0, ended: -99 });
     if (tut.on && field.items[0]) { const it = field.items[0]; it.taken = true; it.group.visible = false; tut.prize = it.type; } // the band's first shell waits in the sealed jar
     $('btn-skip').hidden = !tut.on;
     guard?.dispose(); guard = null; basin?.dispose(); basin = null;
-    if (world.hall) sum = createSum(scene, world, { seed: run.seed }, sumGame); // the palace: its wall is the Sum
+    if (world.hall) sum = createSum(scene, world, { seed: run.wseed }, sumGame); // the palace: its wall is the Sum
     else if (index === 0) guard = bandMason(index); // every rift has its keeper: the first band's is the Mason (mason.js), on the band's keeper's ground
-    else { if (world.keeperGround?.basin) { const bp = layBasin(world, run.seed); basin = bp ? createBasin(scene, world, bp, basinHooks, { band: index }) : null; } // the 3rd band's: the Keeper in his basin (basin.js; no columns since 4 Dec)
-      guard = createGuard(scene, world, { seed: run.seed, floor: index, seal: devSee.seal, cover: basin }, guardGame); } // the others' are guards.js's: the Shearer, the Keeper (the 3rd band), the Warden
+    else { if (world.keeperGround?.basin) { const bp = layBasin(world, run.wseed); basin = bp ? createBasin(scene, world, bp, basinHooks, { band: index }) : null; } // the 3rd band's: the Keeper in his basin (basin.js; no columns since 4 Dec)
+      guard = createGuard(scene, world, { seed: run.wseed, floor: index, seal: devSee.seal, cover: basin }, guardGame); } // the others' are guards.js's: the Shearer, the Keeper (the 3rd band), the Warden
     arena = { height: world.height, ceiling: world.ceiling, ceilingAt: world.ceilingAt, pushOut(p, r) { world.pushOut(p, r); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); mason?.pushOut(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { guard?.bend?.(items, r); } }; // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
     Object.assign(end, { kind: null, swap: 0, quake: 0, vista: 0, burst: -9 }); cam.shake = 0;
     goalEl.style.display = ''; fade(false);
     applyLook(world.floor);
-    const y = Math.min(world.height(world.spawn.x, world.spawn.z) + (fromAbove ? 9.5 : START_LIFT), world.ceiling - 1);
-    rig.reset(new THREE.Vector3(world.spawn.x, y, world.spawn.z), fromAbove ? rig.yaw : world.nursery ? world.nursery.dir : NEST.yaw, fromAbove ? -0.5 : 0);
+    const fb = fromAbove && frozenBand(index), at = fb?.arrival ? { x: fb.arrival[0], z: fb.arrival[1] } : world.spawn; // (freeze: where a fish coming down arrives, if the file has moved it: world_edit.mjs set-arrival)
+    const y = Math.min(world.height(at.x, at.z) + (fromAbove ? 9.5 : START_LIFT), world.ceiling - 1);
+    rig.reset(new THREE.Vector3(at.x, y, at.z), fromAbove ? rig.yaw : world.nursery ? world.nursery.dir : NEST.yaw, fromAbove ? -0.5 : 0);
     if (world.nursery) { cam.yaw = world.nursery.dir + Math.PI; cam.ease = null; rig.speed = SPEED.idle; } // looking down the paved way at the first hoop, and at rest: the first move is the player's
     focus.copy(rig.joints[0]);
     nestEnter(index, fromAbove); // (the descent: this band's nest, the checkpoint; a keeper beaten before put down quietly; one-time finds taken before gone)
@@ -1068,7 +1082,7 @@ export async function start(saved = {}) {
     bandT: 0, respawnT: 0, due: Infinity, every: DESCENT_SAVE.every, hurtT: 0, heapN: 0, respawned: {}, saved: 0, over: false, lastSave: null, how: 'new' };
   const descentId = () => `d-${new Date().toISOString()}`;
   const shellsNow = () => [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => ({ type: x.type, seg: x.seg }));
-  const worldId = () => `gen:${run.seed}`; // (the frozen world, once merged, names itself here: 'frozen:<name>')
+  const worldId = () => (worldMode() === 'frozen' ? `frozen:${FROZEN.name || FROZEN.seed || 130}` : `gen:${run.seed}`); // which world the descent is played in (the frozen file, or one drawn from the seed)
   function descentBegin(from) { // a new descent, or the one being continued: what is kept between lives
     nestWaitClear();
     Object.assign(descent, { id: from?.id || descentId(), snap: { band: from?.snap?.band ?? 0, shells: from?.snap?.shells ? from.snap.shells.map((x) => ({ ...x })) : [] }, waiting: [], heap: null,
@@ -1099,7 +1113,7 @@ export async function start(saved = {}) {
     if (world.hall || index > 0) {
       const bn = world.bandNest;
       if (bn) { // clear of the octopus's garden, the hunters' homes and the basin, which main.js knows and the world does not
-        const gp = (() => { try { return layGarden(world, run.seed, run.floor, shellSpots(world, { seed: run.seed, floor: run.floor, count: world.hall ? 2 : 3 })); } catch { return null; } })();
+        const gp = (() => { try { return layGarden(world, run.wseed, run.floor, shellSpots(world, { seed: run.wseed, floor: run.floor, count: world.hall ? 2 : 3 })); } catch { return null; } })();
         const homes = [...foes.biters, ...foes.anglers, ...foes.leeches].filter((h) => h.home).map((h) => h.home);
         const avoid = (x, z) => (gp && Math.hypot(wrapD(x - gp.x), wrapD(z - gp.z)) < (gp.extent || 8) + 5) || homes.some((h) => Math.hypot(wrapD(x - h.x), wrapD(z - h.z)) < 16) || (basin?.plan && Math.hypot(wrapD(x - basin.plan.x), wrapD(z - basin.plan.z)) < 30);
         const at = bn.at(avoid); world.level?.(at.x, at.z, 3.4); const built = bn.lay(at);
@@ -1185,8 +1199,8 @@ export async function start(saved = {}) {
     run.shells = snap.filter((x) => x.seg <= START_SEGS).map((x) => ({ ...x })); descent.waiting = snap.filter((x) => x.seg > START_SEGS).map((x) => ({ ...x }));
     shellsChanged(); buildFish(run.segs);
     // the keeper's fight in hand starts again: the keeper whole and at home (one beaten or bribed stays so)
-    if (guard && !guard.done) { guard.dispose(); guard = run.floor === 0 ? bandMason(0) : createGuard(scene, world, { seed: run.seed, floor: run.floor, seal: devSee.seal, cover: basin }, guardGame); }
-    if (sum && !end.kind) { sum.dispose(); sum = createSum(scene, world, { seed: run.seed }, sumGame); }
+    if (guard && !guard.done) { guard.dispose(); guard = run.floor === 0 ? bandMason(0) : createGuard(scene, world, { seed: run.wseed, floor: run.floor, seal: devSee.seal, cover: basin }, guardGame); }
+    if (sum && !end.kind) { sum.dispose(); sum = createSum(scene, world, { seed: run.wseed }, sumGame); }
     // the band's hunters sent home and calmed; those killed back at once where their home is out of the nest's sight; every swarm whole
     const n = nestMade || world.spawn, farNest = (h) => Math.hypot(wrapD(h.x - n.x), wrapD(h.z - n.z)) > RESPAWN.nestClear;
     let hb = 0, sw = 0;
@@ -1324,8 +1338,8 @@ export async function start(saved = {}) {
     world.dispose(); spineFx.clear(); foes.dispose(); bloom?.dispose(); bloom = null;
     kelp?.dispose(); kelp = null;
     run.floor = index;
-    world = createWorld(scene, { seed: run.seed, floor: index, calm });
-    foes = createFoes(scene, foesWorld(world), { seed: run.seed }, game);
+    run.wseed = worldSeed(index); world = createWorld(scene, { ...worldOpts(index), floor: index, calm });
+    foes = createFoes(scene, foesWorld(world), { seed: run.wseed }, game);
     arena = world;
     applyLook(world.floor);
     const g = world.goal;
@@ -3381,7 +3395,7 @@ export async function start(saved = {}) {
   // first seconds, and not while a keeper is fought, the band's title card shows or the idle show runs; entering the band then builds it once
   function rideAhead() {
     if (run.floor !== 0 || run.state !== 'play' || run.time < RIDE.ahead.after || titleAside || cardT > 0 || adrift.on) return;
-    aheadOf({ seed: run.seed, floor: 1, calm, nest: null })?.step(RIDE.ahead.slice);
+    aheadOf({ ...worldOpts(1), floor: 1, calm, nest: null })?.step(RIDE.ahead.slice); // (a frozen 2nd band knows where its ancestor stands: nothing to settle ahead)
   }
   renderer.setAnimationLoop((now) => {
     if (light.on && now - last < light.gap) return; // a lighter picture: on a fast screen, every other frame
@@ -3400,7 +3414,12 @@ export async function start(saved = {}) {
   // the Workbench tidied (bench.js): every button made above moved under its heading, a search box, the last few used; a button added later finds its place by itself
   const wlBench = waterLightButton(document, wlight, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(wlBench.button); // water light (waterlight.js): its switch with the others, its dials under it
   $('dev-seal').parentElement.append(contactButton(document, () => world, store, () => stir(), (t) => showDev(t)).button); // contact shadows (contact.js), beside it
-  $('dev-seal').parentElement.append(bedButton(document, store, (t) => showDev(t)).button); // the bed's shape (bed.js): bold, gentle or flat, from the next band laid
+  $('dev-seal').parentElement.append(bedButton(document, store, (t) => showDev(t)).button);
+  { // (freeze) the Workbench's "World: frozen / generated (seed N)": taken by the next band entered; "New dive" or a band button shows it at once
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'dev-world';
+    const text = () => { const m = worldMode(); b.textContent = m === 'frozen' ? 'World: frozen' : `World: generated (seed ${run.seed})`; b.setAttribute('aria-pressed', String(m === 'frozen')); b.title = 'frozen (world/frozen.js) / generated from the dive\'s seed'; };
+    b.addEventListener('click', () => { const m = worldMode() === 'frozen' ? 'generated' : 'frozen'; window.__world = m; store.set(WORLD.key, m); text(); showDev(m === 'frozen' ? 'The frozen world, from the next band entered.' : `A world drawn from the dive's seed (${run.seed}), from the next band entered.`); });
+    text(); $('dev-seal').parentElement.append(b); window.__worldMode = worldMode; worldText = text; } // the bed's shape (bed.js): bold, gentle or flat, from the next band laid
   { // the discs laid on the Mason's stone (slablook.js; the owner, 1 Dec: they looked like coins to pick up): mosaic, ghost, engraved, or as before. Live, kept in the browser
     const sb = document.createElement('button'); sb.type = 'button'; sb.id = 'dev-slab'; const sbText = () => `Slab discs: ${slabLook.name()}`; sb.textContent = sbText(); $('dev-seal').parentElement.append(sb);
     sb.addEventListener('click', () => { slabLook.next(); sb.textContent = sbText(); stir();
@@ -3434,7 +3453,7 @@ export async function start(saved = {}) {
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
-        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? world.bed.plan.style || 'gentle' : 'flat', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), garden: gardenLabels.look, straight: feel.straight ? 'on' : 'off', slab: slabLook.look, tut: tut.on && world?.nursery ? tut.step : null }),
+        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? world.bed.plan.style || 'gentle' : 'flat', worldOf: world?.layout?.frozen ? 'frozen' : `generated ${run.wseed}`, hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), garden: gardenLabels.look, straight: feel.straight ? 'on' : 'off', slab: slabLook.look, tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
       looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0, rd: REACH.k }), // (rd: the render distance test, since small4) // (ct: contact shadows, since 4 Dec)

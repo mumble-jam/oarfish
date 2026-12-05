@@ -43,6 +43,8 @@ const CHOSEN = new Map(); // `${seed}|${floor}` -> the spot taken (-1: left out)
 const READY = new Map(); // `${seed}|${floor}` -> { plan, extras, tried, ms, ahead }: the choice made ahead, its plan handed to the band once
 const JOBS = new Map(); // `${seed}|${floor}` -> the choice under way (one at a time: a new dive's drops the last's)
 const keyOf = (seed, floor) => `${seed}|${floor}`;
+export const chosenAncestor = (seed, floor) => CHOSEN.get(keyOf(seed, floor));
+export const primeAncestor = (seed, floor, k) => { const key = keyOf(seed, floor); if (!CHOSEN.has(key)) CHOSEN.set(key, k); }; // (freeze: a frozen 2nd band says where he stands; the work ahead then only lays its currents, as for a second dive) // (freeze: which of his spots the 2nd band of a seed took, for the frozen file)
 const applies = (opts) => LANDMARKS.of[opts.floor ?? 0] === 'ancestor' && currentsOn(opts.floor ?? 0) && opts.landmarks !== false && opts.ancestor === undefined;
 
 // what the currents laid round the band as it stands come to: { ok, plan, extras, zones, rides, why }

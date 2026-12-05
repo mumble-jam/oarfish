@@ -22,6 +22,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, r));
 const url = `http://localhost:${server.address().port}/`;
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
+const WQ = process.env.OARFISH_WORLD === 'frozen' ? '&world=frozen' : ''; // OARFISH_WORLD=frozen: every page on the frozen world (world/frozen.js), as the game ships
 const ONLY = arg('--only', null)?.split(','), want = (k) => !ONLY || ONLY.includes(k), shotDir = arg('--shots', null);
 if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
 const t0 = Date.now();
@@ -49,7 +50,7 @@ const helpers = () => { window.__hold = true; const g = window.__game;
   }; };
 async function boot(q = '?save=1', clear = false) {
   if (clear) { await page.goto(url + 'favicon.svg'); await ev(() => localStorage.removeItem('oarfish.descent')); }
-  await page.goto(url + q, { waitUntil: 'domcontentloaded' });
+  await page.goto(url + q + WQ, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction('window.__ready === true', null, { timeout: 240000 });
   await ev(helpers);
 }
@@ -222,7 +223,7 @@ if (want('save')) {
 if (want('title')) {
   await boot('?save=1', true);
   const id0 = await ev(() => { const g = window.__game, T = window.T; T.hush(); T.grow(20); T.down(); g.saveNow('t'); return g.descent.id; });
-  await page.goto(url + '?title=1&save=1', { waitUntil: 'domcontentloaded' }); await page.waitForFunction('window.__front?.ready === true && window.__ready === true', null, { timeout: 240000 });
+  await page.goto(url + '?title=1&save=1' + WQ, { waitUntil: 'domcontentloaded' }); await page.waitForFunction('window.__front?.ready === true && window.__ready === true', null, { timeout: 240000 });
   await page.keyboard.press('KeyQ'); await new Promise((r) => setTimeout(r, 1500));
   const t1 = await ev(() => { const F = window.__front, items = [...document.querySelectorAll('#front .menu button')].filter((b) => !b.hidden).map((b) => b.textContent); return { items, cur: F.cur, id: window.__game.descent.id, band: window.__game.run.floor }; });
   check('with a save the title page offers Continue (chosen) then New descent; the dive behind it is that descent, at its band', t1.items[0] === 'Continue' && t1.items[1] === 'New descent' && t1.cur === 'dive' && t1.id === id0 && t1.band === 1, JSON.stringify(t1));
