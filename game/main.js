@@ -1243,7 +1243,7 @@ export async function start(saved = {}) {
     if (kinds.length) { discs.heap(at.x, at.z, kinds); descent.heap = { band: run.floor, x: at.x, y: world.height(at.x, at.z), z: at.z, kinds }; descent.heapN = kinds.length; }
     ana.life({ b: run.floor, by: cause, len: run.segs, shells: shellsNow().map((x) => x.type), discs: kinds.length });
     descent.deaths++;
-    run.state = 'dead'; run.stateT = 0; run.haul = null;
+    run.state = 'dead'; run.stateT = 0; run.haul = null; run.keeperBack = false;
     moment('dead');
     fade(true, world.floor.water, DEATH.fade);
     saveNow('death'); // (as it will come back: a page closed now opens at the nest, short, the heap lying)
@@ -1256,9 +1256,7 @@ export async function start(saved = {}) {
     const snap = descent.snap.band === run.floor ? descent.snap.shells : [];
     run.shells = snap.filter((x) => x.seg <= START_SEGS).map((x) => ({ ...x })); descent.waiting = snap.filter((x) => x.seg > START_SEGS).map((x) => ({ ...x }));
     shellsChanged(); buildFish(run.segs);
-    // the keeper's fight in hand starts again: the keeper whole and at home (one beaten or bribed stays so)
-    if (guard && !guard.done) { guard.dispose(); guard = run.floor === 0 ? bandMason(0) : createGuard(scene, world, { seed: run.wseed, floor: run.floor, seal: devSee.seal, cover: basin }, guardGame); }
-    if (sum && !end.kind) { sum.dispose(); sum = createSum(scene, world, { seed: run.wseed }, sumGame); }
+    respawnKeeper();
     // the band's hunters sent home and calmed; those killed back at once where their home is out of the nest's sight; every swarm whole
     const n = nestMade || world.spawn, farNest = (h) => Math.hypot(wrapD(h.x - n.x), wrapD(h.z - n.z)) > RESPAWN.nestClear;
     let hb = 0, sw = 0;
@@ -1270,6 +1268,13 @@ export async function start(saved = {}) {
     fade(false, world.floor.water, DEATH.open);
     say('nest', NEST_WORDS.nest, 9); say('died', NEST_WORDS.died, 10);
     saveNow('death');
+  }
+  // the keeper's fight in hand starts again: the keeper whole and at home (one beaten or bribed stays so). (perf2) Made as soon as the water has closed,
+  // a frame of its own before the fish is put back (`step`, the 'dead' branch), so the frame of the return is not also the frame he is made in
+  function respawnKeeper() {
+    if (run.keeperBack) return; run.keeperBack = true;
+    if (guard && !guard.done) { guard.dispose(); guard = run.floor === 0 ? bandMason(0) : createGuard(scene, world, { seed: run.wseed, floor: run.floor, seal: devSee.seal, cover: basin }, guardGame); }
+    if (sum && !end.kind) { sum.dispose(); sum = createSum(scene, world, { seed: run.wseed }, sumGame); }
   }
   const hunters = () => [...foes.biters, ...foes.anglers, ...foes.leeches, ...(foes.mines || [])].filter((h) => !h.brought && h.home);
   // ---- what a band spends comes back (RESPAWN): a check a second, one thing at a time where it is due
@@ -3218,7 +3223,7 @@ export async function start(saved = {}) {
       inp = scripted;
       end.vista = Math.min(1, run.stateT / 5); cam.zoom = damp(cam.zoom, 2.6, 0.5, dt);
       if (run.stateT > 11) finish();
-    } else if (run.state === 'dead') { inp = idle; if (run.stateT > DEATH.fade + DEATH.hold) respawn(); } // the water closed in: back at the nest
+    } else if (run.state === 'dead') { inp = idle; if (run.stateT > DEATH.fade + DEATH.hold) respawn(); else if (run.stateT > DEATH.fade + 0.1) respawnKeeper(); } // the water closed in: back at the nest (the keeper made again a beat before)
     else if (run.state === 'won') inp = idle;
     cam.shake = calm ? 0 : 0.16 * end.quake + 0.22 * run.kick;
     if (jolt.t > 0) { const k = jolt.t / FEEL.bite.shake.time; jolt.t = Math.max(0, jolt.t - dt); if (!calm) cam.shake = Math.max(cam.shake, FEEL.bite.shake.amp * k * k); } // a bite's shake (FEEL.bite.shake), dying away
