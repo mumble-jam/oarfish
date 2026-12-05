@@ -142,7 +142,7 @@ export function layLandmark(ctx) { return drain(layLandmarkSteps(ctx)); }
 const KEPT_LAY = new Map();
 const groundOf = (ctx) => { const T = ctx.T, smp = []; for (let i = 0.5; i < 12; i++) for (let j = 0.5; j < 12; j++) { const x = (i * T) / 12, z = (j * T) / 12; smp.push(+ctx.riftIn(x, z).toFixed(5), +ctx.height(x, z).toFixed(5)); }
   const sc = ctx.schools.map((q) => [q.hx, q.hz, q.ball || 1, q.n]), qu = ctx.quiet ? { places: (ctx.quiet.places || []).map((p) => [p.x, p.z, p.R]), claimed: ctx.quiet.claimed, colonnade: (ctx.quiet.colonnade || []).map((c) => [c.x, c.z, c.state, c.yaw, c.h]) } : null;
-  return JSON.stringify([ctx.floor, ctx.pick || 0, T, [ctx.spawn.x, ctx.spawn.z], [ctx.goal.x, ctx.goal.z], ctx.keeper && [ctx.keeper.x, ctx.keeper.z, ctx.keeper.r], ctx.sites, ctx.nurseSites || 0, sc, ctx.shells, (ctx.stations || []).map((st) => [st.x, st.z]), ctx.bloom && [ctx.bloom.x, ctx.bloom.z, ctx.bloom.R], qu, ctx.nurse, smp]); };
+  return JSON.stringify([...(ctx.hand ? [['hand', ctx.hand.x, ctx.hand.z]] : []), ctx.floor, ctx.pick || 0, T, [ctx.spawn.x, ctx.spawn.z], [ctx.goal.x, ctx.goal.z], ctx.keeper && [ctx.keeper.x, ctx.keeper.z, ctx.keeper.r], ctx.sites, ctx.nurseSites || 0, sc, ctx.shells, (ctx.stations || []).map((st) => [st.x, st.z]), ctx.bloom && [ctx.bloom.x, ctx.bloom.z, ctx.bloom.R], qu, ctx.nurse, smp]); };
 export function* layLandmarkSteps(ctx) {
   if (!LANDMARKS.of[ctx.floor] || !ctx.riftIn) return null;
   const key = groundOf(ctx), had = KEPT_LAY.get(key);
@@ -207,6 +207,11 @@ function* layLandmarkFresh(ctx) {
     void yaw; return { lo, hi }; };
   let pickd = null, spots = null; const pick = ctx.pick || 0;
   const EASE = LANDMARKS[kind].ease || L.ease; // (the temple has steps of its own: see `temple`)
+  if (ctx.hand) { // (hooks, 5 Dec) moved by hand (world/edits.js `b<band>.landmark`): laid at that spot, turned by its rule as anywhere, set on the bed there
+    const own = LANDMARKS[kind], E = { ...keep, ...(own.start ? { start: own.start } : {}), ...(own.swarm ? { swarm: own.swarm } : {}), ...EASE[0] }, F = yield* field(E), x = ctx.hand.x, z = ctx.hand.z, yaw = yawAt(x, z);
+    let slack = Infinity; for (const c of M.ground) { const [gx, gz, r] = turn(yaw, c); slack = Math.min(slack, at(F, x + gx, z + gz) - r); } // (how clear it stands of what the rule keeps it from: below 0, it is on something)
+    pickd = { x, z, yaw, slack, ...relief(x, z, yaw), eased: 0, E, hand: true };
+  }
   for (let step = 0; step < EASE.length && !pickd; step++) {
     const own = LANDMARKS[kind], E = { ...keep, ...(own.start ? { start: own.start } : {}), ...(own.swarm ? { swarm: own.swarm } : {}), ...EASE[step] }, F = yield* field(E);
     let best = null, most = null; const rank = pick > 0 ? [] : null; // (rank: every clear spot, for a later pick: see `pick` above)
@@ -233,10 +238,10 @@ function* layLandmarkFresh(ctx) {
     else if (step === EASE.length - 1 && most) { const { lo, hi } = relief(most.x, most.z, most.yaw); pickd = { ...most, lo, hi, eased: EASE.length, E }; } // (none clear at all: the clearest)
   }
   if (!pickd) return null;
-  if (pick > 0 && spots === null) return { kind, none: true, pick, spots: 1 }; // (no spot clear at all: there is only the clearest)
+  if (pick > 0 && spots === null && !pickd.hand) return { kind, none: true, pick, spots: 1 }; // (no spot clear at all: there is only the clearest)
   const { x, z, yaw } = pickd, y = pickd.hi - LANDMARKS[kind].sink;
   const ground = M.ground.map((c) => { const [gx, gz, r] = turn(yaw, c); return [x + gx, z + gz, r]; });
-  return { kind, x, z, y, yaw, eased: pickd.eased, slack: +pickd.slack.toFixed(2), relief: +(pickd.hi - pickd.lo).toFixed(2), ground, ruin: pickd.E.ruin, pick, spots };
+  return { kind, x, z, y, yaw, eased: pickd.eased, slack: +pickd.slack.toFixed(2), relief: +(pickd.hi - pickd.lo).toFixed(2), ground, ruin: pickd.E.ruin, pick, spots, ...(pickd.hand ? { hand: true } : {}) };
 }
 
 // ---------------------------------------------------------------- what it is made of, in the band: instanced pieces, solids, shapes, its places

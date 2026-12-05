@@ -159,6 +159,7 @@ export function* layGardenSteps(w, seed, band, shells = []) {
   if (!w || !w.spawn || !w.goal || (!w.rift && !w.hall)) return null; // (the surface has neither, and no garden)
   const G = OCTOGARDEN, r = rng(((seed | 0) * 977 + G.seed) >>> 0), rr = (a, b) => a + (b - a) * r(), wrap = w.wrap, s0 = w.spawn, size = w.size;
   const goalAngle = Math.atan2(w.goal.x - s0.x, w.goal.z - s0.z), R = G.R, need = R + G.room;
+  const hand = w.layout?.hand?.('garden') || null; // (hooks, 5 Dec: moved by hand, world/edits.js `b<band>.garden`: the rule still looks, drawing what it always draws, and the garden is laid at that spot)
   const far = (x, z, cx, cz, d) => Math.hypot(wrap(x - cx), wrap(z - cz)) > d;
   const pieces = w.piecesSteps ? yield* w.piecesSteps() : w.pieces ? w.pieces() : []; // (the same list either way)
   const clutter = (x, z) => pieces.reduce((n, p) => n + (Math.hypot(wrap(p.x - x), wrap(p.z - z)) < R ? 1 : 0), 0) + (w.dropped || []).reduce((n, p) => n + (Math.hypot(wrap(p[0] - x), wrap(p[1] - z)) < R ? 1 : 0), 0); // (and what the dressing's footprint rule left out, world.js DRESS: counted as it was before the rule, so no garden moves)
@@ -187,7 +188,7 @@ export function* layGardenSteps(w, seed, band, shells = []) {
       const sec = G.rel[t % G.rel.length], rel = rr(sec[0], sec[1]), d = rr(G.dist[0], G.dist[1]), x = s0.x + Math.sin(goalAngle + rel) * d, z = s0.z + Math.cos(goalAngle + rel) * d;
       if (free(x, z)) found.push({ x, z, c: clutter(x, z) });
     }
-    if (!found.length) return null;
+    if (!found.length && !hand) return null;
     found.sort((a, b) => a.c - b.c);
   } else { // ---- bands 2 to 5: a quiet corner, as far from the start as it can be
     const D = G.deep, gx = w.goal.x, gz = w.goal.z, st = (w.react && w.react.stations) || [], sp = w.spots || {};
@@ -204,10 +205,10 @@ export function* layGardenSteps(w, seed, band, shells = []) {
       found = []; for (let k = 0; k < spots.length; k++) { if ((k & 127) === 127) yield; const q = spots[k]; if (q.ok && free(q.x, q.z)) found.push(q); } // (spots.filter, in slices)
     }
     eased--;
-    if (!found.length) return null;
+    if (!found.length && !hand) return null;
     found.sort((a, b) => b.d - a.d); { const top = []; for (const q of found.slice(0, D.pick)) { top.push({ ...q, c: clutter(q.x, q.z) }); yield; } found = top.sort((a, b) => a.c - b.c || b.d - a.d); }
   }
-  const { x, z, c } = found[0], facing = band === 0 ? Math.atan2(s0.x - x, s0.z - z) : Math.atan2(wrap(s0.x - x), wrap(s0.z - z)); // (the first band's as it always was)
+  const { x, z, c } = hand ? { x: hand.x, z: hand.z, c: clutter(hand.x, hand.z) } : found[0], facing = band === 0 ? Math.atan2(s0.x - x, s0.z - z) : Math.atan2(wrap(s0.x - x), wrap(s0.z - z)); // (the first band's as it always was)
   // (from here on the garden's own run is drawn from only for its look: where the garden stands is decided above)
   const fx = Math.sin(facing), fz = Math.cos(facing), ux = Math.cos(facing), uz = -Math.sin(facing);
   const at = (u, v) => ({ x: x + ux * u + fx * v, z: z + uz * u + fz * v }), local = (u, v) => ({ u, v, ...at(u, v) });
@@ -236,7 +237,7 @@ export function* layGardenSteps(w, seed, band, shells = []) {
   let open = Math.floor(r() * RG.n); if (ring[open].high) open = (open + 1) % RG.n; // the one place in the ring left open: he moves the others along it (never a standing stone)
   const D = G.discs, discs = []; for (let i = 0; i < D.n; i++) { const t = i * 2.39996, d = D.r[0] + (D.r[1] - D.r[0]) * Math.sqrt((i + 0.5) / D.n), u = G.hoard.u + Math.sin(t) * d, v = G.hoard.v + Math.cos(t) * d * 0.8;
     if (v > vOf(u) - 0.55 || Math.hypot(u - G.den.u, v - G.den.v) < G.den.size + 0.3 || Math.hypot(u - G.work.u, v - G.work.v) < 0.5 || wall.some((w) => { const q = at(u, v); return Math.hypot(q.x - w.x, q.z - w.z) < Math.max(w.w, w.d) * 0.5 + 0.2; })) { rr(0, 1); r(); continue; } discs.push({ ...at(u, v), yaw: rr(0, TAU), kind: r() }); }
-  const plan = { x, z, R, facing, eased, dishes, spine, head, tail, den, work, hoard, wall, column, stump, cave, midden, ring, open, discs, clutter: c, band, at, extent: Math.max(RG.a + 0.35, W.r + 0.8 - G.den.v) };
+  const plan = { ...(hand ? { hand: true } : {}), x, z, R, facing, eased, dishes, spine, head, tail, den, work, hoard, wall, column, stump, cave, midden, ring, open, discs, clutter: c, band, at, extent: Math.max(RG.a + 0.35, W.r + 0.8 - G.den.v) };
   plan.hard = [...wall.map((q) => [q.x, q.z, Math.max(q.w, q.d) * 0.55]), [column.x, column.z, 0.6], [stump.x, stump.z, 0.6], [cave.x, cave.z, Math.max(cave.wide, cave.deep) * 0.62], [cave.sherd.x, cave.sherd.z, 0.35],
     ...ring.map((q) => [q.x, q.z, q.size + 0.2]), ...midden.map((q) => [q.x, q.z, 0.2]), ...spine.map((q) => [q.x, q.z, 0.25]), [head.x, head.z, 0.9], [tail.x, tail.z, 0.7], ...discs.map((q) => [q.x, q.z, 0.12])];
   plan.things = [...dishes.map((d) => [d.x, d.z, d.r]), [den.x, den.z, den.r], [hoard.x, hoard.z, hoard.r], [work.x, work.z, 0.5]];

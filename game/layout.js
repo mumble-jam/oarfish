@@ -28,6 +28,17 @@ export const EDIT = {
   boulder: 'mra', rock: 'mra', swarm: 'm', puzzle: 'm', fragment: 'm', station: 'm', mural: 'm', gate: 'm', 'kelp-field': 'm', 'glow-rows': 'm',
 };
 export const can = (kind, what) => (EDIT[kind] || '').includes(what); // m move (and turn), r remove, a add
+// (hooks, 5 Dec) HOOKS: places that are not laid as a layout thing, each from a rule of its own once the band (or part of it) is laid, that a hand edit
+// can still move. Each has one id a band, `b<band>.<kind>`, and its edit is `{ id, kind, x, z }`: where its middle now stands. The rule that lays it
+// asks `layout.hand(kind)` and, given a spot, lays the place there with everything that belongs to it (worked out from that spot as the rule always
+// does: which way it faces, its parts, the bed levelled under it); with no edit it asks nothing new, so an unedited band is laid as it always was.
+//   nest            a band's nest (its checkpoint; bands 2 to 5: the 1st band's is its start): world.js bandNest.at, its dishes, stones and levelled bed
+//   garden          the octopus's garden: garden.js layGarden, its dishes, walls, cave, plants and labels
+//   landmark        the band's landmark (the temple, the coiled ancestor and his dome, the colonnade): landmarks.js, its solids, its ceiling, the stonework
+//                   under it left out, the shell it holds
+//   keeper-ground   the 1st band's Mason's ground (his den, his stone, his jars) and the 3rd band's Keeper's basin: world.js keeperW; the fight's bounds go with it
+export const HOOKS = { nest: 'the band\'s nest (bands 2 to 5)', garden: 'the octopus\'s garden', landmark: 'the band\'s landmark (bands 1, 2, 4)', 'keeper-ground': 'the keeper\'s ground (the Mason\'s on band 1, the Keeper\'s basin on band 3)' };
+export const isHook = (kind) => Object.prototype.hasOwnProperty.call(HOOKS, kind);
 const round = (v, k) => Math.round(v * k) / k;
 const wrapTo = (d, T) => d - T * Math.round(d / T);
 
@@ -100,8 +111,10 @@ export function createLayout({ floor, size, band = null, drawnY = null }) {
   function additions(make) { if (!band) return; for (const t of band.things || []) if (t.added && !t.removed && can(t.kind, 'a')) { const f = begin(t.kind, t, { fields: { added: true } }); f.id = t.id; f.xf = null; make(t.kind, t); end(); } }
   // what the file lists that this build never made (the builder changed under the file, or a typo in a hand edit): frozen_check prints them
   const missing = () => { if (!band) return []; const opt = (band.things || []).filter((t) => t.optional).map((t) => `${t.id}.`), skip = (id) => opt.some((o) => id.startsWith(o) || `${id}.` === o);
-    return (band.things || []).filter((t) => !t.added && !seen.has(t.id) && !skip(t.id)).map((t) => t.id); };
-  return { order, begin, repose, end, obj, register, additions, things, exact, moved, missing, at, frozen: !!band, band, depth: () => stack.length }; // (band: the file's record, for what other modules read from it by hand: foes.js's Leeches)
+    return (band.things || []).filter((t) => !t.added && !isHook(t.kind) && !seen.has(t.id) && !skip(t.id)).map((t) => t.id); }; // (a hook's edit is not a thing the build makes: world.js checks it is one this band has)
+  // (hooks) where a hand edit puts a hook's place (HOOKS above), in the band's own metres, or null: as laid by its rule
+  const hand = (kind) => { const t = band && isHook(kind) ? file.get(`${B}.${kind}`) : null; return t && !t.removed && t.kind === kind && typeof t.x === 'number' ? { x: t.x, z: t.z } : null; };
+  return { order, begin, repose, end, obj, register, additions, things, exact, moved, missing, hand, at, frozen: !!band, band, depth: () => stack.length }; // (band: the file's record, for what other modules read from it by hand: foes.js's Leeches)
 }
 
 let Q = null; // (set by world.js: the quaternion maker, so this file needs no three.js of its own)
@@ -133,6 +146,6 @@ export function editsRecord(e) {
   const hand = new Set((e.things || []).map((t) => t.id)), leeches = [];
   for (const [i, x, z] of e.leeches || []) leeches[i - 1] = [x, z, null, 'hand'];
   const rec = { band: e.band, name: e.name, seed: e.seed, size: e.size, frame: e.frame || [0, 0], arrival: e.arrival || null, ancestor: e.ancestor ?? null,
-    edited: !!(e.edits || []).length, edits: e.edits || [], overrides: true, ...(e.pins ? { pins: e.pins } : {}), modules: { leeches }, things: [...(e.keep || []).filter((t) => !hand.has(t.id)), ...(e.things || [])] };
+    edited: !!(e.edits || []).length, edits: e.edits || [], overrides: true, ...(e.pins ? { pins: e.pins } : {}), ...(e.recipe ? { recipe: e.recipe } : {}), modules: { leeches }, things: [...(e.keep || []).filter((t) => !hand.has(t.id)), ...(e.things || [])] };
   const out = bandRecord(rec); fromEdits.set(e, { sig, out }); return out;
 }

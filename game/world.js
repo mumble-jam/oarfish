@@ -20,7 +20,7 @@ import { drain } from './steps.js';
 import { RIFTLOOK, riftLook } from './riftlooks.js';
 import { CONTACT, kitOf, aoSteps, boxSource, solidSource, skirt } from './contact.js';
 import { BED, planSteps, gridSteps, gridKeptSteps, gridGround, gridAt, fadeAfter } from './bed.js';
-import { createLayout, useQuat } from './layout.js';
+import { createLayout, useQuat, isHook } from './layout.js';
 import { hullOf, placeHull, push as hullPush, footIn, span as hullSpan } from './solidfit.js'; // (the job "solid": a rock's solid is its drawn hull; the dressing's footprint rule)
 import { SAND, SAND_U, BED_VERTEX, BED_HEAD, BED_RIPPLES, BED_TRAILS, bandRipples } from './sand.js'; // (bed24) ripples and trails in the bed's material
 useQuat((a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a)); // (layout.js turns what the file turns)
@@ -620,6 +620,18 @@ export const NURSERY = { hoops: { at: [8, 14, 20], side: [0, 1.8, -1.8], lift: [
 // world.zones lists each zone's pin ({ name, r, d, x, cap, site: claims before it, thing: the layout's things before it }; cap: the capitals carrying coral before it). The bloom, the quiet side and the late nursery have seeds of their
 // own (seed * 977 + their salt), which `zones` replaces. The modules laid from the built band (garden, basin, barracuda, shells, discs, keepers,
 // the Leeches and young biters, currents) have seeds of their own already and are not zones here.
+// RECIPE (the job "hooks", 5 Dec): a zone's settings, its LEVERS. Each is one rule's number pulled out of the builder; its `def` is the number the
+// builder always used, so a band with no setting is the band it always was, to the bit. A band's settings live in world/edits.js (`recipe`, beside its
+// seed and hand edits: the one small file the game loads), are set by `tools/world_edit.mjs set <band> <zone> <lever> <value>`, and are read here as
+// the band is laid. A band with a setting is laid zone by zone from its pins (as an edited band is), so the lever's zone is laid anew and every other
+// zone keeps its runs of chance: only what must make way for it moves. To add a lever: one entry here, and the one line in its zone that reads it.
+//   rocks.gap  the narrowest gap, in metres, a rock that stops the fish (or a reef boulder) may leave between itself and the stone already standing
+//              (stonework, boulders, rocks laid before it). A rock that would leave a narrower gap is not laid; one touching (a pile) is. 0 (as
+//              always): any gap. The tight passes the generator makes are mostly a rock beside a boulder (world 130: 39 of its 55 passes under 3 m
+//              wide have a rock on one side); at 3, 19 are left
+export const RECIPE = {
+  rocks: { gap: { def: 0, min: 0, max: 6, unit: 'm', what: 'the narrowest gap a rock may leave to stone already standing (0: any gap; a rock touching another is a pile, and stays)' } },
+};
 const ZK = 0x6d2b79f5;
 const mulberry = (a) => { let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 // a run of chance as geo.js's rng(seed) gives it, that knows how many it has given (`n`) and can begin `n` numbers in
@@ -627,7 +639,7 @@ export function zoneStream(s, n = 0) { const s0 = s | 0; return { s: s0, n, next
 // the seed of a zone asked for anew: from the band's seed, the band, the zone's name and the number asked for
 export function zoneSeedOf(seed, floor, name, n) { let h = 2166136261; for (const c of `${seed}|${floor}|${name}|${n}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
 // the pins of a band laid in one go (the same options, without `zones`): built and put away again
-function legacyPins(opts) { const w = drain(buildBandSteps(new THREE.Scene(), { ...opts, zones: null, pins: null, bake: false })), p = w.zones; w.dispose(); return p; }
+function legacyPins(opts) { const w = drain(buildBandSteps(new THREE.Scene(), { ...opts, zones: null, pins: null, bake: false, recipe: {} })), p = w.zones; w.dispose(); return p; } // (hooks: the pins are the band's as generated, with no recipe setting)
 // A band's world. On the 2nd band the coiled ancestor's place is settled by ride.js (the currents laid round him must keep a ride and every rule): it
 // builds the band, judges it, and only where his first spot fails builds it again with his next (`ancestor`: which of his ranked spots; -1 leaves him out).
 export function createWorld(scene, opts = {}) { return settleAncestor(scene, opts, buildBand); }
@@ -640,7 +652,10 @@ function buildBand(scene, opts) { return drain(buildBandSteps(scene, opts)); }
 // steps.js. Each `yield` below only ends a slice there; run through at once (`drain`) it is the builder it always was)
 const KEPT_PLANS = new WeakMap(); // (load1) a band record (world/edits.js, layout.js editsRecord) -> its bed's plans, by nursery and style: planned once a page
 function* buildBandSteps(scene, opts = {}) { const { seed = 1, floor = 0, calm = false, nursery = false, nest = null, landmarks = true, ancestor = 0, bake = true, layout: band = null } = opts; // (load1) a band with hand edits (world/edits.js) is laid zone by zone from its pins, so an edit moves what the ground forces and no more: its record carries them
-  const zoneSeeds = opts.zones ?? (band?.pins ? {} : null), zonePins = opts.pins ?? (band?.pins ? band.pins.map(([name, r, d, x, cap]) => ({ name, r, d, x, cap })) : null); // (zones: a zone's own seed in place of its pin, `{ 'ruin-2': 7 }`: see ZONES above; pins: the legacy pins, if the caller has them) // (layout: the band's record in the frozen file, world/frozen.js, in the band's own metres: layout.js) // (bake: false, the contact shadows are not worked out even with the switch on: ride.js's judging runs, never drawn) // (landmarks: false lays the band without its landmark, for the tools that measure what it costs)
+  // (hooks) the band's recipe: its zones' settings (RECIPE above), from its record (world/edits.js) or asked for (`recipe`); `{}` none
+  const recipe = opts.recipe ?? band?.recipe ?? null, leverOn = !!recipe && Object.entries(recipe).some(([z, o]) => Object.entries(o || {}).some(([k, v]) => RECIPE[z]?.[k] && v !== RECIPE[z][k].def));
+  const lever = (z, k) => { const v = recipe?.[z]?.[k]; return v === undefined || v === null ? RECIPE[z][k].def : v; };
+  const zoneSeeds = opts.zones ?? (band?.pins || leverOn ? {} : null), zonePins = opts.pins ?? (band?.pins ? band.pins.map(([name, r, d, x, cap]) => ({ name, r, d, x, cap })) : null); // (zones: a zone's own seed in place of its pin, `{ 'ruin-2': 7 }`: see ZONES above; pins: the legacy pins, if the caller has them) // (layout: the band's record in the frozen file, world/frozen.js, in the band's own metres: layout.js) // (bake: false, the contact shadows are not worked out even with the switch on: ride.js's judging runs, never drawn) // (landmarks: false lays the band without its landmark, for the tools that measure what it costs)
   const F = FLOORS[floor], G = geometries();
   const last = floor === FLOORS.length - 1;
   // How far across this world is, and what follows from it: how many cells of bed come round, the start at its middle, the shortest way round.
@@ -1035,7 +1050,8 @@ float seaLight(vec2 p, float t) {
   }
   // (review polish) the band's keeper's ground, as KEEPER_GROUND (the first band) and KEEPER_BASIN (the 3rd) above: the points its body may stand on,
   // a metre apart, and whether (x, z) is in reach of one
-  const KG = groundOf(floor), keeperW = KG && rift ? (floor === 0 ? { x: rift.x - rift.nx * KG.back, z: rift.z - rift.nz * KG.back } : basinAt()) : null;
+  const KG = groundOf(floor), keeperHand = KG && rift ? L.hand('keeper-ground') : null; // (hooks: the keeper's ground moved by hand, world/edits.js `b<band>.keeper-ground`: everything that is the keeper's is laid from it)
+  const keeperW = KG && rift ? (keeperHand ? { ...keeperHand, hand: true } : floor === 0 ? { x: rift.x - rift.nx * KG.back, z: rift.z - rift.nz * KG.back } : basinAt()) : null;
   function basinAt() { // the 3rd band's: the candidate clearest of what the band lays at fixed places (see KEEPER_BASIN), no number drawn
     const B = KEEPER_BASIN, R = B.leash + B.reach, keep = [[SPAWN.x, SPAWN.z, B.start], [...polar(goalAngle + 1.25, 30), 12], [...polar(goalAngle - 1.0, 20), 9], [...polar(goalAngle + 2.7, 34), 14]];
     const wayLen = Math.hypot(wrapD(goal.x - SPAWN.x), wrapD(goal.z - SPAWN.z)), wx = wrapD(goal.x - SPAWN.x) / wayLen, wz = wrapD(goal.z - SPAWN.z) / wayLen;
@@ -1693,7 +1709,7 @@ float seaLight(vec2 p, float t) {
     if (!LANDMARKS.of[floor] || !rift || !landmarks || ancestor < 0) return null;
     const at = yield* layLandmarkSteps({ pick: LANDMARKS.of[floor] === 'ancestor' ? ancestor : 0, floor, T, spawn: SPAWN, wrap: wrapD, goal, riftIn, keeper: floor === 0 ? keeperW : { x: goal.x, z: goal.z }, sites, nurseSites: nurse ? nurse.sites : 0,
       schools: schools.filter((sc) => sc.n > 0 || sc.hx !== undefined), shells: shellSpots({ spawn: SPAWN, wrap: wrapD, goal, rift: rift && { in: riftIn }, hall }, { seed, floor, count: hall ? 2 : 3 }),
-      stations, bloom, quiet, nurse: floor === 0 ? { dir: goalAngle + NURSE_TURN, len: 53.5 } : null, height }); // (the bed as meant: asking the drawn bed now would fill its store of corners in another order, as the bloom's note says)
+      stations, bloom, quiet, nurse: floor === 0 ? { dir: goalAngle + NURSE_TURN, len: 53.5 } : null, height, ...(L.hand('landmark') ? { hand: L.hand('landmark') } : {}) }); // (hooks: a landmark moved by hand is laid at that spot by its own rule: turned as it turns, its ground round it) // (the bed as meant: asking the drawn bed now would fill its store of corners in another order, as the bloom's note says)
     if (at && at.pick !== undefined) asked = { pick: at.pick, spots: at.spots, none: !!at.none };
     if (!at || at.none) return null;
     const under = (x, z, pad = 0) => at.ground.some(([gx, gz, r]) => !farFrom(x, z, gx, gz, r + pad));
@@ -1829,7 +1845,7 @@ float seaLight(vec2 p, float t) {
   zone('rocks'); const rockTones = tonesOf('rock');
   const rocks = [], reefs = [];
   L.register(rocks, 'item');
-  const REEFS = dense(26), ROCKS = dense(F.rocks); // (`dense`: counted for a BASE square, made in proportion to this band's area)
+  const REEFS = dense(26), ROCKS = dense(F.rocks), rockGap = lever('rocks', 'gap'); // (`dense`: counted for a BASE square, made in proportion to this band's area)
   for (let i = 0; i < REEFS; i++) reefs.push([rand() * T, rand() * T]);
   const rockSolids = [];
   for (let i = 0; i < ROCKS; i++) {
@@ -1842,6 +1858,7 @@ float seaLight(vec2 p, float t) {
     const base = big ? rr(1.6, 3.4) : rr(0.35, 1.3);
     const s = S(base * rr(0.8, 1.3), base * rr(0.55, 1.0), base * rr(0.8, 1.3)), q = qY(rand() * 6.28, rr(-0.3, 0.3), rr(-0.3, 0.3)), tone = pick(rockTones);
     if (!clearOfSites(x, z, big ? 3 : 0)) continue;
+    if (rockGap > 0 && base > 0.9) { const r0 = (s.x + s.z) * 0.47; if (colliders.some((c) => { if (c.off) return false; const g = Math.hypot(wrapD(c.x - x), wrapD(c.z - z)) - c.r - r0; return g > 0 && g < rockGap; })) continue; } // (hooks: the lever rocks.gap; every number for the rock is drawn first, so the zone's run is the same)
     const it = { x, y: 0, z, q, s, color: tone, big }, solid = base > 0.9 && (!keepOff || keepOff(x, z)); // (seated once the bed is shaped, below: where a rock lies does not depend on it)
     if (solid) L.begin(big ? 'boulder' : 'rock', { x, z }, { id: `${big ? 'boulder' : 'rock'}-${i + 1}`, fields: { size: [r2(s.x), r2(s.y), r2(s.z)] } }); // (named by the draw it came from, so that one kept off the nursery's way moves no other's name) // (freeze: a rock big enough to stop the fish is layout; the rest is dressing)
     rocks.push(it);
@@ -2098,7 +2115,8 @@ float seaLight(vec2 p, float t) {
       && colliders.every((c) => c.off || farFrom(x, z, c.x, c.z, (c.r || 0) + N.R + 0.4));
     const spots = []; for (const r of N.rings) for (let k = 0; k < N.turns; k++) { const a = away + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI * 2 / N.turns), x = SPAWN.x + Math.sin(a) * r, z = SPAWN.z + Math.cos(a) * r; spots.push({ x, z }); }
     const face = (x, z) => Math.atan2(wrapD(SPAWN.x - x), wrapD(SPAWN.z - z)); // it faces the start: a fish coming down sees its dishes
-    const at = (avoid = () => false) => { const s0 = spots.find((p) => clear(p.x, p.z) && !avoid(p.x, p.z)) || spots.find((p) => clear(p.x, p.z)) || spots[0]; return { x: s0.x, z: s0.z, y: drawnY(s0.x, s0.z), yaw: face(s0.x, s0.z) }; };
+    const at = (avoid = () => false) => { const h = L.hand('nest'); if (h) return { x: h.x, z: h.z, y: drawnY(h.x, h.z), yaw: face(h.x, h.z), hand: true }; // (hooks: moved by hand, world/edits.js `b<band>.nest`; it faces the start from there, as anywhere)
+      const s0 = spots.find((p) => clear(p.x, p.z) && !avoid(p.x, p.z)) || spots.find((p) => clear(p.x, p.z)) || spots[0]; return { x: s0.x, z: s0.z, y: drawnY(s0.x, s0.z), yaw: face(s0.x, s0.z) }; };
     let built = null;
     function lay(o) {
       if (built) return built;
@@ -3142,8 +3160,9 @@ float seaLight(vec2 p, float t) {
     return CEILING + (dome.peak - CEILING) * (d <= dome.flat ? 1 : 1 - smooth((d - dome.flat) / dome.ease)); };
   zone('hunters'); // (what is drawn from the band's run once it is built: the hunters' homes, world.openSpot; ride.js's copy of it, ownRun)
   // (load1) a hand edit (world/edits.js) whose id this build never made is an orphan: the builder changed under it, or the id is mistyped. Said, never dropped quietly
-  const orphans = L.frozen && band.overrides ? L.missing() : [];
+  const hooksHere = { nest: floor > 0, garden: !!(rift || hall), landmark: !!landmark, 'keeper-ground': !!keeperW }; // (hooks: what this band has that a hand edit may move)
+  const orphans = L.frozen && band.overrides ? [...L.missing(), ...(band.things || []).filter((t) => isHook(t.kind) && !t.removed && (t.id !== `b${floor + 1}.${t.kind}` || !hooksHere[t.kind])).map((t) => t.id)] : [];
   if (orphans.length) console.warn(`world/edits.js: ${orphans.length} hand edit${orphans.length === 1 ? '' : 's'} of band ${floor + 1} name${orphans.length === 1 ? 's' : ''} nothing this build makes (an orphan; run node tools/frozen_check.mjs): ${orphans.join(', ')}`);
-  return { gate, gateSolids, riftClouds: clouds, zones: zoneLog, orphans, sandAt, ripples: ripU, layout: L, restock, bandNest, nest: floor === 0 ? { x: SPAWN.x, z: SPAWN.z, yaw: NEST.yaw, start: true } : null, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, bend, clearDressing, dropped: droppedDress, dressMoved, dressGrown, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
+  return { recipe: Object.fromEntries(Object.entries(RECIPE).map(([z, o]) => [z, Object.fromEntries(Object.keys(o).map((k) => [k, lever(z, k)]))])), gate, gateSolids, riftClouds: clouds, zones: zoneLog, orphans, sandAt, ripples: ripU, layout: L, restock, bandNest, nest: floor === 0 ? { x: SPAWN.x, z: SPAWN.z, yaw: NEST.yaw, start: true } : null, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, bend, clearDressing, dropped: droppedDress, dressMoved, dressGrown, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

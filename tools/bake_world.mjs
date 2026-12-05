@@ -19,7 +19,7 @@ const wrapP = (v, S) => ((v % S) + S) % S, wrapD = (d, S) => d - S * Math.round(
 // edits and an FNV hash of each band's seed, size, frame, arrival, goal, rift, places, modules and things (but the ancestors' gate)
 export function revOf(bands) {
   let h = 2166136261 >>> 0, edits = 0;
-  for (const b of bands) { edits += (b.edits || []).length; const t = JSON.stringify([b.seed, b.size, b.frame, b.arrival, b.goal, b.rift, b.places, b.modules, (b.things || []).filter((x) => x.kind !== 'gate')]); // (the ancestors' gate, the job "gate", is a new thing laid after the band and moves nothing: a save made before it names the same world; a hand edit of it counts as an edit)
+  for (const b of bands) { edits += (b.edits || []).length; const t = JSON.stringify([b.seed, b.size, b.frame, b.arrival, b.goal, b.rift, b.places, b.modules, (b.things || []).filter((x) => x.kind !== 'gate'), ...(b.recipe ? [b.recipe] : [])]); // (hooks: a band's recipe counts too, only where it has one) // (the ancestors' gate, the job "gate", is a new thing laid after the band and moves nothing: a save made before it names the same world; a hand edit of it counts as an edit)
     for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } }
   return `e${edits}-${h.toString(36)}`;
 }
@@ -56,11 +56,14 @@ function place(things, edits, S, exact) { // (exact: each thing's place as laid,
   return out;
 }
 
+// (hooks) whether a band's recipe sets any lever off its default (world.js RECIPE)
+export const leverOn = (W, recipe) => !!recipe && Object.entries(recipe).some(([z, o]) => Object.entries(o || {}).some(([k, v]) => W.RECIPE[z]?.[k] && v !== W.RECIPE[z][k].def));
 // the bake of one band: the band built from its seed with its edits (as the game builds it), written down whole
 export async function bakeBand(game, E, b) {
-  const { editsRecord } = await game.mod('layout.js'), W = await game.mod('world.js'), THREE = game.THREE, ride = await game.mod('ride.js');
+  const { editsRecord, isHook } = await game.mod('layout.js'), W = await game.mod('world.js'), THREE = game.THREE, ride = await game.mod('ride.js');
   // (a band whose layout is edited is laid zone by zone from the pins of the band as generated: world.js ZONES; layout.js editsRecord)
-  const e0 = E.bands[b], seed = e0.seed, pins = (e0.things || []).length ? (() => { const g = game.build(seed, b, e0.ancestor !== null && e0.ancestor !== undefined ? { ancestor: e0.ancestor } : {}), p = g.world.zones.map((z) => [z.name, z.r, z.d, z.x, z.cap]); g.world.dispose(); return p; })() : undefined;
+  // (hooks) and so is a band with a recipe setting (world.js RECIPE): its lever's zone laid anew, every other zone from its pin
+  const e0 = E.bands[b], seed = e0.seed, pins = (e0.things || []).length || leverOn(W, e0.recipe) ? (() => { const g = game.build(seed, b, e0.ancestor !== null && e0.ancestor !== undefined ? { ancestor: e0.ancestor } : {}), p = g.world.zones.map((z) => [z.name, z.r, z.d, z.x, z.cap]); g.world.dispose(); return p; })() : undefined;
   const e = { ...e0, pins }, rec = editsRecord(e);
   // (the modules are written as the generator lays them, for reference, as world/frozen.js always had them: a Leech's home set by hand is marked in
   // `modules.leeches` alone, so the build for them leaves the hand-set homes out; the layout is the same either way)
@@ -72,6 +75,7 @@ export async function bakeBand(game, E, b) {
   const inner = full.things.filter((t) => inAdded(t.id));
   let things = place(full.things.filter((t) => !isGone(t.id) && !t.added && !inAdded(t.id)), edits, S, f.exact);
   things = [...things, ...edits.filter((t) => t.added).flatMap((t) => [{ ...t }, ...inner.filter((o) => o.id.startsWith(`${t.id}.`))])];
+  things.push(...edits.filter((t) => isHook(t.kind) && !t.removed).map((t) => ({ ...t }))); // (hooks: a hook moved by hand, as its edit says: the build lays it there; its parts are in `modules`)
   if (b === 0) { // the nursery's pieces, laid over the band as the game lays them on a first dive (world.js lateNursery), written as an optional group
     const w = W.createWorld(new THREE.Scene(), { seed, floor: 0, nest: null, nursery: true, layout: rec });
     const nurse = w.layout.things.filter((t) => /^b1\.nursery/.test(t.id)), idx = new Map(w.layout.order.map((id, i) => [id, i]));
@@ -83,9 +87,9 @@ export async function bakeBand(game, E, b) {
   full.modules.leeches = full.modules.leeches.map((h, i) => (hand.has(i) ? [r2(wrapP(hand.get(i)[0] - fx, S)), r2(wrapP(hand.get(i)[1] - fz, S)), h[2], 'hand'] : h));
   if (fx || fz) slide(full, fx, fz);
   if (e.frame && (fx || fz)) full.frame = [r2(fx), r2(fz)];
-  const order = ['band', 'name', 'seed', 'size', 'frame', 'arrival', 'dressing', 'ancestor', 'ceiling', 'goal', 'rift', 'edited', 'edits', 'pins', 'bed', 'bedNursery', 'places', 'modules', 'things'];
+  const order = ['band', 'name', 'seed', 'size', 'frame', 'arrival', 'dressing', 'ancestor', 'ceiling', 'goal', 'rift', 'edited', 'edits', 'recipe', 'pins', 'bed', 'bedNursery', 'places', 'modules', 'things'];
   if ((e.edits || []).length) { full.edited = true; full.edits = e.edits; }
-  full.bed = null; full.ancestor = ride.chosenAncestor(seed, b) ?? null; if (pins) full.pins = pins; // (an edited band is laid from its zones' pins: the bake says so, so a build from it is the game's)
+  full.bed = null; full.ancestor = ride.chosenAncestor(seed, b) ?? null; if (pins) full.pins = pins; if (leverOn(W, e0.recipe)) full.recipe = e0.recipe; // (hooks: the band's recipe, so a build from the bake is the game's) // (an edited band is laid from its zones' pins: the bake says so, so a build from it is the game's)
   // what the seed gives that the game reads from the edits file: the band's size, the 2nd band's ancestor, and (the 1st band) the five great jars as
   // the band lays them without the nursery, which a first dive keeps (a build with the nursery lays them elsewhere: world.js urnAt)
   const keep = b === 0 ? f.things.filter((t) => t.kind === 'great-jar' && !t.id.includes('nursery')).map((t) => ({ id: t.id, kind: t.kind, x: r2(t.x), z: r2(t.z), size: t.size, ...(t.prize !== undefined ? { prize: t.prize } : {}) })) : null;
@@ -105,7 +109,7 @@ export const EDITS_HEAD = ["// The world the game plays: each band laid from its
 export function editsText(E) {
   const L = [...EDITS_HEAD, '', 'export default {', `  "kind": "edits",`, `  "version": ${JSON.stringify(E.version ?? 2)},`, `  "name": ${JSON.stringify(E.name)},`, `  "rev": ${JSON.stringify(E.rev)},`, `  "made": ${JSON.stringify(E.made)},`, '  "bands": ['];
   E.bands.forEach((b, i) => {
-    L.push('    {'); const keys = ['band', 'seed', 'size', 'ancestor', 'frame', 'arrival', 'edits', 'leeches', 'things', 'keep', 'pins'].filter((k) => b[k] !== undefined);
+    L.push('    {'); const keys = ['band', 'seed', 'size', 'ancestor', 'frame', 'arrival', 'recipe', 'edits', 'leeches', 'things', 'keep', 'pins'].filter((k) => b[k] !== undefined);
     keys.forEach((k, j) => { const comma = j < keys.length - 1 ? ',' : '';
       if (Array.isArray(b[k]) && b[k].length && typeof b[k][0] === 'object' && !Array.isArray(b[k][0])) L.push(`      ${JSON.stringify(k)}: [`, ...b[k].map((t, n) => `        ${JSON.stringify(t)}${n < b[k].length - 1 ? ',' : ''}`), `      ]${comma}`);
       else if (k === 'edits' && b[k].length) L.push(`      "edits": [`, ...b[k].map((t, n) => `        ${JSON.stringify(t)}${n < b[k].length - 1 ? ',' : ''}`), `      ]${comma}`);
