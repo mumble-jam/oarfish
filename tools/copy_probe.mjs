@@ -5,6 +5,9 @@
 // the rings' looks' uniforms; the water light's lamps; the rift's uniforms). The two home lists give what moves by itself (its tolerance); a thing
 // drawn at home and not in the next copy at the same place (or drawn elsewhere, or only there) is a fault of wrapping. One JSON line a spot that
 // differs; a summary by thing. Under the lock, as every browser run.
+// It exits 1 only for a FAULT: a thing drawn steadily at the same place (in all three home lists, or in both next copies) that the other copy
+// has nowhere near or a band's size away. What moves, comes or goes between the lists is printed and not counted (since 5 Dec, job an2: it
+// counted those too and so always exited 1); things parked at the world's origin (unused instances, the player's own fish's root) are left out.
 //   node tools/copy_probe.mjs [--bands 0,1,2,3,4] [--grid 34] [--only anchors] [--shots name] [--wl] [--contact] [--dark]
 //   GAME_ROOT=<another checkout> reads the game there.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
@@ -38,7 +41,7 @@ function inPage() {
     // what is drawn within R of the head, relative to it: { key: { what, at: [[dx, dy, dz], …] } }
     list() {
       const h = g.rig.joints[0], out = {}; g.scene.updateMatrixWorld(true);
-      const put = (key, what, x, y, z, rad = 0, far = R + 3) => { const dx = x - h.x, dy = y - h.y, dz = z - h.z; if (Math.hypot(dx, dz) - rad > far) return; (out[key] ||= { what, at: [] }).at.push([+dx.toFixed(2), +dy.toFixed(2), +dz.toFixed(2), +(Math.hypot(dx, dz) - rad).toFixed(2)]); };
+      const put = (key, what, x, y, z, rad = 0, far = R + 3) => { if (Math.abs(x) < 0.05 && Math.abs(z) < 0.05) return; /* parked at the world's origin (an unused instance, the player's own skinned fish's root): not placed in the band */ const dx = x - h.x, dy = y - h.y, dz = z - h.z; if (Math.hypot(dx, dz) - rad > far) return; (out[key] ||= { what, at: [] }).at.push([+dx.toFixed(2), +dy.toFixed(2), +dz.toFixed(2), +(Math.hypot(dx, dz) - rad).toFixed(2)]); };
       g.scene.traverse((o) => {
         if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite) || !shown(o)) return;
         if (o.name === 'rings-motes' || o.name === 'rings-engraver') return; // (drawn from uniforms: below)
@@ -96,7 +99,7 @@ function unmatched(a, b, tolOf) {
 function restless(a, b) { const t = {}; for (const [k, A] of Object.entries(a)) { const B = b[k]?.at || []; let worst = 0; for (const p of A.at) { if (p[3] > 30) continue; let bd = Infinity; for (const q of B) bd = Math.min(bd, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); worst = Math.max(worst, bd); } t[k] = worst; } return t; }
 
 const summary = {};
-let faults = 0;
+let faults = 0, moved = 0;
 for (const band of BANDS) {
   const browser = await chromium.launch(LAUNCH); // (a fresh browser a band: long pages lose their context here)
   const page = await (await browser.newContext({ viewport: { width: 960, height: 540 } })).newPage();
@@ -121,13 +124,17 @@ for (const band of BANDS) {
     const t1 = restless(r.a, r.a2), t2 = restless(r.a2, r.a3), tol = (k) => Math.min(6, 0.6 + 2 * Math.max(t1[k] || 0, t2[k] || 0));
     const diffs = [], AMBIENT = /\[MeshBasicMaterial ebfff0 v4\]|\[PointsMaterial f1fbf8/; // (the sun's shafts and the specks roll round the camera on 70 m and a box of their own, by design: not the band's)
     const big = (d) => !AMBIENT.test(d.what) && (!d.off || Math.hypot(...d.off) > 3);
-    for (const [tag, b, home] of [['x', r.bx, r.a2], ['z', r.bz, r.a3]]) {
-      for (const d of unmatched(home, b, tol)) if (big(d)) diffs.push({ copy: tag, side: 'home only', ...d });
-      for (const d of unmatched(b, home, tol)) if (big(d)) diffs.push({ copy: tag, side: `next (${tag}) only`, ...d }); }
+    // a fault of wrapping is steady (drawn at the same place in every home list, or in both next copies) and is missing from the other copy
+    // or drawn a band's size away there; what moves, comes and goes (creatures, glints, puffs, the rings' fading looks) is printed, not counted
+    const has = (L, d) => (L[d.key]?.at || []).some((q) => Math.hypot(q[0] - d.at[0], q[1] - d.at[1], q[2] - d.at[2]) <= tol(d.key));
+    const away = (d) => !d.off || [0, 2].some((i) => Math.abs(Math.abs(d.off[i]) - info.T) < 3);
+    for (const [tag, b, home, other] of [['x', r.bx, r.a2, r.bz], ['z', r.bz, r.a3, r.bx]]) {
+      for (const d of unmatched(home, b, tol)) if (big(d)) diffs.push({ copy: tag, side: 'home only', ...d, fault: away(d) && has(r.a, d) && has(r.a2, d) && has(r.a3, d) });
+      for (const d of unmatched(b, home, tol)) if (big(d)) diffs.push({ copy: tag, side: `next (${tag}) only`, ...d, fault: away(d) && has(other, d) }); }
     for (const L of [r.a, r.bx, r.bz]) for (const k of Object.keys(L)) if (k.startsWith('stale:')) { const S = (summary[`b${band + 1} ${L[k].what}`] ||= { n: 0, spots: new Set(), sides: new Set() }); S.n++; S.spots.add(s.name); S.sides.add('seen'); }
     if (diffs.length) {
-      faults += diffs.length;
-      const by = {}; for (const d of diffs) { const k = `${d.what} | ${d.side}`; (by[k] ||= { n: 0, ex: d }).n++; const S = (summary[`b${band + 1} ${d.what}`] ||= { n: 0, spots: new Set(), sides: new Set() }); S.n++; S.spots.add(s.name); S.sides.add(d.side); }
+      faults += diffs.filter((d) => d.fault).length; moved += diffs.filter((d) => !d.fault).length;
+      const by = {}; for (const d of diffs) { const k = `${d.what} | ${d.side}${d.fault ? ' | FAULT' : ' | moves (not counted)'}`; (by[k] ||= { n: 0, ex: d }).n++; const S = (summary[`b${band + 1} ${d.what}`] ||= { n: 0, spots: new Set(), sides: new Set() }); S.n++; S.spots.add(s.name); S.sides.add(d.side + (d.fault ? ' FAULT' : '')); }
       console.log(`DIFF b${band + 1} ${s.name} (${s.x}, ${s.z}): ${JSON.stringify(Object.entries(by).map(([k, v]) => `${k} x${v.n} e.g. at ${v.ex.at.slice(0, 3)} (edge ${v.ex.at[3]}) other copy's nearest off ${v.ex.off}`))}`);
       if (SHOTS) { const tag = `${SHOTS}-b${band + 1}-${s.name.replace(/[^a-z0-9]+/gi, '_')}`; for (const [k, u] of [['home', r.sa], ['nextx', r.sbx], ['nextz', r.sbz]]) fs.writeFileSync(path.join(OUT, `${tag}-${k}.jpg`), Buffer.from(u.split(',')[1], 'base64')); }
     } else console.log(`same b${band + 1} ${s.name} (${s.x}, ${s.z})`);
@@ -136,5 +143,6 @@ for (const band of BANDS) {
 }
 console.log('SUMMARY');
 for (const [k, S] of Object.entries(summary)) console.log(`  ${k}: ${S.n} things at ${S.spots.size} spots (${[...S.spots].slice(0, 6).join('; ')}) ${[...S.sides].join(', ')}`);
-console.log(faults ? `copy_probe: ${faults} things drawn differently in the next copy` : 'copy_probe: every spot is drawn the same in its next copy');
+console.log(`copy_probe: ${moved} things moved, came or went between the lists (not counted)`);
+console.log(faults ? `copy_probe: ${faults} things drawn steadily at home and not in the next copy, or a band away (FAULT)` : 'copy_probe: nothing steady is drawn differently in its next copy');
 server.close(); process.exit(faults ? 1 : 0);
