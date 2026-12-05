@@ -49,12 +49,16 @@ if (parts.includes('place')) {
     if (Array.isArray(a) && Array.isArray(b)) { if (a.length !== b.length) return `${path}: ${a.length} against ${b.length} entries`; for (let i = 0; i < a.length; i++) { const d = differ(a[i], b[i], `${path}[${i}]`); if (d) return d; } return null; }
     if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { if (k === 'title' || k === 'from') continue; const d = differ(a[k], b[k], `${path}.${k}`); if (d) return d; } return null; }
     return a === b ? null : `${path}: ${JSON.stringify(a)} against ${JSON.stringify(b)}`; };
+  // (the full check of 5 Dec: a young Tail-biter the first band's landmark moves now keeps the rules it was laid by (foes.js; in seed 73 it had been put
+  // 9.9 m from the Mason's ground), so where those few go is no longer as at REF, and has nothing to do with the bed: left out on both sides)
+  const strip = (s) => { if (!s?.garden?.moved) return s; const to = s.garden.moved.filter((m) => m[4] === 'landmark:young').map((m) => `${m[2].toFixed(4)},${m[3].toFixed(4)}`);
+    return { ...s, garden: { ...s.garden, moved: s.garden.moved.filter((m) => m[4] !== 'landmark:young') }, young: s.young && s.young.filter((y) => !to.includes(`${y[0].toFixed(4)},${y[1].toFixed(4)}`)) }; };
   for (const seed of SEEDS) for (const band of [0, 1, 2, 3, 4]) { n++;
-    B.style = STYLE; const a = await quiet(() => survey(game, seed, band)), b = await quiet(() => survey(ref, seed, band)), d = differ(a, b);
+    B.style = STYLE; const a = strip(await quiet(() => survey(game, seed, band))), b = strip(await quiet(() => survey(ref, seed, band))), d = differ(a, b);
     if (!d) same++; else bad.push(`seed ${seed} band ${band + 1}: ${d}`); }
   check(`place: on the dunes every band is placed as at ${REF} (the plan survey, x and z of everything, the garden and the currents too: ${same} of ${n} bands, ${SEEDS.length} worlds; the most any x or z moved ${most.toExponential(1)} m, the middle of a footprint's outline ${mostTilt.toFixed(3)} m)`, same === n, bad.slice(0, 3).join(' | '));
   // the nursery's start (band 1 laid as a first dive opens it)
-  let ns = 0; for (const seed of SEEDS.slice(0, 9)) { B.style = STYLE; const d = differ(await quiet(() => survey(game, seed, 0, { nursery: true })), await quiet(() => survey(ref, seed, 0, { nursery: true }))); if (!d) ns++; else bad.push(`nursery seed ${seed}: ${d}`); }
+  let ns = 0; for (const seed of SEEDS.slice(0, 9)) { B.style = STYLE; const d = differ(strip(await quiet(() => survey(game, seed, 0, { nursery: true }))), strip(await quiet(() => survey(ref, seed, 0, { nursery: true })))); if (!d) ns++; else bad.push(`nursery seed ${seed}: ${d}`); }
   check(`place: the nursery's band 1 placed as at ${REF} (${ns} of ${Math.min(9, SEEDS.length)} worlds)`, ns === Math.min(9, SEEDS.length), bad.filter((b) => b.startsWith("nursery")).slice(0, 3).join(" | "));
   // the flat switch: the bed as it was, byte for byte (digest.mjs's fingerprint of every piece with its height, the bed, the drawn mesh)
   const { execFileSync } = await import('node:child_process'), dg = (env, extra) => execFileSync('node', ['tools/digest.mjs', ...extra, SEEDS.slice(0, 3).join(','), '0,2,3,4'], { cwd: game.dir + '/..', env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
