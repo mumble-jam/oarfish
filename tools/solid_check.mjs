@@ -98,5 +98,76 @@ async function dressing() {
   return all;
 }
 
+// ---------------------------------------------------------------- the fish sunk into a drawn stone
+// Each stone by what is drawn: a rock by its triangles (the model as each rock turns and scales it; star-shaped about its middle, so a point is inside
+// when it is nearer the middle than the surface along the same line), a column by its drum (the collider is its radius and 0.25), a fallen column
+// by its shaft's drums (0.525 m about the line its balls lie on, from end to end), a jar by its belly (0.42 of its size). The fish: its snout and
+// head (FISH.head, 0.15 m) and every joint by how thick the body is drawn there (fishRadius); a sink is how far that skin is inside the stone.
+const DT = 1 / 60, LIMIT_SINK = 0.15;
+async function sink() {
+  const segsList = (segsArg || '10,26').split(',').map(Number);
+  const O = await game.mod('oarfish.js'), { OarfishRig } = await game.mod('rig.js'), Sh = await game.mod('shapes.js');
+  const rockPos = here.W.rockPlanes && (await import('three')) && null; // (unused)
+  const geoPos = (() => { const B = here.build(4242, 0); let a = null; B.scene.traverse((o) => { if (!a && o.isInstancedMesh && o.userData.dress && o.geometry.attributes.position.count > 200 && o.geometry.attributes.position.count < 400) a = o.geometry.attributes.position.array.slice(); }); B.world.dispose(); return a; })();
+  console.log(`\n== the fish sunk into what is drawn (${game.name}), ${segsList.join(' and ')} segments; worlds 130 (frozen) and 4242, band 1 (jars also band 3)`);
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), cp = new THREE.Vector3(), tri = new THREE.Triangle();
+  // a drawn rock: its triangles in the world, and the signed distance of a point to it (inside: negative)
+  function rockShape(p, c) { const q = new THREE.Quaternion(p.turn[0], p.turn[1], p.turn[2], p.turn[3]), m = new THREE.Matrix4().compose(V(p.x, p.y, p.z), q, V(p.sx, p.sy, p.sz)), T = [];
+    for (let i = 0; i < geoPos.length; i += 9) T.push([V(geoPos[i], geoPos[i + 1], geoPos[i + 2]).applyMatrix4(m), V(geoPos[i + 3], geoPos[i + 4], geoPos[i + 5]).applyMatrix4(m), V(geoPos[i + 6], geoPos[i + 7], geoPos[i + 8]).applyMatrix4(m)]);
+    const C = V(p.x, p.y, p.z), ray = new THREE.Ray(), hit = new THREE.Vector3(); let R = 0; for (const t of T) for (const v of t) R = Math.max(R, v.distanceTo(C));
+    return { kind: c.kind, x: p.x, z: p.z, top: Math.max(...T.flatMap((t) => t.map((v) => v.y))), mid: p.y, R, size: (p.sx + p.sz) / 2,
+      sd(q) { const d0 = q.distanceTo(C); if (d0 > R + 1) return d0 - R; let best = Infinity; for (const t of T) { tri.set(t[0], t[1], t[2]); tri.closestPointToPoint(q, cp); best = Math.min(best, cp.distanceTo(q)); }
+        if (d0 < 1e-6) return -best; ray.set(C, hit.subVectors(q, C).normalize()); let far = Infinity; for (const t of T) { const h = ray.intersectTriangle(t[0], t[1], t[2], false, cp); if (h) far = Math.min(far, h.distanceTo(C)); }
+        return d0 < far ? -best : best; } }; }
+  const cyl = (kind, x, z, r, y0, y1) => ({ kind, x, z, top: y1, mid: (y0 + y1) / 2, R: Math.max(r, (y1 - y0) / 2), size: r, sd(q) { const d = Math.hypot(q.x - x, q.z - z) - r, h = Math.max(y0 - q.y, q.y - y1); return d > 0 || h > 0 ? Math.hypot(Math.max(d, 0), Math.max(h, 0)) : Math.max(d, h); } });
+  const capsule = (kind, a, b, r) => { const ab = new THREE.Vector3().subVectors(b, a), l2 = ab.lengthSq(); return { kind, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, top: Math.max(a.y, b.y) + r, mid: (a.y + b.y) / 2, R: Math.sqrt(l2) / 2 + r, size: r,
+    sd(q) { const t = clamp01(((q.x - a.x) * ab.x + (q.y - a.y) * ab.y + (q.z - a.z) * ab.z) / l2); return Math.hypot(q.x - a.x - ab.x * t, q.y - a.y - ab.y * t, q.z - a.z - ab.z * t) - r; } }; };
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  // the stones: lone (nothing else solid within 3 m of their reach), a few of each kind
+  function stones(B) { const w = B.world, sol = w.solids.filter((c) => !c.off && !c.gone), out = [], pcs = w.pieces(), lone = (x, z, R) => sol.every((d) => { const dd = Math.hypot(d.x - x, d.z - z); return dd < 0.05 || dd > R + d.r + 1.2 || (d.thing && d.thing === sol.find((e) => Math.hypot(e.x - x, e.z - z) < 0.05)?.thing); });
+    const rocks = pcs.filter((p) => p.name === 'rock').map((p) => [p, sol.find((c) => c.top === undefined && c.x === p.x && c.z === p.z)]).filter(([, c]) => c);
+    const bySize = rocks.map(([p, c]) => ({ p, c: { ...c, kind: (p.sx + p.sz) / 2 > 3 ? 'boulder L' : (p.sx + p.sz) / 2 > 2 ? 'boulder M' : (p.sx + p.sz) / 2 > 1.3 ? 'boulder S' : 'rock' } })).filter(({ p }) => lone(p.x, p.z, (p.sx + p.sz) * 0.6));
+    for (const k of ['boulder L', 'boulder M', 'boulder S', 'rock']) { const of = bySize.filter((r) => r.c.kind === k); for (const r of [of[0], of[Math.floor(of.length / 2)], of[of.length - 1]].filter((v, i, a) => v && a.indexOf(v) === i)) out.push(rockShape(r.p, r.c)); }
+    const cols = sol.filter((c) => c.top !== undefined && /column-\d+$/.test(c.thing || '') && c.top - w.height(c.x, c.z) > 2.5 && lone(c.x, c.z, c.r)).slice(0, 3);
+    for (const c of cols) out.push(cyl('column', c.x, c.z, c.r - 0.25, w.height(c.x, c.z) - 1, c.top - 0.2));
+    const fallen = new Map(); for (const c of sol) if (/fallen-\d+$/.test(c.thing || '')) { if (!fallen.has(c.thing)) fallen.set(c.thing, []); fallen.get(c.thing).push(c); }
+    for (const list of [...fallen.values()].filter((l) => l.length >= 3 && lone(l[1].x, l[1].z, 2.5)).slice(0, 3)) { const a = list[0], b = list[list.length - 1], len = Math.hypot(b.x - a.x, b.z - a.z) / 0.6, ux = (b.x - a.x) / (0.6 * len), uz = (b.z - a.z) / (0.6 * len);
+      out.push(capsule('fallen', V(a.x - ux * 0.15 * len, a.y, a.z - uz * 0.15 * len), V(b.x + ux * 0.25 * len, b.y, b.z + uz * 0.25 * len), 0.525)); }
+    const jars = (w.urns || []).filter((u) => !u.broken && lone(u.x, u.z, u.r)).slice(0, 3); for (const u of jars) out.push(cyl('jar', u.x, u.z, u.r, u.y - 0.5, u.col.top));
+    return out; }
+  const results = {}, worst = {}, note = (k, v, at) => { if (!worst[k] || v > worst[k].v) worst[k] = { v, at }; };
+  for (const [wd, band] of [[130, 0], [4242, 0], [4242, 2]]) {
+    const { B } = buildOf(wd, band), w = B.world, all = stones(B).filter((st) => band === 0 || st.kind === 'jar');
+    for (const segs of segsList) for (const st of all) {
+      const rig = new OarfishRig(); const fish = O.buildOarfish({ bones: segs, merge: false, clip: false }); rig.attach(fish.group);
+      const rad = (k) => (k === 0 ? Sh.FISH.head : Sh.fishRadius(rig.cum[k] / rig.length));
+      const measure = (tag) => { let head = Math.max(Sh.FISH.head - st.sd(rig.snout), Sh.FISH.head - st.sd(rig.pos), 0), body = 0, at = -1; for (let k = 1; k < rig.joints.length; k++) { const d = rad(k) - st.sd(rig.joints[k]); if (d > body) { body = d; at = k; } }
+        const key = `${st.kind}|${segs}`; const r = results[key] || (results[key] = { head: 0, body: 0, headAt: '', bodyAt: '' }); if (head > r.head) { r.head = head; r.headAt = tag; } if (body > r.body) { r.body = body; r.bodyAt = `${tag} joint ${at}`; } };
+      const go = (secs, input, tag) => { for (let t = 0; t < secs; t += DT) { rig.update(DT, typeof input === 'function' ? input(t) : input, w); measure(tag); } };
+      const toward = (yaw, more = {}) => ({ dir: V(Math.sin(yaw), 0, Math.cos(yaw)), amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0, ...more });
+      const none = { dir: null, amount: 1, vertical: 0, sprint: false, gentle: false, coil: 0 };
+      const bed = w.height(st.x, st.z), H = st.top - bed;
+      // from the sides: eight ways, at three heights (low, its middle, just under its top), swum straight at its middle and held there
+      for (let i = 0; i < 8; i++) for (const hk of [0.15, 0.5, 0.92]) { const a = (i / 8) * Math.PI * 2, d = st.R + 4, y = Math.max(bed + 0.9, bed + H * hk);
+        rig.reset(V(st.x + Math.sin(a) * d, y, st.z + Math.cos(a) * d), a + Math.PI); go(0.4, toward(a + Math.PI), 'lead');
+        go(3, (t) => toward(Math.atan2(st.x - rig.pos.x, st.z - rig.pos.z)), `side ${i} at ${hk}`); }
+      // from above: down onto it, slowly forward, then let be on it (the body settles by its own relax)
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.3, d = st.R * 0.8 + 1;
+        rig.reset(V(st.x + Math.sin(a) * d, st.top + 3, st.z + Math.cos(a) * d), a + Math.PI);
+        go(2.5, (t) => ({ ...toward(Math.atan2(st.x - rig.pos.x, st.z - rig.pos.z)), amount: 0, gentle: true, vertical: -1 }), `above ${i}`);
+        go(4, none, `rest ${i}`); }
+      // laid along it and over it at a slow swim, then coiled round it at its middle height
+      for (const dir of [1, -1]) { rig.reset(V(st.x - st.R - 3, st.top + 0.3, st.z), Math.PI / 2); go(4, (t) => ({ ...toward(Math.PI / 2 + dir * 0.3 * Math.sin(t)), amount: 0.2, vertical: -0.3 }), `over ${dir}`);
+        rig.reset(V(st.x + st.R + 0.6, Math.max(bed + 0.9, st.mid), st.z), 0); go(6, { ...none, coil: dir }, `coil ${dir}`); go(3, none, `coiled rest ${dir}`); }
+    }
+    w.dispose(); console.log(`   world ${wd} band ${band + 1}: ${all.length} stones (${[...new Set(all.map((s) => s.kind))].join(', ')})`);
+  }
+  for (const [k, r] of Object.entries(results).sort()) console.log(`  ${k.replace('|', ' at ').padEnd(22)} head ${r.head.toFixed(2)} m (${r.headAt}); body ${r.body.toFixed(2)} m (${r.bodyAt})`);
+  if (!ref) for (const [k, r] of Object.entries(results)) if (/boulder|rock/.test(k)) (Math.max(r.head, r.body) <= LIMIT_SINK ? ok : fail)(`${k.replace('|', ' at ')} segments: deepest sink ${Math.max(r.head, r.body).toFixed(3)} m, under ${LIMIT_SINK}`);
+  if (jsonOut) fs.writeFileSync(jsonOut.replace(/\.json$/, '-sink.json'), JSON.stringify(results, null, 1));
+  return results;
+}
+
 if (!what.length || what.includes('dressing')) await dressing();
+if (!what.length || what.includes('sink')) await sink();
 if (bad.length) { console.log(`\n${bad.length} FAIL`); process.exit(1); }

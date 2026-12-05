@@ -703,7 +703,7 @@ function* buildBandSteps(scene, opts = {}) { const { seed = 1, floor = 0, calm =
       let to = null;
       if (c !== true && !grown && DRESS.move > 0 && !dressOwn.has(it)) { // (a brain coral dome is never moved: its ball, which stays for what was laid, would not be under it)
         let ux = wrapD(it.x - c.x), uz = wrapD(it.z - c.z); const d = Math.hypot(ux, uz); if (d > 1e-3) { ux /= d; uz /= d;
-        const lift = it.y - drawnY(it.x, it.z), footAt = (x, z) => drawnY(x, z) + lift + 0.02; // (its foot where it would go: as far over the bed as it was)
+        const lift = it.y - drawnPeek(it.x, it.z), footAt = (x, z) => drawnPeek(x, z) + lift + 0.02; // (its foot where it would go: as far over the bed as it was)
         for (let t = 0.05; t <= DRESS.move + 1e-9; t += 0.05) { const k = d + t, kx = c.x + ux * k, kz = c.z + uz * k; if (footIn(c, ux * k, footAt(kx, kz), uz * k)) continue;
           const nx = c.x + ux * (k + DRESS.clear), nz = c.z + uz * (k + DRESS.clear), ny = footAt(nx, nz);
           if (!inSolid(nx, ny, nz) && !inSolid(nx, ny - 0.15, nz) && !footIn(c, wrapD(nx - c.x), ny - 0.15, wrapD(nz - c.z)) && // (0.15 m to spare: the bed may yet be levelled round a place, world.level, and lift a rock a little)
@@ -882,6 +882,18 @@ float seaLight(vec2 p, float t) {
     const fx = x / CELL, fz = z / CELL, ix = Math.floor(fx), iz = Math.floor(fz); if (fineCell(ix, iz)) return height(x, z);
     const v = (a, b) => height(a * CELL, b * CELL) + (hash2(a, b) - 0.5) * 0.36;
     return cutY(fx - ix, fz - iz, (ix + iz) & 1, v(ix, iz), v(ix, iz + 1), v(ix + 1, iz), v(ix + 1, iz + 1));
+  }
+  // (the job "solid") the bed as drawn under a point, read from the store of corners where it has them and worked out without storing where it has not:
+  // what drawnY would say now, without moving anything asked after it (the dressing moved off a stone is seated by it)
+  function drawnPeek(x, z) {
+    const vy = (ix, iz) => { const y = cornerY[wrapI(iz, NCELL) * NCELL + wrapI(ix, NCELL)]; return y === y ? y : height(ix * CELL, iz * CELL) + (hash2(ix, iz) - 0.5) * 0.36; };
+    const fx = x / CELL, fz = z / CELL, ix = Math.floor(fx), iz = Math.floor(fz);
+    if (fineCell(ix, iz)) { const gx = Math.floor(x / SUB), gz = Math.floor(z / SUB), sv = (gx, gz) => { const y = smallY[wrapI(gz, NF) * NF + wrapI(gx, NF)]; if (y === y) return y;
+        const ix = Math.floor(gx / FINE), iz = Math.floor(gz / FINE), i = gx - ix * FINE, j = gz - iz * FINE;
+        if (!i && !j) return vy(ix, iz); if (!i && !(fineCell(ix - 1, iz) && fineCell(ix, iz))) return lerp(vy(ix, iz), vy(ix, iz + 1), j / FINE);
+        if (!j && !(fineCell(ix, iz - 1) && fineCell(ix, iz))) return lerp(vy(ix, iz), vy(ix + 1, iz), i / FINE); return height(gx * SUB, gz * SUB) + (hash2(ix, iz, 11 + i * FINE + j) - 0.5) * 0.08; };
+      return cutY(x / SUB - gx, z / SUB - gz, (gx + gz) & 1, sv(gx, gz), sv(gx, gz + 1), sv(gx + 1, gz), sv(gx + 1, gz + 1)); }
+    return cutY(fx - ix, fz - iz, (ix + iz) & 1, vy(ix, iz), vy(ix, iz + 1), vy(ix + 1, iz), vy(ix + 1, iz + 1));
   }
   // (bed.js) the bed as the stonework was built on it: the shaped bed less its table. For what decides where a thing goes by what stands round it in
   // three dimensions (pushOut asked from a height over the bed), so that the dunes move no decision; with the bed flat, the bed itself
