@@ -34,7 +34,7 @@ export async function hooksOf(game, rec, b) {
     if (b === 0 && MA.layMasonGround) { mason = MA.layMasonGround(w, { x: K.x, z: K.z, face: Math.atan2(wrap(w.spawn.x - K.x), wrap(w.spawn.z - K.z)) }); stone = BR.layStone?.(w) || null;
       parts = `the Mason's den (${mason.den.length} drums), ${mason.refuges.length} jars and drums round it, his stone${stone ? ` at (${r2(stone.x)}, ${r2(stone.z)})` : ''}, ${parts}`; if (stone) c.push([stone.x, stone.z, 2.6]); }
     if (basin) { parts = `the Keeper's basin (its sand, its stones), ${parts}`; c[0] = [basin.x, basin.z, 4]; }
-    hooks['keeper-ground'] = { kind: 'keeper-ground', x: K.x, z: K.z, r: G.leash, circles: c, parts, hand: hand('keeper-ground'), mason, stone, basin, spots: !!K.reach(K.x, K.z, 99) };
+    hooks['keeper-ground'] = { kind: 'keeper-ground', x: K.x, z: K.z, r: G.leash, circles: c, reach: [...c, [K.x, K.z, G.leash + G.reach]], parts, hand: hand('keeper-ground'), mason, stone, basin, spots: !!K.reach(K.x, K.z, 99) };
   }
   for (const [k, h] of Object.entries(hooks)) h.id = `b${b + 1}.${k}`;
   const barra = b === 0 && BC.layBarracuda ? BC.layBarracuda(w, seed) : null;
@@ -81,10 +81,11 @@ export async function moveReport(game, recBefore, recAfter, b) {
   // what else moved: every other place laid from the band, and the band's solids
   for (const [k, list] of Object.entries(Z.others)) { const old = A.others[k] || [];
     if (Z.hooks[k]?.hand) continue;
-    const moved = list.map((p, i) => [p, old[i]]).filter(([p, q]) => !q || Math.hypot(wrap(p[0] - q[0]), wrap(p[1] - q[1])) > 0.05);
-    if (moved.length || list.length !== old.length) notes.push(`moved with it: ${k}: ${moved.slice(0, 4).map(([p, q]) => q ? `(${r2(q[0])}, ${r2(q[1])}) to (${r2(p[0])}, ${r2(p[1])})` : `new at (${r2(p[0])}, ${r2(p[1])})`).join(', ')}${moved.length > 4 ? ` and ${moved.length - 4} more` : ''}${list.length !== old.length ? ` (${old.length} before, ${list.length} now)` : ''}`); }
+    const same = (p, q) => Math.hypot(wrap(p[0] - q[0]), wrap(p[1] - q[1])) <= 0.05, left = old.filter((q) => !list.some((p) => same(p, q))), came = list.filter((p) => !old.some((q) => same(p, q)));
+    const pts = (a) => `${a.slice(0, 4).map((p) => `(${r2(p[0])}, ${r2(p[1])})`).join(', ')}${a.length > 4 ? ` and ${a.length - 4} more` : ''}`;
+    if (left.length || came.length) notes.push(`moved with it: ${k}${list.length > 1 || old.length > 1 ? ` (${came.length} of ${list.length})` : ''}: ${left.length ? `not at ${pts(left)}` : ''}${left.length && came.length ? '; ' : ''}${came.length ? `now at ${pts(came)}` : ''}`); }
   const gone = A.solids.filter((c) => !now.has(key(c))), back = Z.solids.filter((c) => !was.has(key(c)));
-  if (gone.length || back.length) notes.push(`solids: ${gone.length} not there now (${[...new Set(gone.map((c) => (c.thing || 'dressing').replace(/^b\d\./, '').replace(/-\d+/g, '')))].slice(0, 5).join(', ')}), ${back.length} new (${[...new Set(back.map((c) => (c.thing || 'its own').replace(/^b\d\./, '').replace(/-\d+/g, '')))].slice(0, 5).join(', ')})`);
+  if (gone.length || back.length) notes.push(`solids: ${gone.length} not there now (${[...new Set(gone.map((c) => (c.thing || 'untagged: dressing or a dome').replace(/^b\d\./, '').replace(/-\d+/g, '')))].slice(0, 5).join(', ')}), ${back.length} new (${[...new Set(back.map((c) => (c.thing || 'untagged: dressing or its own').replace(/^b\d\./, '').replace(/-\d+/g, '')))].slice(0, 5).join(', ')})`);
   const out = { problems, notes, placed, before: A.hooks, after: Z.hooks };
   A.w.dispose(); Z.w.dispose(); return out;
 }

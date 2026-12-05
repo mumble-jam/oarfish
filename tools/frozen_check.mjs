@@ -17,15 +17,20 @@
 //   5. the ceiling (the 2nd band's dome) on a 4 m grid, and the band's keeper's ground.
 // The 1st band again with the nursery laid over it (a first dive): everything of the band outside the nursery's own ground where it was, the nursery's
 // three hoops, pens with their swarms and jar where the generator puts them for the seed, the nursery's bed.
+// (hooks, 5 Dec) A band's recipe (a lever set, world.js RECIPE): every setting is in the band's log; what its zone no longer lays is a note. A hook moved by
+// hand (b<band>.nest, .garden, .landmark, .keeper-ground: game/layout.js HOOKS): it stands where its edit says, and lands in nothing it was not in where it
+// stood (the rift, the palace hall, a solid, another place's ground: tools/hooks.mjs moveReport) or it fails; what else moved with it is a note.
 // Prints every difference; the last line is the count of failures (0: the frozen world is the generated one, as far as the file has not been edited).
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 import { load } from './headless.mjs';
 import { NATURAL, dressingThrough } from './plan_survey.mjs';
+import { moveReport } from './hooks.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), args = process.argv.slice(2), take = (f) => { const i = args.indexOf(f); return i < 0 ? null : args.splice(i, 2)[1]; };
 const FILE = path.resolve(take('--file') || path.join(ROOT, 'world/frozen.js')), EFILE = path.resolve(take('--edits') || path.join(path.dirname(FILE), 'edits.js')), only = (take('--bands') || '1,2,3,4,5').split(',').map((b) => Number(b) - 1);
 const FROZEN = (await import(`file://${FILE}`)).default, EDITS = fs.existsSync(EFILE) ? (await import(`file://${EFILE}`)).default : null;
-const game = await load(), { THREE } = game, { bandRecord, editsRecord, can } = await game.mod('layout.js'); const Foes = await game.mod('foes.js');
+const game = await load(), { THREE } = game, { bandRecord, editsRecord, can, isHook } = await game.mod('layout.js'); const Foes = await game.mod('foes.js'), { RECIPE } = await game.mod('world.js');
+const HOOKED = []; // (hooks) per band, the circles of the hooks moved by hand, where they stood and where they stand: what changes inside them is theirs
 let fails = 0; const bad = (msg) => { fails++; console.log(`  FAIL ${msg}`); }, ok = (msg) => console.log(`  ok   ${msg}`);
 const digest = (extra) => execFileSync('node', [path.join(ROOT, 'tools/digest.mjs'), '--parts', ...extra], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 }).toString().trim().split('\n');
 const parts = (lines) => Object.fromEntries(lines[1].trim().split(/\s{2,}/).map((p) => p.split(' ')));
@@ -50,6 +55,13 @@ else {
     const unlogged = [...(e.things || []).filter((t) => !(e.edits || []).some((l) => l.includes(` ${t.id} `) || l.endsWith(` ${t.id}`))).map((t) => t.id), ...(e.leeches || []).filter(([i]) => !(e.edits || []).some((l) => l.includes(`move-home ${b + 1} leech ${i} `))).map(([i]) => `Leech ${i}`)];
     ([...orph, ...wrongKind, ...lo].length ? bad : ok)(`band ${b + 1}: ${(e.things || []).length + (e.leeches || []).length} hand edit${(e.things || []).length + (e.leeches || []).length === 1 ? '' : 's'}, none an orphan${orph.length || lo.length ? ` (orphans: ${[...orph, ...lo].join(', ')})` : ''}${wrongKind.length ? `; ${wrongKind.join('; ')}` : ''}`);
     if (unlogged.length) bad(`band ${b + 1}: hand edits no line of the band's log names: ${unlogged.join(', ')}`);
+    { const set = Object.entries(e.recipe || {}).flatMap(([z, o]) => Object.entries(o || {}).map(([k, v]) => [z, k, v])), log0 = e.edits || [];
+      const odd = set.filter(([z, k]) => !RECIPE[z]?.[k]).map(([z, k]) => `${z}.${k} (no such lever)`), nolog = set.filter(([z, k, v]) => !log0.some((l) => l.includes(` set ${b + 1} ${z} ${k} ${v} `))).map(([z, k]) => `${z}.${k}`);
+      if (set.length) ((odd.length || nolog.length) ? bad : ok)(`band ${b + 1}: its recipe ${set.map(([z, k, v]) => `${z}.${k} = ${v}`).join(', ')}${odd.length ? `; ${odd.join(', ')}` : ''}${nolog.length ? `; no line of the log sets ${nolog.join(', ')}` : ', each set by a line of the log'}`); }
+    if ((e.things || []).some((t) => isHook(t.kind))) { // (hooks) each hook moved by hand: where its edit says, landing in nothing new; what moved with it
+      const R = await moveReport(game, editsRecord({ ...e, things: (e.things || []).filter((t) => !isHook(t.kind)) }), editsRecord(e), b);
+      for (const l of R.placed) ok(l); for (const l of R.problems) bad(l); for (const l of R.notes) console.log(`  note ${l}`);
+      HOOKED[b] = [...Object.values(R.before), ...Object.values(R.after)].filter((h) => R.after[h.kind]?.hand).flatMap((h) => h.reach || h.circles); }
     if (e.keep) { const nk = editsRecord({ ...e, keep: undefined }), g = game.build(rec.seed, b, optsOf(nk)), gm = new Map(g.world.layout.things.map((t) => [t.id, t])), off = e.keep.filter((k) => { const t = gm.get(k.id); return !t || Math.hypot(t.x - k.x, t.z - k.z) > 0.011 || t.size !== k.size; });
       (off.length ? bad : ok)(`band ${b + 1}: the ${e.keep.length} kept great jars are where the band lays them without the nursery with its edits (as a first dive keeps them)${off.length ? `: ${off.map((k) => k.id).join(', ')}` : ''}`); g.world.dispose(); }
     B.world.dispose();
@@ -67,7 +79,8 @@ for (const b of only) {
   const differ = Object.keys(g).filter((k) => g[k] !== f[k]);
   // (bed24) which parts an edit may change: a thing's edit (move, rotate, remove, add) any part but the keeper's; a Leech's home (move-home) the hunters' alone
   const log = raw.edits || [], thingEdits = log.filter((e) => / (move|rotate|remove|add) b\d\./.test(e)), homeEdits = log.filter((e) => / move-home /.test(e));
-  const may = (k) => (thingEdits.length && k !== 'keeper') || (homeEdits.length && k === 'hunters');
+  const recipeEdits = log.filter((e) => / set \d /.test(e)), keeperHook = log.some((e) => / move b\d\.keeper-ground /.test(e));
+  const may = (k) => ((thingEdits.length || recipeEdits.length) && (k !== 'keeper' || keeperHook)) || (homeEdits.length && k === 'hunters'); // (hooks: a recipe setting, as a thing's edit; the keeper's ground moved by hand, the keeper's part too)
   if (!differ.length) ok(`fingerprint: every part the same (${Object.keys(g).join(', ')})`);
   else { const ex = differ.filter(may), un = differ.filter((k) => !may(k));
     if (ex.length) console.log(`  note fingerprint parts that differ, as the logged edits change them: ${ex.join(', ')}`);
@@ -77,14 +90,21 @@ for (const b of only) {
   const opt = rec.things.filter((t) => t.optional).map((t) => `${t.id}`), optional = (id) => opt.some((o) => id === o || id.startsWith(`${o}.`));
   const edits = [];
   const addedIn = (id) => rec.things.some((a) => a.added && id.startsWith(`${a.id}.`)); // (load1: what an added thing's builder makes inside it is part of the addition)
-  for (const t of rec.things) { if (optional(t.id) || addedIn(t.id)) continue; const s = fresh.get(t.id);
+  for (const t of rec.things) { if (optional(t.id) || addedIn(t.id) || isHook(t.kind)) continue; const s = fresh.get(t.id); // (a hook is not a thing the build makes: checked above)
+    if (!s && !t.added && HOOKED[b]) { edits.push(`laid now, not in the band as generated: ${t.id} (${t.kind})`); continue; } // (hooks: what a hook moved by hand gave room for, the generator laid there)
     if (!s) { (t.added ? edits : (bad(`${t.id} is in the file but the builder no longer makes it`), [])).push?.(`added ${t.id} (${t.kind})`); continue; }
     if (s.kind !== t.kind) { bad(`${t.id}: the file says ${t.kind}, the builder makes ${s.kind}`); continue; }
     const d = Math.hypot(wrap(t.x - s.x), wrap(t.z - s.z)), dy = Math.abs((t.yaw ?? 0) - (s.yaw ?? 0));
     if (d > 0.011 || dy > 0.0011) edits.push(`${can(t.kind, 'm') && !t.fixed ? 'moved' : 'MOVED (a kind the game does not move: ignored)'} ${t.id} by ${d.toFixed(2)} m${dy > 0.0011 ? `, turned ${dy.toFixed(3)} rad` : ''}`); }
   const inFile = new Set(rec.things.map((t) => t.id));
   for (const s of gw.layout.things) if (!inFile.has(s.id)) edits.push(`${can(s.kind, 'r') ? 'taken out' : 'NOT IN THE FILE (a kind that cannot be taken out: built as laid)'} ${s.id} (${s.kind})`);
-  if (!edits.length) ok(`things: all ${rec.things.length} where the builder lays them (to the file's rounding: 1 cm, 0.001 rad)`); else for (const e of edits) console.log(`  edit ${e}`);
+  // (hooks) what a lever's zone lays differently: the zone's own things, by the fresh build's zones (world.zones: where each zone's things begin)
+  const levZones = Object.entries(rec.recipe || {}).filter(([z, o]) => Object.entries(o || {}).some(([k, v]) => RECIPE[z]?.[k] && v !== RECIPE[z][k].def)).map(([z]) => z), zoneOfId = new Map();
+  { const zs = gw.zones || []; gw.layout.things.forEach((t, i) => { let z = null; for (const q of zs) if (q.thing <= i) z = q.name; zoneOfId.set(t.id, z); }); }
+  const byLever = edits.filter((e) => { const id = (/ (b\d\.[^ ]+)/.exec(e) || [])[1]; return id && levZones.includes(zoneOfId.get(id.split('.').slice(0, 2).join('.'))); });
+  if (byLever.length) console.log(`  note laid otherwise by the recipe (${levZones.map((z) => `${z}: ${Object.entries(rec.recipe[z]).map(([k, v]) => `${k} = ${v}`).join(', ')}`).join('; ')}): ${byLever.length} things (${byLever.slice(0, 6).map((e) => e.replace(/^(taken out|moved) /, '')).join('; ')}${byLever.length > 6 ? '; ...' : ''})`);
+  for (const e of byLever) edits.splice(edits.indexOf(e), 1);
+  if (!edits.length) ok(`things: all ${rec.things.length} where the builder lays them (to the file's rounding: 1 cm, 0.001 rad)${byLever.length ? ', but those the recipe lays otherwise' : ''}`); else for (const e of edits) console.log(`  edit ${e}`);
   // (bed24) every edit is in the band's log: a thing moved, turned, added or taken out that no line of `edits` names is drift (a builder changed under
   // the file, or the file changed by hand outside world_edit.mjs), and fails
   // (load1) or a thing it is part of (a ruin moved carries its columns); in a band with hand edits, a thing no edit names that stands elsewhere than in
@@ -97,7 +117,7 @@ for (const b of only) {
   { const own = raw.modules?.leeches || [], fresh0 = Foes.createFoes(gen.scene, gw, { seed: rec.seed }, {}).leeches, frz = game.build(rec.seed, b, optsOf(rec)), lf = Foes.createFoes(frz.scene, frz.world, { seed: rec.seed }, {}).leeches; let n = 0;
     own.forEach((h, i) => { const [fx0, fz0] = raw.frame || [0, 0], hx = h[0] - fx0, hz = h[1] - fz0, at = (l) => (l ? Math.hypot(wrap(l.home.x - hx), wrap(l.home.z - hz)) : Infinity);
       if (h[3] === 'hand') { n++; if (!log.some((l) => l.includes(`move-home ${b + 1} leech ${i + 1} `))) bad(`Leech ${i + 1}'s home is set by hand but no line of the log says so`); if (at(lf[i]) > 0.011) bad(`Leech ${i + 1} lives ${at(lf[i]).toFixed(2)} m from where the file sets it`); }
-      else if (at(fresh0[i]) > 0.011) bad(`Leech ${i + 1}'s home in the file is ${at(fresh0[i]).toFixed(2)} m from where the generator lays it, and not marked as set by hand`); });
+      else if (at(fresh0[i]) > 0.011) (HOOKED[b] ? (m) => console.log(`  note ${m} (laid again round the hook moved by hand)`) : bad)(`Leech ${i + 1}'s home in the file is ${at(fresh0[i]).toFixed(2)} m from where the generator lays it, and not marked as set by hand`); });
     if (own.length !== fresh0.length) bad(`the file lists ${own.length} Leeches, the generator lays ${fresh0.length}`);
     ok(`the Leeches' homes: ${own.length}, ${n} set by hand (logged, and the game lays them there), the rest where the generator lays them`); frz.world.dispose(); }
   // 3. the band built from the file: what it moved is where the file says
@@ -107,13 +127,14 @@ for (const b of only) {
   for (const m of L.moved) { const t = want.get(m.id), d = Math.hypot(wrap(m.after[0] - t.x), wrap(m.after[1] - t.z)); // (an inner thing is brought back through what holds it: its own record is the place to compare)
     if (d > 0.02 && !m.id.includes('.', m.id.indexOf('.') + 1)) bad(`${m.id} stands ${d.toFixed(2)} m from where the file puts it`); }
   if (L.moved.length) ok(`${L.moved.length} things moved by the file, each where it says, its solids with it (${L.moved.map((m) => m.id).join(', ')})`);
-  if (edits.length) { // nothing else moved: every other thing's solids where the generator has them, and the bed the same away from the edits
+  if (edits.length || byLever.length || HOOKED[b]) { // nothing else moved: every other thing's solids where the generator has them, and the bed the same away from the edits
     const ed = new Set([...L.moved.map((m) => m.id), ...rec.things.filter((t) => t.added).map((t) => t.id), ...gw.layout.things.filter((t) => !inFile.has(t.id)).map((t) => t.id)]);
     const mine = (c) => c.thing && [...ed].some((id) => c.thing === id || c.thing.startsWith(`${id}.`)), key = (c) => `${c.x.toFixed(5)},${c.z.toFixed(5)},${c.r.toFixed(5)}`;
     const fk = new Set(fz.solids.filter((c) => !mine(c)).map(key)), gk = gen.solids.filter((c) => !mine(c)), lost0 = gk.filter((c) => !fk.has(key(c)));
     // (load1) what the generator laid round the edits (a thing no edit names that moved, above, and the dressing, which gives way) is a note; any other
     // solid of the layout that moved fails
-    const follow = (c) => !c.thing || followers.some((id) => c.thing === id || c.thing.startsWith(`${id}.`)), lost = lost0.filter((c) => !follow(c)), led = lost0.length - lost.length;
+    const inHook = (c) => (HOOKED[b] || []).some(([x, z, r]) => Math.hypot(wrap(c.x - x), wrap(c.z - z)) < r + c.r + 3); // (hooks: what a moved hook leaves out or gives back within its ground)
+    const follow = (c) => !c.thing || followers.some((id) => c.thing === id || c.thing.startsWith(`${id}.`)) || inHook(c) || levZones.includes(zoneOfId.get(c.thing.split('.').slice(0, 2).join('.'))), lost = lost0.filter((c) => !follow(c)), led = lost0.length - lost.length;
     (lost.length ? bad : ok)(`every other solid where the generator has it (${gk.length - lost0.length} of ${gk.length}${led ? `; ${led} more moved by the generator round the edits (dressing, or things listed above)` : ''}${lost.length ? `; moved: ${lost.slice(0, 4).map((c) => c.thing || 'dressing').join(', ')}` : ''})`);
     const at = [...L.moved.flatMap((m) => [m.before, m.after]), ...rec.things.filter((t) => t.added).map((t) => [t.x, t.z])]; let far = 0, near = 0;
     for (let x = 0.5; x < T; x += 2) for (let z = 0.5; z < T; z += 2) { const d = Math.abs(gw.height(x, z) - fw.height(x, z)); if (at.some(([ax, az]) => Math.hypot(wrap(x - ax), wrap(z - az)) < 15)) near = Math.max(near, d); else far = Math.max(far, d); }
@@ -123,13 +144,13 @@ for (const b of only) {
   const dg = kinds(gw), df = kinds(fw), names = [...new Set([...Object.keys(dg.out), ...Object.keys(df.out)])];
   const dd = names.filter((n) => dg.out[n] !== df.out[n]);
   const line = `dressing by kind ${names.map((n) => `${n} ${dg.out[n] || 0}${dg.out[n] !== df.out[n] ? `/${df.out[n] || 0}` : ''}`).join(', ')}; by quarter generated [${dg.q}] frozen [${df.q}]`;
-  if (!dd.length) ok(line); else (edits.length ? (m) => console.log(`  note ${m}`) : bad)(line);
+  if (!dd.length) ok(line); else (edits.length || byLever.length || HOOKED[b] ? (m) => console.log(`  note ${m}`) : bad)(line);
   { const th = dressingThrough(fw, fw.solids, wrap); (th.length ? bad : ok)(`dressing standing inside solids: ${th.length} (the job "solid"'s footprint rule; the freeze counted 30 / 15 / 4 / 6 / 0 per band)${th.length ? `: ${th.slice(0, 4).join(', ')}` : ''}`); }
   // 5. ceiling and keeper
   { let worst = 0; for (let x = 1; x < T; x += 4) for (let z = 1; z < T; z += 4) worst = Math.max(worst, Math.abs(gw.ceilingAt(x, z) - fw.ceilingAt(x, z)));
-    (worst < 1e-9 ? ok : bad)(`ceiling on a 4 m grid: largest difference ${worst.toExponential(1)} m`);
+    (worst < 1e-9 ? ok : log.some((l) => / move b\d\.landmark /.test(l)) ? (m) => console.log(`  note ${m} (the landmark moved by hand: its dome with it)`) : bad)(`ceiling on a 4 m grid: largest difference ${worst.toExponential(1)} m`);
     const kg = (w) => w.keeperGround && [w.keeperGround.x, w.keeperGround.z, w.keeperGround.ground.leash].map((v) => v.toFixed(6)).join(',');
-    (kg(gw) === kg(fw) ? ok : bad)(`keeper's ground ${kg(fw) || 'none'}`); }
+    (kg(gw) === kg(fw) ? ok : keeperHook ? (m) => console.log(`  note ${m} (moved by hand from ${kg(gw)})`) : bad)(`keeper's ground ${kg(fw) || 'none'}`); }
   gw.dispose(); fw.dispose();
 
   if (b === 0) { // the nursery over the frozen band

@@ -16,19 +16,28 @@
 //   move-home <band> leech <i> --to x z        a Leech's (or black swallower's) home, the i-th of the band's `modules.leeches` (counted from 1): the game reads
 //                                              it from the file once moved (foes.js; marked 'hand'). Checked: in the band, out of the rift and of anything solid, clear of
 //                                              claimed ground as the Leeches' own rule keeps (r x 0.75 + 2 m), 20 m from the start (bed24)
+//   (hooks, 5 Dec) the places laid by a rule of their own, moved with the same verb by their one id a band (game/layout.js HOOKS):
+//   move b<band>.nest | b<band>.garden | b<band>.landmark | b<band>.keeper-ground --dx a --dz b | --to x z
+//                                              the nest (bands 2-5), the octopus's garden, the landmark (bands 1, 2, 4), the keeper's ground (the Mason's on band 1,
+//                                              the Keeper's basin on band 3), with everything that belongs to it; checked by tools/hooks.mjs (not into the rift, the
+//                                              palace hall, a solid or another place's ground), and what else moved with it is printed. `list <band>` lists them too
+//   levers <band>                              the band's zones, in the order they are laid, and each zone's levers (world.js RECIPE) with its value now
+//   set <band> <zone> <lever> <value>          a lever of one zone of one band: the zone is laid anew, every other zone keeps its runs of chance (the band's
+//                                              recipe, in world/edits.js); the lever's own number (`default`) takes the setting out
 // Every edit checks itself (in the band, out of the rift, no solid of it in another's unless --force), writes one entry and one log line into
 // world/edits.js (the game plans the bed round the band as it now stands), bakes, and with --plan draws the band before and after.
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 import { load } from './headless.mjs';
 import { bake, bakeAndWrite } from './bake_world.mjs';
 import { NATURAL, dressingThrough } from './plan_survey.mjs';
+import { hooksOf, moveReport, HOOK_ID } from './hooks.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), args = process.argv.slice(2);
 const take = (f, n = 1) => { const i = args.indexOf(f); if (i < 0) return null; const v = args.slice(i + 1, i + 1 + n); args.splice(i, n + 1); return n === 1 ? v[0] : v; };
 const flag = (f) => { const i = args.indexOf(f); if (i < 0) return false; args.splice(i, 1); return true; };
 const FILE = path.resolve(take('--file') || path.join(ROOT, 'world/edits.js')), BAKE = path.join(path.dirname(FILE), 'frozen.js'), PLAN = take('--plan'), force = flag('--force'), showAll = flag('--all');
 const [verb, ...rest] = args;
-const game = await load(), { bandRecord, can, PREC } = await game.mod('layout.js');
+const game = await load(), { bandRecord, editsRecord, can, PREC } = await game.mod('layout.js'), { RECIPE } = await game.mod('world.js');
 const readFile = async (f) => (await import(`file://${f}?t=${Date.now()}${Math.random()}`)).default;
 const E = await readFile(FILE); if (E.kind !== 'edits') die(`${path.relative(ROOT, FILE)} is not an edits file (world/edits.js): since load1 the hand edits live there, and world/frozen.js is baked from it`);
 fs.mkdirSync(path.join(ROOT, 'out'), { recursive: true });
@@ -91,12 +100,54 @@ async function edit(b, label, change, marks, record) {
   plan(b, before, marks.at || [], label);
 }
 
+// (hooks) a band's hooks where they stand now, in the band's frame
+async function hooksNow(b) { const e = eb(b), [fx, fz] = e.frame || [0, 0], S = T(b), H = await hooksOf(game, editsRecord(structuredClone(e)), b); H.w.dispose();
+  return Object.values(H.hooks).map((h) => ({ ...h, x: r2(wrapP(h.x + fx, S)), z: r2(wrapP(h.z + fz, S)) })); }
+const restore = (dir) => { for (const f of fs.readdirSync(dir)) fs.copyFileSync(path.join(dir, f), path.join(path.dirname(FILE), f)); };
+if (HOOK_ID.test(rest[0] || '') && ['move', 'rotate', 'remove', 'show'].includes(verb)) {
+  const [, bn, kind] = HOOK_ID.exec(rest[0]), b = +bn - 1, h = (await hooksNow(b)).find((o) => o.kind === kind);
+  if (!h) die(`band ${b + 1} has no ${kind} to move (${kind === 'nest' ? 'the 1st band\'s nest is its start' : kind === 'landmark' ? 'landmarks stand on bands 1, 2 and 4' : kind === 'keeper-ground' ? 'the keepers with a ground of their own are the Mason (band 1) and the Keeper in his basin (band 3)' : 'none laid'})`);
+  if (verb === 'show') { console.log(JSON.stringify({ id: h.id, kind, x: h.x, z: h.z, ...(h.name ? { name: h.name } : {}) })); console.log(`  brings: ${h.parts}`); console.log(`  ${h.hand ? 'moved by hand (world/edits.js)' : 'where its rule lays it'}; move it with: move ${h.id} --to x z`); process.exit(0); }
+  if (verb !== 'move') die(`cannot ${verb} ${h.id}: a ${kind} is laid by its own rule, which turns it (toward the start, or as it always faces) wherever it stands; it can be moved (move ${h.id} --to x z)`);
+  const to = take('--to', 2), dx = to ? wrapD(+to[0] - h.x, T(b)) : +(take('--dx') || 0), dz = to ? wrapD(+to[1] - h.z, T(b)) : +(take('--dz') || 0);
+  const x = r2(wrapP(h.x + dx, T(b))), z = r2(wrapP(h.z + dz, T(b))), before = snapshot(), was = structuredClone(eb(b));
+  eSet(b, { id: h.id, kind, x, z }); const label = `move ${h.id} by (${r2(dx)}, ${r2(dz)}) to (${x}, ${z})`;
+  const R = await moveReport(game, editsRecord(was), editsRecord(structuredClone(eb(b))), b);
+  for (const l of R.placed) console.log(`  ok   ${l}`); for (const l of R.notes) console.log(`  note ${l}`); for (const l of R.problems) console.log(`  FAIL ${l}`);
+  if (R.problems.length && !force) { restore(path.dirname(before)); console.log(`not written: ${R.problems.length} problem${R.problems.length === 1 ? '' : 's'} (--force to write it anyway)`); process.exit(3); }
+  await save(b, label); console.log(`${label}: written to ${path.relative(ROOT, FILE)} (and baked to ${path.relative(ROOT, BAKE)})`);
+  plan(b, before, [[h.x, h.z, Math.min(h.r, 12)], [x, z, Math.min(h.r, 12)]], label); process.exit(0);
+}
+if (verb === 'levers') {
+  const b = +rest[0] - 1, e = eb(b); if (!e) die('levers <band>: 1 to 5'); const B = build(F.bands[b]), zs = B.world.zones.map((zn) => zn.name); B.world.dispose();
+  console.log(`band ${b + 1}: its zones, in the order they are laid; a zone with levers lists them (name = value now, [default], what it does)`);
+  for (const zn of zs) { const L = RECIPE[zn]; console.log(`  ${zn}${L ? '' : ''}`); if (L) for (const [k, d] of Object.entries(L)) { const v = e.recipe?.[zn]?.[k] ?? d.def; console.log(`      ${k} = ${v}${d.unit ? ` ${d.unit}` : ''}  [default ${d.def}${v !== d.def ? ', SET' : ''}; ${d.min} to ${d.max}]  ${d.what}`); } }
+  process.exit(0);
+}
+if (verb === 'set') {
+  const b = +rest[0] - 1, [zn, k, raw] = rest.slice(1), e = eb(b); if (!e) die('set <band> <zone> <lever> <value>');
+  const d = RECIPE[zn]?.[k]; if (!d) die(`no lever ${zn}.${k}: the levers are ${Object.entries(RECIPE).flatMap(([z0, o]) => Object.keys(o).map((k0) => `${z0}.${k0}`)).join(', ')} (levers <band> lists them)`);
+  const v = raw === 'default' ? d.def : Number(raw); if (!Number.isFinite(v) || v < d.min || v > d.max) die(`${zn}.${k} takes a number from ${d.min} to ${d.max} (or 'default'), not ${raw}`);
+  const B0 = build(F.bands[b]), has = B0.world.zones.some((zz) => zz.name === zn); B0.world.dispose(); if (!has) die(`band ${b + 1} has no zone ${zn}`);
+  const old = e.recipe?.[zn]?.[k] ?? d.def; if (old === v) die(`${zn}.${k} of band ${b + 1} is ${v} already`);
+  const before = snapshot(), thingsBefore = new Map(F.bands[b].things.map((t) => [t.id, t])), was = structuredClone(e);
+  e.recipe ||= {}; e.recipe[zn] ||= {}; if (v === d.def) delete e.recipe[zn][k]; else e.recipe[zn][k] = v; if (!Object.keys(e.recipe[zn]).length) delete e.recipe[zn]; if (!Object.keys(e.recipe).length) delete e.recipe;
+  const label = `set ${b + 1} ${zn} ${k} ${v} (was ${old})`; await save(b, label);
+  const Fn = (await import(`file://${BAKE}?t=${Date.now()}`)).default.bands[b], now = new Map(Fn.things.map((t) => [t.id, t]));
+  const gone = [...thingsBefore.keys()].filter((id) => !now.has(id)), added = [...now.keys()].filter((id) => !thingsBefore.has(id)), moved = [...now.values()].filter((t) => thingsBefore.has(t.id) && Math.hypot(t.x - thingsBefore.get(t.id).x, t.z - thingsBefore.get(t.id).z) > 0.011).map((t) => t.id);
+  console.log(`${label}: written to ${path.relative(ROOT, FILE)} (and baked to ${path.relative(ROOT, BAKE)})`);
+  console.log(`  the band's things: ${gone.length} not laid now${gone.length ? ` (${gone.slice(0, 8).join(', ')}${gone.length > 8 ? ', ...' : ''})` : ''}, ${added.length} laid now that were not${added.length ? ` (${added.slice(0, 8).join(', ')}${added.length > 8 ? ', ...' : ''})` : ''}, ${moved.length} moved${moved.length ? ` (${moved.slice(0, 8).join(', ')})` : ''}`);
+  { const R = await moveReport(game, editsRecord({ ...was, pins: eb(b).pins }), editsRecord(structuredClone(eb(b))), b); for (const l of R.notes) console.log(`  note ${l}`); } // (what else laid from the band moved with it: the garden, the nest, hunters' homes...)
+  plan(b, before, [], label); process.exit(0);
+}
 if (verb === 'list') {
   const b = +rest[0] - 1, list = F.bands[b].things; let sel = list;
   if (rest[1] === 'near') { const [x, z, r] = rest.slice(2).map(Number), S = T(b); sel = list.filter((t) => Math.hypot(wrapD(t.x - x, S), wrapD(t.z - z, S)) <= r); }
   else if (rest[1]) sel = list.filter((t) => t.kind === rest[1] || t.id.includes(rest[1]));
   for (const t of sel) console.log(`${fmt(t)}${editable(b, t, 'm') ? '' : '   (place not read from the file)'}`);
   console.log(`${sel.length} of ${list.length} things in band ${b + 1}`);
+  if (!rest[1] || rest[1] === 'hooks' || rest[1] === 'near') { const hs = (await hooksNow(b)).filter((h) => rest[1] !== 'near' || Math.hypot(wrapD(h.x - +rest[2], T(b)), wrapD(h.z - +rest[3], T(b))) <= +rest[4]);
+    for (const h of hs) console.log(`${fmt({ id: h.id, kind: h.kind, x: h.x, z: h.z })}   (hook${h.hand ? ', moved by hand' : ''}: ${h.parts})`); console.log(`and ${hs.length} hook${hs.length === 1 ? '' : 's'} (laid by a rule of its own; move by id)`); }
 } else if (verb === 'show') {
   const [b, t] = find(rest[0]); console.log(JSON.stringify(t)); for (const h of holder(b, t.id)) console.log(`  part of ${h.id} (${h.kind})`); for (const o of inside(b, t.id)) console.log(`  holds ${fmt(o)}`);
   console.log(`  the game reads its place from the file: ${editable(b, t, 'm') ? 'yes (move, rotate' + (editable(b, t, 'r') ? ', remove' : '') + ')' : `no: ${why(b, t)}`}`);
@@ -175,4 +226,4 @@ if (verb === 'list') {
   const label = `move-home ${b + 1} leech ${i + 1} (a ${grade}) from (${was[0]}, ${was[1]}) to (${x}, ${z})`;
   eb(b).leeches = [...(eb(b).leeches || []).filter(([k]) => k !== i + 1), [i + 1, x, z]].sort((p, q) => p[0] - q[0]); await save(b, label); console.log(`${label}: written to ${path.relative(ROOT, FILE)}`);
   plan(b, before, [[was[0], was[1], 3], [x, z, 3]], label);
-} else die('verbs: list, show, move, rotate, remove, add, shift-band, set-arrival, overlaps, move-home (see the head of tools/world_edit.mjs)');
+} else die('verbs: list, show, move, rotate, remove, add, shift-band, set-arrival, overlaps, move-home, levers, set (see the head of tools/world_edit.mjs)');
