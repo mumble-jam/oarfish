@@ -3157,7 +3157,7 @@ export async function start(saved = {}) {
     SAND_U.uTrailOn.value = trailsOn() && trails.on ? 1 : 0;
     const playing = run.state === 'play' && dt > 0 && !adrift.on, P = SAND.puff, TR = SAND.trail;
     // a touch device: after `after` s of play in a band, a frame slower than `ms` (real time, averaged) turns the trails off for this page, unless they were switched by hand
-    if (playing && (tc.phone || touch) && sandAuto.trails && store.get(SAND.keys.trails, null) === null) { const now = performance.now(); if (sandAuto.last) { sandAuto.ft += Math.min(200, now - sandAuto.last); sandAuto.n++; } sandAuto.last = now; sandAuto.t += dt;
+    if (playing && (tc.phone || touch) && sandAuto.trails && store.get(SAND.keys.trails, null) === null) { const now = performance.now(); if (sandAuto.last && now - sandAuto.last < 1000) { sandAuto.ft += Math.min(200, now - sandAuto.last); sandAuto.n++; sandAuto.t += (now - sandAuto.last) / 1000; } sandAuto.last = now; // (real seconds: a slow phone's dive clock runs slower than they)
       if (sandAuto.t > TR.phone.after && sandAuto.n > 30) { if (sandAuto.ft / sandAuto.n > TR.phone.ms) { sandAuto.trails = false; trails.clear(); } sandAuto.t = -1e9; } }
     if (playing) {
       const h = rig.pos, alt = h.y - world.height(h.x, h.z); sandS.dashT -= dt; sandS.touchT -= dt;
