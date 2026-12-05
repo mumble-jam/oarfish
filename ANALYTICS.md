@@ -13,6 +13,17 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 
 ## `dives/<id>`: one document a dive
 
+**Since the descent (5 Dec) a "dive" is one play session of a descent**: from a new descent, a Continue (the title page, `?title=0`) or a page brought back by the viewer, to the page going, a new descent or the front page. The game is now one descent from the first band to the last, saved in the browser (`game/save.js`), and a death no longer ends anything: the fish comes back at the band's nest. So a new document's `how` is never `died` (it is `won`, `quit`, `closed` or `open`) and its `ended` never `death`; its deaths are in `lives`. Documents written before keep their `died` and stay as valid as they were: every old field is still written with the same meaning, the new ones are only added, and the admin's reader (`/home/claude/analytics-tab/build.mjs`) tallies `how` and `ended` by whatever value it finds, so it reads both without a change (it does not read the new fields yet). One descent spans many documents: group them by `desc`.
+
+| field | meaning | unit / values |
+|---|---|---|
+| `desc` | the descent's id (its UTC start, `d-<ISO>`): the same in every session of one descent | string or null (before 5 Dec: absent) |
+| `start` | how this session began: `new` (a new descent), `continue` (from the save), `back` (brought back by the viewer) | string or null |
+| `deaths` | deaths in this session | count |
+| `lives[]` | one entry a death: `b` band, `t` seconds of play, `by` what took the last segment, `len` segments at death, `shells` worn at death (head first), `discs` dropped in the heap, `back` of them taken back, `lost` of them gone (a second death first, or the band left) | list (at most 40) |
+| `snaps[]` | each checkpoint written by going down a rift: `[band arrived on, [shells arrived with, head first], seconds]` | list (at most 40) |
+| `resp` | what came back on its own, by kind: `swarm`, `hunter`, `discs`, `station`, `crabs`, and on a death `death-swarm`, `death-hunter` | `{ kind: count }` |
+
 `<id>` is the dive's start in UTC with `:` as `-`, then three letters: `2026-11-30T17-00-00Z-bra`. Ids sort by time.
 
 | field | meaning | unit / values |

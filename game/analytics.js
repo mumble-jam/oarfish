@@ -13,6 +13,7 @@
 
 export const ANALYTICS = {
   v: 1, // the schema's version, written on every document
+  lives: 40, // (the descent) at most this many deaths and checkpoints kept in a dive document
   every: 25, // seconds: the least time between two writes of one document, but for a dive's end and the page being hidden
   poll: 5, // seconds: how often the writer looks whether something is owed (a timer, outside the frame)
   tick: 0.25, // seconds of play between two looks at where the fish is (places, creatures, discs, a keeper's fight)
@@ -44,19 +45,18 @@ export function ftAt(h, n, q, max) {
 // every place the plans name, in the order a reader would list them
 export const PLACES = ['nest', 'nursery', 'bloom', 'sandflat', 'meadow', 'market', 'burrows', 'puffer', 'reef', 'reefstation', 'kelpwood', 'clearing', 'nook', 'temple', 'ancestor', 'colonnade', 'garden', 'mural', 'stone', 'keeper', 'spring', 'station', 'rift', 'palace'];
 // what the dive can do once that counts as a feature (and the shells worn, each its own: shell:<kind>)
-export const FEATURES = ['feat:swarm', 'feat:cache', 'feat:guard', 'feat:mural', 'band:1', 'band:2', 'band:3', 'band:4', 'end:won', 'ride', 'crossing', 'strong', 'shed', 'bribe', 'beat:mason', 'beat:shearer', 'beat:keeper', 'beat:warden', 'beat:sum', 'fight:mason', 'fight:shearer', 'fight:keeper', 'fight:warden', 'column', 'swarm:s', 'swarm:m', 'swarm:l', 'swarm:h', 'disc', 'workbench', 'sign:dazzle', 'coat:dazzle'];
+export const FEATURES = ['death', 'feat:swarm', 'feat:cache', 'feat:guard', 'feat:mural', 'band:1', 'band:2', 'band:3', 'band:4', 'end:won', 'ride', 'crossing', 'strong', 'shed', 'bribe', 'beat:mason', 'beat:shearer', 'beat:keeper', 'beat:warden', 'beat:sum', 'fight:mason', 'fight:shearer', 'fight:keeper', 'fight:warden', 'column', 'swarm:s', 'swarm:m', 'swarm:l', 'swarm:h', 'disc', 'workbench', 'sign:dazzle', 'coat:dazzle'];
 // the creatures a player can meet (npc.js's groups Swarms, Company, Rivals, Hunters, Keepers of the rifts, The Sum; `tools/analytics_catalogue.mjs` checks it)
 export const CREATURES = ['sprat', 'lanternfish', 'ghostfish', 'pilot', 'cleaner', 'moonjelly', 'octopus', 'hermit', 'burrow', 'gardeneel', 'puffer', 'squid', 'trumpet', 'biter', 'youngbiter', 'angler', 'drifter', 'leech', 'swallower', 'hook', 'humboldt', 'barracuda', 'nettle', 'boxjelly', 'keeper', 'shearer', 'lamplighter', 'warden', 'masonkeeper', 'sum'];
 // the teaching lines (say ids), as `tools/analytics_catalogue.mjs` finds them in game/*.js; run it after adding a line
 // LINES:BEGIN
 export const LINES = [
-  'barracuda', 'biters', 'bolt', 'boxjelly', 'burrow', 'charge', 'circle', 'clean', 'cost', 'crest', 'current', 'disc', 'eels', 'favour', 'fry',
-  'garden', 'garden-coat', 'garden-hide', 'garden-kept', 'garden-poor', 'garden-work', 'glow', 'grow', 'guard', 'hooks', 'keeper-held',
-  'keeper-knock', 'keeper-leg', 'keeper-rage', 'keeper-shed', 'keeper-shell', 'keeper-stomp', 'lamp-down', 'leech', 'lighter', 'look', 'loop', 'low',
-  'lures', 'market', 'market-bought', 'market-poor', 'mason-bounce', 'mason-coil', 'mason-down', 'mason-naked', 'mason-paid', 'mason-poor',
-  'mason-shields', 'mason-short', 'mason-stone', 'mine', 'nettle', 'oars', 'oars2', 'offer', 'pack', 'palace', 'ram', 'reefclean', 'scatter',
-  'shearer-rage', 'shearer-saw', 'shearer-still', 'shed', 'stamina', 'strongwater', 'swallower', 'swarm-h', 'swarm-l', 'swarm-m', 'toll', 'toobig',
-  'truce', 'twin', 'well'
+  'barracuda', 'biters', 'bolt', 'boxjelly', 'burrow', 'charge', 'circle', 'clean', 'cost', 'crest', 'current', 'died', 'disc', 'eels', 'favour', 'fry',
+  'garden', 'garden-coat', 'garden-hide', 'garden-kept', 'garden-poor', 'garden-work', 'glow', 'grow', 'guard', 'hooks', 'keeper-held', 'keeper-knock',
+  'keeper-leg', 'keeper-rage', 'keeper-shed', 'keeper-shell', 'keeper-stomp', 'lamp-down', 'leech', 'lighter', 'look', 'loop', 'low', 'lures', 'market',
+  'market-bought', 'market-poor', 'mason-bounce', 'mason-coil', 'mason-down', 'mason-naked', 'mason-paid', 'mason-poor', 'mason-shields', 'mason-short',
+  'mason-stone', 'mine', 'nest', 'nettle', 'oars', 'oars2', 'offer', 'pack', 'palace', 'ram', 'reefclean', 'scatter', 'shearer-rage', 'shearer-saw',
+  'shearer-still', 'shed', 'stamina', 'strongwater', 'swallower', 'swarm-h', 'swarm-l', 'swarm-m', 'toll', 'toobig', 'truce', 'twin', 'well'
 ];
 // LINES:END
 
@@ -199,7 +199,7 @@ export function createAnalytics(o = {}) {
     const D = dive, bands = Object.values(D.bands).sort((a, b) => a.b - b.b).map((b) => ({ ft: b.fts.filter((f) => f.n > 0).map(ftDoc), b: b.b, t: round(b.t), at: b.at, n: b.n, out: b.out, places: b.places, swarms: b.swarms, fish: b.fish, shells: b.shells, discs: b.discs, lost: b.lost, cur: { ...b.cur, strong: round(b.cur.strong), water: round(b.cur.water) } }));
     return { v: A.v, id: D.id, build: D.build, seed: D.seed, ms0: D.ms0, t0: iso(D.ms0), t1: iso(D.ms1 || now()), how: D.how || 'open', by: D.by || null, band: D.deep, play: round(D.play), idle: round(D.idle),
       len: D.len, longest: D.longest, discs: D.discs, wb: D.wb ? 1 : 0, bench: D.bench, set: setDoc(D.set), bands, fights: D.fights.map(fightDoc),
-      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, gpu: D.gpu ?? null, lay: D.lay ?? null, ended: D.ended || null, nursery: D.nursery, back: D.back, from: D.from, barra: D.barra || null, trunc: 0 };
+      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, desc: D.desc || null, start: D.start || null, deaths: D.lives.length, lives: D.lives, snaps: D.snaps, resp: D.resp, gpu: D.gpu ?? null, lay: D.lay ?? null, ended: D.ended || null, nursery: D.nursery, back: D.back, from: D.from, barra: D.barra || null, trunc: 0 };
   }
   function setDoc(S) { return { input: roundAll(S.input), cam: roundAll(S.cam), water: S.water, rings: S.rings, shed: S.shed, sound: S.sound, contact: S.contact, bed: S.bed, world: S.world || [], hint: S.hint, marks: S.marks, timer: S.timer, garden: S.garden || [], straight: S.straight, slab: S.slab || [], ripples: S.ripples || [], puffs: S.puffs || [], trails: S.trails || [] }; }
   const roundAll = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, round(v)]));
@@ -240,7 +240,7 @@ export function createAnalytics(o = {}) {
       if (dive) { end('quit', null, 'new'); keep(); }
       const t = now(); closed = false;
       dive = { id: diveId(t), ms0: t, ms1: 0, seed: seed | 0, build: build(), play: 0, idle: 0, how: null, ended: null, by: null, deep: 0, len: 0, longest: 0, discs: 0, wb: false, bench: {}, bands: {}, fights: [], barra: null, shells: [], gone: [], worn: [], firsts: 0, written: false, folded: null,
-        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [], contact: [], bed: [], world: [], hint: [], marks: [], timer: [], garden: [], straight: [], slab: [], ripples: [], puffs: [], trails: [] }, gpu: gpuOf(), lay: layOf(), nursery: null, back: 0, from: null };
+        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [], contact: [], bed: [], world: [], hint: [], marks: [], timer: [], garden: [], straight: [], slab: [], ripples: [], puffs: [], trails: [] }, gpu: gpuOf(), lay: layOf(), nursery: null, back: 0, from: null, desc: null, start: null, lives: [], snaps: [], resp: {} };
       band = null; fight = null; water = null; lastDiscs = null; paidSince = 0; acc = 0; places = null; settled.clear();
       known();
     }),
@@ -252,6 +252,18 @@ export function createAnalytics(o = {}) {
     // the nursery (the tutorial's hoops and jar): 'finished' (its last lesson done) or 'skipped' (Skip tutorial, or teaching switched off in it)
     nursery: guard((out, step) => { if (!dive) return; const N = (dive.nursery ??= { out: 'open', step: step | 0, at: round(dive.play) }); if (N.out === 'open') { N.out = out; N.step = step | 0; N.t = round(dive.play); changed(); } }),
     get id() { return dive ? dive.id : null; },
+    // ---- the descent (5 Dec): a dive document is now one play session of a descent (from a new descent, a Continue, or a page brought back, to the
+    // page going, a new descent or the front page). desc: the descent's id; start: 'new', 'continue' or 'back'. A death no longer ends it: it is a life
+    // in `lives`; the keeper's fight in hand ends as died, as before
+    descent: guard((id, how) => { if (!dive) return; dive.desc = typeof id === 'string' ? id.slice(0, 40) : null; dive.start = ['new', 'continue', 'back'].includes(how) ? how : null; changed(); }),
+    // a death: band, cause, length and shells at death (types, head first), discs dropped in the heap, and (filled in later) how many of them came back
+    life: guard((o) => { if (!dive) return; if (fight) closeFight('died'); if (dive.lives.length < A.lives) dive.lives.push({ b: o.b | 0, t: round(dive.play), by: o.by ? String(o.by).slice(0, 24) : null, len: o.len | 0, shells: (o.shells || []).slice(0, 9), discs: o.discs | 0, back: 0, lost: 0 }); met('feature', 'death'); changed(); }),
+    // discs of the last heap taken back by swimming over them; or the heap's discs gone (a second death before they were taken, or the band left)
+    heap: guard((n, gone) => { const L = dive?.lives[dive.lives.length - 1]; if (!L || !(n > 0)) return; if (gone) L.lost += n | 0; else L.back += n | 0; changed(); }),
+    // the checkpoint written by going down a rift: the band arrived on and the shells it arrived with, head first
+    snap: guard((b, shells) => { if (!dive || dive.snaps.length >= A.lives) return; dive.snaps.push([b | 0, (shells || []).slice(0, 9), round(dive.play)]); changed(); }),
+    // what came back on its own (RESPAWN in main.js): swarm, hunter, discs, station, crabs; and 'death' kinds as death-swarm, death-hunter
+    respawn: guard((kind, n = 1) => { if (!dive || !(n > 0)) return; const k = String(kind).slice(0, 20); dive.resp[k] = (dive.resp[k] || 0) + (n | 0); changed(); }),
     // a band entered (enterFloor): the one left is marked as left by the rift, or by rising out of it at the end
     band: guard((i) => {
       if (!dive) return; if (band && band.b !== i && !band.out) band.out = i > band.b ? 'rift' : 'rise';

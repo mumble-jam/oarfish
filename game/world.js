@@ -1930,6 +1930,43 @@ float seaLight(vec2 p, float t) {
     for (const r of places.length ? NEST.rows : []) { const [x, z] = at(0.4 - 2 * NEST.gap, r); blocks.push({ p: here(x, drawnY(x, z) - 0.06, z), q: turned, s: new THREE.Vector3(0.9, 0.18, 4.7), color: stoneTones[0] }); }
     lay(G.drum, dishes); lay(G.block, blocks); lay(G.stump, stumps); lay(G.echinus, cushions);
     nestAt = { x: SPAWN.x, y: 0, z: SPAWN.z, mesh: g, group: g, places, line: L, stones: stones.length, stood, yaw }; single.push(nestAt); }
+  // ---- The descent's checkpoint (5 Dec): one nest on every band, where the fish comes back after a death and where the shells of the build it went down
+  // the rift with wait for their slots. The first band's is its start (the nest above, or the nursery's start). On the bands below, a spot near where
+  // a fish arrives from the rift above (the start: world.spawn), worked out from what the world holds, drawing no number from any run and building
+  // nothing here, so every band is built exactly as before (fingerprints untouched): `bandNest.at(avoid)` gives the first of a fixed ring of spots
+  // round the start (from the side away from the rift, 7 to 17 m out) clear of every claimed site, the keeper's ground and the basin, the rift, the
+  // palace hall and anything solid, and that `avoid(x, z)` (main.js: the octopus's garden, the hunters' homes) lets be; `bandNest.lay(at)` builds it
+  // there (main.js levels the bed under it first, as it does for the garden), in the band's stone and paint: a kerb with eight dishes in two rows,
+  // one for each shell slot of the longest body, and a painted stone standing at each end so it is seen from the water above.
+  const BAND_NEST = { R: 2.6, rings: [7, 8.5, 10, 12, 14.5, 17], turns: 16, rows: [-0.55, 0.55], gap: 0.95, per: 4, stand: 1.25, lift: 0.3 };
+  const bandNest = floor === 0 ? null : (() => {
+    const N = BAND_NEST, away = Math.atan2(wrapD(SPAWN.x - goal.x), wrapD(SPAWN.z - goal.z));
+    const clear = (x, z) => sites.every(([sx, sz, r]) => farFrom(x, z, sx, sz, r + N.R)) && riftClear(x, z, N.R + 3) && (!basinClaim || farFrom(x, z, basinClaim[0], basinClaim[1], basinClaim[2] + N.R + 2))
+      && (!keeperW || farFrom(x, z, keeperW.x, keeperW.z, (KG.leash || 0) + (KG.reach || 0) + N.R + 4)) && (!hall || farFrom(x, z, hall.x, hall.z, hall.R + N.R + 6))
+      && colliders.every((c) => c.off || farFrom(x, z, c.x, c.z, (c.r || 0) + N.R + 0.4));
+    const spots = []; for (const r of N.rings) for (let k = 0; k < N.turns; k++) { const a = away + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI * 2 / N.turns), x = SPAWN.x + Math.sin(a) * r, z = SPAWN.z + Math.cos(a) * r; spots.push({ x, z }); }
+    const face = (x, z) => Math.atan2(wrapD(SPAWN.x - x), wrapD(SPAWN.z - z)); // it faces the start: a fish coming down sees its dishes
+    const at = (avoid = () => false) => { const s0 = spots.find((p) => clear(p.x, p.z) && !avoid(p.x, p.z)) || spots.find((p) => clear(p.x, p.z)) || spots[0]; return { x: s0.x, z: s0.z, y: drawnY(s0.x, s0.z), yaw: face(s0.x, s0.z) }; };
+    let built = null;
+    function lay(o) {
+      if (built) return built;
+      const g = add(new THREE.Group()), yaw = o.yaw, fw = [Math.sin(yaw), Math.cos(yaw)], rt = [Math.cos(yaw), -Math.sin(yaw)], C = o;
+      const P = (f, r) => [C.x + fw[0] * f + rt[0] * r, C.z + fw[1] * f + rt[1] * r], here = (x, y, z) => new THREE.Vector3(x - C.x, y, z - C.z);
+      const stoneMat = mat(new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true })), nm = new THREE.Matrix4(), nc = new THREE.Color(), flat = new THREE.Quaternion(), turned = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+      const lay1 = (geo, items) => { const m = new THREE.InstancedMesh(geo, stoneMat, items.length); items.forEach((it, i) => { m.setMatrixAt(i, nm.compose(it.p, it.q || flat, it.s)); m.setColorAt(i, nc.set(it.color)); });
+        m.castShadow = m.receiveShadow = true; m.frustumCulled = false; g.add(m); owned.push({ dispose: () => m.dispose() }); return m; };
+      const places = [], dishes = [], blocks = [], ends = [];
+      N.rows.forEach((f, row) => { const [bx, bz] = P(f, 0); blocks.push({ p: here(bx, drawnY(bx, bz) - 0.06, bz), q: turned, s: new THREE.Vector3(N.per * N.gap + 0.5, 0.2, 0.9), color: stoneTones[0] });
+        for (let i = 0; i < N.per; i++) { const [x, z] = P(f, (i - (N.per - 1) / 2) * N.gap), top = drawnY(x, z) + 0.12;
+          dishes.push({ p: here(x, top, z), s: new THREE.Vector3(0.62, 0.07, 0.62), color: stoneTones[1 % stoneTones.length] });
+          places.push({ x: x - C.x, y: top + 0.07 + N.lift, z: z - C.z, top: top + 0.07, slot: row * N.per + i }); } });
+      for (const side of [-1, 1]) { const [x, z] = P(0, side * (N.per / 2 * N.gap + 0.55)); ends.push({ p: here(x, drawnY(x, z) - 0.03, z), q: turned, s: new THREE.Vector3(0.3, N.stand, 0.3), color: district }); }
+      lay1(G.drum, dishes); lay1(G.block, blocks); lay1(G.pebble, ends);
+      built = { x: C.x, y: 0, z: C.z, yaw, mesh: g, group: g, places, band: floor }; single.push(built); // (moved with the world as it comes round, as the first band's nest is)
+      return built;
+    }
+    return { at, lay, get built() { return built; }, spots, clear };
+  })();
   if (mural) { const g = add(new THREE.Group()), lambert = (color, more) => mat(new THREE.MeshLambertMaterial({ color, vertexColors: true, ...more }));
     const block = (color, x, y, z, sx, sy, sz, more) => { const m = new THREE.Mesh(G.block, lambert(color, more)); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
     const shade = new THREE.Color(stoneTones[0]).multiplyScalar(0.62);
@@ -2574,6 +2611,21 @@ float seaLight(vec2 p, float t) {
   function revive(sc) { const i = minnows.findIndex((m) => m.sc === sc && !m.alive); if (i < 0) return false; const f = minnows[i]; f.alive = true; f.first = true; f.young = true; sc.left++; sc.young = (sc.young || 0) + 1;
     fishMesh.setColorAt(i, youngTone.set(sc.tone).lerp(white, FRY.look.pale)); fishMesh.instanceColor.needsUpdate = true; return true; }
   const youngTone = new THREE.Color(), white = new THREE.Color('#ffffff');
+  // The descent's respawn (main.js, RESPAWN): a swarm that was eaten comes back whole, every fish of it grown and in the band's own colours (not young: its
+  // food grows the fish as the swarm's always did). A swarm that parts is mended first, as when it comes together of itself. The bloom's fry come back
+  // by their own rule (bloom.js) and the halves of a parting swarm with their whole. Returns how many fish came back.
+  function restock(sc) {
+    if (!sc || sc.bloom || sc.kind === 'half') return 0;
+    const tw = sc.twin;
+    if (tw && sc.whole) { if (sc.split) Object.assign(sc, { ...sc.whole, slack: TEMPER.twin.slack, split: false, gap: sc.mid || sc.gap, mid: 0, swell: 1, part: 0, calm: 0 }); Object.assign(tw, { n: 0, left: 0, threat: 0, young: 0 }); if (tw.ring) tw.ring.visible = false; if (tw.arc) tw.arc.visible = false; }
+    let n = 0, live = 0;
+    minnows.forEach((f, i) => { if (tw && f.sc === tw) f.sc = sc; if (f.sc !== sc) return;
+      if (!f.alive) { f.alive = true; f.first = true; n++; } if (f.young) { f.young = false; } live++;
+      fishMesh.setColorAt(i, youngTone.set(sc.tone)); });
+    sc.left = live; sc.n = Math.max(sc.n, live); sc.young = 0; sc.progress = 0; sc.burst = 0;
+    if (fishMesh.instanceColor) fishMesh.instanceColor.needsUpdate = true;
+    return n;
+  }
   // Cloud in the rift: a bank of soft round puffs packed between the walls just under the ledges, lit like the stone, with a
   // pale floor under them so that no bed shows through the gaps. The fish drops into it and is gone (main.js closes the
   // water in round it, in the cloud's colour). The puffs are in three flocks that rise, fall and slide a little apart.
@@ -2807,6 +2859,6 @@ float seaLight(vec2 p, float t) {
   const CEILING = 15.5, dome = landmark?.dome || null;
   const ceilingAt = !dome ? () => CEILING : (x, z) => { const d = Math.hypot(wrapD(x - dome.x), wrapD(z - dome.z)); if (d >= dome.flat + dome.ease) return CEILING;
     return CEILING + (dome.peak - CEILING) * (d <= dome.flat ? 1 : 1 - smooth((d - dome.flat) / dome.ease)); };
-  return { sandAt, ripples: ripU, layout: L, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
+  return { sandAt, ripples: ripU, layout: L, restock, bandNest, nest: floor === 0 ? { x: SPAWN.x, z: SPAWN.z, yaw: NEST.yaw, start: true } : null, bed: shape, level: levelBed, built: heightBuilt, drawnBuilt, glows: lanterns, contact: contactApi, asked, ownRun, grow, plantGeo, discSpots, keeperGround: keeperW && { x: keeperW.x, z: keeperW.z, reach: keeperReach, ground: KG, basin: floor === KEEPER_BASIN.band, band: floor }, size: T, spawn: SPAWN, wrap: wrapD, solids: colliders, sites, update, react, pushOut, topNear, inStone, footing, steer, height, drawn: drawnY, pieces, piecesSteps, dress, sorting, tally, puff: puffAt, ceiling: CEILING, ceilingAt, time, floor: F, index: floor, goal, hall, portal, schools, take, atGoal, openSpot, rift: rift && { ...rift, in: riftIn, mid: riftMid, w: riftW, ledgeY: rift.y - rift.step, murk, light: () => lampGlow, look: riftDarkState }, dispose, rand, spots, urns, breakUrn, nursery: nurse, bloom, quiet, landmark, nibble, revive, snap, leave,
     stats: { rocks: rocks.length, coral: fingers.length + tables.length, colliders: colliders.length, minnows: minnows.length, swarms: F.schools } };
 }

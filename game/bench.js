@@ -15,6 +15,7 @@ export const BENCH = {
   groups: [
     { id: 'go', name: 'Go to a place', subs: [
       ['Go to a band', ['#dev-bands']],
+      ['The descent', ['dev-nestgo']],
       ['Places in the first band', ['dev-bloom', 'dev-sandflat', 'dev-reef', 'dev-kelpwood', 'dev-octogarden', 'dev-crabtable']],
       ['By the rift', ['dev-mural-go', 'dev-keeperstone']],
       ['The Mason', ['dev-mason-go', 'dev-mason-stone']],
@@ -34,6 +35,7 @@ export const BENCH = {
       ['The mural', ['dev-mural-win', 'dev-mural-haul']]] },
     { id: 'try', name: 'Try an effect', subs: [
       ['The Spine’s kill', ['dev-spine']],
+      ['The descent', ['dev-die', 'dev-savenow', 'dev-wipe']],
       ['Hurt me', ['dev-lose', 'dev-cut', 'dev-sting', 'dev-crush', 'dev-fry']],
       ['The world', ['dev-keeper', 'dev-octofright', 'dev-discscatter', 'dev-discsdrop', 'dev-figures', 'dev-forget']]] },
     { id: 'show', name: 'Measure and show', subs: [

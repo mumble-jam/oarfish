@@ -106,7 +106,7 @@ const CSS = `
   #look-mark svg { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; overflow: visible; fill: none; stroke: color-mix(in srgb, var(--foam) 72%, transparent); stroke-width: 1.6; stroke-linecap: round;
     filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--ink) 60%, transparent)); }
   /* the message card at the top, out of the thumbs' way: on the left in landscape, in the middle upright */
-  #toast { bottom: auto; top: calc(var(--sat) + 104px); }
+  #stage #toast { bottom: auto; top: calc(var(--sat) + 104px); }
   /* the upright chip: the teaching chips' pill, on the front page's paper, with a phone turning on its side */
   #turn-line { display: flex; align-items: center; gap: 10px; position: absolute; z-index: 3; left: 50%; top: max(122px, calc(var(--sat) + 110px)); transform: translate(-50%, -6px); margin: 0; box-sizing: border-box;
     width: max-content; max-width: calc(100% - 28px - var(--sal) - var(--sar)); padding: 8px 18px 8px 10px; border-radius: 999px; background: #f3eedb; color: #3b3026;
@@ -124,10 +124,10 @@ const CSS = `
   .book { font-size: 13px; }
   .caption b { font-size: 13.5px; } .caption i { font-size: 14px; }
   .scale { margin-top: 18px; gap: 5px; }
-  #toast { left: max(16px, calc(var(--sal) + 8px)); top: calc(var(--sat) + 52px); max-width: min(380px, 42vw); transform: translate(0, -8px); }
-  #toast.on { transform: none; }
-  html.lefty #toast { left: auto; right: max(16px, calc(var(--sar) + 8px)); top: calc(var(--sat) + 72px); }
-  #toast b { font-size: 17px; } #hint { font-size: 13.5px; }
+  #stage #toast { left: max(16px, calc(var(--sal) + 8px)); top: calc(var(--sat) + 52px); max-width: min(380px, 42vw); transform: translate(0, -8px); }
+  #stage #toast.on { transform: none; }
+  html.lefty #stage #toast { left: auto; right: max(16px, calc(var(--sar) + 8px)); top: calc(var(--sat) + 72px); }
+  #stage #toast b { font-size: 17px; } #stage #hint { font-size: 13.5px; }
 }
 /* a small phone on its side (under 700 px wide): the arc a little smaller, so it stays clear of the middle and the caption */
 @media (hover: none) and (max-height: 520px) and (max-width: 700px), (pointer: coarse) and (max-height: 520px) and (max-width: 700px) {
@@ -150,8 +150,8 @@ const CSS = `
   .depth #btn-rise { --s: 54px; --y: 92px; }
   .depth #btn-shed { --s: 50px; --x: 0px; --y: 160px; }
   .depth #btn-act { --s: 58px; --x: 60px; --y: 140px; }
-  #toast { left: 50%; top: max(152px, calc(var(--sat) + 140px)); transform: translate(-50%, -8px); }
-  #toast.on { transform: translate(-50%, 0); }
+  #stage #toast { left: 50%; top: max(152px, calc(var(--sat) + 140px)); transform: translate(-50%, -8px); }
+  #stage #toast.on { transform: translate(-50%, 0); }
   #stage.turn-on #toast { top: max(212px, calc(var(--sat) + 200px)); } /* the upright chip sits under the title, where the message card would be: the card goes below it */
 }
 @media (prefers-reduced-motion: reduce) { #turn-line, .depth, #stick, #look-mark { transition: none; } }
@@ -161,6 +161,10 @@ export function createTouch(o) {
   const { stage, canvas, on, store } = o;
   const doc = document, html = doc.documentElement, $ = (id) => doc.getElementById(id);
   const style = doc.createElement('style'); style.id = 'touch-style'; style.textContent = CSS; doc.head.append(style);
+  // (part J, 5 Dec) the message card's place on a touch screen is this file's: its rules carry #stage, so they outrank index.html's #toast and #toast.on
+  // whatever order the sheets end in; and the card's style is settled at once, so no slide is begun from index.html's place (the middle, 10 px low)
+  // to this one: a card shown before that slide had run showed from there, half off a phone on its side (onboard2_check part 5 'side')
+  { const t = $('toast'); if (t) { getComputedStyle(t).transform; for (const a of t.getAnimations?.() || []) a.finish(); } }
   // the Wrap button: made always (main.js wires it with the others), shown only on a touch screen
   const wrapBtn = doc.createElement('button'); wrapBtn.type = 'button'; wrapBtn.id = 'btn-wrap'; wrapBtn.textContent = 'Wrap';
   const depth = stage.querySelector('.depth'); depth?.insertBefore(wrapBtn, $('btn-shed'));

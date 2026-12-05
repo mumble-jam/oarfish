@@ -26,6 +26,9 @@ export const DISCS = {
   // ---- what is paid in discs (they burst out where it happened and settle, to be swum over): a cache a puzzle opened; a keeper's fall (the
   // Keeper, the Shearer and the rest); the band's greatest swarm caught whole; the mural lit whole; a fallen column top hauled to the rift
   pay: { cache: 8, keeper: 24, swarm: 5, mural: 8, haul: 6 },
+  // ---- the descent: the coat dropped where the fish died, as a small heap on the bed (spread: metres from its middle to its edge; layer: discs to a layer,
+  // the second and later lying `high` m over the first at its middle); glint: the light of its own each disc of it gives, a soft one, steady (nothing flashes)
+  heap: { spread: 0.45, layer: 10, high: 0.16, glint: 0.32 },
   // ---- the crabs' price: the first shell bought in a dive, the second, ... (the last is repeated past the end). Measured against what the first
   // band holds: see PROGRESS.md
   price: [12, 18, 24, 30, 36, 40],
@@ -335,8 +338,31 @@ export function createDiscs(scene, hooks) {
     if (world?.rift) for (let i = loose.length - 1; i >= 0; i--) { const l = loose[i]; if (l.paid && l.mode !== 'pay' && world.rift.in(l.x, l.z) > 0) { loose.splice(i, 1); stick(l.kind, l.seed); } }
     world = w; band = index;
     for (let i = loose.length - 1; i >= 0; i--) if (loose[i].mode !== 'pay') loose.splice(i, 1);
-    for (const p of layBand(w, index, seed, avoid)) loose.push({ ...p, vx: 0, vy: 0, vz: 0, spin: 0, mode: 'lie', t: 0, wait: 0, settle: 'lie', life: Infinity, seed: lay(), placed: true });
+    placedAt.length = 0; placedGone.length = 0;
+    for (const p of layBand(w, index, seed, avoid)) { const l = { ...p, vx: 0, vy: 0, vz: 0, spin: 0, mode: 'lie', t: 0, wait: 0, settle: 'lie', life: Infinity, seed: lay(), placed: true, idx: placedAt.length }; placedAt.push({ ...l }); placedGone.push(-1); loose.push(l); }
   }
+  // ---- the descent (main.js). The band's own discs, lying in its ruins, come back where they lay a while after they were taken (`respawn`: those taken
+  // more than `after` seconds ago, where ok(x, z) allows: out of the fish's sight); the coat dropped as a heap where the fish died (`drop`, `heap`), which
+  // is taken back by swimming over it as any disc is; and the heap forgotten (`clearHeap`: a second death, or the band left)
+  const placedAt = [], placedGone = [];
+  // (the caller keeps the time: `due(i)` says whether the i-th, taken, may come back now; the band's own clock is main.js's, which runs while the band is played)
+  function respawn(due, ok = () => true) {
+    let n = 0;
+    for (let i = 0; i < placedAt.length; i++) { if (placedGone[i] < 0 || !due(i) || !ok(placedAt[i].x, placedAt[i].z)) continue;
+      placedGone[i] = -1; loose.push({ ...placedAt[i], t: 0, painted: -1, paintedMesh: null }); n++; }
+    return n;
+  }
+  const isGone = (i) => placedGone[i] >= 0;
+  function drop() { landAll(); const kinds = coat.map((d) => d.kind); coat.length = 0; repaint(); coatMesh.count = 0; return kinds; }
+  function heap(x, z, kinds) {
+    clearHeap(); const H = DISCS.heap, y0 = world ? world.drawn(x, z) + 0.03 : 0;
+    kinds.forEach((kind, i) => { const a = i * 2.39996, r = H.spread * Math.sqrt((i + 0.5) / Math.max(1, kinds.length)), layer = Math.floor(i / H.layer);
+      const hx = x + Math.sin(a) * r, hz = z + Math.cos(a) * r, y = (world ? world.drawn(hx, hz) + 0.03 : y0) + Math.max(0, H.high - r * H.high / H.spread) * (layer > 0 ? 1 : 0.4);
+      loose.push({ kind, x: hx, y, z: hz, vx: 0, vy: 0, vz: 0, yaw: a * 1.7, tip: ((i * 37) % 10 - 5) * 0.06, spin: 0, mode: 'lie', t: 0, wait: 0, settle: 'lie', life: Infinity, seed: ((i * 0.6180339) % 1), heap: true }); });
+    return kinds.length;
+  }
+  function clearHeap() { for (let i = loose.length - 1; i >= 0; i--) if (loose[i].heap && loose[i].mode !== 'pull') loose.splice(i, 1); }
+  const heapLeft = () => { let n = 0; for (const l of loose) if (l.heap && l.mode !== 'pull') n++; return n; };
 
   // ---- paid out where something happened: n discs of this band's kinds burst up from (x, y, z), to settle and lie where they land
   function burst(x, y, z, n, kinds = null) {
@@ -412,6 +438,8 @@ export function createDiscs(scene, hooks) {
     lastLand = Math.max(lastLand, arrive);
     const sign = l.seed < 0.5 ? -1 : 1;
     l.fly = { d, t0: clock, T: Math.max(1e-3, arrive - clock), x0: l.x, y0: l.y, z0: l.z, tx, ty, tz, sign, regain: l.settle === 'drift' && !l.offer };
+    if (l.placed && Number.isInteger(l.idx) && placedGone[l.idx] < 0) placedGone[l.idx] = clock; // (the descent: it comes back where it lay, `respawn`)
+    if (l.heap) stats.heaped = (stats.heaped || 0) + 1;
     l.mode = 'pull'; l.vx = l.vy = l.vz = 0; l.spin = M.spin * sign; l.landed = false; l.painted = -1;
   }
   // a disc that has flown to the body is on the coat (it counts from now: for the crabs' table, the octopus's fee, the Keeper's stone)
@@ -473,14 +501,14 @@ export function createDiscs(scene, hooks) {
       if (l.settle === 'drift') { const fade = l.offer ? DISCS.offering.fade : B.fade, left = l.life - l.t; if (left < fade) s *= Math.max(0.05, left / fade); if (!l.offer && left < B.fade && Math.floor(l.t * 8) % 2 === 0) s *= 0.75; } // (the offering's sink away unflickering: they are seen going down)
       _e.set(l.tip, l.yaw, l.tip * 0.6); _q.setFromEuler(_e); _p.set(x, y + (l.mode === 'lie' || l.landed ? 0.006 * s / L.size : 0), z); _s.setScalar(s);
       _w.compose(_p, _q, _s); looseMesh.setMatrixAt(n, _w);
-      if (l.painted !== n || l.paintedMesh !== looseMesh) { paint(looseMesh, n, l.kind, l.seed * 3, l.seed, l.mode === 'lie' ? 0.06 : 0); l.painted = n; l.paintedMesh = looseMesh; looseMesh.userData.dirty = true; }
+      if (l.painted !== n || l.paintedMesh !== looseMesh) { paint(looseMesh, n, l.kind, l.seed * 3, l.seed, l.heap ? DISCS.heap.glint : l.mode === 'lie' ? 0.06 : 0); l.painted = n; l.paintedMesh = looseMesh; looseMesh.userData.dirty = true; }
       n++; }
     // a disc that was not drawn this frame must be painted again when it is
     for (const l of loose) if (l.painted >= n) l.painted = -1;
     looseMesh.count = n; looseMesh.instanceMatrix.needsUpdate = true; if (looseMesh.userData.dirty) { dirty(looseMesh); looseMesh.userData.dirty = false; }
     drawCoat(dt, visible);
   }
-  function reset() { style = 'scattered'; coat.length = 0; loose.length = 0; clock = 0; lastLand = -1; band = -1; Object.assign(stats, { found: 0, lost: 0, regained: 0, paid: 0 }); lay = rng(90210); streak = 0; streakT = 0; coatMesh.count = 0; looseMesh.count = 0; }
+  function reset() { placedAt.length = 0; placedGone.length = 0; style = 'scattered'; coat.length = 0; loose.length = 0; clock = 0; lastLand = -1; band = -1; Object.assign(stats, { found: 0, lost: 0, regained: 0, paid: 0 }); lay = rng(90210); streak = 0; streakT = 0; coatMesh.count = 0; looseMesh.count = 0; }
   // for the checks and the testing tools: what is where
   const debug = {
     coat, loose, stats, coatMesh, looseMesh,
@@ -489,7 +517,7 @@ export function createDiscs(scene, hooks) {
     drifting: () => loose.filter((l) => l.mode === 'drift' || (l.mode === 'fly' && l.settle === 'drift')).length,
     near(x, z, r) { const wrap = hooks.wrap || ((d) => d); return loose.filter((l) => l.mode !== 'pay' && Math.hypot(wrap(l.x - x), wrap(l.z - z)) < r); },
   };
-  return { get count() { return coat.length; }, get drawn() { return coatMesh.count; }, get style() { return style; }, restyle, layOn, relay, fit, enter, burst, offering, bite, scatterAll, take, give, update, reset, debug, stick,
+  return { get count() { return coat.length; }, get drawn() { return coatMesh.count; }, get style() { return style; }, restyle, layOn, relay, fit, enter, burst, offering, bite, scatterAll, take, give, update, reset, debug, stick, respawn, isGone, drop, heap, clearHeap, get heapLeft() { return heapLeft(); }, get clock() { return clock; }, placedLeft: () => placedGone.filter((t) => t < 0).length, placedCount: () => placedAt.length,
     material: mat, dispose() { scene.remove(coatMesh, looseMesh); coatMesh.geometry.dispose(); looseMesh.geometry.dispose(); mat.dispose(); } };
 }
 

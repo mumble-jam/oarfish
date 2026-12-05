@@ -184,17 +184,18 @@ await ev(() => { window.__hold = true; const g = window.__game;
   check('a new visitor gets the drifting motes, drawn; the Workbench\'s ring switch steps through its three looks and back to the motes; one dash plays one cymbal voice; no page error',
     s.first.stored === null && s.first.look === 'motes' && s.first.drawn && s.first.text === 'Rings: drifting motes' && s.looks.join() === 'motes,today,engraver,motes' && s.started && s.hits === 1 && s.merged === 0 && s.voice && s.wait >= 0 && s.wait < 0.4 && errors.length === e0, JSON.stringify({ ...s, errors: errors.slice(e0) })); }
 
-// ---- 9. the end screen shows and gives the mouse back (the adventure camera holds it; a click on the water takes it, if this browser grants it)
+// ---- 9. the end screen shows and gives the mouse back (the adventure camera holds it; a click on the water takes it, if this browser grants it).
+// Since the descent (5 Dec) a death is no end: the end card is the ending's (the Sum dealt with), offering New descent
 { await ev(() => { const g = window.__game; g.startRun(4242); g.setMode('look'); g.setPaused(false); window.__hold = false; });
   await page.mouse.move(700, 420); await page.mouse.click(700, 420);
   await page.waitForFunction(() => window.__game.look.locked || window.__game.look.free, null, { timeout: 8000 }).catch(() => {});
   const before = await ev(() => ({ locked: window.__game.look.locked, el: !!document.pointerLockElement }));
-  await ev(() => window.__game.die()); await page.waitForFunction(() => document.getElementById('end').classList.contains('on'), null, { timeout: 8000 }).catch(() => {});
+  await ev(() => window.__game.finish()); await page.waitForFunction(() => document.getElementById('end').classList.contains('on'), null, { timeout: 8000 }).catch(() => {});
   await page.waitForFunction(() => !document.pointerLockElement && !window.__game.look.locked, null, { timeout: 8000 }).catch(() => {}); // (the browser's word that the lock is gone comes as an event, a moment after the end card: wait for it, as test_controls does)
   const after = await ev(() => ({ end: document.getElementById('end').classList.contains('on'), state: window.__game.run.state, locked: window.__game.look.locked, el: !!document.pointerLockElement, focus: document.activeElement?.id }));
   await ev(() => { window.__hold = true; window.__game.setMode('point'); });
   if (!before.locked) console.log('      (this browser did not grant the pointer lock: the release is checked only as "not held")');
-  check('the end screen shows, with Dive again on the keyboard, and the mouse is given back', after.end && after.state === 'dead' && after.focus === 'btn-again' && !after.locked && !after.el, JSON.stringify({ before, after })); }
+  check('the end screen (the ending) shows, with New descent on the keyboard, and the mouse is given back', after.end && after.state === 'won' && after.focus === 'btn-again' && !after.locked && !after.el, JSON.stringify({ before, after })); }
 
 // ---- 9b. the 2nd band's current carries the fish (game/currents.js, the Workbench switch on as shipped), and the switch off stops it
 { const e0 = errors.length;

@@ -175,15 +175,16 @@ await ev(() => { window.__pad.on = false; });
   check('in the dive the page\'s music has let go (its hand-over rings out under the band), and the band plays', !s.front && s.band, JSON.stringify(s));
   check('the hand-over run lands on the band\'s second downbeat, on the same clock, within 3 ms', L.same && L.bar === 1 && L.off !== null && Math.abs(L.off) < 3, JSON.stringify(L)); }
 
-// ---- 8. back to the page from the end card, and from the pause menu; Dive again is as quick as before
-{ await ev(() => window.__game.die()); await sleep(1300);
-  const end = await ev(() => ({ on: document.getElementById('end').classList.contains('on'), focus: document.activeElement?.id, has: !!document.getElementById('btn-front-end') }));
+// ---- 8. back to the page from the end card, and from the pause menu; the end card's first button is as quick as before. Since the descent (5 Dec) a death
+// is no end: the end card is the ending's (`finish`), its first button New descent (it was Dive again)
+{ await ev(() => window.__game.finish()); await sleep(1300);
+  const end = await ev(() => ({ on: document.getElementById('end').classList.contains('on'), focus: document.activeElement?.id, has: !!document.getElementById('btn-front-end'), text: document.getElementById('btn-again').textContent }));
   await page.click('#btn-front-end'); await sleep(1600);
   await page.waitForFunction('window.__front.warmed === true', null, { timeout: 60000 }).catch(() => {}); // (the fresh dive's warming draws behind the page, in slices since the mobile pass: title.js warmDive; what must not draw is the dive's own loop)
   const s = await ev(() => ({ state: window.__front.state, shown: !document.getElementById('front').hidden, holds: window.__front.holds, run: window.__game.run.state, end: document.getElementById('end').classList.contains('on'), playing: window.__front.music.playing, t: window.__game.run.time, f: window.__game.renderer.info.render.frame }));
   await sleep(1000);
   const s2 = await ev(() => ({ t: window.__game.run.time, f: window.__game.renderer.info.render.frame, band: window.__game.music.state.duck }));
-  check('the end card keeps "Dive again" on the keyboard, and has a way back to the front page', end.on && end.focus === 'btn-again' && end.has, JSON.stringify(end));
+  check('the end card (the ending) keeps "New descent" on the keyboard, and has a way back to the front page', end.on && end.focus === 'btn-again' && end.has && end.text === 'New descent', JSON.stringify(end));
   check('back from the end card: the page is up with its music, a fresh dive waits behind it, held and not drawn', s.state === 'menu' && s.shown && s.holds && s.run === 'play' && !s.end && s.playing && s2.t === s.t && s2.f === s.f && s2.band === 0, JSON.stringify({ s, s2 })); }
 { await page.keyboard.press('Enter'); await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {});
   await sleep(600);
@@ -195,10 +196,10 @@ await ev(() => { window.__pad.on = false; });
 { await page.keyboard.press('Space'); await sleep(250); await page.keyboard.press('KeyX'); // and skipped with a key
   await page.waitForFunction('window.__front.state === "gone"', null, { timeout: 15000 }).catch(() => {});
   await sleep(1800);
-  { const L = await landing(ev); check('a dive-in skipped with a key: the run still lands on the band\'s downbeat, within 3 ms', L.same && L.off !== null && Math.abs(L.off) < 3, JSON.stringify(L)); } await ev(() => window.__game.die()); await sleep(1200);
+  { const L = await landing(ev); check('a dive-in skipped with a key: the run still lands on the band\'s downbeat, within 3 ms', L.same && L.off !== null && Math.abs(L.off) < 3, JSON.stringify(L)); } await ev(() => window.__game.finish()); await sleep(1200);
   const t0 = Date.now(); await page.keyboard.press('Enter'); await sleep(300);
   const s = await ev(() => ({ run: window.__game.run.state, front: window.__front.state }));
-  check('Dive again on the end card is still one key, straight into the next dive', s.run === 'play' && s.front === 'gone' && Date.now() - t0 < 2000, JSON.stringify(s)); }
+  check('New descent on the end card (the ending) is still one key, straight into the next descent', s.run === 'play' && s.front === 'gone' && Date.now() - t0 < 2000, JSON.stringify(s)); }
 await ctx.close();
 
 // ---- 9. touch, on a phone held upright: a tap wakes the page, a tap on Dive dives

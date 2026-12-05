@@ -26,7 +26,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, r));
 const url = `http://localhost:${server.address().port}/`;
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const WORLDS = +arg('--worlds', 200), shotDir = arg('--shots', null);
+const WORLDS = +arg('--worlds', 200), shotDir = arg('--shots', null), ONLY = arg('--only', null), THROTTLE = +arg('--throttle', 0); // --throttle n: the CPU n times slower from before the page loads (CDP), as on this machine under load // --only side: part 5 on a phone on its side alone (the walk on touch and its four lines); --only sizes: part 5 at all three sizes
 if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
 let failures = 0;
@@ -37,6 +37,7 @@ async function open(ctxOpts, { hold = true, init = null } = {}) {
   const page = await (await browser.newContext(ctxOpts)).newPage();
   page.on('pageerror', (e) => { failures++; console.log('[pageerror]', e.message); });
   page.on('console', (m) => { if (['error'].includes(m.type()) && !NOISE.test(m.text())) console.log(`[${m.type()}]`, m.text().slice(0, 300)); });
+  if (THROTTLE > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
   if (hold) await page.addInitScript(() => { window.__hold = true; });
   if (init) await page.addInitScript(init);
   await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -76,10 +77,38 @@ async function open(ctxOpts, { hold = true, init = null } = {}) {
   });
   return page;
 }
+let page;
 const frame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
+// ============================================================ 4. the lines, walked: keys and mouse (the adventure camera, as a new player has it), then a controller
+async function walk(page, how) {
+  return page.evaluate(async (how) => {
+    const g = window.__game, O = window.O; O.log = []; O.t = 0; O.lastCard = O.lastChip = undefined;
+    O.fresh(4242);
+    if (how === 'pad') { const pad = { id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })) };
+      Object.defineProperty(navigator, 'getGamepads', { value: () => [pad, null, null, null], configurable: true }); pad.axes[0] = 0.6; g.sim(1 / 60); pad.axes[0] = 0; g.sim(1 / 60); }
+    const slow = 23; // a player who waits at each lesson before doing it: every fallback line is seen
+    O.idle(3.6 + slow); O.hoop(0, false); O.idle(slow); O.look(); O.idle(1);
+    O.idle(slow); O.hoop(1, true); O.idle(slow); O.hoop(2, true); O.idle(2);
+    const w = g.world; O.to({ x: w.schools[0].x, y: w.schools[0].y, z: w.schools[0].z - 4 }, { seconds: 6 }); O.idle(slow); O.wrap(w.schools[0]); O.idle(3); O.wrap(w.schools[1]); O.idle(4); O.wrap(w.schools[5]); O.idle(4);
+    const j = w.nursery.jar; O.to({ x: j.x - Math.sin(w.nursery.dir) * 8, y: j.y + 1.2, z: j.z - Math.cos(w.nursery.dir) * 8 }, { seconds: 8 }); O.idle(slow); O.dashJar(); O.idle(24);
+    return { log: O.log, dev: g.dev, done: g.teach.done };
+  }, how);
+}
+const rules = (log, how) => { // one card at a time is how the card works (one element); what is checked: what each says, and when
+  const bad = [], cards = log.filter((e) => e.what === 'card' && e.text !== '(card down)');
+  const order = ['hoop0', 'hoop1', 'hoop2', 'grow', 'big', 'jar', 'free'], at = (e) => order.indexOf(e.at);
+  const words = { rise: /\brise|rises\b/i, dive: /\bdive|dives\b/i, wrap: /\bwrap/i, dash: /\bdash/i };
+  const from = { rise: 1, dive: 2, wrap: 3, dash: 5 };
+  for (const e of [...cards, ...log.filter((x) => x.what === 'chip' && x.text !== '(chip down)')]) for (const [k, re] of Object.entries(words)) if (re.test(e.text) && at(e) < from[k] && !/found\.$/.test(e.text)) bad.push(`names ${k} before its lesson: ${e.t}s ${e.at} "${e.text}"`);
+  // a lesson's line is down once its lesson is done: within 0.5 s of the lesson moving on, no card from the lesson before is up
+  for (let i = 1; i < log.length; i++) if (log[i].at !== log[i - 1].at) { const prev = log[i - 1].at, up = log.slice(0, i).reverse().find((e) => e.what === 'card'); const later = log.slice(i).find((e) => e.what === 'card'); if (up && up.at === prev && up.text !== '(card down)' && /^teach\|/.test(up.text) && !/That was the nursery/.test(up.text) && (!later || later.t - log[i].t > 0.5)) bad.push(`"${up.text}" stays after ${prev} is done (${log[i].t}s)`); }
+  return bad;
+};
+const printLog = (log, how) => { console.log(`      ---- the lines, ${how}:`); for (const e of log) console.log(`      ${String(e.t).padStart(6)} s  ${e.at.padEnd(6)} ${e.what.padEnd(4)} ${e.text}`); };
+if (!ONLY) { // (--only side: part 5's hint look on a phone on its side alone, for the card's place: see the night's part J)
 // ============================================================ 1 and 2, over many worlds, on keys (the plate camera: no mouse in it)
-let page = await open({ viewport: { width: 1000, height: 640 } }, { init: () => { try { localStorage.setItem('oarfish.feel', JSON.stringify({ mode: 'point' })); } catch {} } });
+page = await open({ viewport: { width: 1000, height: 640 } }, { init: () => { try { localStorage.setItem('oarfish.feel', JSON.stringify({ mode: 'point' })); } catch {} } });
 const ev = (fn, a) => page.evaluate(fn, a);
 const t0 = Date.now();
 let W = { worlds: 0, steer: [0, 0, 0], made: [0, 0, 0], clear: 0, bad: [] };
@@ -137,32 +166,6 @@ check('3. a wrap round the bigger swarm before growing bursts it and takes nothi
 check('3. the first small swarm wrapped: "1 of 2", 12 segments, the bigger one still too big', G.every((r) => r.one.left === 0 && /^teach\|1 of 2\|/.test(r.one.card) && r.one.segs === 12 && r.one.ring.short && !r.one.ring.can));
 check('3. the second: 14 segments, the bigger swarm\'s ring pale ("Long enough"), and it is wrapped; then the jar', G.every((r) => r.two.left === 0 && r.two.segs === 14 && r.two.ring.can && !r.two.ring.short && r.two.step === 'big' && /Long enough/.test(r.two.card) && r.big.left === 0 && r.big.step === 'jar' && r.big.segs >= 14));
 
-// ============================================================ 4. the lines, walked: keys and mouse (the adventure camera, as a new player has it), then a controller
-async function walk(page, how) {
-  return page.evaluate(async (how) => {
-    const g = window.__game, O = window.O; O.log = []; O.t = 0; O.lastCard = O.lastChip = undefined;
-    O.fresh(4242);
-    if (how === 'pad') { const pad = { id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })) };
-      Object.defineProperty(navigator, 'getGamepads', { value: () => [pad, null, null, null], configurable: true }); pad.axes[0] = 0.6; g.sim(1 / 60); pad.axes[0] = 0; g.sim(1 / 60); }
-    const slow = 23; // a player who waits at each lesson before doing it: every fallback line is seen
-    O.idle(3.6 + slow); O.hoop(0, false); O.idle(slow); O.look(); O.idle(1);
-    O.idle(slow); O.hoop(1, true); O.idle(slow); O.hoop(2, true); O.idle(2);
-    const w = g.world; O.to({ x: w.schools[0].x, y: w.schools[0].y, z: w.schools[0].z - 4 }, { seconds: 6 }); O.idle(slow); O.wrap(w.schools[0]); O.idle(3); O.wrap(w.schools[1]); O.idle(4); O.wrap(w.schools[5]); O.idle(4);
-    const j = w.nursery.jar; O.to({ x: j.x - Math.sin(w.nursery.dir) * 8, y: j.y + 1.2, z: j.z - Math.cos(w.nursery.dir) * 8 }, { seconds: 8 }); O.idle(slow); O.dashJar(); O.idle(24);
-    return { log: O.log, dev: g.dev, done: g.teach.done };
-  }, how);
-}
-const rules = (log, how) => { // one card at a time is how the card works (one element); what is checked: what each says, and when
-  const bad = [], cards = log.filter((e) => e.what === 'card' && e.text !== '(card down)');
-  const order = ['hoop0', 'hoop1', 'hoop2', 'grow', 'big', 'jar', 'free'], at = (e) => order.indexOf(e.at);
-  const words = { rise: /\brise|rises\b/i, dive: /\bdive|dives\b/i, wrap: /\bwrap/i, dash: /\bdash/i };
-  const from = { rise: 1, dive: 2, wrap: 3, dash: 5 };
-  for (const e of [...cards, ...log.filter((x) => x.what === 'chip' && x.text !== '(chip down)')]) for (const [k, re] of Object.entries(words)) if (re.test(e.text) && at(e) < from[k] && !/found\.$/.test(e.text)) bad.push(`names ${k} before its lesson: ${e.t}s ${e.at} "${e.text}"`);
-  // a lesson's line is down once its lesson is done: within 0.5 s of the lesson moving on, no card from the lesson before is up
-  for (let i = 1; i < log.length; i++) if (log[i].at !== log[i - 1].at) { const prev = log[i - 1].at, up = log.slice(0, i).reverse().find((e) => e.what === 'card'); const later = log.slice(i).find((e) => e.what === 'card'); if (up && up.at === prev && up.text !== '(card down)' && /^teach\|/.test(up.text) && !/That was the nursery/.test(up.text) && (!later || later.t - log[i].t > 0.5)) bad.push(`"${up.text}" stays after ${prev} is done (${log[i].t}s)`); }
-  return bad;
-};
-const printLog = (log, how) => { console.log(`      ---- the lines, ${how}:`); for (const e of log) console.log(`      ${String(e.t).padStart(6)} s  ${e.at.padEnd(6)} ${e.what.padEnd(4)} ${e.text}`); };
 for (const how of ['keys', 'pad']) {
   if (how === 'keys') await page.evaluate(() => { const f = window.__game.feel; f.mode = 'look'; });
   const r = await walk(page, how); printLog(r.log, how); const bad = rules(r.log, how);
@@ -206,10 +209,11 @@ check('5. no markup is let in: a sentence holding <img …> & stays text, full a
 check('5. full: seven hues at most, each at least 4.5:1 on what it sits on in the worst case', K.hues <= 7 && Object.values(K.contrast).every((v) => Math.min(v.paper, v.darkPaper, v.glassBright, v.glassDark) >= 4.5));
 check('5. quiet: the marked word\'s ink at least 4.5:1 on paper (and its darkest patch) and on the glass card over bright and dark water', ['paper', 'darkPaper', 'glassBright', 'glassDark'].every((k) => K.quietInk[k] >= 4.5), JSON.stringify(K.quietInk));
 await page.context().close();
+}
 
 // ============================================================ 5. the hint look at four sizes, the nursery and a deep band
 const SIZES = [['desktop', { viewport: { width: 1440, height: 900 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }], ['side', { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }]];
-for (const [name, opts] of SIZES) {
+for (const [name, opts] of SIZES.filter(([n]) => !ONLY || ONLY === 'sizes' || n === ONLY)) {
   page = await open(opts, { init: () => { try { localStorage.setItem('oarfish.feel', JSON.stringify({ mode: 'point' })); } catch {} } });
   if (name === 'side') { const r = await walk(page, 'touch'); printLog(r.log, 'touch (a phone on its side)'); const bad = rules(r.log, 'touch'); check('4. the nursery walked through on touch: ends done; no line names a control before its lesson or stays after it', r.done && !bad.length, bad.join(' | ')); }
   for (const where of ['nursery', 'deep']) for (const look of ['book', 'glass']) {
@@ -224,7 +228,7 @@ for (const [name, opts] of SIZES) {
       const v = new g.THREE.Vector3(), fish = [g.rig.snout, ...g.rig.joints].map((p) => { v.copy(p).project(g.camera); return { x: (v.x * 0.5 + 0.5) * st.width + st.left, y: (-v.y * 0.5 + 0.5) * st.height + st.top }; });
       const hit = (a, b) => a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b, inside = (a) => !a || (a.l >= 0 && a.t >= 0 && a.r <= innerWidth && a.b <= innerHeight);
       const onFish = (a) => a && fish.some((p) => p.x > a.l - 6 && p.x < a.r + 6 && p.y > a.t - 6 && p.y < a.b + 6);
-      return { toast, chip, under: hit(toast, chip), inside: inside(toast) && inside(chip), buttons: btns.some((b) => hit(b, toast) || hit(b, chip)), fishToast: onFish(toast), fishChip: onFish(chip), card: O.card(), chipText: O.chip(), bg: getComputedStyle(document.getElementById('toast')).backgroundColor };
+      return { toast, chip, under: hit(toast, chip), inside: inside(toast) && inside(chip), buttons: btns.some((b) => hit(b, toast) || hit(b, chip)), fishToast: onFish(toast), fishChip: onFish(chip), card: O.card(), chipText: O.chip(), bg: getComputedStyle(document.getElementById('toast')).backgroundColor, tf: getComputedStyle(document.getElementById('toast')).transform, anims: document.getElementById('toast').getAnimations().map((a) => `${a.transitionProperty || a.animationName}:${a.playState}`).join(' ') };
     }, { where, look });
     console.log(`      (${name} ${where} ${look}: ${JSON.stringify(m)})`);
     check(`5. ${name}, ${where}, ${look}: the card${m.chip ? ' and the chip' : ''} inside the picture, off the touch buttons and the fish${look === 'book' ? ', and the chip off the card' : ''}`, m.toast && m.inside && (look === 'glass' || !m.under) && !m.buttons && !m.fishToast && !m.fishChip, JSON.stringify(m));

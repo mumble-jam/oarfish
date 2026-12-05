@@ -576,5 +576,7 @@ export function createSandflat(scene, world, hooks) {
   // for the checks and the pictures
   const debug = { stall, edge, edgeMeshes, solids, get board() { return board; }, get stock() { return stock; }, price: priceNow, tableTop, off, patches, allEels, crabs, foot, table, kinds, burrows: state.burrows, circle: circ, old, fish, sites, placed, noise, C0, RC, get mark() { return mark; },
     fragment: () => { const f = fragment(); state.carry = f; return f; }, stageOf };
-  return { update, dispose, pushOut, world, state, debug, plan: S };
+  // the descent's respawn (main.js, RESPAWN.crabs): one sale of the band's six comes back, a stock shell on the table again if it had none
+  const back = () => { const m = state.market; if (m.trades <= 0 || m.busy) return false; m.trades--; if (!stock) restock(); return true; };
+  return { update, dispose, pushOut, world, state, debug, plan: S, back };
 }

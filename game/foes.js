@@ -878,5 +878,19 @@ export function createFoes(scene, world, { seed = 1, garden: laid0 } = {}, game)
     return out; }
   // something has made the tail-biters near `pos` start back: for `seconds` they make off from the head
   function startle(pos, radius, seconds) { let n = 0; for (const b of biters) if (b.alive && b.state !== 'stun' && b.state !== 'retreat' && b.state !== 'chew' && b.pos.distanceTo(pos) < radius) { b.state = 'flee'; b.t = seconds; n++; } return n; }
-  return { update, catchWith, ram, stun, startle, blast, kill, spineKill, spawnPiece, dispose, state, biters, packs, anglers, hooks, pieces, mines, leeches, bring, bringPack, bringSwallower, sparks, chasers, garden, moved };
+  // The descent's respawn (main.js, RESPAWN): one that was killed comes back at its own home, as it was laid (never one more than the band laid: the same one
+  // comes back), and one alive is sent home and calmed (`calm`: on a death, so the nest is not met by a chase). A pack comes back whole.
+  function revive(h, calm = false) {
+    if (!h) return false;
+    const was = h.alive;
+    if (!was || calm) {
+      h.alive = true; h.pos.copy(h.home); h.vel?.set(0, 0, 0); h.wander?.copy?.(h.home); h.t = 0; h.lured = h.lured === undefined ? undefined : null;
+      if (h.state !== undefined) h.state = h.group ? 'lurk' : 'roam';
+      if (h.cool !== undefined) h.cool = 2; if (h.chase !== undefined) h.chase = 0; if (h.bait !== undefined) h.bait = null; if (h.joint !== undefined) { h.joint = 0; h.eat = 0; h.crush = 0; }
+      if (h.mark) h.mark.visible = false; (h.mesh || h.group).visible = true; if (h.mesh?.position) h.mesh.position.copy(h.pos); if (h.group?.position) h.group.position.copy(h.pos);
+      if (h.pack) { const pk = h.pack; pk.phase = 'roam'; pk.t = 0; pk.lured = null; pk.lost = 0; }
+    }
+    return !was;
+  }
+  return { revive, update, catchWith, ram, stun, startle, blast, kill, spineKill, spawnPiece, dispose, state, biters, packs, anglers, hooks, pieces, mines, leeches, bring, bringPack, bringSwallower, sparks, chasers, garden, moved };
 }
