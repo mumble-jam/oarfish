@@ -6,11 +6,20 @@
 // the next material with the same key, in this band or the next, finds it compiled. What a key stands for must be the same source every time: a patch
 // that writes a number into the shader names it in its key (seal.js's shoal, `riftShoal|…`); restart_check's programs part holds it (a key standing for
 // two sources fails). A ShaderMaterial's key carries the ids three.js gives its source text, which are new each time the last material with that text
-// goes, so those are left to come and go as before (none is made per band). How many are kept is bounded by the keys there are (about 170 for all
-// five bands and the looks); a program is small, and nothing else on the GPU is kept.
+// goes (the 2nd band's spring and streaks: one program linked again each time the band was entered again): so the first ShaderMaterial of each source
+// text that this renderer has compiled is kept when it is disposed (its 'dispose' is not sent: three.js keeps its source's id and its program), and the
+// next with the same text finds both; every other is disposed as before. How many are kept is bounded by the keys and texts there are (about 170
+// programs for all five bands and the looks); a program is small, the kept materials hold no buffer, and nothing else on the GPU is kept.
+import * as THREE from 'three';
 export function keepPrograms(renderer) {
   const list = renderer.info.programs; if (!list || list.__kept) return;
   const push = list.push;
   list.push = function (...ps) { for (const p of ps) if (p && typeof p.cacheKey === 'string' && !/^\d/.test(p.cacheKey)) { p.usedTimes++; p.__kept = true; } return push.apply(this, ps); };
   list.__kept = true;
+  const texts = new Set(), SM = THREE.ShaderMaterial.prototype, dispose = SM.dispose;
+  SM.dispose = function () {
+    const k = `${this.vertexShader}\u0000${this.fragmentShader}`;
+    if (!texts.has(k) && renderer.properties.get(this).currentProgram) { texts.add(k); return; } // (kept: the first of its text compiled here)
+    return dispose.call(this);
+  };
 }

@@ -1324,18 +1324,22 @@ export async function start(saved = {}) {
   // water closes over the picture (RESTART.fade, as a death's does, shorter), the descent is made behind it a few milliseconds a frame (startRunSteps, the
   // very same steps newDescent drains at once: steps.js), nothing of the dive stepped or drawn meanwhile, and the water opens on the 1st band. No word,
   // nothing that reads as loading: a slower machine only holds the water a little longer. It took one frame of 0.5 to 1.6 s here (tools/restart_check.mjs)
-  const RESTART = { slice: 45, fade: 0.3, open: 0.7 }; // slice: ms of the work a frame; fade, open: seconds of the water closing and opening
-  let restart = null;
+  const RESTART = { slice: 45, fade: 0.3, open: 0.7 }; // slice: ms of the work at a time; fade, open: seconds of the water closing and opening
+  // (the work is run in tasks of its own, one after another, not one a frame: nothing is drawn meanwhile, so there is no frame to wait for; between two
+  // the page still answers, draws the water's fade and plays the band)
+  let restart = null; const pump = new MessageChannel();
+  pump.port1.onmessage = () => { if (restart) restartStep(); };
   function newDescentCalm() {
     if (restart) return false;
     saver.clear();
     fade(true, FLOORS[0].water, RESTART.fade); $('end').classList.remove('on');
     restart = { job: slices(startRunSteps(undefined, null, { calm: true })), t0: performance.now(), frames: 0 };
+    pump.port2.postMessage(0);
     return true;
   }
   function restartStep() {
     const R = restart; R.frames++;
-    if (!R.job.step(RESTART.slice)) return;
+    if (!R.job.step(RESTART.slice)) { pump.port2.postMessage(0); return; }
     restart = null; const S = R.job.stats;
     lastRestart = { frames: R.frames, ms: Math.round(performance.now() - R.t0), spent: Math.round(S.spent), longest: +S.longest.toFixed(1), at: S.at, worstStep: Math.round(S.worstStep) };
     openAfter = 2; stir(); // (the water opens once the new band's first frames are drawn under it)
@@ -3537,7 +3541,7 @@ export async function start(saved = {}) {
     if (!paused && !lib.isOpen && run.state === 'play' && !window.__hold) { session.played += dt; session.frames++; session.clock += Math.min((now - last) / 1000, 0.5); ana.ft(now - last); } // (analytics: the frame time, into its band's histogram)
     last = now;
     if (lib.isOpen) { if (!window.__hold) lib.frame(dt); return renderer.render(lib.scene, lib.camera); }
-    if (restart) { restartStep(); return; } // (perf2: a new descent being made behind the water: nothing stepped or drawn)
+    if (restart) return; // (perf2: a new descent being made behind the water, in tasks of its own: nothing stepped or drawn)
     if (!window.__hold) { tick(dt); rideAhead(); }
     if (still() && owed <= 0 && now > drawUntil && now - drewAt < QUIET.beat * 1000) return; // nothing has moved: what is on the screen stays there
     owed--; drewAt = now; ringsBefore(); renderer.render(scene, camera); ringsAfter(); // (review polish: rings fade in and read two pixels wide)
