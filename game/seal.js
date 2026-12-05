@@ -257,7 +257,7 @@ ${sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   }`)}`;
       sh.fragmentShader = `varying float vFlash;\n${sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight += vec3(0.85, 0.92, 1.0) * vFlash * ${(0.35 + 0.4 * tone.glint).toFixed(2)};\n#include <opaque_fragment>`)}`; // the flash of a flank turned to the light
     };
-    mat.customProgramCacheKey = () => 'riftShoal';
+    mat.customProgramCacheKey = () => `riftShoal|${(0.35 + 0.4 * tone.glint).toFixed(2)}`; // (the glint is written into the shader: each band's its own key, so a program kept for the page is never another band's: keep.js)
     const m = new THREE.Mesh(geo, mat); m.renderOrder = -1;
     { // the dark under the shoal: the gap between the walls, flat, part seen through
       const y = ledgeY - H.under, pos = []; for (let u = u0; u < u1; u += 1) { const a0 = Math.max(rift.w(u) - rift.ledge, 0.02) + 0.3, a1 = Math.max(rift.w(u + 1) - rift.ledge, 0.02) + 0.3;

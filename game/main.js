@@ -62,6 +62,7 @@ import { BED, readBed, bedButton } from './bed.js';
 import FROZEN from '../world/frozen.js'; // (freeze, 5 Dec: the world as frozen to a file, world/README.md; tools/freeze_world.mjs writes it, tools/world_edit.mjs edits it)
 import { bandRecord } from './layout.js';
 import { slabLook } from './slablook.js';
+import { keepPrograms } from './keep.js';
 import { createTouch, TOUCH } from './touch.js';
 const WLIGHT_FISH = WLIGHT.near.fish;
 import { FRY, phraseStep, createDebt, owedOf, debtEat, debtSpend, debtLevel, debtRepay, createFryHomes } from './fry.js';
@@ -156,6 +157,7 @@ export async function start(saved = {}) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  keepPrograms(renderer); // (perf2) every compiled program kept for the page: a band, a death or a new descent links none it has linked before (keep.js)
   stage.prepend(renderer.domElement);
   const canvas = renderer.domElement;
   // a phone or a tablet (touch.js): twin thumbs, the buttons' arc, the safe areas, the browser kept out of the way. Nothing here for a mouse, keys or a controller
