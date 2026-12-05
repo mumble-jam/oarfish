@@ -971,8 +971,8 @@ s = await ev(() => { const g = window.__game, T = window.T, out = {}, none = { .
       let passed = false, stone = 0; for (let i = 0; i < 40; i++) { g.sim(0.05, none); if (W(P.x - c.x) < -1.5) passed = true; if (inStone()) stone++; } o.charge = { state: G.state.state, passed, stone, short: +W(P.x - c.x).toFixed(2) }; }
     out[G.kind] = o; }
   g.startRun(4242); g.run.safe = 0; return out; });
-check('the Keeper (in his basin on the 3rd band, put down in every one of its columns and fragments and between every two that stand close) and the Shearer (in every column near its ground) come home from all of them and are never left in the stone; and a charge at a column stops short of it, spent',
-  s.keeper.tried >= 6 && s.keeper.home === s.keeper.tried /* (the basin: six columns and three fragments, and the pairs within 5 m) */ && s.keeper.inside === 0 && s.shearer.tried > 8 && s.shearer.home === s.shearer.tried && s.shearer.inside === 0 && s.shearer.worst < 20
+check('the Keeper (in his basin on the 3rd band, put down in every one of its fragments and between every two that stand close) and the Shearer (in every column near its ground) come home from all of them and are never left in the stone; and a charge at a column stops short of it, spent',
+  s.keeper.tried >= 3 && s.keeper.home === s.keeper.tried /* (the basin: three fragments, and the pairs within 5 m; its six columns were taken out on 4 Dec) */ && s.keeper.inside === 0 && s.shearer.tried > 8 && s.shearer.home === s.shearer.tried && s.shearer.inside === 0 && s.shearer.worst < 20
   && s.shearer.charge.state === 'tired' && !s.shearer.charge.passed && s.shearer.charge.stone === 0 && s.shearer.charge.short > 1 && s.shearer.charge.short < 3, JSON.stringify(s));
 // ---- the world answers the fish. None of it is a rule: it must only happen, and cost nothing
 s = await ev(() => { const g = window.__game, T = window.T; g.startRun(4242); g.run.safe = 1e9; const R = g.world.react, open = (a) => Math.min(...g.world.solids.map((c) => Math.hypot(c.x - a.x, c.z - a.z) - c.r)),

@@ -8,7 +8,7 @@ import { createLibrary } from './library.js';
 import { resolve, make, NPC, inOrder, stoneOf } from './npc.js';
 import { createWorld, aheadOf, FLOORS, SWARMS, CLEAN, NEST, wrapRule, canWrap, START_LIFT } from './world.js';
 import { RIDE } from './ride.js';
-import { LANDMARKS, roomPull } from './landmarks.js';
+import { LANDMARKS, roomPull, towerPull } from './landmarks.js';
 import { createFoes, gradeOf, BITERS } from './foes.js';
 import { createMusic } from './music.js';
 import { createPad, BTN } from './pad.js';
@@ -181,7 +181,7 @@ export async function start(saved = {}) {
   const fryCrest = { steps: 0, flash: 0, gold: new THREE.Color('#ffd27a'), pink: new THREE.Color(FRY.phrase.glow), owner: 'charge' };
   const hitView = createShapeView(scene); // the testing tool 'Show hit shapes' (shapes.js)
   const wlight = createWaterLight(scene, store, { renderer, world: () => world, time: () => run.time, hunters: () => foes && [foes.biters, foes.anglers, foes.leeches], fish: () => Object.values(fishMats), lamps: { get foes() { return foes; }, get guard() { return guard; }, get head() { return rig.snout; } } }); // water light, a trial (waterlight.js; the Workbench's "Water light" switch and dials): off, nothing is touched
-  BED.on = readBed(store); // the bed's shape (bed.js; the Workbench's "Bed: dunes / flat"): read before any band is laid, taken by the next band laid
+  BED.style = readBed(store); // the bed's shape (bed.js; the Workbench's "Bed: bold / gentle / flat"): read before any band is laid, taken by the next band laid
   CONTACT.on = readContact(store); // contact shadows, a trial (contact.js; the Workbench's switch beside the water light): read before any band is laid
   const devSee = { marker: false, seal: SEAL.looks[0] }; // testing tools: the old marker to the rift (no player sees it), and which look a closed rift has (seal.js; the shoal since George chose it over the glass, 27 Nov)
   scene.add(hemi, sun, sun.target, lamp);
@@ -688,6 +688,10 @@ export async function start(saved = {}) {
     barra?.dispose(); barra = index === 0 ? createBarracuda(scene, world, barraHooks, { seed: run.seed }) : null; // the first band's barracuda and its slab
     field?.dispose(); field = createShellField(scene, world, kit, { seed: run.seed, floor: index, count: world.hall ? 2 : 3, types: run.pool || SHELL_TYPES });
     kelp?.dispose(); kelp = world.quiet ? createKelpwood(scene, world, kelpHooks) : null;
+    // the coiled ancestor's hidden shell (the 2nd band, under the dome: landmarks.js `top`, the named spot 'colossus-top'): an ordinary shell of the dive's
+    // kinds, chosen as the kelp forest's prize is, found once (taken, it is gone for the dive). Laid after the band's own three, drawing nothing from their run
+    if (world.landmark?.top) { const t = world.landmark.top, have = new Set([...run.shells.map((s) => s.type), ...field.items.map((it) => it.type)]);
+      field.drop(t.x, t.z, (run.pool || SHELL_TYPES).find((k) => !have.has(k)) || SHELL_TYPES[(index * 3 + 2) % SHELL_TYPES.length], 0, { y: t.y, ph: 1.3, spot: t.name }); }
     { const mk = world.quiet?.sandflat?.tables?.[SANDFLAT.market.table]; // the discs of this band, lying in its ruins: not on the crabs' table, which shows the price
       discs.enter(world, index, run.seed, mk ? (x, z) => Math.hypot(x - mk.x, z - mk.z) < mk.size + 0.6 : undefined); }
     Object.assign(tut, { on: !!world.nursery, step: 0, stall: 0, told: false, was: 0, prize: null, look: 0, lookT: 0, yaw: 0, pitch: 0, got: 0, ending: 0, ended: -99 });
@@ -696,9 +700,9 @@ export async function start(saved = {}) {
     guard?.dispose(); guard = null; basin?.dispose(); basin = null;
     if (world.hall) sum = createSum(scene, world, { seed: run.seed }, sumGame); // the palace: its wall is the Sum
     else if (index === 0) guard = bandMason(index); // every rift has its keeper: the first band's is the Mason (mason.js), on the band's keeper's ground
-    else { if (world.keeperGround?.basin) { const bp = layBasin(world, run.seed); basin = bp ? createBasin(scene, world, bp, basinHooks, { band: index }) : null; } // the 3rd band's: the Keeper in his basin of columns (basin.js)
+    else { if (world.keeperGround?.basin) { const bp = layBasin(world, run.seed); basin = bp ? createBasin(scene, world, bp, basinHooks, { band: index }) : null; } // the 3rd band's: the Keeper in his basin (basin.js; no columns since 4 Dec)
       guard = createGuard(scene, world, { seed: run.seed, floor: index, seal: devSee.seal, cover: basin }, guardGame); } // the others' are guards.js's: the Shearer, the Keeper (the 3rd band), the Warden
-    arena = { height: world.height, ceiling: world.ceiling, pushOut(p, r) { world.pushOut(p, r); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); mason?.pushOut(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { guard?.bend?.(items, r); } }; // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
+    arena = { height: world.height, ceiling: world.ceiling, ceilingAt: world.ceilingAt, pushOut(p, r) { world.pushOut(p, r); sum?.pushOut(p, r); guard?.pushOut(p, r); sand?.pushOut?.(p, r); garden?.pushOut?.(p, r); mason?.pushOut(p, r); }, /* (the stall's things and the octopus's walls are solid too: sandflat.js, garden.js) */ bend(items, r) { guard?.bend?.(items, r); } }; // (bend: the Keeper turns the whole body aside, not only the head) // the Sum is solid, and so is the veil over a kept rift
     Object.assign(end, { kind: null, swap: 0, quake: 0, vista: 0, burst: -9 }); cam.shake = 0;
     goalEl.style.display = ''; fade(false);
     applyLook(world.floor);
@@ -1058,7 +1062,6 @@ export async function start(saved = {}) {
       else if (kind === 'ate') { pulse('grow'); }
       else if (kind === 'tear') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.1); cam.shake = Math.max(cam.shake, 0.5); }
       else if (kind === 'rage') { cam.shake = Math.max(cam.shake, 0.7); music.flourish(guard?.kind, 'solo'); if (guard?.kind === 'keeper') say('keeper-rage', 'Watch the sand: it is quicker now, and digs.', 6, 'warn'); else say('shearer-rage', 'Watch the silt: it is quicker now, and comes back down its line.', 6, 'warn'); }
-      else if (kind === 'smashwind') say('keeper-column', 'Get clear of the column: it breaks it to reach you.', 7, 'warn'); // (basin.js) the first time its claw goes up over a column
       else if (kind === 'aimed') say('shearer-still', 'Hold still: its line slides off you. It feels moving water.', 7);
       else if (kind === 'sawturned') say('shearer-saw', 'Ram its side when it is spent or its saw is stuck.', 7);
       else if (kind === 'tooth') { moment('kill'); pulse('grow'); run.freeze = Math.max(run.freeze, 0.08); cam.shake = Math.max(cam.shake, 0.4); }
@@ -1071,8 +1074,8 @@ export async function start(saved = {}) {
       }
     },
   };
-  // the Keeper's basin (basin.js): a column his great claw breaks
-  const basinHooks = { event(kind, at) { if (kind === 'smash') { ana.column(); moment('shatter'); run.freeze = Math.max(run.freeze, 0.06); if (at && Math.hypot(wrapD(at.x - rig.pos.x), wrapD(at.z - rig.pos.z)) < 30) cam.shake = Math.max(cam.shake, 0.55); } } };
+  // the Keeper's basin (basin.js)
+  const basinHooks = {}; // (its columns, and their 'smash', were taken out on 4 Dec: the analytics' fight field `cols` stays in the schema and reads 0)
   const sumGame = {
     take: (n) => game.bite(n, null, null, 'sum'),
     event(kind) {
@@ -2727,7 +2730,7 @@ export async function start(saved = {}) {
     camPos.set(focus.x + sy * cp * d, focus.y + Math.sin(cam.pitch) * d, focus.z + cy * cp * d);
     // inside the domed temple, the camera stays inside with the fish (landmarks.js roomPull): it comes in along its line to the fish, quickly, and
     // goes back out slowly, so nothing pops (the owner, 4 Dec: the temple was 'blocking camera most time you're in it')
-    const room = world.landmark?.kind === 'temple' ? roomPull(world.landmark, focus, camPos, world.wrap) : 1;
+    const room = world.landmark?.kind === 'temple' ? roomPull(world.landmark, focus, camPos, world.wrap) : world.landmark?.dome ? towerPull(world.landmark, focus, camPos, world.wrap) : 1; // (the coiled ancestor's tower, under his dome: landmarks.js towerPull)
     cam.room = dt ? damp(cam.room ?? 1, room, room < (cam.room ?? 1) ? 5 : 1.4, dt) : room;
     if (cam.room < 0.999) camPos.lerpVectors(focus, camPos, cam.room);
     camPos.y = Math.max(camPos.y, world.height(camPos.x, camPos.z) + 1.2); // a low camera skims the seabed
@@ -3168,7 +3171,7 @@ export async function start(saved = {}) {
   // the Workbench tidied (bench.js): every button made above moved under its heading, a search box, the last few used; a button added later finds its place by itself
   const wlBench = waterLightButton(document, wlight, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(wlBench.button); // water light (waterlight.js): its switch with the others, its dials under it
   $('dev-seal').parentElement.append(contactButton(document, () => world, store, () => stir(), (t) => showDev(t)).button); // contact shadows (contact.js), beside it
-  $('dev-seal').parentElement.append(bedButton(document, store, (t) => showDev(t)).button); // the bed's shape (bed.js): dunes or flat, from the next band laid
+  $('dev-seal').parentElement.append(bedButton(document, store, (t) => showDev(t)).button); // the bed's shape (bed.js): bold, gentle or flat, from the next band laid
   { // the discs laid on the Mason's stone (slablook.js; the owner, 1 Dec: they looked like coins to pick up): mosaic, ghost, engraved, or as before. Live, kept in the browser
     const sb = document.createElement('button'); sb.type = 'button'; sb.id = 'dev-slab'; const sbText = () => `Slab discs: ${slabLook.name()}`; sb.textContent = sbText(); $('dev-seal').parentElement.append(sb);
     sb.addEventListener('click', () => { slabLook.next(); sb.textContent = sbText(); stir();
@@ -3196,7 +3199,7 @@ export async function start(saved = {}) {
       wrap: (d) => wrapD(d), shellTypes: () => SHELL_TYPES,
       state: () => ({ world, x: rig.pos.x, z: rig.pos.z, segs: run.segs, longest: run.longest, discs: discs.count, input: dev === 'pad' ? 'pad' : touch ? 'touch' : 'keys', cam: feel.mode,
         water: waterLook.name(), rings: ringLooks.name(), shed: shedN(), sound: music.muted ? 'off' : 'on', worn: [...run.shells].sort((a, b) => a.seg - b.seg).map((x) => x.type),
-        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? 'dunes' : 'flat', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), garden: gardenLabels.look, straight: feel.straight ? 'on' : 'off', slab: slabLook.look, tut: tut.on && world?.nursery ? tut.step : null }),
+        contact: CONTACT.on ? 'on' : 'off', bed: world?.bed ? world.bed.plan.style || 'gentle' : 'flat', hint: hintLook.name(), marks: marks.name(), timer: cardTimer.name(), garden: gardenLabels.look, straight: feel.straight ? 'on' : 'off', slab: slabLook.look, tut: tut.on && world?.nursery ? tut.step : null }),
       creatures: () => anaCast, // (what the band's frame found near: castNear, read and not asked again)
       // frame time's company (read every quarter second, never a frame): the look switches on, the canvas, the graphics card (asked once)
       looks: () => ({ wl: wlight.on ? 1 : 0, wlc: wlight.state.caus, wll: wlight.state.loss, wlf: wlight.state.fog, wls: wlight.state.sky, wlr: wlight.state.rim, wlp: wlight.state.lamp, water: waterLook.name(), rings: ringLooks.name(), rift: riftLook.name(), seal: devSee.seal, light: light.on ? 1 : 0, ct: CONTACT.on ? 1 : 0, rd: REACH.k }), // (rd: the render distance test, since small4) // (ct: contact shadows, since 4 Dec)

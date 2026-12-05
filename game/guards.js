@@ -2,8 +2,8 @@
 // (the owner's brief, batch 3) the order is:
 //   band 1  the Mason        mason.js: an octopus in a jar; the shield fight      coil round the jar to crack it, ram him bare on his run; a shed tail as bait; or bribe him (40 discs)
 //   band 2  the Shearer      a fight of lines and stillness                       ram its flank while it is spent or stuck (a row of teeth each); wrap the saw to snap it
-//   band 3  the Keeper       a giant crab in an open basin of columns (basin.js); a fight to be read, blow by blow; ram a leg while it is open, then ram it again or go round it; four legs.
-//                            Its great claw breaks the columns that hide a fish, so cover shrinks as the fight goes on
+//   band 3  the Keeper       a giant crab in an open basin (basin.js); a fight to be read, blow by blow; ram a leg while it is open, then ram it again or go round it; four legs.
+//                            (Its basin had columns that hid a fish and that its great claw broke, until 4 Dec: he has no ranged blow, so there was nothing to hide from)
 //   band 4  the Warden       an eel circling the mouth that tightens on a fish   ram its head, or bait the head out and wrap it
 //   band 5  the Sum          boss.js: the palace's wall, made of oarfish tails
 // The Lamplighter (an angler grown huge: hangs over a rift and lunges, takes a bait first; ram or wrap it while its lamp is out) is benched: in no band,
@@ -118,7 +118,8 @@ export const SHEARER_FIGHT = {
 };
 
 // opts.kind and opts.at: a keeper made away from its rift, by the Workbench (the benched Lamplighter: `at` { x, z } is where it lives, and it keeps no seal)
-// opts.cover: what stands in the Keeper's basin (basin.js): it hides a fish, and its great claw breaks it
+// opts.cover: the Keeper's basin (basin.js), when he keeps one: he wanders it when nobody is near. Nothing in it hides a fish or is broken (the columns
+// that did, and the slam that broke them, were taken out on 4 Dec, the job "dome")
 export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SEAL.looks[0], kind: asked = null, at = null, cover = null } = {}, game) {
   const kind = asked || KINDS[floor], tint = paintOf(floor), sealed = !at; if (!kind) throw new Error(`guards.js makes no keeper for band ${floor + 1}`);
   const rand = rng(seed * 61 + floor * 311 + 7), rr = (a, b) => a + (b - a) * rand();
@@ -358,19 +359,10 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
       { const c = clamp((F.wave.far - nd) / (F.wave.far - F.wave.near), 0, 1); S.wave.up = awake && nd < F.wave.far ? lerp(0.5, 1, c) : 0; S.wave.hz = S.state === 'stalk' && engaged && S.cool > 0 && S.cool <= F.wave.warn ? F.wave.frantic : lerp(F.wave.slow, F.wave.quick, c); }
       if (S.state === 'stalk' && S.under > F.belly.linger && S.bellyT <= 0 && !S.held) { set('heave', F.belly.tell * q); S.danger = 0.9; game.event('windup', pos); } // a body has lingered under it: it heaves itself up to drop its weight
       if (S.state === 'stalk') { // it turns to the body and closes with it, and picks its blow by where the body lies
-        S.smash = null; // (a blow at a column that was broken off, by a bait or a hurt, is forgotten)
         turnTo(dt, bearing, rate * lameTurn); if (nd > F.close) walk(dt, P, speed); else { vel.multiplyScalar(Math.exp(-6 * dt)); move(dt); }
         let below = null, bd = 1e9; for (const c of BODY) { const m = v2.copy(c.a).lerp(c.b, 0.5), d = Math.hypot(m.x - pos.x, m.z - pos.z); if (d < F.stomp.under && m.y - world.height(m.x, m.z) < F.stomp.high && d < bd) { bd = d; below = below || new THREE.Vector3(); below.copy(m); } } // a body under it: out of the great claw's reach
-        const hid = cover && !below && engaged ? cover.hidden(pos, P) : null; S.hidden = hid ? (hid.standing !== undefined ? `column ${hid.id}` : `fragment ${hid.id}`) : '';
         if (!engaged) set('idle');
         else if (below) { if (S.cool <= 0 && S.stompT <= 0 && !S.held) stomp(below, q); } // under it, the claws cannot get at it: it stomps
-        else if (hid) { // (basin.js) the part it goes for is hidden behind cover: it cannot aim at it. A standing column in its great claw's reach it breaks with
-          // its slam, told as every slam is (the wind-up, its eyes on the spot, the footprint on the bed); a fish behind it takes the cost only if the claw reaches it.
-          // Hidden behind a fragment, or a column out of reach, it keeps walking at the fish, round what is in the way (world.steer)
-          if (nd <= F.close) walk(dt, P, speed);
-          if (S.cool <= 0 && hid.standing) { const c = cover.at(hid, pos), d = Math.hypot(c.x - pos.x, c.z - pos.z);
-            if (d < F.slam.reach + hid.solid.r) { S.last = 'slam'; S.once = false; S.smash = hid; aim.set(c.x, world.height(c.x, c.z), c.z); set('slam', F.slam.wind * q * (clawSide ? F.lame.slow : 1)); game.event('windup', pos); game.event('smashwind', aim); } }
-        }
         else if (S.cool <= 0) {
           let lying = 0; for (let j = 0; j <= N; j++) { const dx = J[j].x - pos.x, dz = J[j].z - pos.z; if (Math.hypot(dx, dz) < F.sweep.reach && J[j].y < pos.y + F.sweep.low && Math.abs(wrapPi(Math.atan2(dx, dz) - yaw)) < 1.6) lying++; }
           const begin = (what, t) => { S.last = what; S.once = false; aim.copy(P); set(what, t); if (what === 'slam' || what === 'dig') game.event('windup', pos); }; // its biggest blows have a fill to them
@@ -383,8 +375,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
       }
       else if (S.state === 'slam') { // the great claw goes up. For the first part of that it still follows the body; then it is aimed, and the mark shows where
         warnSize = 2.6; S.danger = 0.8;
-        if (S.smash) turnTo(dt, Math.atan2(aim.x - pos.x, aim.z - pos.z), 5); // (on a column: it stays on the column)
-        else if (k < F.slam.aim) { aim.copy(P); turnTo(dt, bearing, 5); }
+        if (k < F.slam.aim) { aim.copy(P); turnTo(dt, bearing, 5); }
         v.subVectors(aim, pos).setY(0); const d = v.length(); if (d > F.slam.reach) aim.set(pos.x + v.x * F.slam.reach / d, 0, pos.z + v.z * F.slam.reach / d);
         aim.y = world.height(aim.x, aim.z); vel.multiplyScalar(Math.exp(-6 * dt)); move(dt);
         if (k >= F.slam.aim) { slamShape(aim, false); markCaps(slamAt, shock); } // the mark is the claw's own footprint, and the jolt where its fingers will hit
@@ -579,11 +570,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
       // The blows, judged against the crab as it is now drawn: what lands this frame, and what is sweeping or running through the water
       if (S.pending === 'slam') { slamShape(aim, true); const j = Math.max(hitBy(slamAt), hitBy(shock)); struckShow(slamAt); struckShow(shock); // the claw as it lands, and where its fingers hit the bed
         if (j >= 0) { aim.y = BODY.find((c) => c.j === j).b.y - 0.2; rig.strike(true, aim, 0.6, blow); if (game.bite(F.slam.cost, j, pos)) S.bites++; } // it closes on the body if the body is there; if not, it goes into the bed
-        game.event('slam', aim); silt(shock.a, 8);
-        if (cover) { for (const c of cover.columns) { if (!c.standing) continue; const p = cover.at(c, pos); v2.set(p.x, 0, p.z); // (basin.js) what its claw comes down on breaks: the column it was aimed at, and any other the claw lands on
-            const ax = blow.a.x, az = blow.a.z, bx = blow.b.x - ax, bz = blow.b.z - az, l2 = bx * bx + bz * bz || 1, t = clamp(((p.x - ax) * bx + (p.z - az) * bz) / l2, 0, 1), dd = Math.hypot(p.x - ax - bx * t, p.z - az - bz * t);
-            if (c === S.smash || dd < blow.r + c.solid.r) { cover.smash(c, pos); S.broke = (S.broke || 0) + 1; } }
-          S.smash = null; } }
+        game.event('slam', aim); silt(shock.a, 8); }
       else if (S.pending === 'stomp' && S.stomp) { let spike = null; for (const sh of SOL) if (sh.leg === S.stomp.leg) spike = sh; stompShape(); if (spike) { stompAt.a.copy(spike.b).setY(stompAt.a.y); stompAt.b.copy(spike.b).setY(stompAt.a.y); } // the spike as it is drawn, driven down
         struckShow(stompAt); const j = hitBy(stompAt); if (j >= 0 && game.bite(F.stomp.cost, j, pos)) S.bites++; S.stomp.stuck = F.stomp.stuck; silt(S.stomp.at, 6, 2); game.event('stomp', S.stomp.at); }
       else if (S.pending === 'drop') { dropShape(); struckShow(dropAt); const j = hitBy(dropAt); if (j >= 0 && game.bite(F.belly.cost, j, pos)) S.bites++; silt(pos, 14, 3.2); game.event('slam', pos); S.under = 0; S.bellyT = F.belly.every; }

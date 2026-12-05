@@ -46,7 +46,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `set.shed` | the Settings dial "Shed: segments given up" values in use | list of 1 to 3 |
 | `set.sound` | `on` / `off` (the sound switch) in use | list |
 | `set.contact` | contact shadows (the Workbench's switch) in use: `on` / `off` (since 4 Dec) | list |
-| `set.bed` | the bed's shape in the bands this dive was laid on (the Workbench's "Bed: dunes / flat", bed.js): `dunes` / `flat` (since 4 Dec, absent before; a switch takes effect on the next band laid, so a dive can hold both) | list |
+| `set.bed` | the bed's shape in the bands this dive was laid on (the Workbench's "Bed: bold / gentle / flat", bed.js): `bold` / `gentle` / `flat` (since 4 Dec, absent before; until the job "dome" of 4 Dec it read `dunes` / `flat`, and `dunes` was the shape now called gentle; a switch takes effect on the next band laid, so a dive can hold more than one) | list |
 | `set.hint` | the Workbench's Hint look in use: `book` / `glass` (since 4 Dec) | list |
 | `set.marks` | the Workbench's Marked words in use: `quiet` / `full` / `off` (since the quiet look, 4 Dec; dives before it wrote `on`, which was the look now called `full`) | list |
 | `set.timer` | the Workbench's Card timer in use: `hidden` / `hairline` (since 4 Dec) | list |
@@ -118,7 +118,7 @@ A fight begins at the first event of a keeper's fight (a wind-up, a ram that cla
 Once a keeper is beaten or bribed, nothing more it does in that band is a fight (stepping aside, taking the discs). Before 4 Dec one bribe of the Mason could read as three fights of no length, all `bribed` (30 Nov 20:19, at 377.3, 377.4 and 393.9 s): a reader should count fights of a keeper after its first beaten or bribed in the same band, themselves beaten or bribed, as that one again (unless the dive pressed a `dev-mason…` button: the Workbench's spare Mason is a new one).
 | `lost` | segments lost during it (to anything) | count |
 | `bait` | tails shed during it | count |
-| `cols` | columns broken during it (the Keeper's basin) | count |
+| `cols` | columns broken during it (the Keeper's basin; the basin has no columns since 4 Dec, so it reads 0 from then on: kept in the schema) | count |
 | `hits` | blows that hurt it (a crack, a numb leg, a leg off, a tooth, a hurt) | count |
 
 ## `meta/seen`: the first time each thing was met

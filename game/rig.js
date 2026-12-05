@@ -230,7 +230,9 @@ export class OarfishRig {
     const ground = world.height(this.pos.x, this.pos.z);
     const alt = this.pos.y - ground;
     if (alt < 1.5) wantPitch = Math.max(wantPitch, (1.5 - alt) * 0.45);
-    if (this.pos.y > world.ceiling - 1.5) wantPitch = Math.min(wantPitch, (world.ceiling - 1.5 - this.pos.y) * 0.45);
+    // (the ceiling where the fish is, and a little ahead of it: the 2nd band's dome over the coiled ancestor eases down at its edge, landmarks.js)
+    const ceil = world.ceilingAt ? Math.min(world.ceilingAt(this.pos.x, this.pos.z), world.ceilingAt(this.pos.x + this.forward.x * 2.5, this.pos.z + this.forward.z * 2.5) + 0.6) : world.ceiling;
+    if (this.pos.y > ceil - 1.5) wantPitch = Math.min(wantPitch, (ceil - 1.5 - this.pos.y) * 0.45);
     this.pitch = damp(this.pitch, wantPitch, 3.2, dt);
     const bank = input.bank ?? 0.5; // (the idle show's swims ask for less: figures.js FIG.bank)
     this.roll = damp(this.roll, clamp(-this.yawRate * 0.16, -bank, bank), 5, dt);
@@ -245,7 +247,7 @@ export class OarfishRig {
     if (up > lift && up < 0.7 && this.pos.x === x0 && this.pos.z === z0) this.pos.y = y0 + lift;
     const floor = world.height(this.pos.x, this.pos.z) + 0.7;
     if (this.pos.y < floor) this.pos.y = floor;
-    if (this.pos.y > world.ceiling) this.pos.y = world.ceiling;
+    const top = world.ceilingAt ? world.ceilingAt(this.pos.x, this.pos.z) : world.ceiling; if (this.pos.y > top) this.pos.y = top;
     this.snout.copy(this.pos).addScaledVector(this.forward, SNOUT);
     if (world.bend) { const one = this._tip || (this._tip = [{ p: new THREE.Vector3() }]); one[0].p.copy(this.snout); world.bend(one, () => FISH.head); // the snout, too: pushed out, it takes the head with it
       if (one[0].p.distanceToSquared(this.snout) > 1e-10) { this.pos.add(one[0].p).sub(this.snout); this.snout.copy(one[0].p); } }

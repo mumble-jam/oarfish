@@ -20,6 +20,7 @@ import { survey } from './plan_survey.mjs';
 import crypto from 'node:crypto';
 
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args.splice(i, 2)[1]; };
+const STYLE = opt('--style', 'bold'); // the shaped bed checked (bed.js BED.style): bold, as shipped since the job "dome" (4 Dec), or gentle, the first night's
 const WORLDS = +opt('--worlds', 200), SEEDS = (opt('--seeds', '1,7,4242,130,316,296,79,158,204,2,3,5,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73')).split(',').map(Number), REF = opt('--ref', 'f6742e5');
 const parts = args.length ? args : ['place', 'feet', 'barra', 'seam', 'slope', 'level', 'plan', 'cost'];
 const TOL = { // m. hang: how much more of a piece hangs over the bed than it did; bury: how much more of it is under the sand
@@ -27,13 +28,13 @@ const TOL = { // m. hang: how much more of a piece hangs over the bed than it di
   bury: { hang: 0.05, bury: 0.53, what: 'what stands (column feet, walls, posts, fallen drums): may be drifted over, never undermined' },
   lying: { hang: 0.15, bury: 0.65, what: 'fallen column drums, lying: half buried on purpose (the bed raised round them), up to half their thickness; a lying drum spans its triangles, so its end may stand a little proud' },
   loose: { hang: 0, bury: 0, what: 'rubble, sherds, the hauled column tops, set down again on the new sand by the rule they were laid by: as they lie, against the worst of the same on the flat bed + 0.05 hanging, + 0.1 deep' },
-  natural: { hang: 0, bury: 0, what: 'what grows and lies by chance, laid on the shaped bed by its own rule: as it lies, against the worst of the same on the flat bed + 0.15 hanging, + 0.9 deep (a boulder sits by the lowest of its footprint, down in its scour pit)' },
+  natural: { hang: 0, bury: 0, what: 'what grows and lies by chance, laid on the shaped bed by its own rule: as it lies, against the worst of the same on the flat bed + 0.15 hanging, + 0.9 deep (+ 1.5 on the bold bed) (a boulder sits by the lowest of its footprint, down in its scour pit)' },
 };
 const HOLD = /^(flag|coin|hoop|coil|jar|jarBroken|mural|station)$/, LOOSE = /^(rubble|shard|fragment)$/;
 let failures = 0; const check = (name, ok, detail = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`); };
 const game = await load(); const Bm = await game.mod('bed.js'), B = Bm.BED;
 const quiet = (fn) => { const w = console.warn; console.warn = () => {}; try { return fn(); } finally { console.warn = w; } };
-const build = (seed, band, on, opts) => { B.on = on; return quiet(() => game.build(seed, band, opts)); };
+const build = (seed, band, on, opts) => { B.style = on === true ? STYLE : on === false ? 'flat' : on; return quiet(() => game.build(seed, band, opts)); }; // (on: true the style checked, false flat, or a style by name)
 
 // ---------------------------------------------------------------- place
 if (parts.includes('place')) {
@@ -41,23 +42,25 @@ if (parts.includes('place')) {
   // the same list of the same things in the same order, every x and z within 0.1 mm (what is worked out from the bed's corners carries a
   // ten-millionth of a metre of rounding); a footprint (the outline of a built piece seen from above) within 5 cm, as it is drawn from the piece's
   // turn, and what lies on the bed lies along its slope (`lie`): a flag on a dune is tipped as the dune is
-  const differ = (a, b, path = '') => { if (typeof a === 'number' && typeof b === 'number') { const e = Math.abs(a - b), tilt = /^\.(built|low)/.test(path); if (tilt) mostTilt = Math.max(mostTilt, e); else most = Math.max(most, e); return e > (tilt ? 0.05 : 1e-4) ? `${path}: ${a} against ${b}` : null; }
+    const TILT = 0.05; // (an outline's middle, as a flat thing lying on the bed is tipped with it)
+  const differ = (a, b, path = '') => { if (typeof a === 'number' && typeof b === 'number') { const e = Math.abs(a - b), tilt = /^\.(built|low)/.test(path); if (tilt) mostTilt = Math.max(mostTilt, e); else most = Math.max(most, e); return e > (tilt ? TILT : 1e-4) ? `${path}: ${a} against ${b}` : null; }
     if (Array.isArray(a) && Array.isArray(b) && /^\.(built|low)\[\d+\]$/.test(path)) { const mid = (l) => { let x = 0, z = 0; for (let i = 0; i < l.length; i += 2) { x += l[i]; z += l[i + 1]; } return [x / (l.length / 2), z / (l.length / 2)]; }; // (an outline: by its middle, as its corners' order can turn with a tip)
-      const [ax, az] = mid(a), [bx, bz] = mid(b), e = Math.hypot(ax - bx, az - bz); mostTilt = Math.max(mostTilt, e); return e > 0.05 ? `${path}: outline's middle ${ax.toFixed(2)}, ${az.toFixed(2)} against ${bx.toFixed(2)}, ${bz.toFixed(2)}` : null; }
+      const [ax, az] = mid(a), [bx, bz] = mid(b), e = Math.hypot(ax - bx, az - bz); mostTilt = Math.max(mostTilt, e); return e > TILT ? `${path}: outline's middle ${ax.toFixed(2)}, ${az.toFixed(2)} against ${bx.toFixed(2)}, ${bz.toFixed(2)}` : null; }
     if (Array.isArray(a) && Array.isArray(b)) { if (a.length !== b.length) return `${path}: ${a.length} against ${b.length} entries`; for (let i = 0; i < a.length; i++) { const d = differ(a[i], b[i], `${path}[${i}]`); if (d) return d; } return null; }
     if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { if (k === 'title' || k === 'from') continue; const d = differ(a[k], b[k], `${path}.${k}`); if (d) return d; } return null; }
     return a === b ? null : `${path}: ${JSON.stringify(a)} against ${JSON.stringify(b)}`; };
   for (const seed of SEEDS) for (const band of [0, 1, 2, 3, 4]) { n++;
-    B.on = true; const a = await quiet(() => survey(game, seed, band)), b = await quiet(() => survey(ref, seed, band)), d = differ(a, b);
+    B.style = STYLE; const a = await quiet(() => survey(game, seed, band)), b = await quiet(() => survey(ref, seed, band)), d = differ(a, b);
     if (!d) same++; else bad.push(`seed ${seed} band ${band + 1}: ${d}`); }
   check(`place: on the dunes every band is placed as at ${REF} (the plan survey, x and z of everything, the garden and the currents too: ${same} of ${n} bands, ${SEEDS.length} worlds; the most any x or z moved ${most.toExponential(1)} m, the middle of a footprint's outline ${mostTilt.toFixed(3)} m)`, same === n, bad.slice(0, 3).join(' | '));
   // the nursery's start (band 1 laid as a first dive opens it)
-  let ns = 0; for (const seed of SEEDS.slice(0, 9)) { B.on = true; const d = differ(await quiet(() => survey(game, seed, 0, { nursery: true })), await quiet(() => survey(ref, seed, 0, { nursery: true }))); if (!d) ns++; else bad.push(`nursery seed ${seed}: ${d}`); }
+  let ns = 0; for (const seed of SEEDS.slice(0, 9)) { B.style = STYLE; const d = differ(await quiet(() => survey(game, seed, 0, { nursery: true })), await quiet(() => survey(ref, seed, 0, { nursery: true }))); if (!d) ns++; else bad.push(`nursery seed ${seed}: ${d}`); }
   check(`place: the nursery's band 1 placed as at ${REF} (${ns} of ${Math.min(9, SEEDS.length)} worlds)`, ns === Math.min(9, SEEDS.length), bad.filter((b) => b.startsWith("nursery")).slice(0, 3).join(" | "));
   // the flat switch: the bed as it was, byte for byte (digest.mjs's fingerprint of every piece with its height, the bed, the drawn mesh)
-  const { execFileSync } = await import('node:child_process'), dg = (env, extra) => execFileSync('node', ['tools/digest.mjs', ...extra, SEEDS.slice(0, 3).join(','), '0,1,2,3,4'], { cwd: game.dir + '/..', env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
+  const { execFileSync } = await import('node:child_process'), dg = (env, extra) => execFileSync('node', ['tools/digest.mjs', ...extra, SEEDS.slice(0, 3).join(','), '0,2,3,4'], { cwd: game.dir + '/..', env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 }).toString().split('\n').filter((l) => l.startsWith('seed')).join('\n');
   const flat = dg({ OARFISH_BED: 'flat' }, []), old = dg({}, ['--ref', REF]);
-  check(`place: the Workbench's "Bed: flat" lays every band exactly as ${REF} did (digest.mjs, seeds ${SEEDS.slice(0, 3).join(', ')}, 5 bands)`, flat === old && flat.split('\n').length === 15);
+  // (the 2nd band is left out: since the dome of 4 Dec its coiled ancestor has more solids; tools/dome_fn.mjs proves it otherwise the same)
+  check(`place: the Workbench's "Bed: flat" lays bands 1, 3, 4 and 5 exactly as ${REF} did (digest.mjs, seeds ${SEEDS.slice(0, 3).join(', ')}; the 2nd band's dome: tools/dome_fn.mjs)`, flat === old && flat.split('\n').length === 12);
 }
 
 // ---------------------------------------------------------------- feet
@@ -66,8 +69,8 @@ const footOf = (THREE, p) => { if (!p.turn || !p.box) return { foot: p.y + (p.lo
   return { foot: p.y + lo, top: p.y + hi, r: Math.min(r, 2.5) }; };
 const under = (w, x, z, r) => { let lo = Infinity, hi = -Infinity; for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const y = w.drawn(x + a, z + b); lo = Math.min(lo, y); hi = Math.max(hi, y); } return [lo, hi]; };
 if (parts.includes('feet')) {
-  const worst = {}, count = {}, moved = [], flatOwn = { natural: { hang: 0, bury: 0 }, loose: { hang: 0, bury: 0 } }; let worlds = 0; const t0 = Date.now();
-  for (const k of Object.keys(TOL)) { worst[k] = { hang: [0, ''], bury: [0, ''] }; count[k] = 0; }
+  const worst = {}, count = {}, over = {}, moved = [], flatOwn = { natural: { hang: 0, bury: 0 }, loose: { hang: 0, bury: 0 } }; let worlds = 0; const t0 = Date.now();
+  for (const k of Object.keys(TOL)) { worst[k] = { hang: [0, ''], bury: [0, ''] }; count[k] = 0; over[k] = 0; }
   for (let seed = 1; seed <= WORLDS; seed++) { for (const band of [0, 1, 2, 3, 4]) {
     const f = build(seed, band, false), d = build(seed, band, true), PF = f.world.pieces(), PD = d.world.pieces();
     if (PF.length !== PD.length) { moved.push(`seed ${seed} band ${band + 1}: ${PF.length} pieces flat, ${PD.length} dunes`); f.world.dispose(); d.world.dispose(); continue; }
@@ -79,15 +82,18 @@ if (parts.includes('feet')) {
       // natural things are laid on the shaped bed by their own rule: measured as they lie (how much of them hangs, how deep), not against the flat bed
       const own = kind === 'natural' || kind === 'loose', hang = own ? fb.foot - ld : (fb.foot - ld) - (fa.foot - lf), bury = own ? hd - fb.foot : (hd - fb.foot) - (hf - fa.foot); count[kind]++;
       if (own) { const o = flatOwn[kind]; o.hang = Math.max(o.hang, fa.foot - lf); o.bury = Math.max(o.bury, hf - fa.foot); }
+      if (!own && (hang > TOL[kind].hang || bury > TOL[kind].bury)) over[kind]++; // (how many pieces are past the tolerance: natural and loose are judged against tolerances set after the run)
       if (hang > worst[kind].hang[0]) worst[kind].hang = [hang, `${a.name} at ${a.x.toFixed(1)}, ${a.z.toFixed(1)} (seed ${seed}, band ${band + 1})`];
       if (bury > worst[kind].bury[0]) worst[kind].bury = [bury, `${a.name} at ${a.x.toFixed(1)}, ${a.z.toFixed(1)} (seed ${seed}, band ${band + 1})`]; }
     f.world.dispose(); d.world.dispose(); }
     worlds++; if (seed % 25 === 0) console.log(`      (${seed} worlds, ${((Date.now() - t0) / 1000).toFixed(0)} s)`); }
   check(`feet: every piece in the same place and order on both beds (${worlds} worlds x 5 bands)`, !moved.length, moved.slice(0, 3).join(' | '));
-  for (const [k, m] of [['natural', [0.15, 0.9]], ['loose', [0.05, 0.1]]]) { TOL[k].hang = +(flatOwn[k].hang + m[0]).toFixed(2); TOL[k].bury = +(flatOwn[k].bury + m[1]).toFixed(2); // (the same kinds on the flat bed, the same worlds: the worst there, and a little)
+  // (bold: + 1.5 m deep for what grows and lies by chance: a boulder up to 3.4 m across lying across a lee face of up to 0.6 rise over run is buried a
+  // metre deeper on its uphill side than on the flat bed, by its own rule)
+  for (const [k, m] of [['natural', [0.15, STYLE === 'bold' ? 1.5 : 0.9]], ['loose', [0.05, 0.1]]]) { TOL[k].hang = +(flatOwn[k].hang + m[0]).toFixed(2); TOL[k].bury = +(flatOwn[k].bury + m[1]).toFixed(2); // (the same kinds on the flat bed, the same worlds: the worst there, and a little)
     console.log(`      (${k} on the flat bed, the same worlds: the most of one hanging ${flatOwn[k].hang.toFixed(2)} m, the deepest ${flatOwn[k].bury.toFixed(2)} m)`); }
   for (const k of Object.keys(TOL)) { const W = worst[k], T = TOL[k];
-    check(`feet: ${k} (${T.what}; ${count[k]} pieces): hangs at most ${W.hang[0].toFixed(3)} m more (≤ ${T.hang}), buried at most ${W.bury[0].toFixed(3)} m more (≤ ${T.bury})`, W.hang[0] <= T.hang && W.bury[0] <= T.bury, `worst: ${W.hang[0] > T.hang ? W.hang[1] : W.bury[1]}`); }
+    check(`feet: ${k} (${T.what}; ${count[k]} pieces${k === 'natural' || k === 'loose' ? '' : `, ${over[k]} past the tolerance`}): hangs at most ${W.hang[0].toFixed(3)} m more (≤ ${T.hang}), buried at most ${W.bury[0].toFixed(3)} m more (≤ ${T.bury})`, W.hang[0] <= T.hang && W.bury[0] <= T.bury, `worst: ${W.hang[0] > T.hang ? W.hang[1] : W.bury[1]}`); }
 }
 
 if (parts.includes('barra')) {
@@ -117,20 +123,25 @@ if (parts.includes('seam')) {
 }
 const openGround = (w) => { const lv = w.bed ? w.bed.plan.level : []; return (x, z) => (!w.rift || w.rift.in(x, z) < -14) && lv.every(([a, b, r]) => Math.hypot(w.wrap(x - a), w.wrap(z - b)) > r + 2) && (!w.hall || Math.hypot(w.wrap(x - w.hall.x), w.wrap(z - w.hall.z)) > w.hall.R + 12); };
 if (parts.includes('slope')) {
-  const rows = [];
-  for (const band of [0, 1, 2, 3, 4]) { const st = { flat: [], dunes: [] }, relief = { flat: [], dunes: [] };
-    for (const seed of SEEDS.slice(0, 9)) for (const on of [false, true]) { const { world: w, size: S } = build(seed, band, on), open = openGround(build(seed, band, true).world), list = st[on ? 'dunes' : 'flat'];
-      // the slope of each drawn triangle's ground, sampled on a 1.5 m grid (the steepest way down at that point, rise over run)
-      for (let x = 0.7; x < S; x += 1.5) for (let z = 0.7; z < S; z += 1.5) { if (!open(x, z)) continue; list.push(Math.hypot(w.drawn(x + 0.05, z) - w.drawn(x - 0.05, z), w.drawn(x, z + 0.05) - w.drawn(x, z - 0.05)) / 0.1); }
-      // relief: over every 12 m square of open ground, highest less lowest
-      for (let x = 6; x < S; x += 12) for (let z = 6; z < S; z += 12) { if (!open(x, z)) continue; let lo = Infinity, hi = -Infinity; for (let a = -6; a <= 6; a += 1.5) for (let b = -6; b <= 6; b += 1.5) { const h = w.height(x + a, z + b); lo = Math.min(lo, h); hi = Math.max(hi, h); } relief[on ? 'dunes' : 'flat'].push(hi - lo); }
-      w.dispose(); }
+  const rows = [], STY = ['flat', 'gentle', 'bold'];
+  for (const band of [0, 1, 2, 3, 4]) { const st = {}, relief = {}; for (const k of STY) { st[k] = []; relief[k] = []; }
+    for (const seed of SEEDS.slice(0, 9)) { const mask = build(seed, band, STYLE).world, open = openGround(mask);
+      for (const sty of STY) { const { world: w, size: S } = build(seed, band, sty), list = st[sty];
+        // the slope of each drawn triangle's ground, sampled on a 1.5 m grid (the steepest way down at that point, rise over run)
+        for (let x = 0.7; x < S; x += 1.5) for (let z = 0.7; z < S; z += 1.5) { if (!open(x, z)) continue; list.push(Math.hypot(w.drawn(x + 0.05, z) - w.drawn(x - 0.05, z), w.drawn(x, z + 0.05) - w.drawn(x, z - 0.05)) / 0.1); }
+        // relief: over every 12 m square of open ground, highest less lowest
+        for (let x = 6; x < S; x += 12) for (let z = 6; z < S; z += 12) { if (!open(x, z)) continue; let lo = Infinity, hi = -Infinity; for (let a = -6; a <= 6; a += 1.5) for (let b = -6; b <= 6; b += 1.5) { const h = w.height(x + a, z + b); lo = Math.min(lo, h); hi = Math.max(hi, h); } relief[sty].push(hi - lo); }
+        w.dispose(); }
+      mask.dispose(); }
     const q = (l, p) => { const s = [...l].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))] || 0; };
-    rows.push({ band, flat: [q(st.flat, 0.5), q(st.flat, 0.99), q(st.flat, 1)], dunes: [q(st.dunes, 0.5), q(st.dunes, 0.99), q(st.dunes, 1)], rf: q(relief.flat, 0.5), rd: q(relief.dunes, 0.5), rd9: q(relief.dunes, 0.9) });
-    const r = rows[rows.length - 1];
-    console.log(`      band ${band + 1}: slope (rise over run) median / 99% / steepest: flat ${r.flat.map((v) => v.toFixed(2)).join(' / ')}, dunes ${r.dunes.map((v) => v.toFixed(2)).join(' / ')}; relief over 12 m squares, median: flat ${r.rf.toFixed(2)} m, dunes ${r.rd.toFixed(2)} m (90%: ${r.rd9.toFixed(2)} m)`); }
-  const LIM = [0.45, 0.45, 0.55, 0.45, 0.45]; // rise over run at the 99th percentile: 24 degrees; the 3rd band is the rough one, 29
-  check(`slope: in open ground the dunes stay under ${LIM.join(' / ')} (24 degrees; the 3rd band, the rough one, 29) at the 99th percentile, and every band but the palace is rougher than flat (median relief over 12 m up)`, rows.every((r) => r.dunes[1] < LIM[r.band] && (r.band === 4 || r.rd > r.rf)));
+    const r = { band }; for (const k of STY) { r[k] = [q(st[k], 0.5), q(st[k], 0.99), q(st[k], 1)]; r['r' + k] = q(relief[k], 0.5); r['r9' + k] = q(relief[k], 0.9); } rows.push(r);
+    console.log(`      band ${band + 1}: slope (rise over run) median / 99% / steepest: ${STY.map((k) => `${k} ${r[k].map((v) => v.toFixed(2)).join(' / ')}`).join(', ')}; relief over 12 m squares, median (90%): ${STY.map((k) => `${k} ${r['r' + k].toFixed(2)} m (${r['r9' + k].toFixed(2)})`).join(', ')}`); }
+  // the limits: at the 99th percentile no steeper than sand lies (its angle of repose is about 32 to 34 degrees: 0.62 rise over run), the 3rd band, the
+  // rough one, 36 (0.72), the deep plains gentler (0.5, 0.4). The steepest single facet is reported: bed.js holds what the shape adds under the bold
+  // bed's `limit` (0.7, 0.7, 0.75, 0.6, 0.5) wherever the bed was not already steeper (the band's own rolls reach 0.64 where nothing was shaped).
+  const LIM = { bold: [0.62, 0.62, 0.72, 0.5, 0.4], gentle: [0.45, 0.45, 0.55, 0.45, 0.45] }[STYLE] || [0.62, 0.62, 0.72, 0.5, 0.4], MOST = { bold: [1.0, 1.0, 1.1, 0.9, 0.7], gentle: [1, 1, 1, 1, 1] }[STYLE] || [1, 1, 1, 1, 1];
+  check(`slope: in open ground the ${STYLE} bed stays under ${LIM.join(' / ')} rise over run at the 99th percentile (sand's angle of repose; the 3rd band, the rough one, 36 degrees), its steepest facet under ${MOST.join(' / ')}, and every band but the palace is rougher than flat (median relief over 12 m up)`, rows.every((r) => r[STYLE][1] < LIM[r.band] && r[STYLE][2] < MOST[r.band] && (r.band === 4 || r['r' + STYLE] > r.rflat)));
+  if (STYLE === 'bold') check(`slope: the bold bed reads: on bands 1 to 4 its median relief over 12 m squares is at least half a metre more than flat's on bands 1 to 3 (0.3 on the 4th, a plain of long low swells that a 12 m square does not take in), and more than gentle's (band 1: flat ${rows[0].rflat.toFixed(2)}, gentle ${rows[0].rgentle.toFixed(2)}, bold ${rows[0].rbold.toFixed(2)} m)`, rows.slice(0, 4).every((r) => r.rbold >= r.rflat + (r.band === 3 ? 0.3 : 0.5) && r.rbold > r.rgentle));
 }
 if (parts.includes('level')) {
   let worst = 0, where = '', n = 0;

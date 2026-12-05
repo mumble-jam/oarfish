@@ -118,28 +118,22 @@ if (mode === 'live') {
 }
 
 if (mode === 'stain') {
-  // the 3rd band's basin: each column's skirt is there while it stands and gone, to the last bit, when the Keeper breaks it; the drawn bed with it
+  // the 3rd band's basin: each fragment's skirt is there while the basin is and gone with it; the drawn bed with it
   const B = await here.mod('basin.js'); let bad = 0;
   for (const seed of (args[1] || '1,7,4242').split(',').map(Number)) {
     C.CONTACT.on = true; const b = here.build(seed, 2), w = b.world; C.CONTACT.on = false;
     const plan = B.layBasin(w, seed); if (!plan) { console.log(`world ${seed}: no basin`); w.dispose(); continue; }
-    const feet = plan.columns.map((c) => [c.x + 0.9, c.z]), before = feet.map(([x, z]) => w.contact.at(x, z));
+    // (its columns, which the Keeper broke, were taken out on 4 Dec, the job "dome": what is held now is that each fragment's skirt is there while the
+    // basin is and gone, to the last bit, with it; the drawn bed with it)
+    const feet = plan.fragments.map((f) => [f.x, f.z]), before = feet.map(([x, z]) => w.contact.at(x, z));
     const bed = b.scene.children.find((o) => o.isMesh && !o.isInstancedMesh), cam = new THREE.PerspectiveCamera();
     const look = (x, z) => { const head = new THREE.Vector3(x, w.height(x, z) + 2, z); w.update(0, head, head, cam); w.update(0, head, head, cam); return bedColour(bed, x, z).r; }; // (twice: the bed made again after the change)
     const drawnBefore = feet.map(([x, z]) => look(x, z));
     const basin = B.createBasin(b.scene, w, plan, {}, { look: false, band: 2 });
     const standing = feet.map(([x, z]) => w.contact.at(x, z)), drawnStanding = feet.map(([x, z]) => look(x, z));
-    basin.smash(basin.columns[0], null); if (basin.columns[1]) basin.smash(basin.columns[1], { x: basin.columns[1].x - 3, z: basin.columns[1].z });
-    const after = feet.map(([x, z]) => w.contact.at(x, z)), drawnAfter = feet.map(([x, z]) => look(x, z));
-    // the same band with only what still stands given its skirt (as if the two broken columns had never stood): the bed must be the same
-    C.CONTACT.on = true; const b2 = here.build(seed, 2), w2 = b2.world; C.CONTACT.on = false; const bed2 = b2.scene.children.find((o) => o.isMesh && !o.isInstancedMesh);
-    for (const c of basin.columns) if (c.standing) w2.contact.add([{ x: c.x, z: c.z, r: B.BASIN.columns.r, top: c.y0 + c.n * B.BASIN.columns.drum }]);
-    for (const f of basin.fragments) w2.contact.add(f.solid);
-    const look2 = (x, z) => { const head = new THREE.Vector3(x, w2.height(x, z) + 2, z); w2.update(0, head, head, cam); w2.update(0, head, head, cam); return bedColour(bed2, x, z).r; };
-    const never = feet.map(([x, z]) => look2(x, z)); w2.dispose();
     basin.dispose(); const gone = feet.map(([x, z]) => w.contact.at(x, z)), drawnGone = feet.map(([x, z]) => look(x, z));
-    feet.forEach((_, i) => { const broken = i < 2, ok = standing[i] < before[i] && drawnStanding[i] < drawnBefore[i] && Math.abs(drawnAfter[i] - never[i]) < 1e-6 && (!broken || after[i] === before[i]) && gone[i] === before[i] && Math.abs(drawnGone[i] - drawnBefore[i]) < 1e-6; if (!ok) bad++;
-      console.log(`world ${seed} column ${i}${broken ? ' (broken)' : ''}: the bed by its foot (its nearest corner) ${before[i].toFixed(3)} with no basin, ${standing[i].toFixed(3)} standing, ${after[i].toFixed(3)} after two are broken, ${gone[i].toFixed(3)} with the basin gone; drawn red ${drawnBefore[i].toFixed(4)} -> ${drawnStanding[i].toFixed(4)} -> ${drawnAfter[i].toFixed(4)} (as if never stood: ${never[i].toFixed(4)}) -> ${drawnGone[i].toFixed(4)} ${ok ? 'ok' : 'FAIL'}`); });
+    feet.forEach((_, i) => { const ok = plan.columns.length === 0 && standing[i] < before[i] && drawnStanding[i] < drawnBefore[i] && gone[i] === before[i] && Math.abs(drawnGone[i] - drawnBefore[i]) < 1e-6; if (!ok) bad++;
+      console.log(`world ${seed} fragment ${i}: the bed under its middle ${before[i].toFixed(3)} with no basin, ${standing[i].toFixed(3)} with it, ${gone[i].toFixed(3)} with the basin gone; drawn red ${drawnBefore[i].toFixed(4)} -> ${drawnStanding[i].toFixed(4)} -> ${drawnGone[i].toFixed(4)} ${ok ? 'ok' : 'FAIL'}`); });
     w.dispose();
   }
   console.log(bad ? 'FAIL' : 'PASS'); process.exit(bad ? 1 : 0);
