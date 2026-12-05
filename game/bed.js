@@ -80,7 +80,7 @@ export const BED = {
 
 // the switch as stored: 'bold' | 'gentle' | 'flat' (a stored 'dunes', from the two-state switch, is the default)
 export const readBed = (store) => { const v = store.get(BED.key, 'bold'); return BED.styles.includes(v) ? v : v === false || v === 'off' ? 'flat' : 'bold'; };
-const SAY = { bold: 'Bed: bold dunes, hollows and drifted sand, from the next band laid (go to a band, or a new dive).', gentle: 'Bed: gentle, the first night\'s low dunes, from the next band laid (go to a band, or a new dive).', flat: 'Bed: flat, as it was, from the next band laid (go to a band, or a new dive).' };
+const SAY = { bold: 'Bed: bold dunes, hollows and drifted sand, from the next band laid (go to a band, or a new descent).', gentle: 'Bed: gentle, the first night\'s low dunes, from the next band laid (go to a band, or a new descent).', flat: 'Bed: flat, as it was, from the next band laid (go to a band, or a new descent).' };
 export function bedButton(doc, store, say) {
   const b = doc.createElement('button'); b.type = 'button'; b.id = 'dev-bed';
   const text = () => { b.textContent = `Bed: ${BED.style}`; b.setAttribute('aria-pressed', String(BED.on)); b.title = 'bold / gentle / flat'; };

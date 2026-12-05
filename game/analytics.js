@@ -8,7 +8,7 @@
 // batched (at most one a document every `every` seconds, and at a dive's end and on page hide); every call is wrapped and every failure swallowed;
 // a hard cap on a document's size (`cap`); and an off switch (the Workbench: "Record my play", kept in localStorage 'oarfish.record').
 //
-// Documents: `dives/<id>` (one a dive; the id sorts by time), `meta/seen` (the first time each line, place, creature and feature was met, with a
+// Documents: `dives/<id>` (one a dive, which since the descent (5 Dec) is one play session of a descent, not a run a death ends; the id sorts by time), `meta/seen` (the first time each line, place, creature and feature was met, with a
 // catalogue of all of them under `all`), `meta/totals` (running totals, so a reader need not scan every dive).
 
 export const ANALYTICS = {
@@ -110,7 +110,7 @@ export function createAnalytics(o = {}) {
       seen.all = !!got.all && got.all.n === catalogue().n; if (!seen.all || Object.keys(seen.news).length) writers.seen.want(); });
     swallow(() => d.doc('meta/totals').get()).then((s) => { if (!s) return; totals.loaded = true; totals.doc = s.exists ? { ...blankTotals(), ...JSON.parse(JSON.stringify(s.data() || {})) } : blankTotals();
       for (const B of backlog.splice(0)) if (B.dive.pendingFold) fold(true, B.dive); if (dive?.pendingFold) fold(); pump(true); });
-    // dives that ended before the store answered (a quick New dive in the first seconds of a visit): written now, as they ended
+    // dives that ended before the store answered (a quick New descent in the first seconds of a visit): written now, as they ended
     if (on) for (const B of backlog) swallow(() => d.doc(`dives/${B.id}`).set(B.body));
   }
   function swallow(f) { try { return Promise.resolve(f()).catch(() => { refused++; return null; }); } catch { refused++; return Promise.resolve(null); } } // (a store call refused or failing: counted, never thrown)
@@ -199,7 +199,7 @@ export function createAnalytics(o = {}) {
     const D = dive, bands = Object.values(D.bands).sort((a, b) => a.b - b.b).map((b) => ({ ft: b.fts.filter((f) => f.n > 0).map(ftDoc), b: b.b, t: round(b.t), at: b.at, n: b.n, out: b.out, places: b.places, swarms: b.swarms, fish: b.fish, shells: b.shells, discs: b.discs, lost: b.lost, cur: { ...b.cur, strong: round(b.cur.strong), water: round(b.cur.water) } }));
     return { v: A.v, id: D.id, build: D.build, seed: D.seed, ms0: D.ms0, t0: iso(D.ms0), t1: iso(D.ms1 || now()), how: D.how || 'open', by: D.by || null, band: D.deep, play: round(D.play), idle: round(D.idle),
       len: D.len, longest: D.longest, discs: D.discs, wb: D.wb ? 1 : 0, bench: D.bench, set: setDoc(D.set), bands, fights: D.fights.map(fightDoc),
-      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, desc: D.desc || null, start: D.start || null, deaths: D.lives.length, lives: D.lives, snaps: D.snaps, resp: D.resp, gpu: D.gpu ?? null, lay: D.lay ?? null, ended: D.ended || null, nursery: D.nursery, back: D.back, from: D.from, barra: D.barra || null, trunc: 0 };
+      shells: { got: D.shells, gone: D.gone, worn: D.worn }, firsts: D.firsts, desc: D.desc || null, start: D.start || null, deaths: D.lives.length, lives: D.lives, snaps: D.snaps, chases: D.chases || [], resp: D.resp, gpu: D.gpu ?? null, lay: D.lay ?? null, ended: D.ended || null, nursery: D.nursery, back: D.back, from: D.from, barra: D.barra || null, trunc: 0 };
   }
   function setDoc(S) { return { input: roundAll(S.input), cam: roundAll(S.cam), water: S.water, rings: S.rings, shed: S.shed, sound: S.sound, contact: S.contact, bed: S.bed, world: S.world || [], hint: S.hint, marks: S.marks, timer: S.timer, garden: S.garden || [], straight: S.straight, slab: S.slab || [], ripples: S.ripples || [], puffs: S.puffs || [], trails: S.trails || [] }; }
   const roundAll = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, round(v)]));
@@ -240,7 +240,7 @@ export function createAnalytics(o = {}) {
       if (dive) { end('quit', null, 'new'); keep(); }
       const t = now(); closed = false;
       dive = { id: diveId(t), ms0: t, ms1: 0, seed: seed | 0, build: build(), play: 0, idle: 0, how: null, ended: null, by: null, deep: 0, len: 0, longest: 0, discs: 0, wb: false, bench: {}, bands: {}, fights: [], barra: null, shells: [], gone: [], worn: [], firsts: 0, written: false, folded: null,
-        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [], contact: [], bed: [], world: [], hint: [], marks: [], timer: [], garden: [], straight: [], slab: [], ripples: [], puffs: [], trails: [] }, gpu: gpuOf(), lay: layOf(), nursery: null, back: 0, from: null, desc: null, start: null, lives: [], snaps: [], resp: {} };
+        set: { input: {}, cam: {}, water: [], rings: [], shed: [], sound: [], contact: [], bed: [], world: [], hint: [], marks: [], timer: [], garden: [], straight: [], slab: [], ripples: [], puffs: [], trails: [] }, gpu: gpuOf(), lay: layOf(), nursery: null, back: 0, from: null, desc: null, start: null, lives: [], snaps: [], chases: [], resp: {} };
       band = null; fight = null; water = null; lastDiscs = null; paidSince = 0; acc = 0; places = null; settled.clear();
       known();
     }),
@@ -261,6 +261,7 @@ export function createAnalytics(o = {}) {
     // discs of the last heap taken back by swimming over them; or the heap's discs gone (a second death before they were taken, or the band left)
     heap: guard((n, gone) => { const L = dive?.lives[dive.lives.length - 1]; if (!L || !(n > 0)) return; if (gone) L.lost += n | 0; else L.back += n | 0; changed(); }),
     // the checkpoint written by going down a rift: the band arrived on and the shells it arrived with, head first
+    chase: guard((b, fish, of, secs, grew) => { if (!dive || (dive.chases || (dive.chases = [])).length >= A.lives) return; dive.chases.push([b | 0, fish | 0, of | 0, round(secs), grew | 0]); changed(); }), // (the rift's chase, chase.js: band left, stragglers eaten, laid, seconds, segments grown on the way down)
     snap: guard((b, shells) => { if (!dive || dive.snaps.length >= A.lives) return; dive.snaps.push([b | 0, (shells || []).slice(0, 9), round(dive.play)]); changed(); }),
     // what came back on its own (RESPAWN in main.js): swarm, hunter, discs, station, crabs; and 'death' kinds as death-swarm, death-hunter
     respawn: guard((kind, n = 1) => { if (!dive || !(n > 0)) return; const k = String(kind).slice(0, 20); dive.resp[k] = (dive.resp[k] || 0) + (n | 0); changed(); }),
@@ -333,7 +334,7 @@ export function createAnalytics(o = {}) {
   // (only lines still in the catalogue: the game's memory can hold retired ones, such as keeper-poor and keeper-stone from before the bribe went to the Mason)
   function known() { try { const k = ctx?.known?.(); if (k) { before('line', (k.lines || []).filter((id) => LINES.includes(id))); before('feature', k.features); before('place', k.places); } } catch { failed++; } }
   function settle(who) { if (band) settled.set(`${band.b}:${who}`, 1); }
-  // ended: what ended it ('death', 'win', 'new' a new dive begun over it, 'title' back to the front page, 'hidden', 'pagehide')
+  // ended: what ended it ('death' before the descent, 5 Dec; 'win', 'new' a new dive begun over it (New descent), 'title' back to the front page, 'hidden', 'pagehide')
   function end(how, by, why = null) {
     if (!dive || dive.how && dive.how !== 'closed') return; closed = false;
     dive.how = how; dive.ended = why; if (by) dive.by = by; dive.ms1 = now(); if (band && (!band.out || band.out === 'closed')) band.out = how;

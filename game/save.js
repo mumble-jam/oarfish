@@ -24,12 +24,15 @@
 //   keepers   per band: 'beaten' or 'bribed' ({ '0': 'bribed', '1': 'beaten' })
 //   finds     one-time finds taken, per band: { '<band>': { shells: [field index], spots: [named spot], caches: [puzzle index] } }
 //   time      seconds played in this descent; deaths; longest (segments, the longest the fish has been in this descent)
+//   caught    small fish caught in this descent, across lives and visits (since version 2; a version-1 save starts it at 0)
 //   saved     when it was written (ISO)
-export const SAVE = { key: 'oarfish.descent', version: 1 };
+export const SAVE = { key: 'oarfish.descent', version: 2 };
 
-// Older shapes brought forward, one step each: MIGRATE[n] takes a version-n state and returns a version-(n+1) one (none yet: version 1 is the first).
+// Older shapes brought forward, one step each: MIGRATE[n] takes a version-n state and returns a version-(n+1) one.
 // A state with no version, or a version newer than this code knows, is not loaded (the title page then offers only a new descent).
-const MIGRATE = {};
+const MIGRATE = {
+  1: (s) => ({ ...s, v: 2, caught: Number.isFinite(s.caught) ? s.caught : 0 }), // (5 Dec, seasons job) the descent's catch count: a version-1 save had none, so it starts at 0
+};
 
 const arr = (a) => (Array.isArray(a) ? a : []);
 const shellList = (a) => arr(a).filter((s) => s && typeof s.type === 'string' && Number.isFinite(s.seg)).map((s) => ({ type: s.type, seg: s.seg | 0 }));
@@ -46,6 +49,7 @@ export function sane(s) {
     keepers: Object.fromEntries(Object.entries(s.keepers && typeof s.keepers === 'object' ? s.keepers : {}).filter(([, v]) => v === 'beaten' || v === 'bribed')),
     finds: Object.fromEntries(Object.entries(s.finds && typeof s.finds === 'object' ? s.finds : {}).map(([b, f]) => [b, { shells: arr(f?.shells).filter(Number.isFinite), spots: arr(f?.spots).filter((x) => typeof x === 'string'), caches: arr(f?.caches).filter(Number.isFinite) }])),
     time: Number.isFinite(s.time) ? s.time : 0, deaths: Number.isFinite(s.deaths) ? s.deaths | 0 : 0, longest: Number.isFinite(s.longest) ? s.longest | 0 : 0,
+    caught: Number.isFinite(s.caught) ? Math.max(0, s.caught | 0) : 0,
     saved: typeof s.saved === 'string' ? s.saved : null,
   };
 }

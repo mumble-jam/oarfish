@@ -120,7 +120,7 @@ export const SHEARER_FIGHT = {
 // opts.kind and opts.at: a keeper made away from its rift, by the Workbench (the benched Lamplighter: `at` { x, z } is where it lives, and it keeps no seal)
 // opts.cover: the Keeper's basin (basin.js), when he keeps one: he wanders it when nobody is near. Nothing in it hides a fish or is broken (the columns
 // that did, and the slam that broke them, were taken out on 4 Dec, the job "dome")
-export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SEAL.looks[0], kind: asked = null, at = null, cover = null } = {}, game) {
+export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SEAL.looks[0], kind: asked = null, at = null, cover = null, hold: held = () => false } = {}, game) { // (hold: main.js says the seal stays shut after the keeper falls until the ancestors' gate has called: the job "gate")
   const kind = asked || KINDS[floor], tint = paintOf(floor), sealed = !at; if (!kind) throw new Error(`guards.js makes no keeper for band ${floor + 1}`);
   const rand = rng(seed * 61 + floor * 311 + 7), rr = (a, b) => a + (b - a) * rand();
   const rift = world.rift, T = world.size; // T: how far across this world is (the first band is wider than the others)
@@ -593,7 +593,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
     warn.position.copy(pos).y += kind === 'keeper' ? 2.4 * K : 0.6; // over the Keeper's back, where it can be seen from above warn.scale.setScalar(Math.max(0.01, warnSize * (1 + 0.15 * Math.sin(ctx.time * 30)))); warn.visible = warnSize > 0 && !S.done;
     if (lure) { const lit = !S.done && S.state !== 'dim' && S.stun <= 0; lure.scale.setScalar(damp(lure.scale.x, lit ? (S.state === 'windup' ? 5 : 3) : 0.4, 8, dt)); }
     beads.forEach((b, i) => { b.visible = !S.done && i < S.hp && !(S.sink > 0.5); b.position.set(pos.x + (i - (HP - 1) / 2) * 0.5 * K, pos.y + (kind === 'keeper' ? 3 * K : 2.1), pos.z); });
-    seal.update(dt, ctx, S.done); // it opens when the keeper falls (the Mason, who takes a bribe, is mason.js)
+    seal.update(dt, ctx, S.done && !held()); // it opens when the keeper falls (the Mason, who takes a bribe, is mason.js); with the chase, once the ancestors' gate has called (held)
 
     S.wrap = null;
     if (kind === 'keeper') { // what a body can be drawn round is a numb leg: the one nearest the head
@@ -609,7 +609,7 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
   // while the keeper lives the rift is sealed: the ledges can be swum over, but nothing goes down between the walls (seal.js draws it)
   function pushOut(p, radius) {
     if (kind === 'keeper' && SOL.length && S.sink < 0.5 && Math.abs(p.x - pos.x) < 7 * K && Math.abs(p.z - pos.z) < 7 * K) for (let pass = 0; pass < 2; pass++) for (const sh of SOL) pushFrom(sh, p, FISH.head); // the Keeper is solid: its shell and legs turn the head aside
-    if (S.done || !sealed) return;
+    if ((S.done && !held()) || !sealed) return;
     const top = rift.ledgeY + 0.5 + radius;
     if (p.y < top && rift.in(p.x, p.z) > rift.ledge - 0.3) p.y = top;
   }
@@ -644,6 +644,6 @@ export function createGuard(scene, world, { seed = 1, floor = 0, seal: look = SE
   }
   const fadeStrikes = (dt) => { for (let i = strikes.length - 1; i >= 0; i--) if ((strikes[i].life -= dt) <= 0) strikes.splice(i, 1); };
   // reseal: the testing tools' 'Closed rift: glass / shoal'. A rift already open stays open
-  const reseal = (to) => { seal.dispose(); seal = createSeal(root, world, { floor, look: to }); if (S.done) seal.gone(); };
+  const reseal = (to) => { seal.dispose(); seal = createSeal(root, world, { floor, look: to }); if (S.done && !held()) seal.gone(); };
   return { update, ram, pushOut, reseal, get seal() { return seal; }, fight: F, scale: K, cover, home: well, bend, dispose, wrapped, shapes, state: S, kind, pos, rig, mesh, get yaw() { return yaw; }, get ring() { return S.wrap; }, get done() { return S.done; }, get beaten() { return S.done; }, get bribed() { return false; }, get view() { return kind === 'keeper' && !S.done && S.near ? F.view : 0; }, debug: { set, fall, hurt, numb, tear, crack, legAt, solids: () => SOL, body: () => BODY, forget: () => { strikes.length = 0; }, limbs: () => limbs, leg: (i) => rig.walker.legs[i].foot, charge(x, y, z) { aim.set(x, y, z); vel.subVectors(aim, pos).setLength(10.5); S.mode = 'slash'; S.stuck = false; S.cut = 0; set('charge', 1.4); }, tooth } }; // (debug.charge: for the checks, a slash at a point)
 }

@@ -25,7 +25,7 @@ const CARRIED = { at: 0.012, turn: 0.0011 }; // (load1) the same for a thing ins
 export const EDIT = {
   column: 'mra', fallen: 'mra', lintel: 'mr', post: 'mr', table: 'mr', stall: 'mr', house: 'mr', pen: 'mr', 'hero-ring': 'mr', ruin: 'mr', plinth: 'mr',
   'lamp-temple': 'mr', 'measuring-posts': 'mr', 'paying-floor': 'mr', arcade: 'mr', 'hoop-stack': 'mr', 'coin-heap': 'mr', 'great-jar': 'm',
-  boulder: 'mra', rock: 'mra', swarm: 'm', puzzle: 'm', fragment: 'm', station: 'm', mural: 'm', 'kelp-field': 'm', 'glow-rows': 'm',
+  boulder: 'mra', rock: 'mra', swarm: 'm', puzzle: 'm', fragment: 'm', station: 'm', mural: 'm', gate: 'm', 'kelp-field': 'm', 'glow-rows': 'm',
 };
 export const can = (kind, what) => (EDIT[kind] || '').includes(what); // m move (and turn), r remove, a add
 const round = (v, k) => Math.round(v * k) / k;

@@ -22,6 +22,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `deaths` | deaths in this session | count |
 | `lives[]` | one entry a death: `b` band, `t` seconds of play, `by` what took the last segment, `len` segments at death, `shells` worn at death (head first), `discs` dropped in the heap, `back` of them taken back, `lost` of them gone (a second death first, or the band left) | list (at most 40) |
 | `snaps[]` | each checkpoint written by going down a rift: `[band arrived on, [shells arrived with, head first], seconds]` | list (at most 40) |
+| `chases[]` | each chase down a rift (chase.js, since 5 Dec; only with the Workbench's `Rift: chase`, the default): `[band left (from 0), stragglers eaten, stragglers laid, seconds of the chase, segments grown on the way down (before the toll)]` | list (at most 40; absent before) |
 | `resp` | what came back on its own, by kind: `swarm`, `hunter`, `discs`, `station`, `crabs`, and on a death `death-swarm`, `death-hunter` | `{ kind: count }` |
 
 `<id>` is the dive's start in UTC with `:` as `-`, then three letters: `2026-11-30T17-00-00Z-bra`. Ids sort by time.
@@ -35,8 +36,8 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `ms0` | when the dive began | ms since 1970 (sort and filter by this) |
 | `t0` | when the dive began | ISO UTC |
 | `t1` | when it ended, or the last write while it is open | ISO UTC |
-| `how` | how it ended: `died` (taken by the deep), `won` (the Sum dealt with, the ending played out), `quit` (New dive, Front page, or any new dive begun over it), `closed` (the tab went hidden or the page was closed; if it is seen again and the dive goes on, it is rewritten as it then ends), `open` (still being played at the last write; before 4 Dec also every dive whose end did not land) | string |
-| `ended` | what ended it (since 4 Dec): `death`, `win`, `new` (a new dive begun over it: New dive, Dive again, the Workbench), `title` (back to the front page), `hidden` (the tab went hidden and was not seen again), `pagehide` (the page was closed); null while open; absent before 4 Dec | string or null |
+| `how` | how it ended: `died` (taken by the deep: before 5 Dec only, when a death ended the dive), `won` (the Sum dealt with, the ending played out), `quit` (New descent, Front page, or any new dive begun over it; before 5 Dec New dive), `closed` (the tab went hidden or the page was closed; if it is seen again and the dive goes on, it is rewritten as it then ends), `open` (still being played at the last write; before 4 Dec also every dive whose end did not land) | string |
+| `ended` | what ended it (since 4 Dec): `death` (before 5 Dec only), `win`, `new` (a new dive begun over it: New descent, from the pause page or the end card; before 5 Dec New dive, Dive again, the Workbench), `title` (back to the front page), `hidden` (the tab went hidden and was not seen again), `pagehide` (the page was closed); null while open; absent before 4 Dec | string or null |
 | `by` | what took the last segment lost (for `died`: what killed it). The same words as `lost` below | string or null |
 | `band` | the deepest band reached | 0 to 4 |
 | `play` | seconds of play | s |
@@ -126,7 +127,7 @@ A fight begins at the first event of a keeper's fight (a wind-up, a ram that cla
 | `b` | the band | 0 to 4 |
 | `t` | the second of play it began | s |
 | `dur` | how long | s of play |
-| `out` | `beaten`, `bribed`, `left` (also when the dive was quit or the page closed in it), `died` (the dive ended in it), `open` (still on at the last write) | string |
+| `out` | `beaten`, `bribed`, `left` (also when the dive was quit or the page closed in it), `died` (the fish died in the fight; before 5 Dec, the dive ended in it), `open` (still on at the last write) | string |
 
 Once a keeper is beaten or bribed, nothing more it does in that band is a fight (stepping aside, taking the discs). Before 4 Dec one bribe of the Mason could read as three fights of no length, all `bribed` (30 Nov 20:19, at 377.3, 377.4 and 393.9 s): a reader should count fights of a keeper after its first beaten or bribed in the same band, themselves beaten or bribed, as that one again (unless the dive pressed a `dev-mason…` button: the Workbench's spare Mason is a new one).
 | `lost` | segments lost during it (to anything) | count |

@@ -17,7 +17,7 @@ export const BENCH = {
       ['Go to a band', ['#dev-bands']],
       ['The descent', ['dev-nestgo']],
       ['Places in the first band', ['dev-bloom', 'dev-sandflat', 'dev-reef', 'dev-kelpwood', 'dev-octogarden', 'dev-crabtable']],
-      ['By the rift', ['dev-mural-go', 'dev-keeperstone']],
+      ['By the rift', ['dev-riftgo', 'dev-gatego', 'dev-mural-go', 'dev-keeperstone']],
       ['The Mason', ['dev-mason-go', 'dev-mason-stone']],
       ['Landmarks', ['dev-lm-temple', 'dev-lm-ancestor', 'dev-lm-colonnade']],
       ['The 2nd band’s currents (a trial)', ['dev-cur-weak', 'dev-cur-strong', 'dev-cur-bonus', 'dev-cur-ride', 'dev-cur-cross', 'dev-currents', 'dev-water']],
@@ -39,7 +39,7 @@ export const BENCH = {
       ['Hurt me', ['dev-lose', 'dev-cut', 'dev-sting', 'dev-crush', 'dev-fry']],
       ['The world', ['dev-keeper', 'dev-octofright', 'dev-discscatter', 'dev-discsdrop', 'dev-figures', 'dev-forget']]] },
     { id: 'show', name: 'Measure and show', subs: [
-      ['Switches', ['dev-shapes', 'dev-marker', 'dev-seal', 'dev-rings', 'dev-tip', 'dev-mousejumps', 'dev-magnet', 'dev-bed', 'dev-world', 'dev-slab']],
+      ['Switches', ['dev-shapes', 'dev-marker', 'dev-seal', 'dev-rings', 'dev-tip', 'dev-mousejumps', 'dev-magnet', 'dev-bed', 'dev-world', 'dev-slab', 'dev-riftway']],
       ['Water light (a trial)', ['dev-wlight', 'dev-contact']],
       ['The sand', ['dev-ripples', 'dev-puffs', 'dev-trails']], // (bed24, sand.js)
       ['This dive’s mix', ['dev-rest', 'dev-current']],

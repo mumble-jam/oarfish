@@ -16,10 +16,10 @@ const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 
 const wrapP = (v, S) => ((v % S) + S) % S, wrapD = (d, S) => d - S * Math.round(d / S);
 
 // the world's revision, as main.js counted it from world/frozen.js (so a save made before the edits file names the same world): the number of hand
-// edits and an FNV hash of each band's seed, size, frame, arrival, goal, rift, places, modules and things
+// edits and an FNV hash of each band's seed, size, frame, arrival, goal, rift, places, modules and things (but the ancestors' gate)
 export function revOf(bands) {
   let h = 2166136261 >>> 0, edits = 0;
-  for (const b of bands) { edits += (b.edits || []).length; const t = JSON.stringify([b.seed, b.size, b.frame, b.arrival, b.goal, b.rift, b.places, b.modules, b.things]);
+  for (const b of bands) { edits += (b.edits || []).length; const t = JSON.stringify([b.seed, b.size, b.frame, b.arrival, b.goal, b.rift, b.places, b.modules, (b.things || []).filter((x) => x.kind !== 'gate')]); // (the ancestors' gate, the job "gate", is a new thing laid after the band and moves nothing: a save made before it names the same world; a hand edit of it counts as an edit)
     for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } }
   return `e${edits}-${h.toString(36)}`;
 }
