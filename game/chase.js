@@ -43,7 +43,7 @@ export const CHASE = {
   fog: { near: 0.35, cloud: 12, far: 26, end: 14 }, // near: a part of the camera's distance from the fish; the rest: metres beyond the fish
   streaks: 120,
   shaft: { ring: 32, every: 3, top: 9, depth: 96, rough: 0.16, ledge: 0.12 },
-  mouth: { r: 2.4, lift: 1.4, wake: 18, back: 7, dive: 1.1 },
+  mouth: { r: 2.4, lift: 1.6, close: 8, seen: 2.5, wake: 22, back: 5, dive: 1.1 }, // over the shelf at the rift's middle; dives within `close` once seen `seen` s, or as the fish goes down in it
 };
 
 const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1);
@@ -79,7 +79,8 @@ export function createChase(scene, hooks) {
   const shaftMat = new THREE.MeshLambertMaterial({ color: '#8a9aa0', vertexColors: true, side: THREE.DoubleSide });
   const shaft = new THREE.Mesh(shaftGeometry(), shaftMat); shaft.frustumCulled = false; shaft.name = 'chase-shaft'; group.add(shaft);
   const N = CHASE.streaks, sArr = new Float32Array(N * 6), sGeo = new THREE.BufferGeometry(); sGeo.setAttribute('position', new THREE.BufferAttribute(sArr, 3));
-  const streakMat = new THREE.LineBasicMaterial({ color: '#e8f6f4', transparent: true, opacity: 0.4, depthWrite: false });
+  sGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 6).fill(1), 3)); // (white at every end, and vertexColors on: main.js's rings take any plain line for a ring and draw a halo of it as one joined line)
+  const streakMat = new THREE.LineBasicMaterial({ color: '#e8f6f4', vertexColors: true, transparent: true, opacity: 0.4, depthWrite: false });
   const streaks = new THREE.LineSegments(sGeo, streakMat); streaks.frustumCulled = false; streaks.name = 'chase-streaks'; group.add(streaks);
   const sp = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, l: 1 }));
   // one mesh of small fish for each kind of small fish (the band above's), made the first time it is wanted and kept; one is shown at a time
@@ -93,18 +94,20 @@ export function createChase(scene, hooks) {
   const put = (K, i, p, dir, s) => { if (s <= 0.001) { K.mesh.setMatrixAt(i, m4.compose(zero, q.identity(), zero)); return; } d.copy(dir).normalize(); q.setFromUnitVectors(FWD, d); K.mesh.setMatrixAt(i, m4.compose(p, q, sc.setScalar(K.size * s))); };
 
   // ---- the swarm at the rift's mouth: milling over the cloud between the walls once the keeper is dealt with; it dives as the fish comes near
-  const mouth = { K: null, dive: 1, away: 0, shown: false, t: 0 };
+  const mouth = { K: null, dive: 1, away: 1e9, seen: 0, shown: false, t: 0 };
   const swim = Array.from({ length: CHASE.swarm }, (_, i) => ({ a: hash(i, 1) * 6.283, r: 0.35 + 0.65 * Math.sqrt(hash(i, 2)), h: hash(i, 3) * 2 - 1, s: 0.7 + 0.6 * hash(i, 4) }));
   // o: { band, open, goal {x,z}, y (the ledges' height), fish (head position), on (the chase is the way down here) }
   function mouthStep(dt, o) {
     mouth.t += dt;
     const want = o.on && o.open;
-    if (!want) { if (mouth.K && mouth.shown && !chase.on) mouth.K.mesh.visible = false; mouth.shown = false; mouth.dive = 1; return; }
+    if (!want) { if (mouth.K && mouth.shown && !chase.on) mouth.K.mesh.visible = false; mouth.shown = false; mouth.dive = 1; mouth.away = 1e9; mouth.seen = 0; return; }
     const K = kindOf(o.band); if (mouth.K && mouth.K !== K) mouth.K.mesh.visible = false; mouth.K = K;
     const cx = o.fish.x + hooks.wrap(o.goal.x - o.fish.x), cz = o.fish.z + hooks.wrap(o.goal.z - o.fish.z), cy = o.y + CHASE.mouth.lift; // in the copy of the band the fish is in
-    const near = Math.hypot(o.fish.x - cx, o.fish.z - cz) < CHASE.mouth.wake && o.fish.y < cy + 14;
+    // it rises as the keeper is dealt with; it dives when the fish drops into the rift near it, or comes right up to it once it has been seen a while
+    const hd = Math.hypot(o.fish.x - cx, o.fish.z - cz), near = (hd < CHASE.mouth.close && mouth.seen > CHASE.mouth.seen && o.fish.y < cy + 8) || (hd < CHASE.mouth.wake && o.fish.y < o.y - 1);
     if (near) { mouth.dive = Math.min(1, mouth.dive + dt / CHASE.mouth.dive); mouth.away = 0; } // it dives
-    else if ((mouth.away += dt) > CHASE.mouth.back) mouth.dive = Math.max(0, mouth.dive - dt / 2.5); // and comes back up a while after the fish has gone off
+    else if ((mouth.away += dt) > CHASE.mouth.back) mouth.dive = Math.max(0, mouth.dive - dt / 2.5); // and comes up again a while after the fish has gone off
+    if (mouth.dive < 0.05) mouth.seen += dt;
     mouth.shown = mouth.dive < 0.999;
     K.mesh.visible = mouth.shown || chase.on; if (!mouth.shown) return;
     const k = ease(mouth.dive);
@@ -165,6 +168,7 @@ export function createChase(scene, hooks) {
     chase.lead.set(chase.x, chase.y - 3, chase.z);
     group.visible = true; mouth.dive = 1; mouth.shown = false;
     hideBand(o.keep || []);
+    for (const c of o.clouds || []) if (c.mesh) { hidden.push([c.mesh, c.mesh.visible]); c.mesh.visible = false; } // the rift's own cloud bank and its pale floor: from a camera above the fish they lay between the two, a white-out
     if (scene.onBeforeRender !== hook) { const was = scene.onBeforeRender; hook = function (...a) { if (chase.on) for (const [h] of hidden) h.visible = false; return was.apply(this, a); }; scene.onBeforeRender = hook; } // (and again just before every picture: the owners show some of them each frame)
   }
   const R2 = rnd(9137);
