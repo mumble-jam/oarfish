@@ -708,6 +708,7 @@ export async function start(saved = {}) {
   // clock or the frame, and while it is under way the dive is neither stepped nor drawn. `o.calm`: the fade is left as the caller set it
   function enterFloor(index, fromAbove) { return drain(enterFloorSteps(index, fromAbove)); }
   function* enterFloorSteps(index, fromAbove, o = {}) {
+    if (riftChase.on) { if (run.chase) cam.pitch = run.chase.pitch; riftChase.stop(); } // (a band entered mid-chase, from the Workbench or a new descent: the chase is put away)
     run.haul = null; // what was being carried stays in the band it was found in
     sum?.dispose(); sum = null;
     world?.dispose(); spineFx.clear(); foes?.dispose();
