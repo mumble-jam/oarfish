@@ -123,7 +123,7 @@ await page.waitForTimeout(1500);
 const card = await ev(() => ({ on: document.getElementById('end').classList.contains('on'), title: document.getElementById('end-title').textContent, text: document.getElementById('end-text').textContent, zone: document.getElementById('zone').textContent }));
 { const sky = await ev(() => window.__sky || []);
   check('at the surface after the last band, with the crater backdrop switched on, there is none of it and the sun is where it always was (the surface is as it was)', sky.length > 0 && sky.every((x) => x.on === true && !x.drawn && x.index === -1 && x.sun === '9,34,7'), JSON.stringify(sky)); }
-check('the fish rises through all five bands, breaks the surface by the raft, and the dive ends', JSON.stringify(s.floors) === '[4,3,2,1,0]' && s.states.join() === 'opening,rise,surface' && s.top > -0.4 && card.on && card.title === 'The dive is over' && card.zone === '', JSON.stringify({ ...s, card }));
+check('the fish rises through all five bands, breaks the surface by the raft, and the dive ends', JSON.stringify(s.floors) === '[4,3,2,1,0]' && s.states.join() === 'opening,rise,surface' && s.top > -0.4 && card.on && card.title === 'The descent is over' && card.zone === '', JSON.stringify({ ...s, card }));
 
 // ---- ending two: fill the gap, piece by piece
 s = await ev(() => { const g = window.__game, T = window.T; T.palace(26); const h = g.world.hall, d = g.sum.debug; const fills = []; // the head out through the gate, the tail lying in the gap

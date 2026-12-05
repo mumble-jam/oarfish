@@ -393,12 +393,9 @@ check('the palace gate no longer ends the dive: it leads into the hall of the Su
 
 // 10. dying, and diving again
 s = await ev(() => { const g = window.__game, T = window.T; g.startRun(7); T.idle(0.5); g.run.segs = 5; g.buildFish(5); g.enterFloor(1, false); T.idle(1.6); g.run.safe = 0; const b = g.foes.biters[0], J = g.rig.joints; b.pos.copy(J[J.length - 1]).x += 0.6; b.cool = 0; T.idle(1.2); return { state: g.run.state, segs: g.run.segs }; });
-await page.waitForTimeout(3500);
-const deadShown = await ev(() => document.getElementById('end').classList.contains('on') && document.getElementById('end-text').textContent);
-check('a bite at minimum length ends the run', s.state === 'dead' && !!deadShown, JSON.stringify({ ...s, deadShown }));
-await page.keyboard.press('Enter');
-s = await ev(() => { const g = window.__game; return { state: g.run.state, segs: g.run.segs, floor: g.run.floor, end: document.getElementById('end').classList.contains('on') }; });
-check('Enter starts a fresh dive', s.state === 'play' && s.segs === 10 && s.floor === 0 && !s.end, JSON.stringify(s));
+// (since the descent, 5 Dec: a death is no end card; the fish comes back at the band's nest, short: tools/descent_check.mjs checks it all)
+const dead = s; s = await ev(() => { const g = window.__game, T = window.T; T.idle(g.DEATH.fade + g.DEATH.hold + 0.3); const n = g.world.nest; return { state: g.run.state, segs: g.run.segs, floor: g.run.floor, end: document.getElementById('end').classList.contains('on'), nest: Math.hypot(g.rig.pos.x - n.x, g.rig.pos.z - n.z) }; });
+check('a bite at minimum length is a death: no end card, and the fish is back at this band\'s nest at 10 segments', dead.state === 'dead' && s.state === 'play' && s.segs === 10 && s.floor === 1 && !s.end && s.nest < 6, JSON.stringify({ dead, s }));
 
 // 10b. what the ruins say: every band has its pieces, and the hunters sit where their old jobs were
 s = await ev(() => { const g = window.__game, T = window.T; const out = {};
@@ -821,7 +818,7 @@ s = await ev(() => { const g = window.__game, T = window.T, out = { bands: [] };
   const segs = g.run.segs; g.shed(); T.idle(0.3); const dropped = !g.run.haul && !f.held && g.run.segs === segs, rest = +(f.y - bed(f.x, f.z)).toFixed(2);
   take(); const had = g.run.haul === f, pre = g.run.segs; g.run.safe = 0; const bit = g.bite(1, 5, g.rig.pos); g.run.safe = 1e9; T.coil(0.8); const shaken = had && bit && !g.run.haul && !f.held, lost = pre - g.run.segs;
   const t3 = take(), again = g.run.haul === f; T.put(r.x, r.y + 1.5, r.z, 0); T.idle(0.5); const given = { t3, again, haul: !g.run.haul, gone: f.gone, hauled: g.run.hauled, kept: g.nest.fragments, stored: JSON.parse(localStorage.getItem('oarfish.nest') || '{}').fragments };
-  T.idle(7); const sunk = !f.mesh.visible; g.die(); g.sim(4); const card = document.getElementById('end-text').textContent; g.startRun(4242); g.run.safe = 0;
+  T.idle(7); const sunk = !f.mesh.visible; g.finish(); g.sim(4); /* (the end card is the ending's since the descent) */ const card = document.getElementById('end-text').textContent; g.startRun(4242); g.run.safe = 0;
   return { bands: out.bands.join(), t1, held, tempo, under, off, tied, dropped, rest, shaken, lost, given, sunk, card: /1 fragment of the ruins given to the rift \(1 in all\)/.test(card) }; });
 check('a fragment of the ruins is taken up by going round it, rides under the body, and ties it up: no wrapping, a slower swim; the shed key or a bite lets it go; carried over the rift it is given, counted on the end card and kept for the nest',
   s.bands === '2,2,2,2,2' && s.t1 < 8 && s.held && Math.abs(s.tempo - 0.85) < 0.03 && s.under < 0.6 && s.off > 0.5 && s.tied && s.dropped && s.rest < 0.6 && s.shaken && s.lost >= 1 && s.given.haul && s.given.gone && s.given.hauled === 1 && s.given.kept === 1 && s.given.stored === 1 && s.sunk && s.card, JSON.stringify(s));
@@ -1039,12 +1036,12 @@ s = await ev(async () => { const g = window.__game, wait = (ms) => new Promise((
   const a = frames(); await wait(3200); on = false; const idle = frames() - a;
   key('keydown'); key('keyup'); await wait(900); const woke = frames() - a - idle;
   const b = frames(); g.setPaused(false); await wait(2500); const live = frames() - b;
-  const away = g.QUIET.away; g.QUIET.away = 0.6; g.die(); for (let i = 0; i < 120 && g.run.stateT < 0.8; i++) await wait(250); await wait(1200); // an end card nobody has touched for a while (drawn here, the dive's clock runs slow)
+  const away = g.QUIET.away; g.QUIET.away = 0.6; g.finish(); /* (the end card is the ending's since the descent) */ for (let i = 0; i < 120 && g.run.stateT < 0.8; i++) await wait(250); await wait(1200); // an end card nobody has touched for a while (drawn here, the dive's clock runs slow)
   const c = frames(); await wait(3200); const left = frames() - c;
   window.dispatchEvent(new PointerEvent('pointerdown')); const d = frames(); await wait(2500); const back = frames() - d;
   g.QUIET.away = away; window.__hold = true;
   return { idle, ticks, woke, live, left, back, state: g.run.state }; });
-check('a paused dive is not drawn again and again (about one frame a second, while the page goes on running), a key pressed has it drawn, and resumed it runs; an end card left alone goes quiet too, until it is touched', s.idle <= 5 && s.ticks >= 2 && s.woke >= 1 && s.live >= 3 && s.state === 'dead' && s.left <= 5 && s.back >= 2, JSON.stringify(s));
+check('a paused dive is not drawn again and again (about one frame a second, while the page goes on running), a key pressed has it drawn, and resumed it runs; an end card left alone goes quiet too, until it is touched', s.idle <= 5 && s.ticks >= 2 && s.woke >= 1 && s.live >= 3 && s.state === 'won' && s.left <= 5 && s.back >= 2, JSON.stringify(s));
 
 // a lighter picture is there to be asked for, and is not given unasked
 s = await ev(async () => { const g = window.__game, box = document.getElementById('f-light'), kept = () => JSON.parse(localStorage.getItem('oarfish.feel') || '{}').light;

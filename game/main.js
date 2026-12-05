@@ -1382,11 +1382,10 @@ export async function start(saved = {}) {
     rubbleMesh.instanceMatrix.needsUpdate = true;
   }
   function endScreen(title, line, depth = world.floor.depth) {
-    const best = Math.max(store.get('oarfish.best', 0), depth);
-    store.set('oarfish.best', best);
+    const done = (store.get('oarfish.descents', 0) | 0) + 1; store.set('oarfish.descents', done); // (the descent: the end card is only the ending's now; 'oarfish.best', the deepest dive, meant nothing once every ending is the deepest)
     $('end-title').textContent = title;
     $('end-text').textContent = `${line} Longest body ${(Math.max(run.longest, descent.longest) * 0.312 + 0.5).toFixed(1)} m. ${run.caught} caught.${run.hauled ? ` ${run.hauled} ${run.hauled === 1 ? 'fragment' : 'fragments'} of the ruins given to the rift (${nest.fragments} in all).` : ''}`;
-    $('end-best').textContent = `Deepest dive so far: ${best} m`;
+    $('end-best').textContent = done === 1 ? 'Your first descent' : `Descents finished: ${done}`;
     setTimeout(() => { $('end').classList.add('on'); $('btn-again').focus({ preventScroll: true });
       if (look.locked) { look.mine = true; document.exitPointerLock?.(); } // the end is a menu: the mouse is given back, so its pointer shows (George, 28 Nov). Dive again takes it once more
     }, 900);
@@ -3356,7 +3355,7 @@ export async function start(saved = {}) {
   setFull(ui.full === true, true);
   renderLegend();
   if (Number.isFinite(saved.floor) && saved.floor > 0 && saved.floor < FLOORS.length) { run.segs = clamp(saved.segs | 0, MIN_SEGS, MAX_SEGS); run.longest = Math.max(run.longest, run.segs); run.debt = createDebt(run.segs); buildFish(run.segs); enterFloor(saved.floor, false); }
-  if (Number.isFinite(saved.seed)) ana.back(saved.ana); // (analytics: a dive the viewer brought back on a new version of the page, not a jump: its band entered at second 0)
+  if (Number.isFinite(saved.seed)) { ana.back(saved.ana); ana.descent(descent.id, 'back'); } // (analytics: a dive the viewer brought back on a new version of the page, not a jump: its band entered at second 0)
   for (const k of ['yaw', 'pitch', 'zoom']) if (Number.isFinite(saved[`cam_${k}`])) cam[k] = saved[`cam_${k}`];
   placeCamera(0);
   world.update(0, focus, rig.pos, camera);

@@ -407,7 +407,7 @@ if (doChecks || shots) {
     // the note's Dive still lets the dive go on; then the end card on a phone
     const d = await o.ev(() => { const r = document.querySelector('[data-early="dive"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
     await t.down(2, d[0], d[1]); await t.up(2); await sleep(400);
-    await o.ev(() => window.__game.die()); await o.page.waitForFunction('document.getElementById("end").classList.contains("on")', null, { timeout: 30000 }).catch(() => {}); await sleep(900);
+    await o.ev(() => window.__game.finish()); await o.page.waitForFunction('document.getElementById("end").classList.contains("on")', null, { timeout: 30000 }).catch(() => {}); await sleep(900);
     const e = await o.ev(() => { const q = (id) => { const el = document.getElementById(id); if (!el) return null; const r = el.getBoundingClientRect(); return { t: el.textContent, tp: Math.round(r.top), b: Math.round(r.bottom), l: Math.round(r.left), r: Math.round(r.right) }; };
       return { on: document.getElementById('end').classList.contains('on'), focus: document.activeElement?.id, again: q('btn-again'), send: q('btn-send-end'), note: q('btn-note-end'), front: q('btn-front-end'), row: document.getElementById('btn-send-end')?.parentElement?.className, H: innerHeight, W: innerWidth, order: [...document.querySelectorAll('#end .in button')].map((b) => b.id).join(',') }; });
     await snap(o, 'end');
@@ -422,7 +422,7 @@ if (doChecks || shots) {
     ['a desktop (mouse)', async () => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage(); await page.goto(url + '?early=1', { waitUntil: 'domcontentloaded' }); return { page, ctx, ev: (f, a) => page.evaluate(f, a) }; }]]) {
     const o = await mk(); await ready(o.page); await o.page.waitForFunction('window.__game.early.open === true', null, { timeout: 60000 }).catch(() => {});
     const a = await o.ev(() => ({ btns: [...document.querySelectorAll('.early-note button')].map((b) => b.textContent), phone: getComputedStyle(document.querySelector('.early-note .ea-phone')).display, html: document.documentElement.className }));
-    await o.ev(() => window.__game.early.dive()); await o.ev(() => window.__game.die()); await sleep(1500);
+    await o.ev(() => window.__game.early.dive()); await o.ev(() => window.__game.finish()); await sleep(1500);
     const b = await o.ev(() => ({ send: !!document.getElementById('btn-send-end'), row: !!document.querySelector('#end .end-more'), order: [...document.querySelectorAll('#end .in > button')].map((b) => b.id).join(',') }));
     check(`${label}: the note has its two buttons and no phone sentence; the end card has no send action`, a.btns.join() === 'Leave feedback,Dive' && a.phone === 'none' && !/\bphone\b/.test(a.html) && !b.send && !b.row, JSON.stringify({ a, b }));
     await o.ctx.close();

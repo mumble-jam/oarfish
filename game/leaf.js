@@ -140,7 +140,7 @@ export function mountLeaf() {
   { const ch = leaf.querySelector('.ch[data-ch="dive"]'), w = $('ch-dive')?.querySelector('.w'), h = ch?.querySelector('h3'), row = $('lf-time')?.closest('.rw');
     if (w) w.textContent = 'This descent'; if (h) h.textContent = 'This descent.';
     if (row) { const mk = (id, name) => { const r = row.cloneNode(true); r.querySelector('.nm').textContent = name; const v = r.querySelector('.vl'); v.id = id; v.textContent = ''; return r; };
-      row.after(mk('lf-band', 'Band'), mk('lf-deaths', 'Deaths')); } }
+      row.after(mk('lf-where', 'Band'), mk('lf-deaths', 'Deaths')); } }
   if (!document.getElementById('lf-said-style')) { const st = document.createElement('style'); st.id = 'lf-said-style'; st.textContent = SAID_CSS; document.head.appendChild(st); }
 
   // ---- which chapter shows
@@ -275,8 +275,8 @@ export function mountLeaf() {
     $('lf-hints').innerHTML = pause.classList.contains('single') ? '' : dev === 'pad'
       ? `<span>${cap(g.pad.name(9) || 'Options')} resume</span><span>${cap(g.pad.name(0) || '✕')} choose</span><span>${cap(g.pad.name(1) || '○')} back</span>`
       : `<span>${cap('Esc')} resume</span><span>${cap('↑')}${cap('↓')} choose</span><span>${cap('Enter')} open</span>`;
-    $('lf-time').textContent = minutes(D.time ?? run.time); // (the descent's, across lives and visits)
-    if ($('lf-band')) $('lf-band').textContent = `${run.floor + 1} of 5`; if ($('lf-deaths')) $('lf-deaths').textContent = String(D.deaths ?? 0);
+    $('lf-time').textContent = minutes(Math.max(D.time || 0, run.time)); // (the descent's, across lives and visits)
+    if ($('lf-where')) $('lf-where').textContent = `${run.floor + 1} of 5`; if ($('lf-deaths')) $('lf-deaths').textContent = String(D.deaths ?? 0);
     $('lf-caught').textContent = String(run.caught);
     if ($('lf-discs')) $('lf-discs').textContent = String(g.discs?.count ?? 0);
     $('lf-longest').textContent = `${(Math.max(run.longest, D.longest || 0) * 0.312 + 0.5).toFixed(1)} m`;

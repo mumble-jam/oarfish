@@ -422,12 +422,12 @@ check('the lines about the dive can be left out', !/How the dive went/.test(s) &
 await page.keyboard.press('Escape'); await frame(page);
 s = await ev(() => ({ noting: document.getElementById('pause').classList.contains('noting'), paused: window.__game.paused }));
 check('Esc closes the sheet and leaves the dive paused', !s.noting && s.paused, JSON.stringify(s));
-await ev(() => { const g = window.__game; g.setPaused(false); g.die(); g.sim(0.5); }); await frame(page);
+await ev(() => { const g = window.__game; g.setPaused(false); g.finish(); g.sim(0.5); }); await frame(page); // (the end card is the ending's since the descent)
 await page.click('#btn-note-end'); await frame(page);
 s = await ev(() => { const p = document.getElementById('pause'); return { noting: p.classList.contains('noting'), over: +getComputedStyle(p).zIndex > +getComputedStyle(document.getElementById('end')).zIndex, kept: document.getElementById('note-text').value, facts: document.getElementById('note-facts-text').textContent }; });
 await page.click('#note-back'); await frame(page);
 const after = await ev(() => ({ on: document.getElementById('pause').classList.contains('on'), end: document.getElementById('end').classList.contains('on'), state: window.__game.run.state }));
-check('the same sheet opens over the end of a dive, with what was written still in it, and Back returns to the end', s.noting && s.over && /the crab is great/.test(s.kept) && /died there/.test(s.facts) && !after.on && after.end && after.state === 'dead', JSON.stringify({ ...s, after }));
+check('the same sheet opens over the end of a dive, with what was written still in it, and Back returns to the end', s.noting && s.over && /the crab is great/.test(s.kept) && /finished/.test(s.facts) && !after.on && after.end && after.state === 'won', JSON.stringify({ ...s, after }));
 await ev(() => { try { localStorage.clear(); } catch {} });
 // a first visit opens on the adventure camera; a camera chosen is kept, the plate too. (A page of its own, without the plate this suite asks for.)
 { const p2 = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); await p2.addInitScript(() => { window.__noNursery = true; });
