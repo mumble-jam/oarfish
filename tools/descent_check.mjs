@@ -5,7 +5,8 @@
 // shells, bought ones gone, the heap where it died, taken back, lost on a second death), worse (five deaths: never worse off than the band's start),
 // keepers (beaten stays beaten, a fight in hand starts again), respawn (a 20-minute stay: never more hunters than laid, food never runs out, nothing
 // back in sight), save (every field round a reload; a reload mid-fight; the Workbench's testing keeps the real save; Wipe), title (Continue / New
-// descent, ?title=0 with and without a save), bad (a broken, an old and a future save: no crash, a new descent).
+// descent, ?title=0 with and without a save), bad (a broken, an old and a future save: no crash, a new descent), world (descent2: a save from another
+// world, or another revision of the frozen one, continued: the heap's discs given back or the heap moved off anything solid),.
 // Saving is off under automation unless the page asks (?save=1): every page here asks.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -249,6 +250,44 @@ if (want('bad')) {
     const r = await ev(() => ({ band: window.__game.run.floor, state: window.__game.run.state, segs: window.__game.run.segs })); rows.push({ name, ...r, errors: errors.length - e0, want: band }); }
   check('a broken, old, future or wrong save is passed over without an error (a new descent); a partial one is filled in and continued', rows.every((x) => x.errors === 0 && x.state === 'play' && x.band === x.want), JSON.stringify(rows));
 }
+// ================================================================ world: a save from another world, or another revision of the frozen one
+if (want('world')) {
+  // a descent on band 2 with a heap lying, a waiting shell, a one-time find and a beaten keeper, saved
+  const mk = async () => { await boot('?save=1', true); return ev(() => { const g = window.__game, T = window.T, D = g.descent; g.startRun(4242); T.hush(); T.grow(24);
+    const S = Object.keys(g.SHELLS); g.run.shells = [{ type: S[0], seg: 3 }, { type: S[2], seg: 21 }]; g.buildFish(24); T.down(); T.hush();
+    g.discs.give(7); T.grow(18); g.guard.debug.fall(); T.idle(0.3); D.finds[1] = { shells: [0], spots: [], caches: [] };
+    g.die('check'); T.idle(g.DEATH.fade + g.DEATH.hold + 0.2); g.discs.give(4); T.idle(0.3); g.saveNow('check');
+    return { st: JSON.parse(localStorage.getItem('oarfish.descent')), id: g.worldId(), rev: g.frozenRev() }; }); };
+  const reload = async (edit, arg) => { await page.goto(url + 'favicon.svg'); await ev(edit, arg); await boot('?save=1'); // (away first: the page going saves itself, over the edit)
+    return ev(() => { const g = window.__game, T = window.T, D = g.descent; T.idle(1.2); const st = JSON.parse(localStorage.getItem('oarfish.descent'));
+      return { moved: D.moved, given: D.heapGiven, heapMoved: D.heapMoved, band: g.run.floor, snap: D.snap, keepers: D.keepers, finds: D.finds, time: D.time, deaths: D.deaths, coat: g.discs.count, heapLeft: g.discs.heapLeft, heap: D.heap && { x: D.heap.x, z: D.heap.z },
+        waiting: D.waiting.length, waitMeshes: g.waitMeshes.length, nest: +T.d(g.rig.pos, g.world.nest).toFixed(1), state: g.run.state, savedWorld: st?.world, worldNow: g.worldId(), free: D.heap ? (() => { const p = g.heapFree(D.heap.x, D.heap.z); return Math.hypot(p.x - D.heap.x, p.z - D.heap.z) < 0.01; })() : null }; }); };
+  const a = await mk(); const s = a.st;
+  console.log(`      (the world's id here: ${a.id}; the frozen file's revision: ${a.rev})`);
+  check('the save names the world with the frozen file\'s revision (frozen:<name>@e<edits>-<hash>) or the generated seed', WQ ? /^frozen:130@e\d+-[0-9a-z]+$/.test(s.world) : s.world === 'gen:4242', s.world);
+  // 1. another world: generated against frozen (or the reverse)
+  const other = s.world.startsWith('gen:') ? 'frozen:130@e0-zzzz' : 'gen:4242';
+  const b = await reload((w) => { const t = JSON.parse(localStorage.getItem('oarfish.descent')); t.world = w; localStorage.setItem('oarfish.descent', JSON.stringify(t)); }, other);
+  check(`a save from another world (${other}) continued here: band, snapshot, keepers, time and deaths kept; the heap's 7 discs given back to the fish (4 + 7 on the coat, no heap); the waiting shell still waiting; one-time finds forgotten; at the nest; saved again with this world's id`,
+    b.moved === 'other' && b.given === 7 && b.band === 1 && JSON.stringify(b.snap) === JSON.stringify(s.snap) && b.keepers['1'] === 'beaten' && b.time >= s.time && b.deaths === s.deaths && b.coat === 11 && b.heapLeft === 0 && !b.heap
+      && b.waiting === s.waiting.length && b.waitMeshes === s.waiting.length && Object.keys(b.finds).length === 0 && b.nest < 6 && b.state === 'play' && b.savedWorld === b.worldNow, JSON.stringify({ other, b }));
+  // 2. another revision of the same world, the heap where it was free: kept where it was
+  await mk();
+  const c = await reload(() => { const t = JSON.parse(localStorage.getItem('oarfish.descent')); t.world = t.world.split('@')[0] + '@e0-old'; localStorage.setItem('oarfish.descent', JSON.stringify(t)); });
+  check('a save from another revision (a hand edit) with its heap on free bed: the heap stays where it lay (moved 0 m), its 7 discs lying; everything else as saved',
+    c.moved === 'edited' && c.heapMoved === 0 && c.heapLeft === 7 && c.coat === 4 && c.keepers['1'] === 'beaten' && JSON.stringify(c.finds) === JSON.stringify(s.finds) && c.savedWorld === c.worldNow, JSON.stringify(c));
+  // 3. another revision, the heap now inside something solid (the nearest standing thing of the band) and then in the rift: moved to the nearest free bed
+  for (const where of ['solid', 'rift']) {
+    await mk();
+    const pos = await ev((where) => { const g = window.__game, w = g.world, h = g.descent.heap;
+      if (where === 'rift') { const R = w.rift; return { x: w.goal.x, z: w.goal.z, inRift: R.in(w.goal.x, w.goal.z) }; }
+      const c = w.solids.filter((c) => !c.off && c.top !== undefined && (c.r || 0) > 0.5).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0]; return c ? { x: c.x, z: c.z, r: c.r } : null; }, where);
+    const d = await reload((p) => { const t = JSON.parse(localStorage.getItem('oarfish.descent')); t.world = t.world.split('@')[0] + '@e1-moved'; t.heap.x = p.x; t.heap.z = p.z; localStorage.setItem('oarfish.descent', JSON.stringify(t)); }, pos);
+    check(`a save from another revision with its heap now ${where === 'solid' ? 'inside a standing thing' : 'in the rift'}: moved to the nearest free bed (${d.heapMoved} m), its 7 discs lying there`,
+      !!pos && d.moved === 'edited' && d.heapMoved > 0.4 && d.free === true && d.heapLeft === 7 && d.coat === 4, JSON.stringify({ pos, d }));
+  }
+}
+
 check('no page error or console error in the whole run', !errors.length, errors.slice(0, 5).join(' | '));
 console.log(`${failures ? `${failures} check(s) failed` : 'all passed'} in ${Math.round((Date.now() - t0) / 1000)} s`);
 await browser.close(); server.close();
