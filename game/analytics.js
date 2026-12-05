@@ -8,7 +8,7 @@
 // batched (at most one a document every `every` seconds, and at a dive's end and on page hide); every call is wrapped and every failure swallowed;
 // a hard cap on a document's size (`cap`); and an off switch (the Workbench: "Record my play", kept in localStorage 'oarfish.record').
 //
-// Documents: `dives/<id>` (one a dive; the id sorts by time), `meta/seen` (the first time each line, place, creature and feature was met, with a
+// Documents: `dives/<id>` (one a dive, which since the descent (5 Dec) is one play session of a descent, not a run a death ends; the id sorts by time), `meta/seen` (the first time each line, place, creature and feature was met, with a
 // catalogue of all of them under `all`), `meta/totals` (running totals, so a reader need not scan every dive).
 
 export const ANALYTICS = {
@@ -110,7 +110,7 @@ export function createAnalytics(o = {}) {
       seen.all = !!got.all && got.all.n === catalogue().n; if (!seen.all || Object.keys(seen.news).length) writers.seen.want(); });
     swallow(() => d.doc('meta/totals').get()).then((s) => { if (!s) return; totals.loaded = true; totals.doc = s.exists ? { ...blankTotals(), ...JSON.parse(JSON.stringify(s.data() || {})) } : blankTotals();
       for (const B of backlog.splice(0)) if (B.dive.pendingFold) fold(true, B.dive); if (dive?.pendingFold) fold(); pump(true); });
-    // dives that ended before the store answered (a quick New dive in the first seconds of a visit): written now, as they ended
+    // dives that ended before the store answered (a quick New descent in the first seconds of a visit): written now, as they ended
     if (on) for (const B of backlog) swallow(() => d.doc(`dives/${B.id}`).set(B.body));
   }
   function swallow(f) { try { return Promise.resolve(f()).catch(() => { refused++; return null; }); } catch { refused++; return Promise.resolve(null); } } // (a store call refused or failing: counted, never thrown)
@@ -333,7 +333,7 @@ export function createAnalytics(o = {}) {
   // (only lines still in the catalogue: the game's memory can hold retired ones, such as keeper-poor and keeper-stone from before the bribe went to the Mason)
   function known() { try { const k = ctx?.known?.(); if (k) { before('line', (k.lines || []).filter((id) => LINES.includes(id))); before('feature', k.features); before('place', k.places); } } catch { failed++; } }
   function settle(who) { if (band) settled.set(`${band.b}:${who}`, 1); }
-  // ended: what ended it ('death', 'win', 'new' a new dive begun over it, 'title' back to the front page, 'hidden', 'pagehide')
+  // ended: what ended it ('death' before the descent, 5 Dec; 'win', 'new' a new dive begun over it (New descent), 'title' back to the front page, 'hidden', 'pagehide')
   function end(how, by, why = null) {
     if (!dive || dive.how && dive.how !== 'closed') return; closed = false;
     dive.how = how; dive.ended = why; if (by) dive.by = by; dive.ms1 = now(); if (band && (!band.out || band.out === 'closed')) band.out = how;

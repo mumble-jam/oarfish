@@ -130,12 +130,12 @@ export function mountLeaf() {
   const rows = [...leaf.querySelectorAll('.lf-contents button')];
   const isOpen = () => pause.classList.contains('on') && !pause.classList.contains('noting') && !pause.classList.contains('early'); // (under the feedback sheet, or the early-access note in its place: early.js, the leaf is not open)
   let want = null, docked = false, drawerWasOpen = false, timer = 0, lastSig = '', hush = false;
-  // ---- "Said this dive" (the toasts pass, 4 Dec): the last cards of this dive, newest first, with the band each came in (main.js `saidLog`),
+  // ---- "Said this visit" (the toasts pass, 4 Dec; "Said this dive" until the seasons job, 5 Dec): the last cards of this visit (a dive: main.js clears them as a dive is made), newest first, with the band each came in (main.js `saidLog`),
   // their terms marked. Made here, last on This dive's page; it takes the room left and scrolls in it (one page at a time: the page scrolls)
-  const saidCap = document.createElement('div'); saidCap.className = 'grp lf-said-cap'; saidCap.textContent = 'Said this dive';
+  const saidCap = document.createElement('div'); saidCap.className = 'grp lf-said-cap'; saidCap.textContent = 'Said this visit';
   const saidList = document.createElement('ul'); saidList.id = 'lf-said';
   { const ch = leaf.querySelector('.ch[data-ch="dive"]'), after = $('shell-list') || $('lf-shells'); if (ch) { after.after(saidCap, saidList); } }
-  // ---- the descent (5 Dec): This dive is this descent's page: the same rows, the time and the longest body the descent's, and two rows more, the band
+  // ---- the descent (5 Dec): This dive is this descent's page: the same rows, the time, the catch and the longest body the descent's, and two rows more, the band
   // the fish is in and the deaths (made here, so index.html is untouched; the chapter's id stays 'dive')
   { const ch = leaf.querySelector('.ch[data-ch="dive"]'), w = $('ch-dive')?.querySelector('.w'), h = ch?.querySelector('h3'), row = $('lf-time')?.closest('.rw');
     if (w) w.textContent = 'This descent'; if (h) h.textContent = 'This descent.';
@@ -277,7 +277,7 @@ export function mountLeaf() {
       : `<span>${cap('Esc')} resume</span><span>${cap('↑')}${cap('↓')} choose</span><span>${cap('Enter')} open</span>`;
     $('lf-time').textContent = minutes(Math.max(D.time || 0, run.time)); // (the descent's, across lives and visits)
     if ($('lf-where')) $('lf-where').textContent = `${run.floor + 1} of 5`; if ($('lf-deaths')) $('lf-deaths').textContent = String(D.deaths ?? 0);
-    $('lf-caught').textContent = String(run.caught);
+    $('lf-caught').textContent = String((D.caughtBase || 0) + run.caught); // (the descent's, across lives and visits: the save's `caught`)
     if ($('lf-discs')) $('lf-discs').textContent = String(g.discs?.count ?? 0);
     $('lf-longest').textContent = `${(Math.max(run.longest, D.longest || 0) * 0.312 + 0.5).toFixed(1)} m`;
     $('lf-len').textContent = `${(g.rig.length + 0.5).toFixed(1)} m`;
