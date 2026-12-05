@@ -44,7 +44,13 @@ export const SNOUT = 0.45; // metres from the neck to the tip of the nose
 //          each other where the body climbs and turns (and flip past straight up)
 //   shove  a head moved sideways more than this many times as far as it swims forward (shoved by the water or a wall) drags the front of the body
 //          with it instead of laying its trail round a corner; moved back past its trail, it pushes the whole body back
-export const BEND = { fromShow: 0.95, most: 1.05, lean: 0.85, back: 1.7, roll: 0.3, reach: 2, squeeze: 0.6, upright: 0.3, steep: [0.5, 0.85], shove: 1.0, rest: { slow: 0.9, still: 0.3, rate: 60, passes: 3, calm: 0.8, sharp: 0.15, sharpRate: 30, swing: 0.6 } };
+//   jump, jerk, slack  (the column step, 5 Dec) no joint moves in a frame further than the head did (or than its speed takes it) and `jump`
+//          metres, nor changes its step from the frame before by more than the head's step changed and `jerk` metres; a joint so held is put through
+//          the two limits again with `tall` `slack` times as large (0.85 of what the mesh takes times 1.15: 0.98 of it)
+//   flat, vert  (the column step, 5 Dec) a bone's turn sideways from the one before counts against `tall` only as far as both lie level: none where
+//          either is steeper than flat[0] (the cosine of its slope), all of it from flat[1]; and a bone with less than `vert` of its length level
+//          takes its heading from the bone before, more the less it has (near upright, its heading seen from above is noise)
+export const BEND = { fromShow: 0.95, flat: [0.2, 0.5], vert: 0.15, most: 1.05, lean: 0.85, jump: 0.03, jerk: 0.11, slack: 1.15, back: 1.7, roll: 0.3, reach: 2, squeeze: 0.6, upright: 0.3, steep: [0.5, 0.85], shove: 1.0, rest: { slow: 0.9, still: 0.3, rate: 60, passes: 3, calm: 0.8, sharp: 0.15, sharpRate: 30, swing: 0.6 } };
 
 const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _ax = new THREE.Vector3(), _sd = new THREE.Vector3();
 const _m = new THREE.Matrix4();
@@ -72,6 +78,13 @@ function frame(forward, roll, out, side = null, w = 0) {
     _y.multiplyScalar(c).addScaledVector(_ax, -s);
   }
   return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+}
+
+// the cosine of the turn sideways between two bones (its horizontal parts hw, hd long), as far as both lie level (BEND.flat), and never past 1.4 rad
+function sideCos(a, b, hw, hd) {
+  const lv = clamp((Math.min(hw, hd) - BEND.flat[0]) / (BEND.flat[1] - BEND.flat[0]), 0, 1); if (lv <= 0) return 1;
+  const side = Math.acos(clamp((a.x * b.x + a.z * b.z) / hw / hd, -1, 1));
+  return Math.cos(Math.min(1.4, side * lv * lv * (3 - 2 * lv)));
 }
 
 export class OarfishRig {
@@ -430,6 +443,15 @@ export class OarfishRig {
     // put through the play passes at once, which pinched it back-in to 0.65 of what the mesh takes for a tenth of a second, idle_motion's whole show; so the
     // chain is as it was until the wave has come back (`calm`, which the show keeps low through a swim's first seconds) to `fromShow`)
     const play = !this.led && !this.wasLed; // (the idle show's figures, figures.js, were polished against the chain as it was: led, it is as it was, tools/idle_motion.mjs)
+    // (the column step, 5 Dec) and no joint moves further in a frame than the head does (or than its speed takes it) and BEND.jump, nor changes its
+    // step from the frame before by more than the head's own step changed and BEND.jerk: where the limits above would have it hop from one shape to
+    // another (a body taking the step at a column's foot hopped a bone's length a frame), it goes there over several frames. Held so, a bone is
+    // put through the limits again, a little looser (`slack`), so a held joint never folds the body. Play only; not the frame a body is rebuilt
+    if (!this._vel || this._vel.length !== N + 1) { this._vel = Array.from({ length: N + 1 }, () => new THREE.Vector3()); this._lastHead = null; }
+    const calmJ = play && dt > 0.002 && this._poseN === N && this._lastHead ? Math.max(this._lastHead.distanceTo(this.pos), this.speed * dt) + BEND.jump : 0;
+    const hsx = this._lastHead ? this.pos.x - this._lastHead.x : 0, hsy = this._lastHead ? this.pos.y - this._lastHead.y : 0, hsz = this._lastHead ? this.pos.z - this._lastHead.z : 0;
+    const calmA = calmJ ? Math.hypot(hsx - this._vel[0].x, hsy - this._vel[0].y, hsz - this._vel[0].z) + BEND.jerk : 0;
+    this._vel[0].set(hsx, hsy, hsz); (this._lastHead || (this._lastHead = new THREE.Vector3())).copy(this.pos); this._poseN = N;
     for (let k = 0; k < N; k++) {
       d.subVectors(targets[k + 1].p, at);
       // a trail squeezed shorter than the body (water pushing the tail on toward the head) puts the next target nearer than a bone's length: the bone
@@ -447,14 +469,20 @@ export class OarfishRig {
       d.normalize();
       // up or down from the bone before no more than the tall ribbon takes (BEND.back): a step in the trail (a head lifted onto a stone) becomes a slope.
       // Read as the mesh feels it, in the plane of the body's height: a rise tipped by a turn sideways counts for more (over the cosine of the turn)
-      const tall = Math.min(this._tall[k], this._tall[Math.max(0, k - 1)]), hw = Math.hypot(was.x, was.z), hd = Math.hypot(d.x, d.z);
-      const side = hw > 1e-6 && hd > 1e-6 ? Math.acos(clamp((was.x * d.x + was.z * d.z) / hw / hd, -1, 1)) : 0, cs = Math.cos(Math.min(side, 1.4));
-      const e0 = Math.asin(clamp(was.y, -1, 1)); let most = Math.atan(Math.tan(tall) * cs);
+      // (the column step, 5 Dec: a body pressed up a column's side lies near upright, where the way a bone points seen from above is noise; its turn
+      // sideways, read from that, flipped the limit between the whole of `tall` and a sixth of it from frame to frame, and the joints behind the
+      // corner at the column's foot jumped 0.5 m. So the turn sideways counts only as far as both bones lie level (`flat`), and a bone pointing
+      // nearly straight up or down is turned in the upright plane of the bone before it)
+      const tall = Math.min(this._tall[k], this._tall[Math.max(0, k - 1)]), hw = Math.hypot(was.x, was.z);
+      const e0 = Math.asin(clamp(was.y, -1, 1)); let most = tall;
       // the two limits, each a turn toward the bone before, taken in turn until both hold (a step down taken in a tight turn needs both)
+      for (let round = 0; round < 2; round++) { // (the limits; then the joint held to what it may move in a frame, `calmJ`, and the limits again)
       for (let pass = 0; play && pass < 3; pass++) {
         const e1 = Math.asin(clamp(d.y, -1, 1)), hd2 = Math.hypot(d.x, d.z);
-        if (pass && hd2 > 1e-6 && hw > 1e-6) most = Math.atan(Math.tan(tall) * Math.cos(Math.min(1.4, Math.acos(clamp((was.x * d.x + was.z * d.z) / hw / hd2, -1, 1)))));
-        if (Math.abs(e1 - e0) > most + 1e-4 && hw > 0.05 && hd2 > 0.05) { const e = e0 + clamp(e1 - e0, -most, most); d.set((d.x / hd2) * Math.cos(e), Math.sin(e), (d.z / hd2) * Math.cos(e)); }
+        most = Math.atan(Math.tan(round ? tall * BEND.slack : tall) * sideCos(was, d, hw, hd2));
+        if (Math.abs(e1 - e0) > most + 1e-4) { const e = e0 + clamp(e1 - e0, -most, most); let hx = d.x, hz = d.z; // (its heading, seen from above; one barely there leans on the bone before's)
+          if (hw > 1e-6) { const f = BEND.vert * Math.max(0, 1 - hd2 / BEND.vert); hx += (was.x / hw) * f; hz += (was.z / hw) * f; }
+          const hl = Math.hypot(hx, hz); if (hl > 1e-9) d.set((hx / hl) * Math.cos(e), Math.sin(e), (hz / hl) * Math.cos(e)); }
         const c = d.dot(was);
         if (c >= cosMost - 1e-4) break;
         // turned too far: brought back onto the cone of BEND.most round the bone before
@@ -464,11 +492,18 @@ export class OarfishRig {
         if (_sd.lengthSq() < 1e-10) _sd.crossVectors(UP, was); if (_sd.lengthSq() < 1e-10) _sd.set(1, 0, 0);
         _sd.normalize(); d.copy(was).multiplyScalar(cosMost).addScaledVector(_sd, Math.sin(BEND.most));
       }
+      if (round || !calmJ) break;
+      const p = this.joints[k + 1], v = this._vel[k + 1]; let qx = at.x + d.x * this.seg[k] - p.x, qy = at.y + d.y * this.seg[k] - p.y, qz = at.z + d.z * this.seg[k] - p.z, held = false;
+      { const ax = qx - v.x, ay = qy - v.y, az = qz - v.z, a = Math.hypot(ax, ay, az); if (a > calmA) { const f = calmA / a; qx = v.x + ax * f; qy = v.y + ay * f; qz = v.z + az * f; held = true; } }
+      { const m = Math.hypot(qx, qy, qz); if (m > calmJ) { const f = calmJ / m; qx *= f; qy *= f; qz *= f; held = true; } }
+      if (!held) break;
+      d.set(p.x + qx - at.x, p.y + qy - at.y, p.z + qz - at.z); if (d.lengthSq() < 1e-10) d.copy(dirs[k]); d.normalize();
+      }
       if (bent) { const r = fishRadius(this.cum[k + 1] / this.length); one[0].p.copy(at).addScaledVector(d, this.seg[k]); world.bend(one, () => r); d.subVectors(one[0].p, at); if (d.lengthSq() < 1e-10) d.copy(this.forward).negate(); d.normalize(); } // a joint that would land in something solid is turned out of it, and the bone aimed there
-      bend[k] = Math.acos(clamp(d.dot(was), -1, 1)); rise[k] = Math.atan(Math.abs(Math.tan(Math.asin(clamp(d.y, -1, 1)) - e0)) / Math.max(0.17, Math.cos(Math.min(1.4, Math.acos(clamp((was.x * d.x + was.z * d.z) / Math.max(1e-6, hw * Math.hypot(d.x, d.z)), -1, 1))))));
+      bend[k] = Math.acos(clamp(d.dot(was), -1, 1)); rise[k] = Math.atan(Math.abs(Math.tan(Math.asin(clamp(d.y, -1, 1)) - e0)) / sideCos(was, d, hw, Math.hypot(d.x, d.z)));
       dirs[k].copy(d); was.copy(d);
       at.addScaledVector(d, this.seg[k]);
-      this.joints[k + 1].copy(at);
+      this._vel[k + 1].subVectors(at, this.joints[k + 1]); this.joints[k + 1].copy(at);
     }
     bend[N] = 0; rise[N] = 0;
     // then each bone's frame: upright, leaning into the turn as the trail says, but no further than its bend lets the tall ribbon take; and no bone

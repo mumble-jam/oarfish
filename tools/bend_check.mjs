@@ -17,7 +17,7 @@
 //   flip    a bone whose up is turned more than 90 degrees from its neighbour's: the fin and crest standing on it flip to the other side
 // The scripts (each ends with a rest, measured too): swim, slow circle, reversal, S-turns, dash into a turn, the wrap (a ring the length's own size,
 // and the tight one), the garden (the pointer led slowly from dish to dish round the octopus's garden, as George played it, and keys tapped there),
-// a current on band 2, a wall, growing and shedding mid-turn.
+// a current on band 2, a wall, growing and shedding mid-turn, and rising beside a column and over its top (a swim and a sprint; tools/column_step.mjs sweeps more).
 import { load } from './headless.mjs';
 import { pathToFileURL } from 'node:url';
 import { LIMIT } from './idle_motion.mjs';
@@ -143,6 +143,10 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
     edge: { secs: 10, band: 1, at: 'current', place: 'edge', input: (t, rig, s) => steer(s.up + 0.25 * Math.sin(t * 0.8), 0.5) }, // up along its edge, half in and half out, weaving a little
     current: { secs: 12, band: 1, at: 'current', input: (t, rig, s) => steer(s.across + (t < 6 ? 0 : Math.PI / 2), 1) },
     wall: { secs: 7, at: 'wall', input: (t, rig, s) => steer(s.into + (t < 3.5 ? 0 : 0.5), 1) },
+    // (the column step, 5 Dec) rising beside a lone column from under its top and over it, as test_game's column check swims it: the head is held
+    // against the column's side and goes straight up, then is lifted over the lip (a swim from 3 m under the top, a sprint from 1.5 m)
+    column: { secs: 5, at: 'column', below: 3, input: (t, rig, s) => ({ ...steer(s.yaw, 1), vertical: rig.pos.y > s.top + 1.2 ? 0 : 1 }) },
+    columnsprint: { secs: 5, at: 'column', below: 1.5, input: (t, rig, s) => ({ ...steer(s.yaw, 1, { sprint: true }), vertical: rig.pos.y > s.top + 1.2 ? 0 : 1 }) },
     grow: { secs: 7, input: (t, rig, s) => { if (t > 2.5 && !s.grown) s.grow = s.segs + 2; if (t > 4.5 && !s.shed) s.shed = Math.max(3, s.segs - 3); return steer(0.6 + t * 1.1, 1); } },
   };
 
@@ -159,6 +163,9 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
       const col = w.solids.filter((c) => c.top - w.height(c.x, c.z) > 3).sort((p, q) => Math.hypot(p.x - B.spawn.x, p.z - B.spawn.z) - Math.hypot(q.x - B.spawn.x, q.z - B.spawn.z))[0];
       s.into = Math.atan2(B.spawn.x - col.x, B.spawn.z - col.z) + Math.PI + 0.35; yaw = s.into; x = col.x - Math.sin(yaw) * 6; z = col.z - Math.cos(yaw) * 6;
     }
+    if (S.at === 'column') { // a lone column (nothing solid within 6 m), the body laid straight behind a head 2.6 m off it and `below` under its top, as test_game does
+      const c = w.solids.filter((c) => c.top !== undefined && c.r > 0.7 && c.r < 0.9 && c.top - w.height(c.x, c.z) > 3).find((c) => w.solids.every((d) => d === c || Math.hypot(d.x - c.x, d.z - c.z) > 6));
+      s.yaw = 0.5 + Math.PI; s.top = c.top; rig.reset(new THREE.Vector3(c.x + Math.sin(0.5) * 2.6, c.top - S.below, c.z + Math.cos(0.5) * 2.6), s.yaw); return w; }
     // a lead-in: it comes swimming in to the spot (LEAD seconds, straight, at a plain swim, not measured), so its body lies along a real trail
     const bx = x - Math.sin(yaw) * LEAD * 3.3, bz = z - Math.cos(yaw) * LEAD * 3.3; rig.reset(new THREE.Vector3(bx, w.height(bx, bz) + 2.2, bz), yaw);
     for (let t = 0; t < LEAD; t += DT) rig.update(DT, steer(yaw, 1), w);
@@ -172,7 +179,7 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
     const s = { segs }, w0 = place(name, segs, rig, s), y0 = rig.pos.y; let lift = 0;
     const w = S.lift ? Object.create(w0, { pushOut: { value(p, r) { w0.pushOut(p, r); if (lift) p.y = Math.max(p.y, lift); } } }) : w0; // (held up on a top: as the page's garden does)
     let headMin = Infinity;
-    const r = { name, segs, harsh: !!S.harsh, retrace: !!S.retrace, water: S.at === 'current', frames: 0, deg: 0, degAt: '', kinkF: 0, bend: Infinity, bendAt: '', bendF: 0, twist: 0, twistAt: '', twistF: 0, thin: Infinity, thinAt: '', thinF: 0, cross: Infinity, crossF: 0, flipF: 0, rest: 0, restAt: '', yawRate: 0, sink: 0, sinkAt: '', side: 0, sideAt: '', jump: 0, jumpAt: '', wrapT: null, wrapT93: null, wrapMost: 0, joints: [] };
+    const r = { name, segs, harsh: !!S.harsh, column: S.at === 'column', retrace: !!S.retrace, water: S.at === 'current', frames: 0, deg: 0, degAt: '', kinkF: 0, bend: Infinity, bendAt: '', bendF: 0, twist: 0, twistAt: '', twistF: 0, thin: Infinity, thinAt: '', thinF: 0, cross: Infinity, crossF: 0, flipF: 0, rest: 0, restAt: '', yawRate: 0, sink: 0, sinkAt: '', side: 0, sideAt: '', jump: 0, jumpAt: '', wrapT: null, wrapT93: null, wrapMost: 0, joints: [] };
     let center = null, startYaw = 0, last = null;
     for (let t = 0; t < S.secs + REST; t += DT) {
       const resting = t >= S.secs, inp = resting ? none : S.input(t, rig, s); lift = S.lift && t > 2 ? y0 + Math.min(S.lift, (t - 2) * 0.6) : 0; // (lifted as the page lifts it: over a second and a half)
@@ -229,10 +236,14 @@ export async function bendCheck({ lengths = [4, 10, 16, 26], scripts = null, see
 // HARSH: the bounds for the ledge (a head held up almost a metre on a top while it circles tighter than its own body over a spiral of itself, as the
 // page's garden can do): what is left there after this pass, measured, against what it was (fold 0.19, twist 94 deg, kinks of 127 deg, jumps of 0.6 m)
 export const HARSH = { fold: 0.7, twist: 36, jump: 0.25 };
+// COLUMN: the bound for the column scenes' fold (the column step, 5 Dec): the head held against a column's side, pitched up 0.62 rad while it is pushed
+// straight up, bends the neck (joint 1 or 2, back in) to 0.41-0.47 of what the mesh takes, as it did before the bend job (b0be624^) and at ff03734: the
+// bend job's chain never touched the neck's bend against the head. What the scenes are for is the jump (JUMP, as everywhere)
+export const COLUMN = { fold: 0.4 };
 export function judgeBend({ rows }, { kink = KINK, thin = THIN } = {}) {
   const bad = [];
   for (const r of rows) {
-    const at = `${r.name} ${r.segs}`, H = r.harsh ? HARSH : { fold: 1, twist: LIMIT.twist, jump: JUMP };
+    const at = `${r.name} ${r.segs}`, H = r.harsh ? HARSH : { fold: r.column ? COLUMN.fold : 1, twist: LIMIT.twist, jump: JUMP };
     if (r.deg > kink) bad.push(`${at}: a kink of ${r.deg} deg between two bones (${r.degAt}), ${r.kinkF} frames over ${kink}`);
     if (r.bend < H.fold) bad.push(`${at}: folds, a bend ${r.bend} of the tightest the mesh takes (${r.bendAt}), ${r.bendF} frames`);
     if (r.twist > H.twist) bad.push(`${at}: twisted ${r.twist} deg between two bones (${r.twistAt}), ${r.twistF} frames`);
@@ -253,8 +264,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const scripts = args.filter((a) => !a.startsWith('--') && !/\.json$/.test(a));
   const res = await bendCheck({ lengths, scripts: scripts.length ? scripts : null });
   console.log(`game: ${res.game}; KINK ${KINK} deg, THIN ${THIN}, LIMIT ${JSON.stringify(LIMIT.bend)} twist ${LIMIT.twist} cross ${LIMIT.cross}`);
-  console.log('script        segs  frames  worst deg (frames>KINK) where                    fold(<1)  twist  thin (frames)  cross  flips  at rest  turn rate  wrap closed');
-  for (const r of res.rows) console.log(`${r.name.padEnd(13)} ${String(r.segs).padStart(4)} ${String(r.frames).padStart(7)}  ${String(r.deg).padStart(5)} (${String(r.kinkF).padStart(4)}) ${r.degAt.padEnd(30)} ${String(r.bend).padStart(5)} (${String(r.bendF).padStart(3)}) ${r.bendAt.replace(/ s$/, '').padEnd(28)} ${String(r.twist).padStart(5)}  ${String(r.thin).padStart(5)} (${r.thinF})  ${String(r.cross).padStart(5)}  ${String(r.flipF).padStart(4)}  ${String(r.rest).padStart(6)}/${String(r.restPeak).padStart(4)}  ${String(r.yawRate).padStart(6)}  ${S_(r)}   ${r.joints}`);
+  console.log('script        segs  frames  worst deg (frames>KINK) where                    fold(<1)  twist  thin (frames)  cross  flips  at rest  turn rate  wrap closed   jump');
+  for (const r of res.rows) console.log(`${r.name.padEnd(13)} ${String(r.segs).padStart(4)} ${String(r.frames).padStart(7)}  ${String(r.deg).padStart(5)} (${String(r.kinkF).padStart(4)}) ${r.degAt.padEnd(30)} ${String(r.bend).padStart(5)} (${String(r.bendF).padStart(3)}) ${r.bendAt.replace(/ s$/, '').padEnd(28)} ${String(r.twist).padStart(5)}  ${String(r.thin).padStart(5)} (${r.thinF})  ${String(r.cross).padStart(5)}  ${String(r.flipF).padStart(4)}  ${String(r.rest).padStart(6)}/${String(r.restPeak).padStart(4)}  ${String(r.yawRate).padStart(6)}  ${S_(r).padEnd(14)} ${String(r.jump).padStart(5)}   ${r.joints}`);
   const bad = judgeBend(res);
   if (args.includes('--check')) { console.log(bad.length ? bad.map((b) => `FAIL ${b}`).join('\n') : 'all good'); if (bad.length) process.exitCode = 1; }
   else console.log(`${bad.length} over the limits`);
