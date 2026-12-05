@@ -22,6 +22,7 @@ Units: times of play are **seconds of play** (the dive's own clock: paused, fron
 | `deaths` | deaths in this session | count |
 | `lives[]` | one entry a death: `b` band, `t` seconds of play, `by` what took the last segment, `len` segments at death, `shells` worn at death (head first), `discs` dropped in the heap, `back` of them taken back, `lost` of them gone (a second death first, or the band left) | list (at most 40) |
 | `snaps[]` | each checkpoint written by going down a rift: `[band arrived on, [shells arrived with, head first], seconds]` | list (at most 40) |
+| `chases[]` | each chase down a rift (chase.js, since 5 Dec; only with the Workbench's `Rift: chase`, the default): `[band left (from 0), stragglers eaten, stragglers laid, seconds of the chase, segments grown on the way down (before the toll)]` | list (at most 40; absent before) |
 | `resp` | what came back on its own, by kind: `swarm`, `hunter`, `discs`, `station`, `crabs`, and on a death `death-swarm`, `death-hunter` | `{ kind: count }` |
 
 `<id>` is the dive's start in UTC with `:` as `-`, then three letters: `2026-11-30T17-00-00Z-bra`. Ids sort by time.
