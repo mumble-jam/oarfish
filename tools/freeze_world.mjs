@@ -10,9 +10,10 @@ import { load } from './headless.mjs';
 import { survey } from './plan_survey.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), args = process.argv.slice(2), take = (f) => { const i = args.indexOf(f); return i < 0 ? null : args.splice(i, 2)[1]; };
-const seedArg = take('--seed'), bandsArg = take('--bands'), outArg = take('--out'), force = args.includes('--force');
+const MAIN = import.meta.url === `file://${process.argv[1]}`;
+const seedArg = MAIN ? take('--seed') : null, bandsArg = MAIN ? take('--bands') : null, outArg = MAIN ? take('--out') : null, force = args.includes('--force');
 const seeds = bandsArg ? bandsArg.split(',').map(Number) : Array(5).fill(Number(seedArg ?? 130));
-if (seeds.length !== 5 || seeds.some((s) => !Number.isFinite(s))) { console.error('give --seed N or --bands a,b,c,d,e (five seeds, the 1st band first)'); process.exit(2); }
+if (MAIN && (seeds.length !== 5 || seeds.some((s) => !Number.isFinite(s)))) { console.error('give --seed N or --bands a,b,c,d,e (five seeds, the 1st band first)'); process.exit(2); }
 const OUT = path.resolve(ROOT, outArg || 'world');
 const r2 = (v) => Math.round(v * 100) / 100, r1 = (v) => Math.round(v * 10) / 10, pt = ([x, z]) => [r2(x), r2(z)];
 
@@ -86,7 +87,7 @@ export function sizes(out = OUT) {
   return fs.readdirSync(out).filter((f) => f.endsWith('.js')).map((f) => { const b = fs.readFileSync(path.join(out, f)); return [f, b.length, zlib.gzipSync(b, { level: 9 }).length]; });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (MAIN) {
   const installed = path.join(OUT, 'frozen.js');
   if (fs.existsSync(installed) && !force) { const src = fs.readFileSync(installed, 'utf8'); const hand = (src.match(/"edits": \[[^\]]+\]/) || [])[0];
     if (/"edited": true/.test(src)) { console.error(`${path.relative(ROOT, installed)} has hand edits (see its "edits" lists): give --force to throw them away, or --out another folder`); process.exit(2); } }

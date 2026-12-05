@@ -103,7 +103,7 @@ const yawQ = (a) => Q(a);
 const inner = new WeakMap();
 export function bandRecord(rec) {
   if (!rec) return null; if (inner.has(rec)) return inner.get(rec);
-  const T = rec.size, [fx, fz] = rec.frame || [0, 0], w = (v) => ((v % T) + T) % T;
+  const T = rec.size, [fx, fz] = rec.frame || [0, 0], w = (v) => Math.round((((v % T) + T) % T) * 1e6) / 1e6; // (to the micrometre: a slid band comes back to the very numbers it had)
   const out = !fx && !fz ? rec : { ...rec, things: rec.things.map((t) => ({ ...t, x: w(t.x - fx), z: w(t.z - fz) })), arrival: rec.arrival && [w(rec.arrival[0] - fx), w(rec.arrival[1] - fz)] };
   inner.set(rec, out); return out;
 }

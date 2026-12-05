@@ -53,6 +53,14 @@ for (const b of only) {
   for (const m of L.moved) { const t = want.get(m.id), d = Math.hypot(wrap(m.after[0] - t.x), wrap(m.after[1] - t.z)); // (an inner thing is brought back through what holds it: its own record is the place to compare)
     if (d > 0.02 && !m.id.includes('.', m.id.indexOf('.') + 1)) bad(`${m.id} stands ${d.toFixed(2)} m from where the file puts it`); }
   if (L.moved.length) ok(`${L.moved.length} things moved by the file, each where it says, its solids with it (${L.moved.map((m) => m.id).join(', ')})`);
+  if (edits.length) { // nothing else moved: every other thing's solids where the generator has them, and the bed the same away from the edits
+    const ed = new Set([...L.moved.map((m) => m.id), ...rec.things.filter((t) => t.added).map((t) => t.id), ...gw.layout.things.filter((t) => !inFile.has(t.id)).map((t) => t.id)]);
+    const mine = (c) => c.thing && [...ed].some((id) => c.thing === id || c.thing.startsWith(`${id}.`)), key = (c) => `${c.x.toFixed(5)},${c.z.toFixed(5)},${c.r.toFixed(5)}`;
+    const fk = new Set(fz.solids.filter((c) => !mine(c)).map(key)), gk = gen.solids.filter((c) => !mine(c)), lost = gk.filter((c) => !fk.has(key(c)));
+    (lost.length ? bad : ok)(`every other solid where the generator has it (${gk.length - lost.length} of ${gk.length}${lost.length ? `; moved: ${lost.slice(0, 4).map((c) => c.thing || 'dressing').join(', ')}` : ''})`);
+    const at = [...L.moved.flatMap((m) => [m.before, m.after]), ...rec.things.filter((t) => t.added).map((t) => [t.x, t.z])]; let far = 0, near = 0;
+    for (let x = 0.5; x < T; x += 2) for (let z = 0.5; z < T; z += 2) { const d = Math.abs(gw.height(x, z) - fw.height(x, z)); if (at.some(([ax, az]) => Math.hypot(wrap(x - ax), wrap(z - az)) < 15)) near = Math.max(near, d); else far = Math.max(far, d); }
+    console.log(`  note the bed, planned again round the edits: within 15 m of them it moved by up to ${near.toFixed(2)} m; elsewhere by up to ${far.toFixed(3)} m`); }
   // 4. the dressing
   const kinds = (w) => { const out = {}, q = [0, 0, 0, 0]; for (const p of w.pieces()) if (NATURAL.test(p.name)) { out[p.name] = (out[p.name] || 0) + 1; q[(p.x > T / 2) * 2 + (p.z > T / 2)]++; } return { out, q }; };
   const dg = kinds(gw), df = kinds(fw), names = [...new Set([...Object.keys(dg.out), ...Object.keys(df.out)])];

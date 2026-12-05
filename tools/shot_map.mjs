@@ -21,7 +21,14 @@ const ref = take('--ref'), beside = take('--beside'), nursery = !!take('--nurser
 // nursery's paved way, hoops and jar drawn over the band as it is without it)
 const seedList = take('--seeds'), bandList = take('--bands'), pairList = take('--pairs'), outFile = take('--out'), compact = !!take('--compact', false), colsArg = take('--cols'),
   sheetTitle = take('--title'), sheetSub = take('--sub'), notesFile = take('--notes'), over = !!take('--nursery-over', false);
+// --frozen <file>: the band as the game builds it from a frozen world file (world/frozen.js; the seed given is then ignored), drawn in the band's frame
+// (`frame`, slid by tools/world_edit.mjs shift-band); --beside-frozen <file>: another frozen file's band beside it (before and after a hand edit);
+// --mark x,z[,r][;x,z,r...]: a ring round each, in the band's frame (what an edit moved); --label <text>: a line over the plan
+const frozenFile = take('--frozen'), besideFrozen = take('--beside-frozen'), marks = (take('--mark') || '').split(';').filter(Boolean).map((m) => m.split(',').map(Number)), label = take('--label');
 const [seed, band, file] = [+(args[0] ?? 4242), +(args[1] ?? 0), outFile || args[2] || 'out/shots/map.jpg'];
+const frozenSurvey = async (fileName, note) => { const game = await load(); const F = (await import(`file://${path.resolve(fileName)}?t=${Date.now()}`)).default, raw = F.bands[band], { bandRecord } = await game.mod('layout.js'), rec = bandRecord(raw);
+  const p = await surveyOf(game, rec.seed, band, { nursery, noCurrents, build: { layout: rec, ...(rec.ancestor !== null && rec.ancestor !== undefined ? { ancestor: rec.ancestor } : {}) } });
+  p.from = `frozen: ${path.relative(process.cwd(), path.resolve(fileName))}${note ? ` · ${note}` : ''}`; p.frame = raw.frame || [0, 0]; p.title = p.title.replace(/seed \d+/, `seed ${rec.seed} (frozen)`); p.marks = marks; if (label) p.notes = [label]; return p; };
 
 const survey = async (from) => { const game = await load({ ref: from }); game.ref = from; return surveyOf(game, seed, band, { nursery, noCurrents }); };
 const panels = [];
@@ -33,8 +40,9 @@ if (seedList || pairList) {
     if (over && b === 0) { const n = await surveyOf(game, sd, 0, { nursery: true }), key = (f) => f.map((v) => Math.round(v * 2)).join(), had = new Set(p.low.map(key)); p.nurse = n.nurse; p.nursePave = n.low.filter((f) => !had.has(key(f))); }
     p.notes = notes[`${sd}:${b}`] || []; if (!pairList && sd !== last && notes[sd]) p.rowHead = notes[sd]; last = sd; panels.push(p); }
 } else {
-  if (beside) panels.push(await survey(beside));
-  panels.push(await survey(ref));
+  if (frozenFile) { if (besideFrozen) panels.push(await frozenSurvey(besideFrozen, 'before')); panels.push(await frozenSurvey(frozenFile, besideFrozen ? 'after' : '')); }
+  else { if (beside) panels.push(await survey(beside));
+  panels.push(await survey(ref)); }
 }
 const sheet = { grid: !!(seedList || pairList), compact, cols: colsArg ? +colsArg : seedList ? (bandList || '0,1,2,3,4').split(',').length : panels.length, title: sheetTitle, sub: sheetSub };
 
@@ -79,7 +87,7 @@ function draw({ panels, scale, sheet = {} }) {
   for (const p of panels) {
     const ox = p.gx, top = p.gy + ROWH;
     if (p.rowHead) { g.fillStyle = '#ecebe6'; g.fillRect(PAD - 8, p.gy + 4, gridW + 16, ROWH - 6); text(p.rowHead, PAD, p.gy + 4 + (ROWH - 6) / 2, { size: 14, weight: 700 }); }
-    const S = p.size, px = S * scale, oy = top + HEAD + (tall - px), X = (x) => ox + x * scale, Y = (z) => oy + (S - z) * scale; // z up the page, so the plan is as seen from above with x to the right
+    const S = p.size, px = S * scale, oy = top + HEAD + (tall - px), [fx, fz] = p.frame || [0, 0], X = (x) => ox + (x + fx) * scale, Y = (z) => oy + (S - z - fz) * scale; // (a frozen band's frame: what it has been slid by) // z up the page, so the plan is as seen from above with x to the right
     const hs = compact ? 0.82 : 1; text(p.title, ox, top + 22 * hs, { size: 15 * hs, weight: 600 });
     if (compact) { text(`${S} m across · ${p.goal[2] === 'rift' ? 'rift' : 'gate'} ${p.way.toFixed(0)} m from the start`, ox, top + 33, { size: 10.5, color: INK2 }); text(`${p.swarms.length} swarms, ${p.count.fish} fish${p.currents ? ` · ${p.currents.list.length} currents, ${p.currents.rides.length} ride${p.currents.rides.length === 1 ? '' : 's'}` : ''}`, ox, top + 46, { size: 10.5, color: INK2 }); } else {
     if (sheet.grid) { // a sheet's plans are narrower: the same, in fewer words
@@ -91,7 +99,7 @@ function draw({ panels, scale, sheet = {} }) {
     g.save(); g.beginPath(); g.rect(ox, oy, px, px); g.clip(); g.fillStyle = SEA; g.fillRect(ox, oy, px, px);
     // everything is drawn on all nine copies of the square and cut to the one, so that what lies across the seam shows where it comes round
     const tiles = (fn) => { for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) { g.save(); g.translate(i * px, -j * px); fn(); g.restore(); } };
-    const wrap = (v) => ((v % S) + S) % S, sx = p.spawn[0], sz = p.spawn[1];
+    const wrap = (v) => ((v % S) + S) % S, sx = wrap(p.spawn[0] + fx) - fx, sz = wrap(p.spawn[1] + fz) - fz;
     // how far from the start: faint rings every 50 m, and the way to the rift
     for (let d = 50; d < S; d += 50) { dot(X(sx), Y(sz), d * scale, null, AXIS, 0.8); if (!compact) text(`${d} m`, X(sx) + d * scale * 0.7071 + 3, Y(sz) + d * scale * 0.7071 + 8, { size: 10, color: MUTED }); }
     tiles(() => { for (const [x, z, rad, what] of p.sites) dot(X(x), Y(z), rad * scale, what ? 'rgba(235,104,52,0.07)' : 'rgba(82,81,78,0.07)', what ? 'rgba(235,104,52,0.35)' : AXIS, 0.8); });
@@ -178,6 +186,7 @@ function draw({ panels, scale, sheet = {} }) {
     if (!compact) for (const [x, z, n, kind] of p.swarms) label(`${n}${kind ? ` (${kind}s)` : ''}`, x, z, Math.sqrt(n) * 0.9 + 1.2, { size: 10.5, color: INK2, onPlace: true });
     if (!compact) label(`sight through the fog: ${p.fog} m`, sx, sz - p.fog, 3, { size: 10.5, color: INK2 });
     if (p.home < S && !compact) label(`home water: ${p.home} m`, sx - p.home / 2 + 20, sz + p.home / 2, 4, { size: 10.5, color: INK2 });
+    if (p.marks?.length) tiles(() => { for (const [x, z, r = 3] of p.marks) dot(X(x - fx), Y(z - fz), r * scale, null, '#d0208a', 2.6); }); // (--mark: in the band's frame)
     g.restore();
     g.strokeStyle = INK; g.lineWidth = 1.6; g.strokeRect(ox, oy, px, px); // the edge of the square
     if (!compact) text(`the band repeats beyond this edge: ${S} m across`, ox + px, oy + px + 13, { size: 10.5, color: INK2, align: 'right' });

@@ -12,8 +12,8 @@ export function footprint(THREE, p) {
   return [...half(pts), ...half([...pts].reverse())].flat().map((n) => +n.toFixed(2));
 }
 // everything the plan needs from one world, as plain numbers
-export async function survey(game, seed, band, { nursery = false, noCurrents = false, extra = null } = {}) {
-  const from = game.ref || null, { THREE } = game, { scene, world: w, size, spawn, solids, sites } = game.build(seed, band, { nursery: nursery && band === 0 });
+export async function survey(game, seed, band, { nursery = false, noCurrents = false, extra = null, build = {} } = {}) { // (build: more for the band's builder: a frozen band's `layout` and `ancestor`, tools/shot_map.mjs --frozen)
+  const from = game.ref || null, { THREE } = game, { scene, world: w, size, spawn, solids, sites } = game.build(seed, band, { nursery: nursery && band === 0, ...build });
   const [Shells, Foes, Guards] = await Promise.all(['shells.js', 'foes.js', 'guards.js'].map(game.mod)), r = w.rift, F = w.floor, P = w.pieces();
   const shells = Shells.createShellField(scene, w, { mesh: () => new THREE.Object3D(), glow: null }, { seed, floor: band, count: w.hall ? 2 : 3, types: Shells.SHELL_TYPES }).items;
   const foes = Foes.createFoes(scene, w, { seed }, {}), seat = (list, pos) => list.map((o) => { const p = pos(o); return [p.x, p.z]; });
