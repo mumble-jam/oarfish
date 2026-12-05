@@ -1166,7 +1166,8 @@ float seaLight(vec2 p, float t) {
   // Great sealed jars. A dash breaks one open; what was put by in it comes out.
   const urns = [];
   L.register(urns, 'obj'); // (a great jar's solid is in the solids, moved with them)
-  const urnAt = (x, z, size, prize) => { L.begin('great-jar', { x, z }, { fields: { size: r2(size), prize } }); const u = urnAt0(x, z, size, prize); L.end(); return u; };
+  const urnAt = (x, z, size, prize) => { const f = L.begin('great-jar', { x, z }, { fields: { size: r2(size), prize } }), want = band?.things?.find((t) => t.id === f.id); // (a frozen jar keeps its size: the dressing's run of numbers that drew it can be moved by the nursery)
+    const u = urnAt0(x, z, want?.size && Math.abs(want.size - size) > 0.006 ? want.size : size, prize); L.end(); return u; };
   const urnAt0 = (x, z, size, prize) => { const y = drawnY(x, z) - 0.06, col = { x, z, r: 0.36 * size, top: y + size }; if (shape) col.lift = drawnY(x, z) - drawnBuilt(x, z); colliders.push(col); const u = { x, y, z, size, r: 0.42 * size, prize, broken: false, col, color: clay(), mesh: null }; urns.push(u); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; flagAt(x + Math.sin(a) * 0.5 * size, z + Math.cos(a) * 0.5 * size, 0.9); } return u; };
   // The nursery: where the young of the Long Ones were taught, and where a first dive begins. A paved way runs out from
   // the start: three hoops to swim through, a pen with one small swarm, two more small pens with a bigger one beyond them
@@ -1555,11 +1556,11 @@ float seaLight(vec2 p, float t) {
     return info;
   })();
   if (lateNursery) { // (freeze) the nursery over a frozen first band: laid now, its stones from a run of their own; its swarms taken into its pens
-    const ownR = randNow; randNow = rng(seed * 977 + 30011);
+    const ownR = randNow, ownD = drandNow; randNow = rng(seed * 977 + 30011); drandNow = rng(seed * 977 + 30017);
     nurse = { dir: goalAngle + NURSE_TURN, hoops: [], keep: {}, rooms: [], sites: 0 }; layNursery(); L.begin('nursery-pens', { x: SPAWN.x, z: SPAWN.z }, { id: 'nursery-pens', fixed: true });
     for (const [i, [x, z]] of Object.entries(nurse.keep)) { const sc = schools[+i]; if (!sc) continue; const was = height(sc.hx, sc.hz);
-      Object.assign(sc, { hx: x, hz: z, x, z, hy: sc.hy - was + height(x, z), r: 0.6, kind: '' }); if (sc.tier === 's') sc.n = sc.left = NURSERY.small; pen(x, z, SWARMS[sc.tier].r * 2.6 + 1.1); }
-    L.end({ optional: 'nursery' }); randNow = ownR;
+      Object.assign(sc, { hx: x, hz: z, x, z, hy: sc.hy - was + height(x, z), r: 0.6, kind: '' }); if (sc.tier === 's') { sc.n0 = sc.n; sc.n = sc.left = NURSERY.small; } pen(x, z, SWARMS[sc.tier].r * 2.6 + 1.1); }
+    L.end({ optional: 'nursery' }); randNow = ownR; drandNow = ownD;
   }
   if (L.frozen) { keeps.push((x, z) => L.moved.every((m) => m.solids.every(([sx, sz, r]) => farFrom(x, z, sx, sz, r + 0.4)))); keepOff = (x, z) => keeps.every((k) => k(x, z)); } // (what the file moved: the dressing gives way at its new spot)
   else if (keeps.length) keepOff = (x, z) => keeps.every((k) => k(x, z));
@@ -1571,9 +1572,11 @@ float seaLight(vec2 p, float t) {
   yield;
   {
     const c = new THREE.Color();
+    const side = rng(seed * 977 + 30013); // (freeze: the fish a frozen band's nursery adds to its two small swarms come from a run of their own, so nothing after them moves)
     for (const sc of schools) for (let i = 0; i < sc.n; i++) {
       // an even-ish fill of the ball: radius by cube root, so the middle is not crowded
-      minnows.push({ sc, half: i % 2, ph: rand() * 6.28, rho: 0.25 + 0.75 * Math.cbrt(rand()), h: rr(-1, 1), sp: rr(0.7, 1.3), flee: new THREE.Vector3(), p: new THREE.Vector3(), first: true, alive: true });
+      const own = sc.n0 !== undefined && i >= sc.n0, R = own ? side : rand, RR = (a, b) => a + (b - a) * R();
+      minnows.push({ sc, half: i % 2, ph: R() * 6.28, rho: 0.25 + 0.75 * Math.cbrt(R()), h: RR(-1, 1), sp: RR(0.7, 1.3), flee: new THREE.Vector3(), p: new THREE.Vector3(), first: true, alive: true });
       fishMesh.setColorAt(minnows.length - 1, c.set(sc.tone));
     }
     if (bloom) { schools.push(bloom.fry); for (let i = 0; i < bloom.fry.n; i++) { minnows.push({ sc: bloom.fry, half: i % 2, ...bloom.minnow(), flee: new THREE.Vector3(), p: new THREE.Vector3(), first: true, alive: true }); fishMesh.setColorAt(minnows.length - 1, c.set(bloom.fry.tone)); } }
@@ -1632,7 +1635,7 @@ float seaLight(vec2 p, float t) {
     // what is set down again: by how much the bed as drawn moved under it
     const loose = feet.filter((p) => p.kind === 'loose').map((p) => { const rr0 = p.list === 'rubbles' ? p.it.s.y * 0.45 : 0; return [p.it, rr0, drawnY(p.x, p.z, rr0)]; });
     const spots = discSpots.filter((d) => typeof d.y === 'number').map((d) => [d, drawnY(d.x, d.z)]), frags = fragments.map((f) => [f, drawnY(f.x, f.z)]), swarms = schools.filter((sc) => typeof sc.hy === 'number').map((sc) => [sc, height(sc.hx, sc.hz)]);
-    shape = { plan, grid: made.total, lift: made.lift, form: made.form, pads: made.pads, N: NCELL, cell: CELL, loaded: plan === BED.load[floor] }; cornerY.fill(NaN); smallY.fill(NaN);
+    shape = { plan, grid: made.total, lift: made.lift, form: made.form, pads: made.pads, N: NCELL, cell: CELL, loaded: plan === BED.load[floor] || (!!fits && plan === fits) }; cornerY.fill(NaN); smallY.fill(NaN);
     // what stands goes down with the shelf's fall (A), by the table under its own foot (level over every built place, so a ruin goes down whole)
     const liftAt = (x, z) => gridAt(made.lift, NCELL, CELL, x, z), up = (o) => { o.y += liftAt(o.x, o.z); };
     const looseSet = new Set(loose.map(([it]) => it)); yield;
@@ -1679,7 +1682,7 @@ float seaLight(vec2 p, float t) {
     const s = S(base * rr(0.8, 1.3), base * rr(0.55, 1.0), base * rr(0.8, 1.3)), q = qY(rand() * 6.28, rr(-0.3, 0.3), rr(-0.3, 0.3)), tone = pick(rockTones);
     if (!clearOfSites(x, z, big ? 3 : 0)) continue;
     const it = { x, y: 0, z, q, s, color: tone, big }, solid = base > 0.9 && (!keepOff || keepOff(x, z)); // (seated once the bed is shaped, below: where a rock lies does not depend on it)
-    if (solid) L.begin(big ? 'boulder' : 'rock', { x, z }, { fields: { size: [r2(s.x), r2(s.y), r2(s.z)] } }); // (freeze: a rock big enough to stop the fish is layout; the rest is dressing)
+    if (solid) L.begin(big ? 'boulder' : 'rock', { x, z }, { id: `${big ? 'boulder' : 'rock'}-${i + 1}`, fields: { size: [r2(s.x), r2(s.y), r2(s.z)] } }); // (named by the draw it came from, so that one kept off the nursery's way moves no other's name) // (freeze: a rock big enough to stop the fish is layout; the rest is dressing)
     rocks.push(it);
     if (solid) { const c = { x, y: 0, z, r: (s.x + s.z) * 0.47 }; colliders.push(c); rockSolids.push([it, c]); L.end(); } // (one in the bloom is taken out as it is scattered, and stops nothing)
   }
@@ -1827,9 +1830,11 @@ float seaLight(vec2 p, float t) {
   }
 
   // ------------------------------------------------------------ all the stonework, instanced once every builder has added its pieces
-  { const places = sites.slice(1).filter(([x, z, r, what]) => r >= 5 && !what && (!hall || farFrom(x, z, hall.x, hall.z, hall.R + 8)) && (!nurse || urns.every((u) => farFrom(x, z, u.x, u.z, 12))));
-    const roomy = (x, z, r) => !nurse || nurse.rooms.every((o) => farFrom(x, z, o.x, o.z, o.r + r)); // (onboard2: a jar was set down in the swarm George was learning to wrap)
-    for (let i = 0; i < 5 && places.length; i++) { const [sx, sz, r] = places.splice(Math.floor(drand() * places.length), 1)[0], a = drand() * 6.28, p = new THREE.Vector3(sx + Math.sin(a) * r * 0.45, 0, sz + Math.cos(a) * r * 0.45); p.y = drawnBuilt(p.x, p.z) + 1; pushOut(p, 1.3, true); const size = dr(1.9, 2.4); if (roomy(p.x, p.z, 0.42 * size)) { if (shape) levelCore(p.x, p.z, 0.5 * size + 1, 3); urnAt(p.x, p.z, size, 'food'); } } } // (bed.js: a jar stands on level ground, its ring of flags with it)
+  { const nurseJ = lateNursery ? null : nurse; // (freeze: over a frozen band the jars are chosen as without the nursery, and one that falls in its ground is then left out, below)
+    const places = sites.slice(1).filter(([x, z, r, what]) => r >= 5 && !what && (!hall || farFrom(x, z, hall.x, hall.z, hall.R + 8)) && (!nurseJ || urns.every((u) => farFrom(x, z, u.x, u.z, 12))));
+    const roomy = (x, z, r) => !nurseJ || nurseJ.rooms.every((o) => farFrom(x, z, o.x, o.z, o.r + r));
+    const nurseOut = (x, z, r) => lateNursery && (!nurse.rooms.every((o) => farFrom(x, z, o.x, o.z, o.r + r)) || !farFrom(x, z, nurse.jar.x, nurse.jar.z, 12) || sites.some(([sx, sz, sr, what]) => what === 'nursery' && !farFrom(x, z, sx, sz, sr * 0.75))); // (onboard2: a jar was set down in the swarm George was learning to wrap)
+    for (let i = 0; i < 5 && places.length; i++) { const [sx, sz, r] = places.splice(Math.floor(drand() * places.length), 1)[0], a = drand() * 6.28, p = new THREE.Vector3(sx + Math.sin(a) * r * 0.45, 0, sz + Math.cos(a) * r * 0.45); p.y = drawnBuilt(p.x, p.z) + 1; pushOut(p, 1.3, true); const size = dr(1.9, 2.4); if (roomy(p.x, p.z, 0.42 * size)) { if (nurseOut(p.x, p.z, 0.42 * size)) { const n0 = [urns.length, colliders.length, flags.length]; urnAt(p.x, p.z, size, 'food'); urns.length = n0[0]; colliders.length = n0[1]; flags.length = n0[2]; } else { if (shape) levelCore(p.x, p.z, 0.5 * size + 1, 3); urnAt(p.x, p.z, size, 'food'); } } } } // (bed.js: a jar stands on level ground, its ring of flags with it)
   const single = [];
   yield;
   for (const u of urns) { u.mesh = add(new THREE.Mesh(G.jar, mat(new THREE.MeshLambertMaterial({ color: u.color, vertexColors: true, side: THREE.DoubleSide })))); u.mesh.scale.setScalar(u.size); u.mesh.rotation.y = drand() * 6.28; u.mesh.castShadow = true; u.mesh.frustumCulled = false; single.push(u); }
