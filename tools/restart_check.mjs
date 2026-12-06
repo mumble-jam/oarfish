@@ -15,6 +15,7 @@
 // programs: programs compiled per case, and on entering each band the first and the second time in the page (gl.createProgram calls).
 // bands: (load1, 5 Dec) how long entering each band takes, the first and the second time in one page (the call to enterFloor, which builds the band
 //   at once, as going down a rift does), and a new descent built at once (newDescent); --runs pages. Compare two checkouts with GAME_ROOT.
+// RESTART_NEWLOOK=1: every page asks for the new look (?look=1), so the water light and contact shadows are on by default, nothing stored.
 // reset: (when main.js resets band 1 instead of building it again) the world after a reset against the world built fresh: game.restartPrint().
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -46,6 +47,7 @@ let knownN = 0; const known = (name, ok, within, info = '') => { if (ok) return 
 const firstOnly = (list, most = 2) => list.length > 0 && list[0] <= most && list.slice(1).every((n) => n === 0); // a program or two the first time, none after
 const T = { frame: 100, play: 1000, title: 2000 }; // the targets: no frame over 100 ms; New descent playable within 1.0 s
 
+const NEWLOOK = process.env.RESTART_NEWLOOK === '1'; // the new look as a visitor gets it by default since 6 Dec (look.js: ?look=1, nothing stored), not stored switches
 const LOOKS = process.env.RESTART_LOOKS === '1'; // every look on (as leak_check's LEAK_LOOKS): water light and its dials, contact shadows, the rift's darkness
 const init = (LOOKS) => {
   window.__noNursery = true;
@@ -77,7 +79,7 @@ async function open(query, { save = null } = {}) {
   page.on('console', (m) => { const t = m.text(); if ((m.type() === 'error' || /Shader Error|WebGLProgram|CONTEXT_LOST/.test(t)) && !/fonts\.g|ERR_|Failed to load resource|GPU stall|GL Driver|AudioContext/.test(t)) { result.errors.push(t.slice(0, 300)); console.log('[console]', t.slice(0, 300)); } });
   await page.addInitScript(init, LOOKS);
   if (save) await page.addInitScript((s) => { try { if (!sessionStorage.getItem('__seeded')) { localStorage.setItem('oarfish.descent', s); sessionStorage.setItem('__seeded', '1'); } } catch { /* refused */ } }, save);
-  await page.goto(url + query, { waitUntil: 'domcontentloaded' });
+  await page.goto(url + query + (NEWLOOK ? '&look=1' : ''), { waitUntil: 'domcontentloaded' });
   await page.waitForFunction('window.__ready === true', null, { timeout: 300000 });
   const cdp = await ctx.newCDPSession(page);
   await page.evaluate(() => { const R = window.__game.renderer, rd = R.render.bind(R), M = window.__m; M.renders = []; R.render = (s, c) => { const t = performance.now(); const out = rd(s, c); if (M.renders.length < 20000) M.renders.push([t, performance.now() - t]); return out; }; });

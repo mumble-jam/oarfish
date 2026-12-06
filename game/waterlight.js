@@ -34,15 +34,17 @@
 //              flat facets show which way the light comes from), no shadows. A lamp whose light would reach a hunter's home is left dark. The
 //              oarfish casts none (its own glow is the band's lamp, as before); the rift keeps its own look. Bands with none (1 and 2) skip the
 //              loop on a uniform: the same programs on every band.
-// Off (as shipped for the trial), no material is touched: every shader is the one three.js makes today, byte for byte. On, a material gets the
+// On for a new visitor since 6 Dec (look.js; the dials at 1, as tuned); off "as before 6 Dec" and for a page driven by a script (unless ?look=1).
+// Off, no material is touched: every shader is the one three.js makes today, byte for byte. On, a material gets the
 // patch the first time it is drawn in the dive's scene (Material.onBeforeRender, below), and switching recompiles what is drawn (once).
 // Every number per band is in WLIGHT.bands (the lures and lamps' in WLIGHT.lamps); the six Workbench dials scale the six effects (0 to 1.5, 1 as tuned).
 // Kept in localStorage['oarfish.wlight']: { on, caus, loss, fog, sky, rim, lamp }.
 import * as THREE from 'three';
+import { look as gameLook } from './look.js';
 
 export const WLIGHT = {
   key: 'oarfish.wlight',
-  shipped: { on: false, caus: 1, loss: 1, fog: 1, sky: 1, rim: 1, lamp: 1 },
+  shipped: { on: false, caus: 1, loss: 1, fog: 1, sky: 1, rim: 1, lamp: 1 }, // the old look's (as before 6 Dec); the new look is the same with `on` (look.js)
   dial: { min: 0, max: 1.5, step: 0.05 },
   // by band (FLOORS order). caus: how much of the sun's light the net gathers into its lines (times `gain`); loss: per metre, how fast red, green and blue go;
   // base: metres of water counted on top of the distance, for the band's depth (past `clear`); up: how far the fog goes toward the band's sky colour looking up;
@@ -287,7 +289,7 @@ function unwrap(m) {
 // The switch and the per-band uniforms. scene: the dive's scene (only what is drawn there takes the patch); store: { get, set } as main.js's;
 // game: { renderer (its compile is looked through), world(), time(), hunters(), fish(), lamps: { foes, guard, head } (getters; lures and lamps) }
 export function createWaterLight(scene, store, game = {}) {
-  const saved = Object.assign({}, WLIGHT.shipped, store?.get(WLIGHT.key, {}) || {});
+  const saved = Object.assign({}, WLIGHT.shipped, { on: gameLook.fresh() }, store?.get(WLIGHT.key, {}) || {});
   const state = { on: !!saved.on, caus: num(saved.caus), loss: num(saved.loss), fog: num(saved.fog), sky: num(saved.sky), rim: num(saved.rim), lamp: num(saved.lamp), gen: 1, patched: 0, compiled: 0 };
   function num(x) { const v = +x; return Number.isFinite(v) ? Math.min(WLIGHT.dial.max, Math.max(WLIGHT.dial.min, v)) : 1; }
   const keep = () => store?.set(WLIGHT.key, { on: state.on, caus: state.caus, loss: state.loss, fog: state.fog, sky: state.sky, rim: state.rim, lamp: state.lamp });
@@ -357,7 +359,10 @@ export function createWaterLight(scene, store, game = {}) {
     else if (k in state) state[k] = num(v);
     keep();
   }
-  return { state, set, frame, near, mark: () => markHunters(), uniforms: U, lamps: lamps.debug, get on() { return state.on; }, dispose() { proto.onBeforeRender = was; if (compileWas) RP.compile = compileWas; scene.onBeforeRender = sceneWas; } };
+  // the Workbench's Look switch (main.js): the switch and every dial back to that look's, nothing stored
+  function reset() { try { localStorage.removeItem(WLIGHT.key); } catch { /* a convenience only */ } for (const k of ['caus', 'loss', 'fog', 'sky', 'rim', 'lamp']) state[k] = num(WLIGHT.shipped[k]);
+    const on = gameLook.fresh(); if (on !== state.on) { state.on = on; state.gen++; if (on) markIn = 0; } }
+  return { state, set, reset, frame, near, mark: () => markHunters(), uniforms: U, lamps: lamps.debug, get on() { return state.on; }, dispose() { proto.onBeforeRender = was; if (compileWas) RP.compile = compileWas; scene.onBeforeRender = sceneWas; } };
 }
 
 // The Workbench: "Water light: off / on" and six dials under it (Caustics, Colour loss, Fog gradient, Sky and bed light, Rim light, Lures and lamps). main.js makes the button with the

@@ -7,6 +7,7 @@
 // and laid over the defaults below, in the library and in the game alike, until they are reset or written in here.
 
 import { rimOn } from './waterlight.js';
+import { look as gameLook } from './look.js';
 import * as THREE from 'three';
 import { alive } from './kit.js';
 import { glowTexture, lerp } from './geo.js';
@@ -235,10 +236,14 @@ export const NPCS = [
       m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\n  totalEmissiveRadiance *= vColor.rgb;\n#endif'); }; return m; },
     states: [{ id: 'wall', name: 'As the wall', speed: 0 }] },
 ];
-// the player's own animal is a component like the rest: its palette is the one oarfish.js is built from
+// the player's own animal is a component like the rest: its palette is the one oarfish.js is built from, with the belly and body George
+// recoloured in the library on 6 Dec written over it (oarfish.js PALETTE still holds the old two: it is only the materials' first colour).
+// "As before 6 Dec" (the Workbench's `Look: new / as before 6 Dec`, look.js) puts the old two back.
+export const OARFISH_6DEC = { belly: '#cdc9de', body: '#d5a967' };
+export const OARFISH_BEFORE_6DEC = { belly: '#b3b1bb', body: '#c9a877' };
 NPCS.unshift({ id: 'oarfish', group: 'The oarfish', kind: 'fish', name: 'The oarfish', bands: [0, 1, 2, 3, 4], length: 4.9, role: 'You. Length is health: every segment is a bite you can take, and a longer body goes round a bigger swarm. At each length that opens a bigger kind of swarm the crest stands taller and the fins glow deeper.',
   about: 'Le Gymnètre épée, as the plate has it: a ribbon of a fish with a red crest and a fin the length of its back. It is rebuilt at every change of length, so the same model serves a short body and a long one.',
-  palette: Object.fromEntries(Object.entries(FISH).map(([k, v]) => [k[0].toLowerCase() + k.slice(1), v])), fishKey: (k) => k[0].toUpperCase() + k.slice(1), swim: null, beat: [0, 0], fixed: true,
+  palette: { ...Object.fromEntries(Object.entries(FISH).map(([k, v]) => [k[0].toLowerCase() + k.slice(1), v])), ...OARFISH_6DEC }, fishKey: (k) => k[0].toUpperCase() + k.slice(1), swim: null, beat: [0, 0], fixed: true,
   states: [{ id: 'short', name: 'At its shortest', segs: 4 }, { id: 'start', name: 'At the start, and after a death', segs: 10 }, { id: 'second', name: 'Long enough for a middling swarm', segs: 14 }, { id: 'third', name: 'Long enough for a big one', segs: 19 }, { id: 'long', name: 'At its longest', segs: 26 }] });
 NPCS.push({ id: 'tailpiece', group: 'Loose things', kind: 'thing', name: 'A shed tail', bands: [0, 1, 2, 3, 4], length: 0.65, fixed: true, paletteFrom: 'oarfish', role: 'The end of the tail, dropped as bait (one segment, or up to three: Settings, Shed) or bitten off. Hunters go to it; a shell that rode on it gives the bait its other power.',
   about: 'A length of the oarfish’s own tail, loose in the water, the cut end showing. It has no colours of its own: it is the oarfish’s, so change those and this follows.',
@@ -351,7 +356,14 @@ export const swarmFor = (band) => ['sprat', 'sprat', 'lanternfish', 'lanternfish
 // ---------------------------------------------------------------- changes made in the library, kept in this browser
 const HEX = /^#[0-9a-f]{6}$/i;
 let saved = null;
-const load = () => { if (!saved) { try { saved = JSON.parse(localStorage.getItem('oarfish.npc')) || {}; } catch { saved = {}; } } return saved; };
+const load = () => { if (!saved) { try { saved = JSON.parse(localStorage.getItem('oarfish.npc')) || {}; } catch { saved = {}; } prune(); } return saved; };
+// a stored oarfish colour equal to the shipped one is no change (George's own belly and body became the shipped ones on 6 Dec): dropped, so the
+// "as before 6 Dec" switch can show the old two in his browser too
+function prune() {
+  const o = saved.oarfish, d = NPC.oarfish?.palette; if (!o?.palette || !d) return;
+  let n = 0; for (const [k, v] of Object.entries(o.palette)) if (typeof v === 'string' && d[k] && v.toLowerCase() === d[k].toLowerCase()) { delete o.palette[k]; n++; }
+  if (!n) return; if (!Object.keys(o.palette).length && o.scale === undefined) delete saved.oarfish; keep();
+}
 const keep = () => { try { localStorage.setItem('oarfish.npc', JSON.stringify(saved)); } catch { /* storage is off: the changes last as long as the page */ } };
 export const tweaks = {
   of: (id) => load()[id] || null,
@@ -369,7 +381,7 @@ export const tweaks = {
 };
 // a component as it stands now: its defaults with this browser's changes over them
 export function resolve(id, forced = null) {
-  const spec = NPC[id], t = load()[id] || {}, palette = { ...spec.palette };
+  const spec = NPC[id], t = load()[id] || {}, palette = { ...spec.palette, ...(id === 'oarfish' && gameLook.before ? OARFISH_BEFORE_6DEC : {}) };
   if (spec.paintOf !== undefined && id !== 'paint') palette.tone = paintOf(spec.paintOf); // a keeper wears its band's colour, unless it has been given one of its own
   for (const [k, v] of Object.entries({ ...(t.palette || {}), ...(forced?.palette || {}) })) if (k in palette && HEX.test(v)) palette[k] = v;
   return { palette, scale: forced?.scale ?? t.scale ?? 1 };

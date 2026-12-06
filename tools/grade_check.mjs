@@ -1,5 +1,7 @@
 // Settings > Colours (game/grade.js): the page, each slider changing the canvas's filter live, neutral leaving no filter, Reset, Compare held,
 // the values kept over a reload, the left arrow back to Settings; stills for the contact sheet (out/grade/*.png) and the cost (frame time, filter off and on).
+// Since 6 Dec the default is George's grade (grade.js DEFAULT); a page driven by a script starts unfiltered unless it asks with ?look=1, so this
+// check asks (`?look=1`), and checks the default, neutral stored and kept, Reset to the default, and that a script that does not ask sees no filter.
 //   node tools/grade_check.mjs        (under the lock, as every browser run; CHROME=/usr/bin/google-chrome here)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { chromium } from 'playwright';
@@ -14,7 +16,8 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(res);
 });
 await new Promise((r) => server.listen(0, r));
-const url = `http://localhost:${server.address().port}/?title=0`;
+const url = `http://localhost:${server.address().port}/?title=0&look=1`;
+const DEF = { sat: 1, vib: 0.25, con: 1.15, bri: 0.96, gam: 0.96, warm: 0.08 }, DEF_CODE = 'sat 1.00 · vib 0.25 · con 1.15 · bri 0.96 · gam 0.96 · warm +0.08';
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
 const OUT = path.resolve(ROOT, 'out/grade'); fs.mkdirSync(OUT, { recursive: true });
 let failures = 0;
@@ -32,7 +35,8 @@ const filter = () => ev(() => getComputedStyle(window.__game.renderer.domElement
 const svgOf = () => ev(() => document.getElementById('oarfish-grade')?.innerHTML || '');
 const frame = () => ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
-check('neutral at start: no filter on the canvas, nothing stored', (await filter()) === 'none' && (await ev(() => localStorage.getItem('oarfish.grade'))) === null, await filter());
+const f0 = await filter(), code0 = await ev(() => window.__grade.code());
+check('the default at start (George\'s grade, 6 Dec): his six values, the SVG filter and contrast and brightness on the canvas, nothing stored', code0 === DEF_CODE && /url\(.*#oarfish-grade.*contrast\(1\.15\).*brightness\(0\.96\)/.test(f0) && (await ev(() => localStorage.getItem('oarfish.grade'))) === null, JSON.stringify({ code0, f0 }));
 // open Settings, then Colours
 await ev(() => { window.__game.setPaused(true); window.__leaf.show('settings', true); });
 const row = await ev(() => { const r = document.getElementById('f-colours'); return { ch: r?.closest('.ch')?.dataset.ch, after: r?.previousElementSibling?.querySelector('input')?.id, vl: r?.querySelector('.vl')?.textContent }; });
@@ -47,11 +51,11 @@ for (const k of ['sat', 'vib', 'con', 'bri', 'gam', 'warm']) {
   await ev((k) => document.getElementById(`g-${k}`).focus(), k);
   await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
   keyed[k] = { v: await ev((k) => window.__grade.values[k], k), f: await filter(), svg: (await svgOf()).match(/type="(gamma|matrix)"[^>]*/g)?.slice(-1)[0] };
-  check(`${k}: two right arrows move it 0.10 and change the canvas's filter`, (keyed[k].f + (await svgOf())) !== before && Math.abs(keyed[k].v - ({ sat: 1, vib: 0, con: 1, bri: 1, gam: 1, warm: 0 })[k] - 0.1) < 1e-6, JSON.stringify(keyed[k]));
+  check(`${k}: two right arrows move it 0.10 and change the canvas's filter`, (keyed[k].f + (await svgOf())) !== before && Math.abs(keyed[k].v - DEF[k] - 0.1) < 1e-6, JSON.stringify(keyed[k]));
 }
 const menus = await ev(() => ['#pause', '#pause .leaf', '#stage'].map((s) => getComputedStyle(document.querySelector(s)).filter));
 check('only the canvas carries the filter (the leaf, the pause screen, the stage do not)', menus.every((f) => f === 'none'), JSON.stringify(menus));
-check('the copy line reads the values', (await ev(() => document.getElementById('g-code').textContent)) === 'sat 1.10 · vib 0.10 · con 1.10 · bri 1.10 · gam 1.10 · warm +0.10', await ev(() => document.getElementById('g-code').textContent));
+check('the copy line reads the values', (await ev(() => document.getElementById('g-code').textContent)) === 'sat 1.10 · vib 0.35 · con 1.25 · bri 1.06 · gam 1.06 · warm +0.18', await ev(() => document.getElementById('g-code').textContent));
 // a mouse drag on Saturation: live
 { const b = await page.locator('#g-sat').boundingBox(); await page.mouse.move(b.x + 2, b.y + b.height / 2); await page.mouse.down();
   const seen = [];
@@ -76,14 +80,22 @@ check('the copy line reads the values', (await ev(() => document.getElementById(
   await page.reload({ waitUntil: 'domcontentloaded' }); await ready(); await sleep(300);
   const v1 = await ev(() => window.__grade.values), f1 = await filter();
   check('the values and the filter survive a reload', JSON.stringify(v0) === JSON.stringify(v1) && f1 === f0 && f1 !== 'none', JSON.stringify({ v1, f1 })); }
-// Reset: neutral, no filter at all, nothing stored
+// Reset: the default (George's grade), nothing stored
 { await ev(() => { window.__game.setPaused(true); window.__leaf.show('settings', true); }); await page.click('#f-colours'); await page.click('#g-reset');
+  const f = await filter(), code = await ev(() => window.__grade.code()), st = await ev(() => localStorage.getItem('oarfish.grade')), vl = await ev(() => document.querySelector('#f-colours .vl').textContent);
+  check('Reset: back to the default, his grade on the canvas, nothing stored, the row "as shipped"', code === DEF_CODE && f === f0 && st === null && vl === 'as shipped', JSON.stringify({ f, code, st, vl })); }
+// every slider set to neutral by hand: no filter at all, and stored (it is not the default), and kept over a reload
+{ await ev(() => { for (const [k, x] of Object.entries({ sat: 1, vib: 0, con: 1, bri: 1, gam: 1, warm: 0 })) { const i = document.getElementById(`g-${k}`); i.value = x; i.dispatchEvent(new Event('input', { bubbles: true })); } });
   const f = await filter(), inline = await ev(() => window.__game.renderer.domElement.style.filter), st = await ev(() => localStorage.getItem('oarfish.grade'));
-  check('Reset: every slider neutral, no filter set on the canvas, nothing stored', f === 'none' && inline === '' && st === null, JSON.stringify({ f, inline, st })); }
+  await page.reload({ waitUntil: 'domcontentloaded' }); await ready(); await sleep(300);
+  const f1 = await filter(), code1 = await ev(() => window.__grade.code());
+  check('neutral set by hand: no filter set on the canvas, stored, and still neutral after a reload', f === 'none' && inline === '' && st !== null && f1 === 'none' && code1 === 'sat 1.00 · vib 0.00 · con 1.00 · bri 1.00 · gam 1.00 · warm +0.00', JSON.stringify({ f, inline, st, f1, code1 }));
+  await ev(() => { window.__game.setPaused(true); window.__leaf.show('settings', true); }); await page.click('#f-colours'); await page.click('#g-reset'); }
 
 // ---- stills: the page itself over the dive, then the band-1 view at neutral and graded
 const set = (v) => ev((v) => { for (const [k, x] of Object.entries(v)) { const i = document.getElementById(`g-${k}`); i.value = x; i.dispatchEvent(new Event('input', { bubbles: true })); } }, v);
 const LOOKS = [
+  ['default', DEF],
   ['neutral', { sat: 1, vib: 0, con: 1, bri: 1, gam: 1, warm: 0 }],
   ['a', { sat: 1.15, vib: 0, con: 1, bri: 1, gam: 1, warm: 0 }],
   ['b', { sat: 1.05, vib: 0.5, con: 1.05, bri: 1, gam: 1, warm: 0 }],
@@ -100,12 +112,12 @@ for (const [name, v] of LOOKS) { await set(v); codes[name] = await ev(() => wind
 fs.writeFileSync(path.join(OUT, 'codes.json'), JSON.stringify(codes, null, 1));
 await ev(() => { window.__hold = false; });
 
-// ---- the cost: the time between frames while the dive runs, the filter off and on (the full grade, c), twice each by turns
+// ---- the cost: the time between frames while the dive runs, no filter against the default (George's grade), twice each by turns
 const ft = (ms) => ev((ms) => new Promise((r) => { const t = []; let last = performance.now(); const end = last + ms; const f = (now) => { t.push(now - last); last = now; if (now < end) requestAnimationFrame(f); else { t.sort((a, b) => a - b); r({ n: t.length, mean: +(t.reduce((a, b) => a + b, 0) / t.length).toFixed(1), median: +t[t.length >> 1].toFixed(1) }); } }; requestAnimationFrame(f); }), ms);
 const cost = [];
-for (const on of [false, true, false, true]) { await set(on ? LOOKS[3][1] : LOOKS[0][1]); await sleep(800); cost.push({ on, ...(await ft(6000)), filter: await filter() }); }
-for (const c of cost) console.log(`COST  filter ${c.on ? 'on ' : 'off'}  frames ${c.n}  mean ${c.mean} ms  median ${c.median} ms  ${c.on ? c.filter.slice(0, 60) : ''}`);
-await set(LOOKS[0][1]);
+for (const on of [false, true, false, true]) { await set(on ? DEF : LOOKS[1][1]); await sleep(800); cost.push({ on, ...(await ft(6000)), filter: await filter() }); }
+for (const c of cost) console.log(`COST  ${c.on ? 'default' : 'no filter'}  frames ${c.n}  mean ${c.mean} ms  median ${c.median} ms  ${c.on ? c.filter.slice(0, 60) : ''}`);
+await set(DEF);
 console.log(failures ? `${failures} FAILED` : 'all passed');
 await browser.close(); server.close();
 process.exit(failures ? 1 : 0);

@@ -58,6 +58,7 @@ import { createChase, CHASE } from './chase.js'; // the rift as a place: a short
 import { createSave, SAVE } from './save.js'; // the descent's save (5 Dec): one plain JSON state, this browser's storage for now
 import { createWaterLight, waterLightButton, WLIGHT } from './waterlight.js';
 import { CONTACT, readContact, contactButton } from './contact.js';
+import { look as gameLook } from './look.js'; // (main.js has a `look` of its own: the adventure camera's pointer)
 import { SAND, SAND_U, readSand, sandButtons, createPuffs, createTrails } from './sand.js'; // (bed24) ripples, puffs and trails in the sand
 import { BED, readBed, bedButton } from './bed.js';
 import EDITS from '../world/edits.js'; // (load1, 5 Dec: the world played: each band from its seed, with the hand edits on top; world/README.md. tools/world_edit.mjs writes it; the whole plan is baked to world/frozen.js, which the game does not load)
@@ -224,7 +225,8 @@ export async function start(saved = {}) {
     };
   }
   // the oarfish is a component too: its colours as they stand now, laid on the materials every length of body shares
-  const paintFish = () => { const pal = resolve('oarfish').palette; for (const name of Object.keys(fishMats)) fishMats[name].color.set(pal[name[0].toLowerCase() + name.slice(1)] || PALETTE[name]); };
+  let tailMats = null; // the shed or bitten-off pieces' materials (tail.js), painted with the fish (they took oarfish.js PALETTE alone until 6 Dec)
+  const paintFish = () => { const pal = resolve('oarfish').palette; for (const name of Object.keys(fishMats)) { const c = pal[name[0].toLowerCase() + name.slice(1)] || PALETTE[name]; fishMats[name].color.set(c); tailMats?.[name]?.color.set(c); } };
   paintFish();
   // a faint tint of the fish wherever a column or rock hides it, drawn before the fish itself
   const ghostMat = new THREE.MeshBasicMaterial({
@@ -244,6 +246,7 @@ export async function start(saved = {}) {
   // ---- the tail that comes off and grows back (tail.js): the picture of the length changing, none of it a rule. buildFish asks it how to build
   // the end of the body; a loss hands it the joint and the kind of hit; it poses its marks on the bones after the rig each frame (`tail.step`)
   const tail = createTail({ scene, rig, mats: fishMats, kit: () => kit, foes: () => foes, world: () => world, whole: () => run.debt.whole, safe: () => (run.state === 'play' ? run.safe : 0) });
+  tailMats = tail.pieceMats; paintFish();
   for (const m of [ghostMat, boneMat, wireMat]) m.onBeforeCompile = (sh) => { tail.form(sh); fullSkin.shader(sh); }; // the twins drawn with the fish keep its shape: the buds, the stump (tail.js), the skin whole where it bends
   Object.defineProperty(window, '__tail', { get: () => tail, configurable: true }); // for the checks: window.__tail
   const show = { wire: !!saved.wire, bones: !!saved.bones };
@@ -3621,7 +3624,7 @@ export async function start(saved = {}) {
 
   // the Workbench tidied (bench.js): every button made above moved under its heading, a search box, the last few used; a button added later finds its place by itself
   const wlBench = waterLightButton(document, wlight, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(wlBench.button); // water light (waterlight.js): its switch with the others, its dials under it
-  $('dev-seal').parentElement.append(contactButton(document, () => world, store, () => stir(), (t) => showDev(t)).button); // contact shadows (contact.js), beside it
+  const ctBench = contactButton(document, () => world, store, () => stir(), (t) => showDev(t)); $('dev-seal').parentElement.append(ctBench.button); // contact shadows (contact.js), beside it
   { const sb = sandButtons(document, store, (k, on) => { if (k === 'trails') { if (on) sandAuto.trails = true; else trails.clear(); } if (k === 'puffs' && !on) puffs.clear(); stir(); }, (t) => showDev(t)); for (const k of ['ripples', 'puffs', 'trails']) $('dev-seal').parentElement.append(sb[k].button); } // (bed24) the sand's three switches (sand.js)
   $('dev-seal').parentElement.append(bedButton(document, store, (t) => showDev(t)).button);
   { // (freeze) the Workbench's "World: frozen / generated (seed N)": taken by the next band entered; "New dive" or a band button shows it at once
@@ -3637,6 +3640,16 @@ export async function start(saved = {}) {
     const rw = document.createElement('button'); rw.type = 'button'; rw.id = 'dev-riftway'; const rwText = () => `Rift: ${riftWay.mode === 'chase' ? 'chase' : 'as before'}`; rw.textContent = rwText(); $('dev-seal').parentElement.append(rw);
     rw.addEventListener('click', () => { riftWay.mode = riftWay.mode === 'chase' ? 'before' : 'chase'; try { localStorage.setItem('oarfish.riftway', riftWay.mode); } catch {} rw.textContent = rwText(); stir();
       showDev(riftWay.mode === 'chase' ? 'Going down a rift is a short chase after a swarm, eating its stragglers on the way; then the next band, and the toll.' : 'Going down a rift is a cut, as before: the water closes and the next band opens.'); });
+    { // the whole look (look.js; George, 6 Dec): new (his grade, his belly and body, the water light and contact shadows on) or as before 6 Dec
+      // (no picture filter, the old belly and body, both lights off). Live, kept in the browser. Turning it resets those to the look's own; the
+      // Colours page, the fish's colours in the library and the light switches and dials still work on top of it, and are kept
+      const lk = document.createElement('button'); lk.type = 'button'; lk.id = 'dev-look'; const lkText = () => { lk.textContent = `Look: ${gameLook.name()}`; lk.setAttribute('aria-pressed', String(!gameLook.before)); }; lkText(); $('dev-seal').parentElement.append(lk);
+      lk.addEventListener('click', () => { gameLook.set(!gameLook.before); lkText();
+        window.__grade?.reset(); paintFish();
+        wlight.reset(); wlBench.draw();
+        try { localStorage.removeItem(CONTACT.key); } catch {} const ct = readContact(store); if (ct !== CONTACT.on) { CONTACT.on = ct; world?.contact?.set(ct); } ctBench.draw(); stir();
+        showDev(gameLook.before ? 'The look as before 6 Dec: no picture filter, the oarfish’s old belly and body, water light and contact shadows off.' : 'The new look: the picture graded, the oarfish’s new belly and body, water light and contact shadows on.'); });
+    }
     const rg = document.createElement('button'); rg.type = 'button'; rg.id = 'dev-riftgo'; rg.textContent = 'Go down this band’s rift'; $('dev-seal').parentElement.append(rg);
     rg.addEventListener('click', (e) => { if (ended() || run.state !== 'play') return showDev('Only in a dive.'); if (!world.rift || run.floor >= FLOORS.length - 1) return showDev('This band has no rift: it is the last.');
       const w = world.goal, R = world.rift; rig.reset(new THREE.Vector3(w.x, R.ledgeY - 5, w.z), Math.atan2(R.nx, R.nz)); focus.copy(rig.joints[0]); cam.murk = 1;

@@ -2,12 +2,16 @@
 // cross the line of oversaturation, and that's why I need those sliders'). A grade laid over the finished picture as a filter on the game's canvas
 // only (never the menus, the cards or the HUD): CSS saturate / contrast / brightness, and an inline SVG filter (made here, at run time) for the
 // midtones (gamma), the warmth and the vibrance. Nothing in the scene, its materials, lights or the renderer is touched.
-// Every slider at neutral (GRADE[k].n) = no filter set on the canvas at all, so the shipped look and its cost are untouched.
-// Kept in localStorage['oarfish.grade']. Settings has one row, "Colours", which opens a page of its own on the leaf's right page; on that page
+// Every slider at neutral (GRADE[k].n) = no filter set on the canvas at all ("no filter": what Hold to compare shows).
+// The default since 6 Dec is George's own grade (DEFAULT below), so a new visitor gets it with no action; "as before 6 Dec" (look.js, the Workbench's
+// `Look: new / as before 6 Dec`) and a page driven by a script (unless ?look=1) start at neutral instead. Reset goes to whichever of the two is the
+// default here. Kept in localStorage['oarfish.grade']: nothing stored at the default, anything else stored (neutral included). Settings has one row, "Colours", which opens a page of its own on the leaf's right page; on that page
 // the left page and the veil step aside so the dive is seen beside it while a slider is dragged.
 // Vibrance is honest: it measures how coloured each pixel is (the summed distance of R, G and B from its brightness) and pushes a pixel away from
 // grey by `vib` times a weight that is 1 for grey and falls to 0 for strong colours (VIB.full), so dull water gains colour and what is already
 // vivid is left as it is.
+
+import { look as gameLook } from './look.js';
 
 export const GRADE = { // n: neutral (no change); every value as shown on the page and in the copy line
   sat: { name: 'Saturation', min: 0.7, max: 1.6, n: 1, lo: 'greyer', hi: 'more colour', note: 'All colours together, stronger or weaker. Past about 1.3 the bright ones start to glare: use Vibrance for the dull ones instead.' },
@@ -17,6 +21,7 @@ export const GRADE = { // n: neutral (no change); every value as shown on the pa
   gam: { name: 'Midtones', min: 0.75, max: 1.35, n: 1, lo: 'darker', hi: 'lighter', note: 'Gamma: lifts or sinks the middle tones and leaves black and white where they are.' },
   warm: { name: 'Warmth', min: -1, max: 1, n: 0, lo: 'cooler', hi: 'warmer', note: 'A tint over everything: toward blue, or toward amber.' },
 };
+export const DEFAULT = { sat: 1, vib: 0.25, con: 1.15, bri: 0.96, gam: 0.96, warm: 0.08 }; // George's grade, 6 Dec: the shipped look
 const KEYS = Object.keys(GRADE);
 const STEP = 0.01, KEY_STEP = 0.05; // a drag lands on hundredths; an arrow key moves 0.05 (with Shift 0.01)
 const WARM = 0.08; // warmth ±1: red and blue gains of 1 ± 0.08
@@ -24,9 +29,11 @@ const VIB = { full: 0.75, scale: 1 / 1.2 }; // the weight is 0 from a summed chr
 const STORE = 'oarfish.grade';
 
 const neutral = () => Object.fromEntries(KEYS.map((k) => [k, GRADE[k].n]));
+const base = () => (gameLook.fresh() ? { ...DEFAULT } : neutral()); // the default here: George's grade, or no filter (as before 6 Dec, or a script)
+const same = (a, b) => KEYS.every((k) => Math.abs(a[k] - b[k]) < 1e-9);
 const clampTo = (k, v) => { const g = GRADE[k], n = Number(v); return Number.isFinite(n) ? Math.min(g.max, Math.max(g.min, Math.round(n / STEP) * STEP)) : g.n; };
-function load() { const v = neutral(); try { const s = JSON.parse(localStorage.getItem(STORE) || 'null'); if (s) for (const k of KEYS) if (k in s) v[k] = clampTo(k, s[k]); } catch { /* a convenience only */ } return v; }
-function save(v) { try { if (KEYS.every((k) => Math.abs(v[k] - GRADE[k].n) < 1e-9)) localStorage.removeItem(STORE); else localStorage.setItem(STORE, JSON.stringify(v)); } catch { /* a convenience only */ } }
+function load() { const v = base(); try { const s = JSON.parse(localStorage.getItem(STORE) || 'null'); if (s) for (const k of KEYS) if (k in s) v[k] = clampTo(k, s[k]); } catch { /* a convenience only */ } return v; }
+function save(v) { try { if (same(v, base())) localStorage.removeItem(STORE); else localStorage.setItem(STORE, JSON.stringify(v)); } catch { /* a convenience only */ } }
 const isNeutral = (v) => KEYS.every((k) => Math.abs(v[k] - GRADE[k].n) < 1e-9);
 const fmt = (k, v) => (k === 'warm' ? `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}` : v.toFixed(2));
 export const codeOf = (v) => KEYS.map((k) => `${k} ${fmt(k, v[k])}`).join(' · ');
@@ -99,7 +106,10 @@ export function mountGrade({ canvas }) {
   let comparing = false;
   const apply = () => { canvas.style.filter = comparing ? '' : filterOf(v); };
   apply();
-  const api = { get values() { return { ...v }; }, get filter() { return canvas.style.filter; }, code: () => codeOf(v), GRADE };
+  const api = { get values() { return { ...v }; }, get filter() { return canvas.style.filter; }, code: () => codeOf(v), GRADE, DEFAULT,
+    // the Workbench's Look switch (main.js): back to that look's default, nothing stored
+    reset() { try { localStorage.removeItem(STORE); } catch { /* a convenience only */ } Object.assign(v, base()); for (const k of KEYS) if (inputs[k]) inputs[k].value = v[k]; apply(); show(); } };
+  const inputs = {}, nums = {}; let show = () => {};
   window.__grade = api; // for the checks
   const settings = document.querySelector('#pause .ch[data-ch="settings"]'), pause = $('pause');
   if (!settings || !pause) return api;
@@ -119,7 +129,6 @@ export function mountGrade({ canvas }) {
   const h = document.createElement('h3'); h.textContent = 'Colours.';
   const cap = document.createElement('div'); cap.className = 'grp'; cap.textContent = 'The picture';
   page.append(h, cap);
-  const inputs = {}, nums = {};
   for (const k of KEYS) {
     const g = GRADE[k], d = document.createElement('div'); d.className = 'dial';
     const lab = document.createElement('label'); lab.htmlFor = `g-${k}`; lab.textContent = g.name;
@@ -148,11 +157,11 @@ export function mountGrade({ canvas }) {
   page.append(code, acts, foot);
   settings.after(page);
 
-  function show() {
+  show = () => {
     for (const k of KEYS) nums[k].textContent = fmt(k, v[k]);
     code.textContent = codeOf(v);
-    vl.textContent = isNeutral(v) ? 'as shipped' : 'graded';
-  }
+    vl.textContent = same(v, base()) ? (gameLook.before ? 'as before 6 Dec' : 'as shipped') : 'graded';
+  };
   function changed() { apply(); save(v); show(); }
   show();
 
@@ -167,7 +176,7 @@ export function mountGrade({ canvas }) {
     $('ch-settings')?.setAttribute('aria-current', 'true'); // the chapter in hand is still Settings
   });
   bBack.addEventListener('click', toSettings);
-  bReset.addEventListener('click', () => { Object.assign(v, neutral()); for (const k of KEYS) inputs[k].value = v[k]; changed(); });
+  bReset.addEventListener('click', () => { Object.assign(v, base()); for (const k of KEYS) inputs[k].value = v[k]; changed(); });
   bCopy.addEventListener('click', async () => {
     const text = codeOf(v), p = foot.firstChild;
     try { await navigator.clipboard.writeText(text); p.textContent = `Copied: ${text}`; }

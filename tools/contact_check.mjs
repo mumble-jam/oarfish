@@ -62,8 +62,8 @@ if (PARTS.includes('switch')) {
   const page = await open(undefined);
   const s0 = await ev(page, () => { const b = document.getElementById('dev-contact'), w = document.getElementById('dev-wlight'); return { label: b?.textContent, pressed: b?.getAttribute('aria-pressed'), on: window.__game.world.contact.on, baked: window.__game.world.contact.baked, stored: localStorage.getItem('oarfish.contact'),
     sameGroup: !!(b && w && b.closest('details, section, .group, div') === w.closest('details, section, .group, div')), groupText: b?.parentElement?.previousElementSibling?.textContent || b?.closest('[data-sub]')?.dataset?.sub || '' }; });
-  check('off as shipped: "Contact shadows: off", nothing worked out', s0.label === 'Contact shadows: off' && s0.pressed === 'false' && s0.on === false && s0.baked === false && s0.stored === null, JSON.stringify(s0));
-  check('it sits with the water light (Measure and show, Water light (a trial))', s0.sameGroup, s0.groupText);
+  check('off for a script (the old look) by default: "Contact shadows: off", nothing worked out', s0.label === 'Contact shadows: off' && s0.pressed === 'false' && s0.on === false && s0.baked === false && s0.stored === null, JSON.stringify(s0));
+  check('it sits with the water light (Measure and show, Water light)', s0.sameGroup, s0.groupText);
   await ev(page, () => { window.__game.setPaused(true); window.__leaf.show('work'); window.__bench.reveal('dev-contact'); }); await page.click('#dev-contact'); await ev(page, () => window.__game.setPaused(false));
   const s1 = await ev(page, () => { const b = document.getElementById('dev-contact'), c = window.__game.world.contact; return { label: b.textContent, on: c.on, baked: c.baked, ms: +c.ms.toFixed(1), stored: localStorage.getItem('oarfish.contact'), kits: c.kits.length, swapped: c.kits.filter((k) => k.sc.mesh.geometry === k.kit).length, msg: document.getElementById('dev-msg')?.textContent }; });
   check('pressed: "Contact shadows: on", live in this band, kept', s1.label === 'Contact shadows: on' && s1.on && s1.baked && s1.stored === 'true' && s1.kits > 0 && s1.swapped === s1.kits, JSON.stringify(s1));

@@ -17,10 +17,11 @@
 //     basin column's goes with it when the Keeper breaks it.
 // Every number is here. Darkening multiplies the colour that is there (the facets keep their contrast).
 import * as THREE from 'three';
+import { look as gameLook } from './look.js';
 
 export const CONTACT = {
   on: false, // the switch (main.js sets it from localStorage before the first band is laid; the Workbench's button turns it on and off, live)
-  key: 'oarfish.contact', // localStorage (main.js's store, JSON): true on, anything else off (off as shipped)
+  key: 'oarfish.contact', // localStorage (main.js's store, JSON): true on, anything else stored off; nothing stored: on for a new visitor since 6 Dec, off as before 6 Dec or for a script (look.js)
   // the bed's skirt: each piece that comes down within `low` of the bed darkens the bed's corners by `strength` where they touch it, falling off as
   // (1 - d / reach)^2 with d their distance from its box; a short piece (a kerb) counts `short` of that; no corner darker than `floor`
   bed: { strength: 0.08, reach: 2.3, low: 0.45, short: [0.4, 1.4], floor: 0.9 }, // (0.9: a darker skirt took more than a tenth off a tarnished silver disc against the bed at a column's foot: tools/contact_fn.mjs read)
@@ -132,7 +133,7 @@ export function skirt(src, px, py, pz, bedAt) {
 
 // ------------------------------------------------------------------------------------------------ the Workbench's switch
 // store: main.js's (get(key, fallback), set(key, value), JSON): `true` on; anything else off
-export const readContact = (store) => store.get(CONTACT.key, false) === true;
+export const readContact = (store) => { const v = store.get(CONTACT.key, null); return v === null ? gameLook.fresh() : v === true; };
 export function contactButton(doc, world, store, onChange, say) {
   const b = doc.createElement('button'); b.type = 'button'; b.id = 'dev-contact';
   const text = () => { b.textContent = `Contact shadows: ${CONTACT.on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(CONTACT.on)); };
